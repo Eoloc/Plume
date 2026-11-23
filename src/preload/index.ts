@@ -3,12 +3,12 @@
 // contextBridge que le strict nécessaire : jamais ipcRenderer lui-même.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import { IPC_CHANNELS, type NavigationState, type PlumeApi, type WindowState } from '../shared/ipc'
+import { IPC_CHANNELS, type PlumeApi, type TabsState, type WindowState } from '../shared/ipc'
 
 // Donnée transportée par chaque message envoyé du main vers l'interface.
 interface MainEvents {
   [IPC_CHANNELS.windowStateChanged]: WindowState
-  [IPC_CHANNELS.navigationStateChanged]: NavigationState
+  [IPC_CHANNELS.tabsStateChanged]: TabsState
 }
 
 // Abonne l'interface à un message du main et renvoie la fonction de désabonnement.
@@ -55,9 +55,20 @@ const api: PlumeApi = {
     },
     stop: () => {
       ipcRenderer.send(IPC_CHANNELS.navigationStop)
+    }
+  },
+  tabs: {
+    create: (input) => {
+      ipcRenderer.send(IPC_CHANNELS.tabsCreate, input)
     },
-    getState: () => ipcRenderer.invoke(IPC_CHANNELS.navigationGetState) as Promise<NavigationState>,
-    onStateChange: (listener) => subscribe(IPC_CHANNELS.navigationStateChanged, listener)
+    close: (id) => {
+      ipcRenderer.send(IPC_CHANNELS.tabsClose, id)
+    },
+    activate: (id) => {
+      ipcRenderer.send(IPC_CHANNELS.tabsActivate, id)
+    },
+    getState: () => ipcRenderer.invoke(IPC_CHANNELS.tabsGetState) as Promise<TabsState>,
+    onStateChange: (listener) => subscribe(IPC_CHANNELS.tabsStateChanged, listener)
   }
 }
 
