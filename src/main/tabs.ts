@@ -1,23 +1,16 @@
 // Gestionnaire d'onglets : chaque fenêtre garde la liste ordonnée de ses onglets
 // et l'onglet actif. Chaque onglet a sa propre WebContentsView (sa page, son
 // historique, son process) ; seule celle de l'onglet actif est visible, placée
-// sous la barre du haut, à droite de la barre d'onglets. L'interface pilote les
-// onglets et la navigation par IPC et reçoit l'état complet des onglets à chaque
-// changement. Les raccourcis clavier des onglets sont gérés ici.
+// sous la barre du haut, à droite de la barre d'onglets. Les commandes du
+// registre (src/main/commands.ts) pilotent les onglets et la navigation ;
+// l'interface reçoit l'état complet des onglets à chaque changement.
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
 import { APP_NAME } from '../shared/app'
-import {
-  IPC_CHANNELS,
-  MAX_ADDRESS_LENGTH,
-  type TabId,
-  type TabState,
-  type TabsState
-} from '../shared/ipc'
+import { IPC_CHANNELS, type TabId, type TabState, type TabsState } from '../shared/ipc'
 import { CONTENT_INSET, CONTENT_RADIUS, SIDEBAR_WIDTH, TITLEBAR_HEIGHT } from '../shared/layout'
 import { isWebUrl, resolveAddress } from './address'
 import { windowFromEvent } from './ipc-guard'
-import { isRepeatable, matchTabShortcut, type TabShortcut } from './shortcuts'
 
 const NEW_TAB_TITLE = 'Nouvel onglet'
 
@@ -41,6 +34,10 @@ interface CreateTabOptions {
   openerId: TabId | null
 }
 
+// Appelée pour la fenêtre puis pour chaque nouvelle page : de quoi y brancher
+// les raccourcis clavier.
+type WebContentsListener = (webContents: Electron.WebContents) => void
+
 // Compteur global : un identifiant n'est jamais réutilisé, même entre fenêtres.
 let nextTabId = 1
 
@@ -49,21 +46,23 @@ function isFaviconUrl(url: string): boolean {
   return isWebUrl(url) || url.startsWith('data:image/')
 }
 
-class TabManager {
+export class TabManager {
   private readonly window: BrowserWindow
+  private readonly onWebContents: WebContentsListener
   private readonly tabs: Tab[] = []
   private activeTabId: TabId | null = null
   private isNotifyScheduled = false
 
-  constructor(window: BrowserWindow) {
+  constructor(window: BrowserWindow, onWebContents: WebContentsListener) {
     this.window = window
+    this.onWebContents = onWebContents
 
     window.on('resize', () => {
       for (const tab of this.tabs) this.layout(tab.view)
     })
 
-    // Raccourcis tapés pendant que l'interface a le focus (barre d'adresse…).
-    this.watchShortcuts(window.webContents)
+    // Interface de la fenêtre (barre d'adresse…).
+    onWebContents(window.webContents)
 
     // Les pages ne sont pas détruites avec la fenêtre : on les ferme explicitement.
     window.on('closed', () => {
@@ -78,6 +77,11 @@ class TabManager {
 
   getActiveTab(): Tab | null {
     return this.tabs.find((tab) => tab.id === this.activeTabId) ?? null
+  }
+
+  // Page de l'onglet actif, sur laquelle agit la navigation.
+  getActivePage(): Electron.WebContents | null {
+    return this.getActiveTab()?.view.webContents ?? null
   }
 
   create({ url, activate, openerId }: CreateTabOptions): Tab {
@@ -148,7 +152,7 @@ class TabManager {
 
   // Active l'onglet situé `offset` places plus loin (négatif : en arrière),
   // en repartant de l'autre bout de la liste après le dernier.
-  private activateRelative(offset: number): void {
+  activateRelative(offset: number): void {
     const count = this.tabs.length
     if (count === 0) return
     const index = Math.max(
@@ -190,44 +194,10 @@ class TabManager {
     })
   }
 
-  // Intercepte les raccourcis des onglets avant qu'ils n'atteignent la page ou
-  // l'interface. L'action est lancée juste après l'événement : Ctrl+W ferme
-  // ainsi la page dont il provient sans la détruire en plein traitement.
-  private watchShortcuts(webContents: Electron.WebContents): void {
-    webContents.on('before-input-event', (event, input) => {
-      const shortcut = matchTabShortcut(input)
-      if (!shortcut) return
-      // Même ignorée, une répétition est bloquée : sinon le menu par défaut
-      // d'Electron (invisible) la traiterait, et Ctrl+W fermerait la fenêtre.
-      event.preventDefault()
-      if (input.isAutoRepeat && !isRepeatable(shortcut)) return
-      setImmediate(() => {
-        if (!this.window.isDestroyed()) this.runShortcut(shortcut)
-      })
-    })
-  }
-
-  private runShortcut(shortcut: TabShortcut): void {
-    switch (shortcut) {
-      case 'new-tab':
-        this.create({ url: null, activate: true, openerId: null })
-        break
-      case 'close-tab':
-        if (this.activeTabId !== null) this.close(this.activeTabId)
-        break
-      case 'next-tab':
-        this.activateRelative(1)
-        break
-      case 'previous-tab':
-        this.activateRelative(-1)
-        break
-    }
-  }
-
   // Suit les événements de la page qui modifient l'état de l'onglet.
   private watch(tab: Tab): void {
     const { webContents } = tab.view
-    this.watchShortcuts(webContents)
+    this.onWebContents(webContents)
     const onChange = (): void => {
       if (tab.id === this.activeTabId) this.updateWindowTitle()
       this.scheduleNotify()
@@ -294,73 +264,24 @@ function getTabState(tab: Tab): TabState {
 
 const managers = new WeakMap<Electron.BrowserWindow, TabManager>()
 
-function managerFromEvent(event: Parameters<typeof windowFromEvent>[0]): TabManager | null {
-  const window = windowFromEvent(event)
-  return window ? (managers.get(window) ?? null) : null
+// Gestionnaire d'onglets d'une fenêtre, null si la fenêtre n'en a pas.
+export function getTabManager(window: Electron.BrowserWindow): TabManager | null {
+  return managers.get(window) ?? null
 }
 
-function isAddress(input: unknown): input is string {
-  return typeof input === 'string' && input.length <= MAX_ADDRESS_LENGTH
-}
-
-// Un identifiant d'onglet valide est un entier positif ; le gestionnaire
-// vérifie ensuite qu'il désigne bien un onglet de la fenêtre.
-function isTabId(id: unknown): id is TabId {
-  return Number.isSafeInteger(id) && (id as number) > 0
-}
-
-// À appeler une seule fois au démarrage : les canaux sont communs à toutes les fenêtres.
+// À appeler une seule fois au démarrage : le canal est commun à toutes les fenêtres.
 export function registerTabs(): void {
-  ipcMain.on(IPC_CHANNELS.tabsCreate, (event, input: unknown) => {
-    const manager = managerFromEvent(event)
-    if (!manager || (input !== undefined && !isAddress(input))) return
-    const url = input === undefined ? null : resolveAddress(input)
-    manager.create({ url, activate: true, openerId: null })
-  })
-
-  ipcMain.on(IPC_CHANNELS.tabsClose, (event, id: unknown) => {
-    if (isTabId(id)) managerFromEvent(event)?.close(id)
-  })
-
-  ipcMain.on(IPC_CHANNELS.tabsActivate, (event, id: unknown) => {
-    if (isTabId(id)) managerFromEvent(event)?.activate(id)
-  })
-
   ipcMain.handle(IPC_CHANNELS.tabsGetState, (event) => {
-    const manager = managerFromEvent(event)
+    const window = windowFromEvent(event)
+    const manager = window ? getTabManager(window) : null
     if (!manager) throw new Error('Émetteur IPC non autorisé')
     return manager.getState()
-  })
-
-  // La navigation agit toujours sur l'onglet actif.
-  const activeWebContents = (
-    event: Parameters<typeof windowFromEvent>[0]
-  ): Electron.WebContents | null =>
-    managerFromEvent(event)?.getActiveTab()?.view.webContents ?? null
-
-  ipcMain.on(IPC_CHANNELS.navigationGo, (event, input: unknown) => {
-    if (isAddress(input)) managerFromEvent(event)?.go(input)
-  })
-
-  ipcMain.on(IPC_CHANNELS.navigationBack, (event) => {
-    activeWebContents(event)?.navigationHistory.goBack()
-  })
-
-  ipcMain.on(IPC_CHANNELS.navigationForward, (event) => {
-    activeWebContents(event)?.navigationHistory.goForward()
-  })
-
-  ipcMain.on(IPC_CHANNELS.navigationReload, (event) => {
-    activeWebContents(event)?.reload()
-  })
-
-  ipcMain.on(IPC_CHANNELS.navigationStop, (event) => {
-    activeWebContents(event)?.stop()
   })
 }
 
 // Prépare les onglets d'une fenêtre. Elle démarre sans onglet : la première
-// adresse saisie en ouvre un.
-export function attachTabs(window: BrowserWindow): void {
-  managers.set(window, new TabManager(window))
+// adresse saisie en ouvre un. onWebContents est appelée pour l'interface de la
+// fenêtre puis pour chaque page ouverte.
+export function attachTabs(window: BrowserWindow, onWebContents: WebContentsListener): void {
+  managers.set(window, new TabManager(window, onWebContents))
 }

@@ -1,20 +1,15 @@
 // Contrats IPC partagés entre le main, le preload et le renderer.
 // Chaque canal est déclaré ici une seule fois pour éviter les fautes de frappe.
 
+import type { CommandId, CommandRunArgs } from './commands'
+
 export const IPC_CHANNELS = {
   windowMinimize: 'window:minimize',
   windowToggleMaximize: 'window:toggle-maximize',
   windowClose: 'window:close',
   windowGetState: 'window:get-state',
   windowStateChanged: 'window:state-changed',
-  navigationGo: 'navigation:go',
-  navigationBack: 'navigation:back',
-  navigationForward: 'navigation:forward',
-  navigationReload: 'navigation:reload',
-  navigationStop: 'navigation:stop',
-  tabsCreate: 'tabs:create',
-  tabsClose: 'tabs:close',
-  tabsActivate: 'tabs:activate',
+  commandsRun: 'commands:run',
   tabsGetState: 'tabs:get-state',
   tabsStateChanged: 'tabs:state-changed'
 } as const
@@ -38,16 +33,12 @@ export interface WindowControlsApi {
   onStateChange: (listener: (state: WindowState) => void) => () => void
 }
 
-// Navigation dans la page de l'onglet actif, exposée au renderer par le preload.
-// L'état de la page (adresse, historique, chargement) arrive avec celui des onglets.
-export interface NavigationApi {
-  // Ouvre le texte saisi : une adresse ou, à défaut, une recherche.
-  // Sans onglet ouvert, un nouvel onglet est créé.
-  go: (input: string) => void
-  back: () => void
-  forward: () => void
-  reload: () => void
-  stop: () => void
+// Commandes du registre (src/shared/commands.ts), exposées au renderer par le
+// preload : c'est le seul moyen pour l'interface d'agir sur les onglets et les pages.
+export interface CommandsApi {
+  // Lance une commande dans la fenêtre de l'interface, par exemple
+  // run('tab.new') ou run('navigation.go', 'wikipedia.org').
+  run: <Id extends CommandId>(id: Id, ...args: CommandRunArgs<Id>) => void
 }
 
 // Identifiant d'un onglet, unique pendant toute la vie de l'application.
@@ -75,12 +66,10 @@ export interface TabsState {
   activeTabId: TabId | null
 }
 
-// Gestion des onglets, exposée au renderer par le preload.
+// État des onglets, exposé au renderer par le preload. Pour les modifier,
+// l'interface passe par les commandes (tab.new, tab.close…).
+// L'état de la page (adresse, historique, chargement) fait partie de celui des onglets.
 export interface TabsApi {
-  // Ouvre un onglet et l'active ; avec un texte, l'onglet charge l'adresse ou la recherche.
-  create: (input?: string) => void
-  close: (id: TabId) => void
-  activate: (id: TabId) => void
   getState: () => Promise<TabsState>
   // Renvoie une fonction qui annule l'abonnement.
   onStateChange: (listener: (state: TabsState) => void) => () => void
@@ -89,6 +78,6 @@ export interface TabsApi {
 // API complète disponible dans le renderer sous `window.plume`.
 export interface PlumeApi {
   windowControls: WindowControlsApi
-  navigation: NavigationApi
+  commands: CommandsApi
   tabs: TabsApi
 }
