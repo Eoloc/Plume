@@ -24,6 +24,16 @@ src/
   shared/     # types et contrats IPC partagés main/renderer
 ```
 
+## Commandes
+Scripts npm, à lancer depuis la racine du dépôt (PowerShell) :
+- `npm install` : installe les dépendances et télécharge Electron (script `postinstall`)
+- `npm run dev` : lance Plume en développement (rechargement à chaud de l'interface)
+- `npm run build` : compile main, preload et renderer dans `out/`
+- `npm run preview` : lance la version compilée
+- `npm run lint` : ESLint sur tout le projet
+- `npm run typecheck` : vérification des types (`tsconfig.node.json` puis `tsconfig.web.json`)
+- `npm run format` : formate le code avec Prettier
+
 ## Principes (à respecter dans chaque ticket)
 1. **La palette de commandes est le cœur de Plume.** Toute action passe par un registre de commandes central (id, libellé, mots-clés, raccourci, action). La barre d'adresse EST la palette (Ctrl+K / Ctrl+L). Une nouvelle fonctionnalité = une nouvelle commande enregistrée.
 2. **La fluidité passe avant les fonctionnalités.** Animations à 60 fps, aucune latence perceptible au changement d'onglet, pas de flash blanc, démarrage rapide.
