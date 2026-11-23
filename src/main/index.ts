@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, nativeTheme } from 'electron'
 import { APP_NAME } from '../shared/app'
+import { attachWebView, registerNavigation, setupWebSession } from './web-view'
 import { registerWindowControls, watchWindowState } from './window-controls'
 
 // Couleurs de fond affichées avant le premier rendu du renderer : elles évitent
@@ -31,6 +32,7 @@ function createWindow(): void {
   })
 
   watchWindowState(window)
+  attachWebView(window)
 
   // On n'affiche la fenêtre qu'une fois le contenu prêt : pas d'écran blanc.
   window.once('ready-to-show', () => {
@@ -48,7 +50,9 @@ function createWindow(): void {
 }
 
 void app.whenReady().then(() => {
+  setupWebSession()
   registerWindowControls()
+  registerNavigation()
   createWindow()
 
   // Comportement macOS (sans effet sous Windows) : recréer une fenêtre au clic sur l'icône du dock.
