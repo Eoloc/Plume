@@ -26,7 +26,7 @@ src/
 
 ## Commandes
 Scripts npm, à lancer depuis la racine du dépôt (PowerShell) :
-- `npm install` : installe les dépendances
+- `npm install` : installe les dépendances et télécharge Electron (script `postinstall`)
 - `npm run dev` : lance Plume en développement (rechargement à chaud de l'interface)
 - `npm run build` : compile main, preload et renderer dans `out/`
 - `npm run preview` : lance la version compilée
