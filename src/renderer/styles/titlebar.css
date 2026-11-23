@@ -5,21 +5,15 @@
   flex-shrink: 0;
   align-items: center;
   height: var(--titlebar-height);
-  padding-left: var(--space-4);
-  /* Toute la barre sert de poignée pour déplacer la fenêtre (double-clic : agrandir). */
+  padding-left: var(--content-inset);
+  /* Les espaces libres de la barre servent de poignée pour déplacer la fenêtre
+     (double-clic : agrandir). Boutons et champ en sont exclus (no-drag). */
   -webkit-app-region: drag;
   user-select: none;
 }
 
-.titlebar__title {
-  flex: 1;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-small);
-  transition: opacity var(--duration-fast) ease-out;
-}
-
 /* Fenêtre en arrière-plan : la barre s'efface légèrement, comme sous Windows. */
-.is-window-inactive .titlebar__title,
+.is-window-inactive .navigation,
 .is-window-inactive .window-controls__button {
   opacity: 0.5;
 }
