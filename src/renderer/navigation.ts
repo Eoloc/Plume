@@ -1,11 +1,11 @@
 // Navigation : boutons précédent / suivant / recharger et barre d'adresse.
-// Les actions partent vers le main, qui pilote la page ; l'état de la page
-// (adresse, historique, chargement) revient pour mettre l'interface à jour.
+// Les actions partent vers le main, qui pilote la page de l'onglet actif ;
+// l'état des onglets revient pour mettre l'interface à jour.
 
-import type { NavigationState } from '../shared/ipc'
+import type { TabId, TabsState } from '../shared/ipc'
 
 export function setupNavigation(container: HTMLElement): void {
-  const { navigation } = window.plume
+  const { navigation, tabs } = window.plume
 
   const form = container.querySelector<HTMLFormElement>('.address-bar')
   const input = container.querySelector<HTMLInputElement>('.address-bar__input')
@@ -21,22 +21,35 @@ export function setupNavigation(container: HTMLElement): void {
   let currentUrl = ''
   let isEditing = false
   let isLoading = false
+  let activeTabId: TabId | null = null
 
   const restoreAddress = (): void => {
     isEditing = false
     input.value = currentUrl
   }
 
-  const render = (state: NavigationState): void => {
+  const render = (state: TabsState): void => {
+    const tab = state.tabs.find(({ id }) => id === state.activeTabId)
+    const url = tab?.url ?? ''
+
+    // Changement d'onglet : la saisie en cours est abandonnée. Un onglet vide
+    // donne la main à la barre d'adresse, prête pour la saisie.
+    if (state.activeTabId !== activeTabId) {
+      activeTabId = state.activeTabId
+      currentUrl = url
+      restoreAddress()
+      if (tab && url === '') input.focus()
+    }
+
     // Le champ ne change que si l'adresse change : juste après une saisie, il
     // garde le texte tapé jusqu'à ce que la nouvelle page s'affiche.
-    if (state.url !== currentUrl) {
-      currentUrl = state.url
+    if (url !== currentUrl) {
+      currentUrl = url
       if (!isEditing) input.value = currentUrl
     }
-    isLoading = state.isLoading
-    backButton.disabled = !state.canGoBack
-    forwardButton.disabled = !state.canGoForward
+    isLoading = tab?.isLoading ?? false
+    backButton.disabled = !tab?.canGoBack
+    forwardButton.disabled = !tab?.canGoForward
     reloadButton.disabled = currentUrl === ''
     // Pendant le chargement, recharger devient arrêter (le CSS change l'icône).
     reloadButton.classList.toggle('is-loading', isLoading)
@@ -88,6 +101,6 @@ export function setupNavigation(container: HTMLElement): void {
     if (isEditing) restoreAddress()
   })
 
-  navigation.onStateChange(render)
-  void navigation.getState().then(render)
+  tabs.onStateChange(render)
+  void tabs.getState().then(render)
 }

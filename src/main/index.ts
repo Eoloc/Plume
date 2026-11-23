@@ -1,12 +1,26 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, nativeTheme } from 'electron'
 import { APP_NAME } from '../shared/app'
-import { attachWebView, registerNavigation, setupWebSession } from './web-view'
+import { attachTabs, registerTabs } from './tabs'
+import { setupWebSession } from './web-session'
 import { registerWindowControls, watchWindowState } from './window-controls'
 
 // Couleurs de fond affichées avant le premier rendu du renderer : elles évitent
 // le flash blanc au démarrage. Doivent rester alignées avec --color-bg (tokens.css).
 const BACKGROUND_COLOR = { dark: '#16161a', light: '#f7f7f8' }
+
+// Hors version installée, F12 ouvre les outils de développement de l'interface
+// dans une fenêtre séparée : la console permet d'essayer l'API window.plume.
+// Ce n'est pas une fonctionnalité de Plume, juste une aide au développement.
+function watchDevToolsKey(window: BrowserWindow): void {
+  const { webContents } = window
+  webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || input.key !== 'F12') return
+    event.preventDefault()
+    if (webContents.isDevToolsOpened()) webContents.closeDevTools()
+    else webContents.openDevTools({ mode: 'detach' })
+  })
+}
 
 function createWindow(): void {
   const window = new BrowserWindow({
@@ -32,7 +46,7 @@ function createWindow(): void {
   })
 
   watchWindowState(window)
-  attachWebView(window)
+  attachTabs(window)
 
   // On n'affiche la fenêtre qu'une fois le contenu prêt : pas d'écran blanc.
   window.once('ready-to-show', () => {
@@ -41,6 +55,8 @@ function createWindow(): void {
 
   // En dev, electron-vite sert le renderer avec rechargement à chaud ;
   // en production, on charge le fichier HTML compilé.
+  if (!app.isPackaged) watchDevToolsKey(window)
+
   const devServerUrl = process.env['ELECTRON_RENDERER_URL']
   if (!app.isPackaged && devServerUrl) {
     void window.loadURL(devServerUrl)
@@ -52,7 +68,7 @@ function createWindow(): void {
 void app.whenReady().then(() => {
   setupWebSession()
   registerWindowControls()
-  registerNavigation()
+  registerTabs()
   createWindow()
 
   // Comportement macOS (sans effet sous Windows) : recréer une fenêtre au clic sur l'icône du dock.
