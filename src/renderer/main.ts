@@ -1,5 +1,5 @@
-// Point d'entrée de l'interface (renderer).
-// La palette de commandes viendra se monter dans #app.
+// Point d'entrée de l'interface de la fenêtre (renderer). La palette de
+// commandes a sa propre page, au-dessus des pages web : voir palette.ts.
 
 import { setupNavigation } from './navigation'
 import { setupTabBar } from './tab-bar'
@@ -16,6 +16,3 @@ setupNavigation(navigation)
 const sidebar = document.querySelector<HTMLElement>('#sidebar')
 if (!sidebar) throw new Error('Élément #sidebar introuvable')
 setupTabBar(sidebar)
-
-const root = document.querySelector<HTMLDivElement>('#app')
-if (!root) throw new Error('Élément #app introuvable')

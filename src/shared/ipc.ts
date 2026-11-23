@@ -11,10 +11,12 @@ export const IPC_CHANNELS = {
   windowStateChanged: 'window:state-changed',
   commandsRun: 'commands:run',
   tabsGetState: 'tabs:get-state',
-  tabsStateChanged: 'tabs:state-changed'
+  tabsStateChanged: 'tabs:state-changed',
+  paletteRequest: 'palette:request',
+  paletteClose: 'palette:close'
 } as const
 
-// Longueur maximale acceptée pour le texte de la barre d'adresse (vérifiée côté main).
+// Longueur maximale acceptée pour une adresse à ouvrir (vérifiée côté main).
 export const MAX_ADDRESS_LENGTH = 8192
 
 // État de la fenêtre dont l'interface a besoin pour dessiner la barre de titre.
@@ -75,9 +77,28 @@ export interface TabsApi {
   onStateChange: (listener: (state: TabsState) => void) => () => void
 }
 
+// Contenu de la palette à son ouverture : « search » (Ctrl+K) part d'un champ
+// vide, « address » (Ctrl+L) de l'adresse de la page, sélectionnée.
+export type PaletteMode = 'search' | 'address'
+
+// Demande du main à la palette. Chaque ouverture porte un numéro, que la palette
+// rappelle en se fermant : le main ignore ainsi une fermeture qui arriverait
+// après une nouvelle ouverture.
+export type PaletteRequest = { type: 'open'; openId: number; mode: PaletteMode } | { type: 'close' }
+
+// Palette de commandes, exposée par le preload. Elle s'affiche dans sa propre
+// vue, au-dessus des pages : le main l'ouvre, elle lui dit quand elle se ferme.
+export interface PaletteApi {
+  // Renvoie une fonction qui annule l'abonnement.
+  onRequest: (listener: (request: PaletteRequest) => void) => () => void
+  // La palette est fermée : le main la masque et rend le clavier à la page.
+  close: (openId: number) => void
+}
+
 // API complète disponible dans le renderer sous `window.plume`.
 export interface PlumeApi {
   windowControls: WindowControlsApi
   commands: CommandsApi
   tabs: TabsApi
+  palette: PaletteApi
 }

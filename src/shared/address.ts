@@ -1,10 +1,13 @@
-// Transforme le texte saisi dans la barre d'adresse en URL à charger :
-// une adresse si le texte en a l'air, sinon une recherche.
+// Transforme le texte saisi dans la palette en URL à charger : une adresse si
+// le texte en a l'air, sinon une recherche. Partagé : la palette s'en sert pour
+// annoncer ce qu'elle va ouvrir, le main pour vérifier ce qu'il charge.
 
 // Moteur de recherche utilisé quand le texte n'est pas une adresse.
 const SEARCH_URL = 'https://www.google.com/search?q='
+// Son nom, affiché dans la palette.
+export const SEARCH_ENGINE_NAME = 'Google'
 
-// Seuls ces protocoles peuvent être ouverts depuis la barre d'adresse :
+// Seuls ces protocoles peuvent être ouverts depuis la palette :
 // file:, javascript:, data:… sont refusés et deviennent une recherche.
 const ALLOWED_PROTOCOLS = new Set(['http:', 'https:'])
 
@@ -14,7 +17,7 @@ export function isWebUrl(address: string): boolean {
   return url !== null && ALLOWED_PROTOCOLS.has(url.protocol)
 }
 
-function searchUrl(text: string): string {
+export function searchUrl(text: string): string {
   return SEARCH_URL + encodeURIComponent(text)
 }
 
@@ -62,4 +65,10 @@ export function resolveAddress(input: string): string | null {
     return url.href
   }
   return looksLikeDomain(hostname) ? url.href : searchUrl(text)
+}
+
+// Adresse telle qu'on l'affiche : sans « https:// » ni « / » final, plus
+// lisible. « http:// » reste visible : la connexion n'est pas chiffrée.
+export function formatAddress(url: string): string {
+  return url.replace(/^https:\/\//, '').replace(/\/$/, '')
 }

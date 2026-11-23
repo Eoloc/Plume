@@ -1,0 +1,254 @@
+// Palette de commandes : point d'entrée de la page palette.html, affichée par
+// le main dans sa propre vue, au-dessus des pages. Elle sert aussi de barre
+// d'adresse. Tout se fait au clavier :
+// - ↑ ↓ (ou Tab, Maj+Tab) : choisir un résultat ;
+// - Entrée : le lancer ; Alt+Entrée : ouvrir l'adresse ou la recherche dans un nouvel onglet ;
+// - Échap : fermer.
+
+import type { PaletteMode, PaletteRequest, TabsState } from '../shared/ipc'
+import { buildResults, type PaletteResult } from './palette-results'
+
+const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
+  search: 'Rechercher, saisir une adresse ou une commande',
+  address: 'Saisir une adresse ou rechercher'
+}
+
+// Titre avec les lettres trouvées surlignées. Le titre d'un onglet vient de la
+// page web : il n'est jamais interprété comme du HTML (textContent seulement).
+function renderTitle(title: string, matches: readonly number[]): HTMLElement {
+  const element = document.createElement('span')
+  element.className = 'palette-result__title'
+  const matched = new Set(matches)
+  let index = 0
+  while (index < title.length) {
+    const isMatch = matched.has(index)
+    let end = index + 1
+    while (end < title.length && matched.has(end) === isMatch) end++
+    const text = title.slice(index, end)
+    if (isMatch) {
+      const mark = document.createElement('mark')
+      mark.textContent = text
+      element.append(mark)
+    } else {
+      element.append(text)
+    }
+    index = end
+  }
+  return element
+}
+
+function renderResult(result: PaletteResult, index: number): HTMLElement {
+  const row = document.createElement('div')
+  row.className = 'palette-result'
+  row.id = `palette-result-${String(index)}`
+  row.setAttribute('role', 'option')
+  row.dataset['index'] = String(index)
+
+  const icon = document.createElement('span')
+  icon.className = 'palette-result__icon'
+  icon.setAttribute('aria-hidden', 'true')
+  if (result.favicon) {
+    // Comme dans la barre d'onglets : l'icône du site remplace l'icône par
+    // défaut une fois chargée, sinon l'icône par défaut reste.
+    icon.textContent = result.icon
+    const favicon = document.createElement('img')
+    favicon.className = 'palette-result__favicon'
+    favicon.alt = ''
+    favicon.referrerPolicy = 'no-referrer'
+    favicon.src = result.favicon
+    // Déjà en cache (la barre d'onglets l'affiche) : tout de suite, sans clignotement.
+    if (favicon.complete && favicon.naturalWidth > 0) {
+      icon.replaceChildren(favicon)
+    } else {
+      favicon.addEventListener('load', () => {
+        icon.replaceChildren(favicon)
+      })
+    }
+  } else {
+    icon.textContent = result.icon
+  }
+
+  const text = document.createElement('span')
+  text.className = 'palette-result__text'
+  text.append(renderTitle(result.title, result.matches))
+  if (result.detail !== '') {
+    const detail = document.createElement('span')
+    detail.className = 'palette-result__detail'
+    detail.textContent = result.detail
+    text.append(detail)
+  }
+  row.append(icon, text)
+
+  if (result.shortcut.length > 0) {
+    const shortcut = document.createElement('span')
+    shortcut.className = 'palette-result__shortcut'
+    for (const key of result.shortcut) {
+      const kbd = document.createElement('kbd')
+      kbd.textContent = key
+      shortcut.append(kbd)
+    }
+    row.append(shortcut)
+  } else if (result.badge !== '') {
+    const badge = document.createElement('span')
+    badge.className = 'palette-result__badge'
+    badge.textContent = result.badge
+    row.append(badge)
+  }
+  return row
+}
+
+function setupPalette(): void {
+  const { commands, tabs, palette } = window.plume
+
+  const root = document.querySelector<HTMLElement>('#palette')
+  const panel = document.querySelector<HTMLElement>('.palette__panel')
+  const input = document.querySelector<HTMLInputElement>('.palette__input')
+  const list = document.querySelector<HTMLElement>('.palette__results')
+  if (!root || !panel || !input || !list) throw new Error('Éléments de la palette introuvables')
+
+  let tabsState: TabsState = { tabs: [], activeTabId: null }
+  let results: PaletteResult[] = []
+  let selected = 0
+  let isOpen = false
+  // Numéro de l'ouverture en cours, rappelé au main à la fermeture.
+  let openId = 0
+
+  const select = (index: number): void => {
+    if (results.length === 0) return
+    // On repart de l'autre bout de la liste après le dernier résultat.
+    const next = ((index % results.length) + results.length) % results.length
+    list.children[selected]?.classList.remove('is-selected')
+    selected = next
+    const row = list.children[selected]
+    row?.classList.add('is-selected')
+    row?.scrollIntoView({ block: 'nearest' })
+    input.setAttribute('aria-activedescendant', row?.id ?? '')
+  }
+
+  // Recalcule la liste pour le texte saisi. keepSelection : l'état des onglets
+  // a changé (titre chargé…), le résultat choisi ne doit pas bouger.
+  const update = (keepSelection: boolean): void => {
+    results = buildResults(input.value, tabsState)
+    list.replaceChildren(...results.map(renderResult))
+    list.classList.toggle('is-empty', results.length === 0)
+    selected = keepSelection ? Math.min(selected, results.length - 1) : 0
+    if (!keepSelection) list.scrollTop = 0
+    select(selected)
+  }
+
+  const open = (request: Extract<PaletteRequest, { type: 'open' }>): void => {
+    isOpen = true
+    openId = request.openId
+    const active = tabsState.tabs.find(({ id }) => id === tabsState.activeTabId)
+    input.value = request.mode === 'address' ? (active?.url ?? '') : ''
+    input.placeholder = PLACEHOLDERS[request.mode]
+    update(false)
+    // L'animation d'ouverture repart du début, même si la palette était déjà ouverte.
+    // (Lire la taille force le navigateur à prendre en compte le retrait de la classe.)
+    root.classList.remove('is-open')
+    root.getBoundingClientRect()
+    root.classList.add('is-open')
+    input.focus()
+    input.select()
+  }
+
+  // La palette s'efface tout de suite. Le main n'est prévenu (et ne la masque)
+  // qu'après deux images : l'image gardée par la vue masquée est ainsi vide, et
+  // l'ancien contenu ne réapparaît pas à la prochaine ouverture.
+  const close = (): void => {
+    if (!isOpen) return
+    isOpen = false
+    root.classList.remove('is-open')
+    input.value = ''
+    results = []
+    list.replaceChildren()
+    const closingId = openId
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        // Rouverte entre-temps : on ne la ferme pas.
+        if (!isOpen) palette.close(closingId)
+      })
+    })
+  }
+
+  // La palette se ferme d'abord, puis la commande part : le main peut ainsi la
+  // rouvrir tout de suite (« Nouvel onglet » ouvre un onglet vide et la palette).
+  const run = (result: PaletteResult | undefined, inNewTab: boolean): void => {
+    if (!result) return
+    close()
+    const { action } = result
+    switch (action.type) {
+      case 'command':
+        commands.run(action.id)
+        break
+      case 'tab':
+        commands.run('tab.activate', action.tabId)
+        break
+      case 'url':
+        if (inNewTab) commands.run('tab.new', action.url)
+        else commands.run('navigation.go', action.url)
+        break
+    }
+  }
+
+  input.addEventListener('input', () => {
+    update(false)
+  })
+
+  input.addEventListener('keydown', (event) => {
+    switch (event.key) {
+      case 'ArrowDown':
+        select(selected + 1)
+        break
+      case 'ArrowUp':
+        select(selected - 1)
+        break
+      case 'Tab':
+        select(selected + (event.shiftKey ? -1 : 1))
+        break
+      case 'Enter':
+        run(results[selected], event.altKey)
+        break
+      case 'Escape':
+        close()
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+  })
+
+  // Souris : survol pour choisir, clic pour lancer. Le clavier reste dans le champ.
+  list.addEventListener('mousemove', (event) => {
+    if (!(event.target instanceof Element)) return
+    const index = event.target.closest<HTMLElement>('.palette-result')?.dataset['index']
+    if (index !== undefined && Number(index) !== selected) select(Number(index))
+  })
+  list.addEventListener('mousedown', (event) => {
+    event.preventDefault()
+  })
+  list.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return
+    const index = event.target.closest<HTMLElement>('.palette-result')?.dataset['index']
+    if (index !== undefined) run(results[Number(index)], event.altKey)
+  })
+
+  // Un clic à côté du panneau ferme la palette.
+  root.addEventListener('mousedown', (event) => {
+    if (event.target instanceof Node && !panel.contains(event.target)) close()
+  })
+
+  palette.onRequest((request) => {
+    if (request.type === 'open') open(request)
+    else close()
+  })
+
+  const onTabsChange = (state: TabsState): void => {
+    tabsState = state
+    if (isOpen) update(true)
+  }
+  tabs.onStateChange(onTabsChange)
+  void tabs.getState().then(onTabsChange)
+}
+
+setupPalette()
