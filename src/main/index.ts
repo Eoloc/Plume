@@ -2,6 +2,9 @@ import { join } from 'node:path'
 import { app, BrowserWindow, nativeTheme } from 'electron'
 import { APP_NAME } from '../shared/app'
 import { registerCommands, watchShortcuts } from './commands'
+import { loadInterfacePage } from './interface-page'
+import { registerInterface } from './ipc-guard'
+import { attachPalette, registerPalette } from './palette'
 import { attachTabs, registerTabs } from './tabs'
 import { setupWebSession } from './web-session'
 import { registerWindowControls, watchWindowState } from './window-controls'
@@ -11,10 +14,10 @@ import { registerWindowControls, watchWindowState } from './window-controls'
 const BACKGROUND_COLOR = { dark: '#16161a', light: '#f7f7f8' }
 
 // Hors version installée, F12 ouvre les outils de développement de l'interface
-// dans une fenêtre séparée : la console permet d'essayer l'API window.plume.
+// (ou de la palette, si elle est ouverte) dans une fenêtre séparée : la console
+// permet d'essayer l'API window.plume.
 // Ce n'est pas une fonctionnalité de Plume, juste une aide au développement.
-function watchDevToolsKey(window: BrowserWindow): void {
-  const { webContents } = window
+function watchDevToolsKey(webContents: Electron.WebContents): void {
   webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown' || input.key !== 'F12') return
     event.preventDefault()
@@ -46,33 +49,37 @@ function createWindow(): void {
     }
   })
 
+  registerInterface(window, window.webContents)
   watchWindowState(window)
-  // Les raccourcis du registre de commandes marchent dans l'interface comme dans les pages.
+  // Les raccourcis du registre de commandes marchent dans l'interface et la
+  // palette comme dans les pages.
   attachTabs(window, (webContents) => {
     watchShortcuts(window, webContents)
   })
+  const palette = attachPalette(window)
+  watchShortcuts(window, palette.webContents)
+  // La fenêtre s'ouvre sans onglet : la palette attend la première adresse.
+  palette.open('search')
 
   // On n'affiche la fenêtre qu'une fois le contenu prêt : pas d'écran blanc.
   window.once('ready-to-show', () => {
     window.show()
+    palette.refocus()
   })
 
-  // En dev, electron-vite sert le renderer avec rechargement à chaud ;
-  // en production, on charge le fichier HTML compilé.
-  if (!app.isPackaged) watchDevToolsKey(window)
-
-  const devServerUrl = process.env['ELECTRON_RENDERER_URL']
-  if (!app.isPackaged && devServerUrl) {
-    void window.loadURL(devServerUrl)
-  } else {
-    void window.loadFile(join(__dirname, '../renderer/index.html'))
+  if (!app.isPackaged) {
+    watchDevToolsKey(window.webContents)
+    watchDevToolsKey(palette.webContents)
   }
+
+  loadInterfacePage(window.webContents, 'index.html')
 }
 
 void app.whenReady().then(() => {
   setupWebSession()
   registerWindowControls()
   registerTabs()
+  registerPalette()
   registerCommands()
   createWindow()
 

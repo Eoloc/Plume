@@ -2,7 +2,7 @@
 // de l'interface. Doivent rester alignées avec les variables de tokens.css :
 // --titlebar-height, --sidebar-width, --content-inset et --content-radius.
 
-// Hauteur de la barre du haut (barre de titre + barre d'adresse).
+// Hauteur de la barre du haut (barre de titre, navigation et adresse).
 export const TITLEBAR_HEIGHT = 40
 
 // Largeur de la barre d'onglets verticale, à gauche de la page.
