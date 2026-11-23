@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, nativeTheme } from 'electron'
 import { APP_NAME } from '../shared/app'
+import { registerWindowControls, watchWindowState } from './window-controls'
 
 // Couleurs de fond affichées avant le premier rendu du renderer : elles évitent
 // le flash blanc au démarrage. Doivent rester alignées avec --color-bg (tokens.css).
@@ -17,7 +18,10 @@ function createWindow(): void {
       ? BACKGROUND_COLOR.dark
       : BACKGROUND_COLOR.light,
     show: false,
-    autoHideMenuBar: true,
+    // Fenêtre sans bordure système : la barre de titre et ses boutons sont
+    // dessinés par l'interface. Windows garde le redimensionnement par les bords
+    // et l'ancrage (glisser vers un bord de l'écran, Win+flèches, Win+Z).
+    frame: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -25,6 +29,8 @@ function createWindow(): void {
       sandbox: true
     }
   })
+
+  watchWindowState(window)
 
   // On n'affiche la fenêtre qu'une fois le contenu prêt : pas d'écran blanc.
   window.once('ready-to-show', () => {
@@ -42,6 +48,7 @@ function createWindow(): void {
 }
 
 void app.whenReady().then(() => {
+  registerWindowControls()
   createWindow()
 
   // Comportement macOS (sans effet sous Windows) : recréer une fenêtre au clic sur l'icône du dock.
