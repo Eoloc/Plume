@@ -9,6 +9,13 @@
   --color-text-muted: #8b8b94;
   --color-control-hover: rgb(255 255 255 / 8%);
   --color-control-pressed: rgb(255 255 255 / 5%);
+  /* Fond de la zone de page, visible tant qu'aucune page n'est ouverte. */
+  --color-surface: #1e1e23;
+  /* Barre d'adresse */
+  --color-field-bg: rgb(255 255 255 / 6%);
+  --color-field-bg-hover: rgb(255 255 255 / 9%);
+  --color-field-bg-focus: #1e1e23;
+  --color-focus-ring: rgb(255 255 255 / 22%);
   /* Rouge du bouton fermer, identique à celui de Windows 11 dans les deux thèmes. */
   --color-close-hover: #c42b1c;
   --color-close-pressed: #c83c30;
@@ -20,15 +27,32 @@
   --font-family-icons: 'Segoe Fluent Icons', 'Segoe MDL2 Assets';
   --font-size-base: 14px;
   --font-size-small: 12px;
+  --font-size-address: 13px;
   --font-size-icon: 10px;
+  --font-size-icon-navigation: 12px;
 
   /* Espacements */
+  --space-1: 4px;
+  --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
 
-  /* Barre de titre : boutons aux dimensions des boutons natifs de Windows 11. */
+  /* Rayons */
+  --radius-control: 6px;
+
+  /* Barre de titre : boutons aux dimensions des boutons natifs de Windows 11.
+     --titlebar-height doit rester égale à TITLEBAR_HEIGHT (src/shared/layout.ts). */
   --titlebar-height: 40px;
   --window-control-width: 46px;
+
+  /* Navigation */
+  --navigation-button-size: 28px;
+  --address-bar-height: 28px;
+  --address-bar-max-width: 720px;
+
+  /* Zone de page : doivent rester égales à CONTENT_INSET et CONTENT_RADIUS (src/shared/layout.ts). */
+  --content-inset: 8px;
+  --content-radius: 8px;
 
   /* Durées */
   --duration-fast: 120ms;
@@ -41,5 +65,10 @@
     --color-text-muted: #75757e;
     --color-control-hover: rgb(0 0 0 / 6%);
     --color-control-pressed: rgb(0 0 0 / 4%);
+    --color-surface: #ffffff;
+    --color-field-bg: rgb(0 0 0 / 5%);
+    --color-field-bg-hover: rgb(0 0 0 / 7%);
+    --color-field-bg-focus: #ffffff;
+    --color-focus-ring: rgb(0 0 0 / 18%);
   }
 }
