@@ -6,15 +6,40 @@
   /* Couleurs — thème sombre par défaut */
   --color-bg: #16161a;
   --color-text: #e8e8ec;
+  --color-text-muted: #8b8b94;
+  --color-control-hover: rgb(255 255 255 / 8%);
+  --color-control-pressed: rgb(255 255 255 / 5%);
+  /* Rouge du bouton fermer, identique à celui de Windows 11 dans les deux thèmes. */
+  --color-close-hover: #c42b1c;
+  --color-close-pressed: #c83c30;
+  --color-close-text: #ffffff;
 
   /* Typographie */
   --font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  /* Police d'icônes de Windows 11 (repli sur celle de Windows 10). */
+  --font-family-icons: 'Segoe Fluent Icons', 'Segoe MDL2 Assets';
   --font-size-base: 14px;
+  --font-size-small: 12px;
+  --font-size-icon: 10px;
+
+  /* Espacements */
+  --space-3: 12px;
+  --space-4: 16px;
+
+  /* Barre de titre : boutons aux dimensions des boutons natifs de Windows 11. */
+  --titlebar-height: 40px;
+  --window-control-width: 46px;
+
+  /* Durées */
+  --duration-fast: 120ms;
 }
 
 @media (prefers-color-scheme: light) {
   :root {
     --color-bg: #f7f7f8;
     --color-text: #1c1c21;
+    --color-text-muted: #75757e;
+    --color-control-hover: rgb(0 0 0 / 6%);
+    --color-control-pressed: rgb(0 0 0 / 4%);
   }
 }
