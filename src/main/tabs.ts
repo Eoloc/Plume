@@ -1,8 +1,9 @@
 // Gestionnaire d'onglets : chaque fenêtre garde la liste ordonnée de ses onglets
 // et l'onglet actif. Chaque onglet a sa propre WebContentsView (sa page, son
 // historique, son process) ; seule celle de l'onglet actif est visible, placée
-// sous la barre du haut. L'interface pilote les onglets et la navigation par IPC
-// et reçoit l'état complet des onglets à chaque changement.
+// sous la barre du haut, à droite de la barre d'onglets. L'interface pilote les
+// onglets et la navigation par IPC et reçoit l'état complet des onglets à chaque
+// changement. Les raccourcis clavier des onglets sont gérés ici.
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
 import { APP_NAME } from '../shared/app'
@@ -13,9 +14,10 @@ import {
   type TabState,
   type TabsState
 } from '../shared/ipc'
-import { CONTENT_INSET, CONTENT_RADIUS, TITLEBAR_HEIGHT } from '../shared/layout'
+import { CONTENT_INSET, CONTENT_RADIUS, SIDEBAR_WIDTH, TITLEBAR_HEIGHT } from '../shared/layout'
 import { isWebUrl, resolveAddress } from './address'
 import { windowFromEvent } from './ipc-guard'
+import { isRepeatable, matchTabShortcut, type TabShortcut } from './shortcuts'
 
 const NEW_TAB_TITLE = 'Nouvel onglet'
 
@@ -59,6 +61,9 @@ class TabManager {
     window.on('resize', () => {
       for (const tab of this.tabs) this.layout(tab.view)
     })
+
+    // Raccourcis tapés pendant que l'interface a le focus (barre d'adresse…).
+    this.watchShortcuts(window.webContents)
 
     // Les pages ne sont pas détruites avec la fenêtre : on les ferme explicitement.
     window.on('closed', () => {
@@ -141,6 +146,19 @@ class TabManager {
     this.scheduleNotify()
   }
 
+  // Active l'onglet situé `offset` places plus loin (négatif : en arrière),
+  // en repartant de l'autre bout de la liste après le dernier.
+  private activateRelative(offset: number): void {
+    const count = this.tabs.length
+    if (count === 0) return
+    const index = Math.max(
+      0,
+      this.tabs.findIndex((tab) => tab.id === this.activeTabId)
+    )
+    const next = this.tabs[(((index + offset) % count) + count) % count]
+    if (next) this.activate(next.id)
+  }
+
   // Ouvre le texte saisi dans l'onglet actif, ou dans un nouvel onglet s'il n'y en a pas.
   go(input: string): void {
     const url = resolveAddress(input)
@@ -160,20 +178,56 @@ class TabManager {
     tab.view.webContents.loadURL(url).catch(() => undefined)
   }
 
-  // Place la page sous la barre du haut, avec une marge sur les autres côtés.
+  // Place la page sous la barre du haut et à droite de la barre d'onglets,
+  // avec une marge à droite et en bas.
   private layout(view: WebContentsView): void {
     const [width = 0, height = 0] = this.window.getContentSize()
     view.setBounds({
-      x: CONTENT_INSET,
+      x: SIDEBAR_WIDTH,
       y: TITLEBAR_HEIGHT,
-      width: Math.max(0, width - 2 * CONTENT_INSET),
+      width: Math.max(0, width - SIDEBAR_WIDTH - CONTENT_INSET),
       height: Math.max(0, height - TITLEBAR_HEIGHT - CONTENT_INSET)
     })
+  }
+
+  // Intercepte les raccourcis des onglets avant qu'ils n'atteignent la page ou
+  // l'interface. L'action est lancée juste après l'événement : Ctrl+W ferme
+  // ainsi la page dont il provient sans la détruire en plein traitement.
+  private watchShortcuts(webContents: Electron.WebContents): void {
+    webContents.on('before-input-event', (event, input) => {
+      const shortcut = matchTabShortcut(input)
+      if (!shortcut) return
+      // Même ignorée, une répétition est bloquée : sinon le menu par défaut
+      // d'Electron (invisible) la traiterait, et Ctrl+W fermerait la fenêtre.
+      event.preventDefault()
+      if (input.isAutoRepeat && !isRepeatable(shortcut)) return
+      setImmediate(() => {
+        if (!this.window.isDestroyed()) this.runShortcut(shortcut)
+      })
+    })
+  }
+
+  private runShortcut(shortcut: TabShortcut): void {
+    switch (shortcut) {
+      case 'new-tab':
+        this.create({ url: null, activate: true, openerId: null })
+        break
+      case 'close-tab':
+        if (this.activeTabId !== null) this.close(this.activeTabId)
+        break
+      case 'next-tab':
+        this.activateRelative(1)
+        break
+      case 'previous-tab':
+        this.activateRelative(-1)
+        break
+    }
   }
 
   // Suit les événements de la page qui modifient l'état de l'onglet.
   private watch(tab: Tab): void {
     const { webContents } = tab.view
+    this.watchShortcuts(webContents)
     const onChange = (): void => {
       if (tab.id === this.activeTabId) this.updateWindowTitle()
       this.scheduleNotify()
