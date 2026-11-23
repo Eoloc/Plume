@@ -20,29 +20,19 @@
          Les espaces libres servent de zone de glissement. -->
     <header class="titlebar" id="titlebar">
       <nav class="navigation" id="navigation" aria-label="Navigation">
+        <!-- Libellés et infobulles des boutons : tirés du registre de commandes (navigation.ts). -->
         <div class="navigation__buttons">
-          <button
-            class="navigation__button"
-            type="button"
-            data-navigation="back"
-            aria-label="Précédent"
-            title="Précédent"
-            disabled
-          ></button>
+          <button class="navigation__button" type="button" data-navigation="back" disabled></button>
           <button
             class="navigation__button"
             type="button"
             data-navigation="forward"
-            aria-label="Suivant"
-            title="Suivant"
             disabled
           ></button>
           <button
             class="navigation__button"
             type="button"
             data-navigation="reload"
-            aria-label="Recharger"
-            title="Recharger"
             disabled
           ></button>
         </div>
@@ -89,14 +79,7 @@
     <div class="workspace">
       <!-- Barre d'onglets verticale, remplie par tab-bar.ts à partir de l'état du main. -->
       <aside class="sidebar" id="sidebar" aria-label="Onglets">
-        <button
-          class="sidebar__new-tab"
-          type="button"
-          data-tab-action="new"
-          title="Nouvel onglet (Ctrl+T)"
-        >
-          Nouvel onglet
-        </button>
+        <button class="sidebar__new-tab" type="button" data-tab-action="new">Nouvel onglet</button>
         <div class="tab-list" role="tablist" aria-orientation="vertical"></div>
       </aside>
       <!-- Emplacement de la page web : la WebContentsView du main s'affiche par-dessus. -->

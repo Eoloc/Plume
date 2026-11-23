@@ -1,0 +1,47 @@
+// Raccourcis clavier, écrits comme on les lit : « Ctrl+T », « Ctrl+Shift+Tab ».
+// Le main s'en sert pour reconnaître les touches pressées, l'interface pour les
+// afficher dans les infobulles (et bientôt dans la palette).
+
+// Touches utilisables dans un raccourci : valeurs de KeyboardEvent.key, lettres
+// en majuscules. On en ajoute ici au besoin.
+type ShortcutKey =
+  'R' | 'T' | 'W' | 'Tab' | 'PageUp' | 'PageDown' | 'ArrowLeft' | 'ArrowRight' | 'F5'
+
+// Les modificateurs sont toujours écrits dans cet ordre : Ctrl, Shift, Alt.
+// Une faute de frappe (« Ctlr+T ») est donc refusée dès la compilation.
+export type Shortcut = `${'' | 'Ctrl+'}${'' | 'Shift+'}${'' | 'Alt+'}${ShortcutKey}`
+
+// Raccourci décomposé, prêt à être comparé à une touche pressée.
+export interface ParsedShortcut {
+  key: string
+  ctrl: boolean
+  shift: boolean
+  alt: boolean
+}
+
+export function parseShortcut(shortcut: Shortcut): ParsedShortcut {
+  const parts = shortcut.split('+')
+  return {
+    key: parts.at(-1) ?? '',
+    ctrl: parts.includes('Ctrl'),
+    shift: parts.includes('Shift'),
+    alt: parts.includes('Alt')
+  }
+}
+
+// Noms affichés, tels qu'ils sont imprimés sur un clavier français.
+const DISPLAY_NAMES: Readonly<Record<string, string>> = {
+  Shift: 'Maj',
+  PageUp: 'Pg Préc',
+  PageDown: 'Pg Suiv',
+  ArrowLeft: '←',
+  ArrowRight: '→'
+}
+
+// « Ctrl+Shift+Tab » devient « Ctrl+Maj+Tab ».
+export function formatShortcut(shortcut: Shortcut): string {
+  return shortcut
+    .split('+')
+    .map((part) => DISPLAY_NAMES[part] ?? part)
+    .join('+')
+}

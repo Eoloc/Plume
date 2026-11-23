@@ -1,9 +1,10 @@
 // Barre d'onglets verticale : affiche les onglets envoyés par le main (titre,
-// favicon, indicateur de chargement) et lui transmet les clics. Le main reste
-// la seule source de vérité : l'interface ne modifie jamais la liste elle-même,
-// elle attend le nouvel état.
+// favicon, indicateur de chargement) et transforme les clics en commandes du
+// registre. Le main reste la seule source de vérité : l'interface ne modifie
+// jamais la liste elle-même, elle attend le nouvel état.
 
 import type { TabId, TabState, TabsState } from '../shared/ipc'
+import { commandTitle, labelButton } from './commands'
 
 // Éléments d'un onglet, gardés d'un rendu à l'autre : on ne met à jour que ce
 // qui change, sans recréer le DOM (pas de clignotement des icônes).
@@ -37,8 +38,7 @@ function createTabItem(id: TabId): TabItem {
   close.className = 'tab__close'
   close.type = 'button'
   close.tabIndex = -1
-  close.setAttribute('aria-label', "Fermer l'onglet")
-  close.title = "Fermer l'onglet (Ctrl+W)"
+  labelButton(close, 'tab.close')
 
   root.append(icon, title, close)
   const item: TabItem = { root, favicon, title, faviconUrl: null }
@@ -68,11 +68,12 @@ function updateTabItem(item: TabItem, tab: TabState, isActive: boolean): void {
 }
 
 export function setupTabBar(sidebar: HTMLElement): void {
-  const { tabs } = window.plume
+  const { commands, tabs } = window.plume
 
   const list = sidebar.querySelector<HTMLElement>('.tab-list')
   const newTabButton = sidebar.querySelector<HTMLButtonElement>('[data-tab-action="new"]')
   if (!list || !newTabButton) throw new Error("Éléments de la barre d'onglets introuvables")
+  newTabButton.title = commandTitle('tab.new')
 
   const items = new Map<TabId, TabItem>()
   let activeTabId: TabId | null = null
@@ -125,22 +126,22 @@ export function setupTabBar(sidebar: HTMLElement): void {
     // Clic du milieu : pas de défilement automatique, l'onglet se ferme au relâchement.
     if (event.button === 1) event.preventDefault()
     if (event.button !== 0 || isOnCloseButton(event)) return
-    if (id !== activeTabId) tabs.activate(id)
+    if (id !== activeTabId) commands.run('tab.activate', id)
   })
 
   list.addEventListener('click', (event) => {
     const id = tabIdFromEvent(event)
-    if (id !== null && isOnCloseButton(event)) tabs.close(id)
+    if (id !== null && isOnCloseButton(event)) commands.run('tab.close', id)
   })
 
   // Clic du milieu sur un onglet : il se ferme.
   list.addEventListener('auxclick', (event) => {
     const id = tabIdFromEvent(event)
-    if (id !== null && event.button === 1) tabs.close(id)
+    if (id !== null && event.button === 1) commands.run('tab.close', id)
   })
 
   newTabButton.addEventListener('click', () => {
-    tabs.create()
+    commands.run('tab.new')
   })
 
   tabs.onStateChange(render)
