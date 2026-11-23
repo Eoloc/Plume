@@ -1,0 +1,17 @@
+// Chargement des pages de l'interface (src/renderer) : la fenêtre et la palette.
+
+import { join } from 'node:path'
+import { app } from 'electron'
+
+type InterfacePage = 'index.html' | 'palette.html'
+
+// En dev, electron-vite sert les pages avec rechargement à chaud ;
+// en production, on charge les fichiers HTML compilés.
+export function loadInterfacePage(webContents: Electron.WebContents, page: InterfacePage): void {
+  const devServerUrl = process.env['ELECTRON_RENDERER_URL']
+  if (!app.isPackaged && devServerUrl) {
+    void webContents.loadURL(`${devServerUrl}/${page}`)
+  } else {
+    void webContents.loadFile(join(__dirname, '../renderer', page))
+  }
+}

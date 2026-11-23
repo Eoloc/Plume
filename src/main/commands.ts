@@ -1,21 +1,28 @@
 // Actions des commandes du registre (src/shared/commands.ts). Une commande se
 // lance de deux façons, qui aboutissent toutes deux à runCommand :
 // - par son raccourci clavier, intercepté ici avant d'atteindre la page ou l'interface ;
-// - depuis l'interface, par IPC (boutons, barre d'adresse, bientôt la palette).
+// - depuis l'interface, par IPC (boutons, palette).
 
 import { ipcMain } from 'electron'
 import { COMMANDS, isCommandId, type CommandArgs, type CommandId } from '../shared/commands'
 import { IPC_CHANNELS, MAX_ADDRESS_LENGTH, type TabId } from '../shared/ipc'
-import { resolveAddress } from './address'
+import { resolveAddress } from '../shared/address'
 import { windowFromEvent } from './ipc-guard'
+import { getPalette, type Palette } from './palette'
 import { matchShortcut } from './shortcuts'
 import { getTabManager, type TabManager } from './tabs'
+
+// Ce sur quoi agissent les commandes dans une fenêtre.
+interface CommandContext {
+  tabs: TabManager
+  palette: Palette
+}
 
 interface CommandHandler<Arg> {
   // Vérifie l'argument reçu : il peut venir de l'interface, à qui le main ne
   // fait pas confiance aveuglément.
   isValidArg: (arg: unknown) => arg is Arg
-  run: (tabs: TabManager, arg: Arg) => void
+  run: (context: CommandContext, arg: Arg) => void
 }
 
 function isNothing(arg: unknown): arg is undefined {
@@ -42,65 +49,79 @@ function optional<T>(isValid: (arg: unknown) => arg is T) {
 const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   'tab.new': {
     isValidArg: optional(isAddress),
-    run: (tabs, address) => {
+    run: ({ tabs, palette }, address) => {
       const url = address === undefined ? null : resolveAddress(address)
       tabs.create({ url, activate: true, openerId: null })
+      // Un onglet vide ouvre la palette, prête pour une adresse ou une recherche.
+      if (url === null) palette.open('search')
     }
   },
   'tab.close': {
     isValidArg: optional(isTabId),
-    run: (tabs, id) => {
+    run: ({ tabs }, id) => {
       const target = id ?? tabs.getActiveTab()?.id
       if (target !== undefined) tabs.close(target)
     }
   },
   'tab.activate': {
     isValidArg: isTabId,
-    run: (tabs, id) => {
+    run: ({ tabs }, id) => {
       tabs.activate(id)
     }
   },
   'tab.next': {
     isValidArg: isNothing,
-    run: (tabs) => {
+    run: ({ tabs }) => {
       tabs.activateRelative(1)
     }
   },
   'tab.previous': {
     isValidArg: isNothing,
-    run: (tabs) => {
+    run: ({ tabs }) => {
       tabs.activateRelative(-1)
     }
   },
   'navigation.go': {
     isValidArg: isAddress,
-    run: (tabs, input) => {
+    run: ({ tabs }, input) => {
       tabs.go(input)
     }
   },
   // La navigation agit toujours sur la page de l'onglet actif.
   'navigation.back': {
     isValidArg: isNothing,
-    run: (tabs) => {
+    run: ({ tabs }) => {
       tabs.getActivePage()?.navigationHistory.goBack()
     }
   },
   'navigation.forward': {
     isValidArg: isNothing,
-    run: (tabs) => {
+    run: ({ tabs }) => {
       tabs.getActivePage()?.navigationHistory.goForward()
     }
   },
   'navigation.reload': {
     isValidArg: isNothing,
-    run: (tabs) => {
+    run: ({ tabs }) => {
       tabs.getActivePage()?.reload()
     }
   },
   'navigation.stop': {
     isValidArg: isNothing,
-    run: (tabs) => {
+    run: ({ tabs }) => {
       tabs.getActivePage()?.stop()
+    }
+  },
+  'palette.open': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('search')
+    }
+  },
+  'palette.openAddress': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('address')
     }
   }
 }
@@ -115,14 +136,16 @@ function runCommand<Id extends CommandId>(
   arg: unknown
 ): void {
   const tabs = getTabManager(window)
+  const palette = getPalette(window)
   const handler: CommandHandler<CommandArgs[Id]> = HANDLERS[id]
-  if (tabs && handler.isValidArg(arg)) handler.run(tabs, arg)
+  if (tabs && palette && handler.isValidArg(arg)) handler.run({ tabs, palette }, arg)
 }
 
 // Intercepte les raccourcis du registre avant qu'ils n'atteignent la page ou
 // l'interface : ils fonctionnent ainsi quel que soit l'endroit qui a le focus.
 // L'action est lancée juste après l'événement : Ctrl+W ferme ainsi la page dont
-// il provient sans la détruire en plein traitement.
+// il provient sans la détruire en plein traitement. Si la palette est ouverte,
+// elle garde ensuite le clavier : Ctrl+Tab change d'onglet sans la fermer.
 export function watchShortcuts(
   window: Electron.BrowserWindow,
   webContents: Electron.WebContents
@@ -135,7 +158,9 @@ export function watchShortcuts(
     event.preventDefault()
     if (input.isAutoRepeat && !COMMANDS[id].repeatable) return
     setImmediate(() => {
-      if (!window.isDestroyed()) runCommand(window, id, undefined)
+      if (window.isDestroyed()) return
+      runCommand(window, id, undefined)
+      getPalette(window)?.refocus()
     })
   })
 }

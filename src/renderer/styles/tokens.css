@@ -11,10 +11,9 @@
   --color-control-pressed: rgb(255 255 255 / 5%);
   /* Fond de la zone de page, visible tant qu'aucune page n'est ouverte. */
   --color-surface: #1e1e23;
-  /* Barre d'adresse */
+  /* Adresse de la page, dans la barre du haut */
   --color-field-bg: rgb(255 255 255 / 6%);
   --color-field-bg-hover: rgb(255 255 255 / 9%);
-  --color-field-bg-focus: #1e1e23;
   --color-focus-ring: rgb(255 255 255 / 22%);
   /* Rouge du bouton fermer, identique à celui de Windows 11 dans les deux thèmes. */
   --color-close-hover: #c42b1c;
@@ -23,6 +22,13 @@
   /* Onglet actif de la barre latérale */
   --color-tab-active: rgb(255 255 255 / 10%);
   --shadow-tab-active: none;
+  /* Palette de commandes */
+  --color-backdrop: rgb(0 0 0 / 35%);
+  --color-palette-bg: #222228;
+  --color-palette-border: rgb(255 255 255 / 8%);
+  --color-palette-selected: rgb(255 255 255 / 8%);
+  --color-kbd-bg: rgb(255 255 255 / 8%);
+  --shadow-palette: 0 16px 48px rgb(0 0 0 / 45%), 0 2px 8px rgb(0 0 0 / 30%);
 
   /* Typographie */
   --font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
@@ -34,6 +40,8 @@
   --font-size-icon: 10px;
   --font-size-icon-navigation: 12px;
   --font-size-tab: 13px;
+  --font-size-palette-input: 16px;
+  --font-size-icon-palette: 14px;
 
   /* Espacements */
   --space-1: 4px;
@@ -44,6 +52,7 @@
   /* Rayons */
   --radius-control: 6px;
   --radius-small: 4px;
+  --radius-panel: 12px;
 
   /* Barre de titre : boutons aux dimensions des boutons natifs de Windows 11.
      --titlebar-height doit rester égale à TITLEBAR_HEIGHT (src/shared/layout.ts). */
@@ -64,6 +73,16 @@
   --tab-close-size: 20px;
   --spinner-stroke: 2px;
 
+  /* Palette de commandes */
+  --palette-width: 640px;
+  --palette-offset-top: 14vh;
+  --palette-input-height: 52px;
+  --palette-row-height: 40px;
+  --palette-results-max-height: 400px;
+  /* Taille de départ du panneau à l'ouverture (il grandit jusqu'à 1). */
+  --palette-enter-scale: 0.98;
+  --kbd-size: 20px;
+
   /* Zone de page : doivent rester égales à CONTENT_INSET et CONTENT_RADIUS (src/shared/layout.ts). */
   --content-inset: 8px;
   --content-radius: 8px;
@@ -73,6 +92,8 @@
   --duration-normal: 180ms;
   /* Un tour de l'indicateur de chargement. */
   --duration-spin: 800ms;
+  /* Courbe des apparitions : départ rapide, arrivée tout en douceur. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @media (prefers-color-scheme: light) {
@@ -85,9 +106,14 @@
     --color-surface: #ffffff;
     --color-field-bg: rgb(0 0 0 / 5%);
     --color-field-bg-hover: rgb(0 0 0 / 7%);
-    --color-field-bg-focus: #ffffff;
     --color-focus-ring: rgb(0 0 0 / 18%);
     --color-tab-active: #ffffff;
     --shadow-tab-active: 0 1px 2px rgb(0 0 0 / 8%);
+    --color-backdrop: rgb(0 0 0 / 18%);
+    --color-palette-bg: #ffffff;
+    --color-palette-border: rgb(0 0 0 / 8%);
+    --color-palette-selected: rgb(0 0 0 / 5%);
+    --color-kbd-bg: rgb(0 0 0 / 6%);
+    --shadow-palette: 0 16px 48px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 8%);
   }
 }

@@ -1,0 +1,145 @@
+// Palette de commandes côté main. Elle s'affiche dans sa propre WebContentsView,
+// transparente, posée au-dessus des pages et de l'interface de la fenêtre : un
+// élément HTML de l'interface serait caché par les pages, qui sont des vues à part.
+// La vue est créée et chargée dès l'ouverture de la fenêtre puis simplement
+// affichée ou masquée : la palette apparaît sans délai.
+//
+// Le main ouvre la palette (Ctrl+K, Ctrl+L, nouvel onglet) ; c'est elle qui se
+// ferme (Échap, clic à côté, commande lancée) et qui le prévient ensuite, une
+// fois son contenu effacé : à la prochaine ouverture, l'ancien contenu ne
+// réapparaît pas, même une fraction de seconde.
+
+import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
+import { join } from 'node:path'
+import { IPC_CHANNELS, type PaletteMode, type PaletteRequest } from '../shared/ipc'
+import { loadInterfacePage } from './interface-page'
+import { registerInterface, windowFromEvent } from './ipc-guard'
+import { getTabManager } from './tabs'
+
+// Couleur de fond transparente (#RRGGBBAA) : seuls le voile et le panneau de
+// la palette sont dessinés, la page reste visible dessous.
+const TRANSPARENT = '#00000000'
+
+export class Palette {
+  private readonly window: BrowserWindow
+  private readonly view: WebContentsView
+  private isReady = false
+  // Ouverture demandée avant que la palette soit chargée (au démarrage).
+  private pendingMode: PaletteMode | null = null
+  // Numéro de la dernière ouverture (voir PaletteRequest).
+  private openId = 0
+  // Contenu affiché ; null quand la palette est fermée.
+  private mode: PaletteMode | null = null
+
+  constructor(window: BrowserWindow) {
+    this.window = window
+    // Même isolation que l'interface de la fenêtre : la palette n'a accès qu'à
+    // l'API du preload. Elle reste active masquée, pour s'afficher sans attendre.
+    this.view = new WebContentsView({
+      webPreferences: {
+        preload: join(__dirname, '../preload/index.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        backgroundThrottling: false
+      }
+    })
+    this.view.setBackgroundColor(TRANSPARENT)
+    this.view.setVisible(false)
+    this.layout()
+    window.contentView.addChildView(this.view)
+    registerInterface(window, this.view.webContents)
+
+    window.on('resize', () => {
+      this.layout()
+    })
+    // Comme les pages, la vue n'est pas détruite avec la fenêtre.
+    window.on('closed', () => {
+      this.view.webContents.close()
+    })
+
+    this.view.webContents.once('did-finish-load', () => {
+      this.isReady = true
+      if (this.pendingMode) this.open(this.pendingMode)
+    })
+    loadInterfacePage(this.view.webContents, 'palette.html')
+  }
+
+  get webContents(): Electron.WebContents {
+    return this.view.webContents
+  }
+
+  open(mode: PaletteMode): void {
+    if (!this.isReady) {
+      this.pendingMode = mode
+      return
+    }
+    this.pendingMode = null
+    this.openId += 1
+    this.mode = mode
+    // Les pages ouvertes depuis la création de la palette ont été posées
+    // au-dessus d'elle : on la remet au premier plan.
+    this.window.contentView.addChildView(this.view)
+    this.view.setVisible(true)
+    this.view.webContents.focus()
+    this.send({ type: 'open', openId: this.openId, mode })
+  }
+
+  // Raccourci de la palette : ferme la palette si elle affiche déjà ce contenu,
+  // sinon l'ouvre (ou passe de Ctrl+K à Ctrl+L).
+  toggle(mode: PaletteMode): void {
+    if (this.mode === mode) this.requestClose()
+    else this.open(mode)
+  }
+
+  // Demande à la palette de se fermer ; elle répond par close().
+  requestClose(): void {
+    if (this.mode) this.send({ type: 'close' })
+  }
+
+  // La palette s'est fermée : on la masque et le clavier revient à la page.
+  close(openId: number): void {
+    if (this.mode === null || openId !== this.openId) return
+    this.mode = null
+    this.view.setVisible(false)
+    getTabManager(this.window)?.focusActive()
+  }
+
+  // Redonne le clavier à la palette si elle est ouverte : après un raccourci
+  // (Ctrl+Tab…) qui l'aurait donné à une page, ou à l'affichage de la fenêtre.
+  refocus(): void {
+    if (this.mode || this.pendingMode) this.view.webContents.focus()
+  }
+
+  // La vue couvre toute la fenêtre : un clic à côté du panneau la ferme.
+  private layout(): void {
+    const [width = 0, height = 0] = this.window.getContentSize()
+    this.view.setBounds({ x: 0, y: 0, width, height })
+  }
+
+  private send(request: PaletteRequest): void {
+    this.view.webContents.send(IPC_CHANNELS.paletteRequest, request)
+  }
+}
+
+const palettes = new WeakMap<Electron.BrowserWindow, Palette>()
+
+// Palette d'une fenêtre, null si la fenêtre n'en a pas.
+export function getPalette(window: Electron.BrowserWindow): Palette | null {
+  return palettes.get(window) ?? null
+}
+
+// À appeler une seule fois au démarrage : le canal est commun à toutes les fenêtres.
+export function registerPalette(): void {
+  ipcMain.on(IPC_CHANNELS.paletteClose, (event, openId: unknown) => {
+    const window = windowFromEvent(event)
+    if (window && Number.isSafeInteger(openId)) getPalette(window)?.close(openId as number)
+  })
+}
+
+// Crée la palette d'une fenêtre, masquée.
+export function attachPalette(window: BrowserWindow): Palette {
+  const palette = new Palette(window)
+  palettes.set(window, palette)
+  return palette
+}

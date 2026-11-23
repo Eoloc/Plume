@@ -1,0 +1,240 @@
+/* Palette de commandes : voile sur toute la fenêtre et panneau centré en haut. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Page transparente : seuls le voile et le panneau sont dessinés, la page web
+   reste visible dessous. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-base);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.palette {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: var(--palette-offset-top) var(--space-4) var(--space-4);
+}
+
+/* Fermée : rien n'est dessiné. Le main masque la vue juste après. */
+.palette:not(.is-open) {
+  visibility: hidden;
+}
+
+.palette::before {
+  position: absolute;
+  inset: 0;
+  background: var(--color-backdrop);
+  content: '';
+}
+
+/* Animation d'ouverture : seules l'opacité et la transformation changent, ce
+   que le GPU anime à 60 images par seconde sans recalculer la mise en page. */
+.palette.is-open::before {
+  animation: palette-fade-in var(--duration-normal) var(--ease-out);
+}
+
+.palette.is-open .palette__panel {
+  animation: palette-panel-enter var(--duration-normal) var(--ease-out);
+}
+
+.palette__panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: var(--palette-width);
+  max-height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--color-palette-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-palette-bg);
+  box-shadow: var(--shadow-palette);
+}
+
+.palette__search {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--palette-input-height);
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--color-palette-border);
+}
+
+.palette__search-icon::before {
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-palette);
+  content: '\E721';
+}
+
+.palette__input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-palette-input);
+}
+
+.palette__input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.palette__results {
+  max-height: var(--palette-results-max-height);
+  padding: var(--space-2);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.palette__results.is-empty {
+  display: none;
+}
+
+.palette-result {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--palette-row-height);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-control);
+  cursor: default;
+}
+
+.palette-result.is-selected {
+  background: var(--color-palette-selected);
+}
+
+.palette-result__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--tab-icon-size);
+  height: var(--tab-icon-size);
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+}
+
+.palette-result__favicon {
+  width: var(--tab-icon-size);
+  height: var(--tab-icon-size);
+  object-fit: contain;
+}
+
+.palette-result__text {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.palette-result__title,
+.palette-result__detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.palette-result__title {
+  flex: 0 1 auto;
+}
+
+/* Lettres trouvées par la recherche. */
+.palette-result__title mark {
+  background: none;
+  color: inherit;
+  font-weight: 600;
+}
+
+.palette-result__detail {
+  flex: 1 1 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.palette-result__badge {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.palette-result__shortcut {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-1);
+}
+
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--kbd-size);
+  height: var(--kbd-size);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-small);
+  background: var(--color-kbd-bg);
+  color: var(--color-text-muted);
+  font-family: var(--font-family);
+  font-size: var(--font-size-small);
+}
+
+.palette__footer {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--color-palette-border);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.palette__footer kbd {
+  margin-right: var(--space-1);
+}
+
+@keyframes palette-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes palette-panel-enter {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--space-2))) scale(var(--palette-enter-scale));
+  }
+}
+
+/* Mouvements réduits demandés par le système : la palette apparaît sans animation. */
+@media (prefers-reduced-motion: reduce) {
+  .palette.is-open::before,
+  .palette.is-open .palette__panel {
+    animation: none;
+  }
+}
