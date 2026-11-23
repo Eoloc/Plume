@@ -10,8 +10,39 @@
     <title>Plume</title>
     <link rel="stylesheet" href="./styles/tokens.css" />
     <link rel="stylesheet" href="./styles/base.css" />
+    <link rel="stylesheet" href="./styles/titlebar.css" />
   </head>
   <body>
+    <!-- Barre de titre maison : zone de glissement + boutons de la fenêtre. -->
+    <header class="titlebar" id="titlebar">
+      <span class="titlebar__title">Plume</span>
+      <div class="window-controls">
+        <button
+          class="window-controls__button"
+          type="button"
+          tabindex="-1"
+          data-action="minimize"
+          aria-label="Réduire"
+          title="Réduire"
+        ></button>
+        <button
+          class="window-controls__button"
+          type="button"
+          tabindex="-1"
+          data-action="toggle-maximize"
+          aria-label="Agrandir"
+          title="Agrandir"
+        ></button>
+        <button
+          class="window-controls__button window-controls__button--close"
+          type="button"
+          tabindex="-1"
+          data-action="close"
+          aria-label="Fermer"
+          title="Fermer"
+        ></button>
+      </div>
+    </header>
     <div id="app"></div>
     <script type="module" src="./main.ts"></script>
   </body>

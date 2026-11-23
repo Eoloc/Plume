@@ -13,6 +13,8 @@ body {
 }
 
 body {
+  display: flex;
+  flex-direction: column;
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-family);
@@ -21,5 +23,6 @@ body {
 }
 
 #app {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
 }
