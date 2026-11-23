@@ -20,6 +20,9 @@
   --color-close-hover: #c42b1c;
   --color-close-pressed: #c83c30;
   --color-close-text: #ffffff;
+  /* Onglet actif de la barre latérale */
+  --color-tab-active: rgb(255 255 255 / 10%);
+  --shadow-tab-active: none;
 
   /* Typographie */
   --font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
@@ -30,6 +33,7 @@
   --font-size-address: 13px;
   --font-size-icon: 10px;
   --font-size-icon-navigation: 12px;
+  --font-size-tab: 13px;
 
   /* Espacements */
   --space-1: 4px;
@@ -39,6 +43,7 @@
 
   /* Rayons */
   --radius-control: 6px;
+  --radius-small: 4px;
 
   /* Barre de titre : boutons aux dimensions des boutons natifs de Windows 11.
      --titlebar-height doit rester égale à TITLEBAR_HEIGHT (src/shared/layout.ts). */
@@ -50,12 +55,24 @@
   --address-bar-height: 28px;
   --address-bar-max-width: 720px;
 
+  /* Barre d'onglets verticale.
+     --sidebar-width doit rester égale à SIDEBAR_WIDTH (src/shared/layout.ts). */
+  --sidebar-width: 240px;
+  --tab-height: 32px;
+  --tab-gap: 2px;
+  --tab-icon-size: 16px;
+  --tab-close-size: 20px;
+  --spinner-stroke: 2px;
+
   /* Zone de page : doivent rester égales à CONTENT_INSET et CONTENT_RADIUS (src/shared/layout.ts). */
   --content-inset: 8px;
   --content-radius: 8px;
 
   /* Durées */
   --duration-fast: 120ms;
+  --duration-normal: 180ms;
+  /* Un tour de l'indicateur de chargement. */
+  --duration-spin: 800ms;
 }
 
 @media (prefers-color-scheme: light) {
@@ -70,5 +87,7 @@
     --color-field-bg-hover: rgb(0 0 0 / 7%);
     --color-field-bg-focus: #ffffff;
     --color-focus-ring: rgb(0 0 0 / 18%);
+    --color-tab-active: #ffffff;
+    --shadow-tab-active: 0 1px 2px rgb(0 0 0 / 8%);
   }
 }
