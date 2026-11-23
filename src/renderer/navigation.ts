@@ -1,11 +1,12 @@
 // Navigation : boutons précédent / suivant / recharger et barre d'adresse.
-// Les actions partent vers le main, qui pilote la page de l'onglet actif ;
-// l'état des onglets revient pour mettre l'interface à jour.
+// Chaque action est une commande du registre, exécutée par le main sur la page
+// de l'onglet actif ; l'état des onglets revient pour mettre l'interface à jour.
 
 import type { TabId, TabsState } from '../shared/ipc'
+import { labelButton } from './commands'
 
 export function setupNavigation(container: HTMLElement): void {
-  const { navigation, tabs } = window.plume
+  const { commands, tabs } = window.plume
 
   const form = container.querySelector<HTMLFormElement>('.address-bar')
   const input = container.querySelector<HTMLInputElement>('.address-bar__input')
@@ -15,6 +16,9 @@ export function setupNavigation(container: HTMLElement): void {
   if (!form || !input || !backButton || !forwardButton || !reloadButton) {
     throw new Error('Éléments de navigation introuvables')
   }
+  labelButton(backButton, 'navigation.back')
+  labelButton(forwardButton, 'navigation.forward')
+  labelButton(reloadButton, 'navigation.reload')
 
   // Adresse de la page affichée, et vrai quand l'utilisateur est en train de
   // modifier le champ : on ne remplace alors pas son texte.
@@ -53,27 +57,24 @@ export function setupNavigation(container: HTMLElement): void {
     reloadButton.disabled = currentUrl === ''
     // Pendant le chargement, recharger devient arrêter (le CSS change l'icône).
     reloadButton.classList.toggle('is-loading', isLoading)
-    const reloadLabel = isLoading ? 'Arrêter' : 'Recharger'
-    reloadButton.setAttribute('aria-label', reloadLabel)
-    reloadButton.title = reloadLabel
+    labelButton(reloadButton, isLoading ? 'navigation.stop' : 'navigation.reload')
   }
 
   backButton.addEventListener('click', () => {
-    navigation.back()
+    commands.run('navigation.back')
   })
   forwardButton.addEventListener('click', () => {
-    navigation.forward()
+    commands.run('navigation.forward')
   })
   reloadButton.addEventListener('click', () => {
-    if (isLoading) navigation.stop()
-    else navigation.reload()
+    commands.run(isLoading ? 'navigation.stop' : 'navigation.reload')
   })
 
   form.addEventListener('submit', (event) => {
     event.preventDefault()
     if (input.value.trim() === '') return
     isEditing = false
-    navigation.go(input.value)
+    commands.run('navigation.go', input.value)
   })
 
   input.addEventListener('input', () => {

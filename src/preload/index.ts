@@ -40,33 +40,13 @@ const api: PlumeApi = {
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.windowGetState) as Promise<WindowState>,
     onStateChange: (listener) => subscribe(IPC_CHANNELS.windowStateChanged, listener)
   },
-  navigation: {
-    go: (input) => {
-      ipcRenderer.send(IPC_CHANNELS.navigationGo, input)
-    },
-    back: () => {
-      ipcRenderer.send(IPC_CHANNELS.navigationBack)
-    },
-    forward: () => {
-      ipcRenderer.send(IPC_CHANNELS.navigationForward)
-    },
-    reload: () => {
-      ipcRenderer.send(IPC_CHANNELS.navigationReload)
-    },
-    stop: () => {
-      ipcRenderer.send(IPC_CHANNELS.navigationStop)
+  commands: {
+    // L'identifiant et l'argument sont vérifiés par le main avant d'agir.
+    run: (id, ...args) => {
+      ipcRenderer.send(IPC_CHANNELS.commandsRun, id, ...args)
     }
   },
   tabs: {
-    create: (input) => {
-      ipcRenderer.send(IPC_CHANNELS.tabsCreate, input)
-    },
-    close: (id) => {
-      ipcRenderer.send(IPC_CHANNELS.tabsClose, id)
-    },
-    activate: (id) => {
-      ipcRenderer.send(IPC_CHANNELS.tabsActivate, id)
-    },
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.tabsGetState) as Promise<TabsState>,
     onStateChange: (listener) => subscribe(IPC_CHANNELS.tabsStateChanged, listener)
   }

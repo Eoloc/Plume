@@ -1,27 +1,32 @@
-// Raccourcis clavier des onglets. Le main les intercepte avant qu'ils
-// n'atteignent la page ou l'interface : ils fonctionnent donc quel que soit
-// l'endroit qui a le focus (page web, barre d'adresse…).
+// Reconnaît, parmi les touches pressées, les raccourcis déclarés dans le
+// registre de commandes (src/shared/commands.ts).
 
 import type { Input } from 'electron'
+import { COMMANDS, type CommandId } from '../shared/commands'
+import { parseShortcut, type ParsedShortcut } from '../shared/shortcuts'
 
-export type TabShortcut = 'new-tab' | 'close-tab' | 'next-tab' | 'previous-tab'
-
-// Renvoie le raccourci correspondant à la touche pressée, ou null.
-// On compare le caractère produit et non la touche physique : Ctrl+W reste
-// Ctrl+W sur un clavier AZERTY. AltGr (Ctrl+Alt sous Windows) est ignoré.
-export function matchTabShortcut(input: Input): TabShortcut | null {
-  if (input.type !== 'keyDown' || !input.control || input.alt || input.meta) return null
-  const key = input.key.toLowerCase()
-
-  if (key === 'tab') return input.shift ? 'previous-tab' : 'next-tab'
-  if (input.shift) return null
-  if (key === 't') return 'new-tab'
-  if (key === 'w') return 'close-tab'
-  return null
+interface Binding extends ParsedShortcut {
+  commandId: CommandId
 }
 
-// Raccourcis qui se répètent quand on maintient la touche : Ctrl+Tab fait
-// défiler les onglets, mais Ctrl+T ou Ctrl+W maintenu n'agit qu'une fois.
-export function isRepeatable(shortcut: TabShortcut): boolean {
-  return shortcut === 'next-tab' || shortcut === 'previous-tab'
+// Tous les raccourcis du registre, décomposés une fois pour toutes au démarrage.
+const BINDINGS: readonly Binding[] = Object.entries(COMMANDS).flatMap(([id, { shortcuts }]) =>
+  shortcuts.map((shortcut) => ({ ...parseShortcut(shortcut), commandId: id as CommandId }))
+)
+
+// Renvoie la commande dont le raccourci correspond à la touche pressée, ou null.
+// On compare le caractère produit et non la touche physique : Ctrl+W reste
+// Ctrl+W sur un clavier AZERTY. Les modificateurs doivent correspondre
+// exactement : AltGr (Ctrl+Alt sous Windows) ne déclenche donc pas Ctrl+…
+export function matchShortcut(input: Input): CommandId | null {
+  if (input.type !== 'keyDown' || input.meta) return null
+  const key = input.key.toLowerCase()
+  const binding = BINDINGS.find(
+    (candidate) =>
+      candidate.key.toLowerCase() === key &&
+      candidate.ctrl === input.control &&
+      candidate.shift === input.shift &&
+      candidate.alt === input.alt
+  )
+  return binding?.commandId ?? null
 }
