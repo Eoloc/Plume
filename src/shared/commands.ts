@@ -1,6 +1,6 @@
 // Registre des commandes : toute action de Plume est une commande, déclarée ici
 // une seule fois avec son libellé, ses mots-clés et ses raccourcis. L'interface
-// lit ce registre pour ses infobulles (et bientôt la palette) ; le main y associe
+// lit ce registre pour ses infobulles et la palette ; le main y associe
 // l'action de chaque commande (src/main/commands.ts) et intercepte ses raccourcis.
 // Ajouter une fonctionnalité = ajouter une commande ici, puis son action côté main.
 
@@ -23,6 +23,10 @@ export interface CommandArgs {
   'navigation.forward': undefined
   'navigation.reload': undefined
   'navigation.stop': undefined
+  // Ouvre la palette, ou la ferme si elle est déjà ouverte.
+  'palette.open': undefined
+  // Ouvre la palette avec l'adresse de la page, prête à être modifiée.
+  'palette.openAddress': undefined
 }
 
 export type CommandId = keyof CommandArgs
@@ -44,6 +48,10 @@ export interface CommandInfo {
   // Vrai si maintenir le raccourci répète la commande (Ctrl+Tab fait défiler
   // les onglets) ; sinon elle n'agit qu'une fois (Ctrl+W ne ferme qu'un onglet).
   repeatable?: boolean
+  // Vrai si la commande n'est pas proposée telle quelle dans la palette : elle
+  // attend un argument (la palette la propose alors sous une autre forme, comme
+  // un onglet ou une adresse) ou n'a pas de sens depuis la palette elle-même.
+  hiddenInPalette?: boolean
 }
 
 export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
@@ -60,7 +68,8 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'tab.activate': {
     label: "Aller à l'onglet",
     keywords: ['changer', 'afficher', 'tab'],
-    shortcuts: []
+    shortcuts: [],
+    hiddenInPalette: true
   },
   'tab.next': {
     label: 'Onglet suivant',
@@ -77,7 +86,8 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'navigation.go': {
     label: 'Ouvrir une adresse ou rechercher',
     keywords: ['aller', 'naviguer', 'url', 'recherche', 'site'],
-    shortcuts: []
+    shortcuts: [],
+    hiddenInPalette: true
   },
   'navigation.back': {
     label: 'Page précédente',
@@ -98,6 +108,18 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     label: 'Arrêter le chargement',
     keywords: ['stop', 'annuler'],
     shortcuts: []
+  },
+  'palette.open': {
+    label: 'Palette de commandes',
+    keywords: ['rechercher', 'commande', 'aller'],
+    shortcuts: ['Ctrl+K'],
+    hiddenInPalette: true
+  },
+  'palette.openAddress': {
+    label: "Modifier l'adresse",
+    keywords: ['url', 'barre', 'adresse'],
+    shortcuts: ['Ctrl+L'],
+    hiddenInPalette: true
   }
 }
 

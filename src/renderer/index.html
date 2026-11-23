@@ -16,7 +16,7 @@
     <link rel="stylesheet" href="./styles/tab-bar.css" />
   </head>
   <body>
-    <!-- Barre du haut : navigation, barre d'adresse et boutons de la fenêtre.
+    <!-- Barre du haut : navigation, adresse de la page et boutons de la fenêtre.
          Les espaces libres servent de zone de glissement. -->
     <header class="titlebar" id="titlebar">
       <nav class="navigation" id="navigation" aria-label="Navigation">
@@ -36,18 +36,10 @@
             disabled
           ></button>
         </div>
-        <form class="address-bar" role="search">
-          <input
-            class="address-bar__input"
-            type="text"
-            name="address"
-            placeholder="Rechercher ou saisir une adresse"
-            aria-label="Barre d'adresse"
-            autocomplete="off"
-            spellcheck="false"
-            autofocus
-          />
-        </form>
+        <!-- Adresse de la page : un clic ouvre la palette (Ctrl+L), qui sert de barre d'adresse. -->
+        <button class="address-bar" type="button">
+          <span class="address-bar__text"></span>
+        </button>
       </nav>
       <div class="window-controls">
         <button
@@ -82,7 +74,8 @@
         <button class="sidebar__new-tab" type="button" data-tab-action="new">Nouvel onglet</button>
         <div class="tab-list" role="tablist" aria-orientation="vertical"></div>
       </aside>
-      <!-- Emplacement de la page web : la WebContentsView du main s'affiche par-dessus. -->
+      <!-- Emplacement de la page web : la WebContentsView du main s'affiche par-dessus.
+           La palette de commandes a sa propre page (palette.html), posée sur toute la fenêtre. -->
       <div id="app"></div>
     </div>
     <script type="module" src="./main.ts"></script>

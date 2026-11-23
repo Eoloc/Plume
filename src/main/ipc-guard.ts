@@ -1,15 +1,42 @@
-// Vérification de l'émetteur des messages IPC reçus par le main.
+// Interfaces de Plume et vérification de l'émetteur des messages IPC reçus par le main.
+// Une fenêtre a deux interfaces : celle de la fenêtre (barre de titre, onglets)
+// et la palette de commandes, affichée dans sa propre vue au-dessus des pages.
+// Seules ces interfaces, déclarées ici, peuvent piloter le main ; les pages web jamais.
 
-import { BrowserWindow, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
 
-// Retrouve la fenêtre dont l'interface a envoyé le message. Seul le document
-// principal de l'interface est accepté : ni un sous-cadre (iframe), ni une page
+// Fenêtre à laquelle appartient chaque interface.
+const interfaceWindows = new WeakMap<Electron.WebContents, Electron.BrowserWindow>()
+// Interfaces de chaque fenêtre, qui reçoivent l'état des onglets.
+const windowInterfaces = new WeakMap<Electron.BrowserWindow, Electron.WebContents[]>()
+
+// Déclare une interface de Plume, chargée par le preload, dans une fenêtre.
+export function registerInterface(
+  window: Electron.BrowserWindow,
+  webContents: Electron.WebContents
+): void {
+  interfaceWindows.set(webContents, window)
+  windowInterfaces.set(window, [...(windowInterfaces.get(window) ?? []), webContents])
+}
+
+// Envoie un message à toutes les interfaces d'une fenêtre.
+export function sendToInterfaces(
+  window: Electron.BrowserWindow,
+  channel: string,
+  value: unknown
+): void {
+  for (const webContents of windowInterfaces.get(window) ?? []) {
+    if (!webContents.isDestroyed()) webContents.send(channel, value)
+  }
+}
+
+// Retrouve la fenêtre dont une interface a envoyé le message. Seul le document
+// principal d'une interface est accepté : ni un sous-cadre (iframe), ni une page
 // web affichée dans la fenêtre ne peuvent la piloter.
-// (Type Electron.BrowserWindow : c'est celui que renvoie fromWebContents.)
 export function windowFromEvent(
   event: IpcMainEvent | IpcMainInvokeEvent
 ): Electron.BrowserWindow | null {
   if (event.senderFrame !== event.sender.mainFrame) return null
-  const window = BrowserWindow.fromWebContents(event.sender)
-  return window?.webContents === event.sender ? window : null
+  const window = interfaceWindows.get(event.sender)
+  return window && !window.isDestroyed() ? window : null
 }

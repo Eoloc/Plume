@@ -3,14 +3,15 @@
 // historique, son process) ; seule celle de l'onglet actif est visible, placée
 // sous la barre du haut, à droite de la barre d'onglets. Les commandes du
 // registre (src/main/commands.ts) pilotent les onglets et la navigation ;
-// l'interface reçoit l'état complet des onglets à chaque changement.
+// les interfaces (fenêtre et palette) reçoivent l'état complet des onglets à
+// chaque changement.
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
 import { APP_NAME } from '../shared/app'
 import { IPC_CHANNELS, type TabId, type TabState, type TabsState } from '../shared/ipc'
 import { CONTENT_INSET, CONTENT_RADIUS, SIDEBAR_WIDTH, TITLEBAR_HEIGHT } from '../shared/layout'
-import { isWebUrl, resolveAddress } from './address'
-import { windowFromEvent } from './ipc-guard'
+import { isWebUrl, resolveAddress } from '../shared/address'
+import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 
 const NEW_TAB_TITLE = 'Nouvel onglet'
 
@@ -61,7 +62,7 @@ export class TabManager {
       for (const tab of this.tabs) this.layout(tab.view)
     })
 
-    // Interface de la fenêtre (barre d'adresse…).
+    // Interface de la fenêtre (barre de titre, onglets…).
     onWebContents(window.webContents)
 
     // Les pages ne sont pas détruites avec la fenêtre : on les ferme explicitement.
@@ -142,12 +143,17 @@ export class TabManager {
     tab.view.setVisible(tab.hasPage)
     if (previous && previous !== tab) previous.view.setVisible(false)
 
-    // Le clavier va à la page ; pour un onglet vide, à l'interface (barre d'adresse).
-    if (tab.hasPage) tab.view.webContents.focus()
-    else this.window.webContents.focus()
-
+    this.focusActive()
     this.updateWindowTitle()
     this.scheduleNotify()
+  }
+
+  // Donne le clavier à la page de l'onglet actif ; pour un onglet vide ou sans
+  // onglet, à l'interface de la fenêtre.
+  focusActive(): void {
+    const tab = this.getActiveTab()
+    if (tab?.hasPage) tab.view.webContents.focus()
+    else this.window.webContents.focus()
   }
 
   // Active l'onglet situé `offset` places plus loin (négatif : en arrière),
@@ -234,7 +240,7 @@ export class TabManager {
     this.window.setTitle(tab?.hasPage ? `${getTabState(tab).title} — ${APP_NAME}` : APP_NAME)
   }
 
-  // Envoie l'état à l'interface. Une page déclenche souvent plusieurs événements
+  // Envoie l'état aux interfaces. Une page déclenche souvent plusieurs événements
   // d'affilée (début de chargement, navigation, titre…) : on les regroupe en un
   // seul message, envoyé juste après.
   private scheduleNotify(): void {
@@ -243,7 +249,7 @@ export class TabManager {
     setImmediate(() => {
       this.isNotifyScheduled = false
       if (this.window.isDestroyed()) return
-      this.window.webContents.send(IPC_CHANNELS.tabsStateChanged, this.getState())
+      sendToInterfaces(this.window, IPC_CHANNELS.tabsStateChanged, this.getState())
     })
   }
 }

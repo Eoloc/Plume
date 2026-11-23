@@ -1,11 +1,11 @@
 // Raccourcis clavier, écrits comme on les lit : « Ctrl+T », « Ctrl+Shift+Tab ».
 // Le main s'en sert pour reconnaître les touches pressées, l'interface pour les
-// afficher dans les infobulles (et bientôt dans la palette).
+// afficher dans les infobulles et la palette.
 
 // Touches utilisables dans un raccourci : valeurs de KeyboardEvent.key, lettres
 // en majuscules. On en ajoute ici au besoin.
 type ShortcutKey =
-  'R' | 'T' | 'W' | 'Tab' | 'PageUp' | 'PageDown' | 'ArrowLeft' | 'ArrowRight' | 'F5'
+  'K' | 'L' | 'R' | 'T' | 'W' | 'Tab' | 'PageUp' | 'PageDown' | 'ArrowLeft' | 'ArrowRight' | 'F5'
 
 // Les modificateurs sont toujours écrits dans cet ordre : Ctrl, Shift, Alt.
 // Une faute de frappe (« Ctlr+T ») est donc refusée dès la compilation.
