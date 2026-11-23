@@ -1,0 +1,208 @@
+/* Barre d'onglets verticale, à gauche de la page. */
+
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: var(--space-1);
+  /* Même largeur que celle réservée par le main (SIDEBAR_WIDTH) : la page
+     commence exactement à son bord droit. */
+  width: var(--sidebar-width);
+  padding: 0 var(--space-2) var(--content-inset) var(--content-inset);
+  user-select: none;
+}
+
+/* Bouton « Nouvel onglet » et onglets partagent la même forme. */
+.sidebar__new-tab,
+.tab {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--tab-height);
+  padding: 0 var(--space-1) 0 var(--space-2);
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  font-size: var(--font-size-tab);
+  transition:
+    background-color var(--duration-fast) ease-out,
+    box-shadow var(--duration-fast) ease-out;
+}
+
+.sidebar__new-tab {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-family);
+  text-align: left;
+}
+
+.sidebar__new-tab::before {
+  display: grid;
+  place-items: center;
+  width: var(--tab-icon-size);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+  content: '\E710';
+}
+
+.sidebar__new-tab:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.sidebar__new-tab:active {
+  background: var(--color-control-pressed);
+}
+
+.sidebar__new-tab:focus-visible {
+  outline: 1px solid var(--color-focus-ring);
+}
+
+/* Liste des onglets : elle défile quand ils ne tiennent plus en hauteur. */
+.tab-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--tab-gap);
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.tab {
+  cursor: default;
+  animation: tab-enter var(--duration-normal) ease-out;
+}
+
+.tab:hover {
+  background: var(--color-control-hover);
+}
+
+.tab.is-active {
+  background: var(--color-tab-active);
+  box-shadow: var(--shadow-tab-active);
+}
+
+/* Icône : favicon du site, icône par défaut ou indicateur de chargement. */
+.tab__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--tab-icon-size);
+  height: var(--tab-icon-size);
+}
+
+/* Les trois états occupent la même case : un seul est visible à la fois. */
+.tab__icon > *,
+.tab__icon::before {
+  grid-area: 1 / 1;
+}
+
+.tab__favicon {
+  display: none;
+  width: var(--tab-icon-size);
+  height: var(--tab-icon-size);
+  object-fit: contain;
+}
+
+.tab.has-favicon .tab__favicon {
+  display: block;
+}
+
+/* Icône par défaut (globe) tant que le site n'a pas fourni la sienne. */
+.tab__icon::before {
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+  content: '\E774';
+}
+
+.tab.has-favicon .tab__icon::before {
+  content: none;
+}
+
+/* Chargement : un anneau qui tourne remplace l'icône. Seule la rotation est
+   animée (transform), ce que le GPU fait sans recalculer la mise en page. */
+.tab.is-loading .tab__favicon {
+  display: none;
+}
+
+.tab.is-loading .tab__icon::before {
+  box-sizing: border-box;
+  width: calc(var(--tab-icon-size) - var(--spinner-stroke));
+  height: calc(var(--tab-icon-size) - var(--spinner-stroke));
+  border: var(--spinner-stroke) solid var(--color-text-muted);
+  border-right-color: transparent;
+  border-radius: 50%;
+  content: '';
+  animation: tab-spin var(--duration-spin) linear infinite;
+}
+
+.tab__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Bouton fermer : visible au survol et sur l'onglet actif. */
+.tab__close {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--tab-close-size);
+  height: var(--tab-close-size);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon);
+  opacity: 0;
+  transition:
+    background-color var(--duration-fast) ease-out,
+    color var(--duration-fast) ease-out,
+    opacity var(--duration-fast) ease-out;
+}
+
+.tab__close::before {
+  content: '\E8BB';
+}
+
+.tab:hover .tab__close,
+.tab.is-active .tab__close {
+  opacity: 1;
+}
+
+.tab__close:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.tab__close:active {
+  background: var(--color-control-pressed);
+}
+
+@keyframes tab-enter {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--space-1)));
+  }
+}
+
+@keyframes tab-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Mouvements réduits demandés par le système : les onglets apparaissent sans glisser. */
+@media (prefers-reduced-motion: reduce) {
+  .tab {
+    animation: none;
+  }
+}
