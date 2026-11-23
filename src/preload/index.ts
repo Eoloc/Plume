@@ -3,7 +3,28 @@
 // contextBridge que le strict nécessaire : jamais ipcRenderer lui-même.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import { IPC_CHANNELS, type PlumeApi, type WindowState } from '../shared/ipc'
+import { IPC_CHANNELS, type NavigationState, type PlumeApi, type WindowState } from '../shared/ipc'
+
+// Donnée transportée par chaque message envoyé du main vers l'interface.
+interface MainEvents {
+  [IPC_CHANNELS.windowStateChanged]: WindowState
+  [IPC_CHANNELS.navigationStateChanged]: NavigationState
+}
+
+// Abonne l'interface à un message du main et renvoie la fonction de désabonnement.
+// On ne transmet que la donnée, pas l'objet event qui donne accès à ipcRenderer.
+function subscribe<C extends keyof MainEvents>(
+  channel: C,
+  listener: (value: MainEvents[C]) => void
+): () => void {
+  const handler = (_event: IpcRendererEvent, value: MainEvents[C]): void => {
+    listener(value)
+  }
+  ipcRenderer.on(channel, handler)
+  return () => {
+    ipcRenderer.removeListener(channel, handler)
+  }
+}
 
 const api: PlumeApi = {
   windowControls: {
@@ -17,16 +38,26 @@ const api: PlumeApi = {
       ipcRenderer.send(IPC_CHANNELS.windowClose)
     },
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.windowGetState) as Promise<WindowState>,
-    onStateChange: (listener) => {
-      // On ne transmet que l'état, pas l'objet event qui donne accès à ipcRenderer.
-      const handler = (_event: IpcRendererEvent, state: WindowState): void => {
-        listener(state)
-      }
-      ipcRenderer.on(IPC_CHANNELS.windowStateChanged, handler)
-      return () => {
-        ipcRenderer.removeListener(IPC_CHANNELS.windowStateChanged, handler)
-      }
-    }
+    onStateChange: (listener) => subscribe(IPC_CHANNELS.windowStateChanged, listener)
+  },
+  navigation: {
+    go: (input) => {
+      ipcRenderer.send(IPC_CHANNELS.navigationGo, input)
+    },
+    back: () => {
+      ipcRenderer.send(IPC_CHANNELS.navigationBack)
+    },
+    forward: () => {
+      ipcRenderer.send(IPC_CHANNELS.navigationForward)
+    },
+    reload: () => {
+      ipcRenderer.send(IPC_CHANNELS.navigationReload)
+    },
+    stop: () => {
+      ipcRenderer.send(IPC_CHANNELS.navigationStop)
+    },
+    getState: () => ipcRenderer.invoke(IPC_CHANNELS.navigationGetState) as Promise<NavigationState>,
+    onStateChange: (listener) => subscribe(IPC_CHANNELS.navigationStateChanged, listener)
   }
 }
 

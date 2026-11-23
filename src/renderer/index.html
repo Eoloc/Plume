@@ -11,11 +11,52 @@
     <link rel="stylesheet" href="./styles/tokens.css" />
     <link rel="stylesheet" href="./styles/base.css" />
     <link rel="stylesheet" href="./styles/titlebar.css" />
+    <link rel="stylesheet" href="./styles/navigation.css" />
   </head>
   <body>
-    <!-- Barre de titre maison : zone de glissement + boutons de la fenêtre. -->
+    <!-- Barre du haut : navigation, barre d'adresse et boutons de la fenêtre.
+         Les espaces libres servent de zone de glissement. -->
     <header class="titlebar" id="titlebar">
-      <span class="titlebar__title">Plume</span>
+      <nav class="navigation" id="navigation" aria-label="Navigation">
+        <div class="navigation__buttons">
+          <button
+            class="navigation__button"
+            type="button"
+            data-navigation="back"
+            aria-label="Précédent"
+            title="Précédent"
+            disabled
+          ></button>
+          <button
+            class="navigation__button"
+            type="button"
+            data-navigation="forward"
+            aria-label="Suivant"
+            title="Suivant"
+            disabled
+          ></button>
+          <button
+            class="navigation__button"
+            type="button"
+            data-navigation="reload"
+            aria-label="Recharger"
+            title="Recharger"
+            disabled
+          ></button>
+        </div>
+        <form class="address-bar" role="search">
+          <input
+            class="address-bar__input"
+            type="text"
+            name="address"
+            placeholder="Rechercher ou saisir une adresse"
+            aria-label="Barre d'adresse"
+            autocomplete="off"
+            spellcheck="false"
+            autofocus
+          />
+        </form>
+      </nav>
       <div class="window-controls">
         <button
           class="window-controls__button"
@@ -43,6 +84,7 @@
         ></button>
       </div>
     </header>
+    <!-- Emplacement de la page web : la WebContentsView du main s'affiche par-dessus. -->
     <div id="app"></div>
     <script type="module" src="./main.ts"></script>
   </body>

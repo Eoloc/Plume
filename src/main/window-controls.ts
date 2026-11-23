@@ -2,19 +2,12 @@
 // Le renderer les déclenche par IPC ; le main vérifie l'émetteur avant d'agir
 // et renvoie l'état de la fenêtre (agrandie, active) pour la barre de titre.
 
-import { BrowserWindow, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { ipcMain, type BrowserWindow } from 'electron'
 import { IPC_CHANNELS, type WindowState } from '../shared/ipc'
+import { windowFromEvent } from './ipc-guard'
 
 function getWindowState(window: Electron.BrowserWindow): WindowState {
   return { isMaximized: window.isMaximized(), isFocused: window.isFocused() }
-}
-
-// Retrouve la fenêtre de l'émetteur. Seul le document principal de l'interface
-// est accepté : un sous-cadre (iframe) ne peut pas piloter la fenêtre.
-// (Type Electron.BrowserWindow : c'est celui que renvoie fromWebContents.)
-function windowFromEvent(event: IpcMainEvent | IpcMainInvokeEvent): Electron.BrowserWindow | null {
-  if (event.senderFrame !== event.sender.mainFrame) return null
-  return BrowserWindow.fromWebContents(event.sender)
 }
 
 // À appeler une seule fois au démarrage : les canaux sont communs à toutes les fenêtres.
