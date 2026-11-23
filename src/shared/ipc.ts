@@ -12,8 +12,11 @@ export const IPC_CHANNELS = {
   navigationForward: 'navigation:forward',
   navigationReload: 'navigation:reload',
   navigationStop: 'navigation:stop',
-  navigationGetState: 'navigation:get-state',
-  navigationStateChanged: 'navigation:state-changed'
+  tabsCreate: 'tabs:create',
+  tabsClose: 'tabs:close',
+  tabsActivate: 'tabs:activate',
+  tabsGetState: 'tabs:get-state',
+  tabsStateChanged: 'tabs:state-changed'
 } as const
 
 // Longueur maximale acceptée pour le texte de la barre d'adresse (vérifiée côté main).
@@ -35,30 +38,57 @@ export interface WindowControlsApi {
   onStateChange: (listener: (state: WindowState) => void) => () => void
 }
 
-// État de la page affichée, dont l'interface a besoin pour la barre d'adresse.
-export interface NavigationState {
-  // Adresse de la page, vide tant qu'aucune page n'a été ouverte.
-  url: string
-  canGoBack: boolean
-  canGoForward: boolean
-  isLoading: boolean
-}
-
-// Navigation dans la page web, exposée au renderer par le preload.
+// Navigation dans la page de l'onglet actif, exposée au renderer par le preload.
+// L'état de la page (adresse, historique, chargement) arrive avec celui des onglets.
 export interface NavigationApi {
   // Ouvre le texte saisi : une adresse ou, à défaut, une recherche.
+  // Sans onglet ouvert, un nouvel onglet est créé.
   go: (input: string) => void
   back: () => void
   forward: () => void
   reload: () => void
   stop: () => void
-  getState: () => Promise<NavigationState>
+}
+
+// Identifiant d'un onglet, unique pendant toute la vie de l'application.
+export type TabId = number
+
+// État d'un onglet, tel que le main l'envoie à l'interface.
+export interface TabState {
+  id: TabId
+  // Titre de la page ; « Nouvel onglet » tant qu'aucune page n'est ouverte.
+  title: string
+  // Adresse de la page, vide tant qu'aucune page n'a été ouverte.
+  url: string
+  // Adresse de l'icône du site (http, https ou data), null si le site n'en a pas.
+  favicon: string | null
+  isLoading: boolean
+  canGoBack: boolean
+  canGoForward: boolean
+}
+
+// État complet des onglets d'une fenêtre, renvoyé à chaque changement.
+export interface TabsState {
+  // Onglets dans l'ordre d'affichage.
+  tabs: TabState[]
+  // Onglet affiché, null quand aucun onglet n'est ouvert.
+  activeTabId: TabId | null
+}
+
+// Gestion des onglets, exposée au renderer par le preload.
+export interface TabsApi {
+  // Ouvre un onglet et l'active ; avec un texte, l'onglet charge l'adresse ou la recherche.
+  create: (input?: string) => void
+  close: (id: TabId) => void
+  activate: (id: TabId) => void
+  getState: () => Promise<TabsState>
   // Renvoie une fonction qui annule l'abonnement.
-  onStateChange: (listener: (state: NavigationState) => void) => () => void
+  onStateChange: (listener: (state: TabsState) => void) => () => void
 }
 
 // API complète disponible dans le renderer sous `window.plume`.
 export interface PlumeApi {
   windowControls: WindowControlsApi
   navigation: NavigationApi
+  tabs: TabsApi
 }
