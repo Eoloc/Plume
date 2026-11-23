@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, nativeTheme } from 'electron'
 import { APP_NAME } from '../shared/app'
+import { registerCommands, watchShortcuts } from './commands'
 import { attachTabs, registerTabs } from './tabs'
 import { setupWebSession } from './web-session'
 import { registerWindowControls, watchWindowState } from './window-controls'
@@ -46,7 +47,10 @@ function createWindow(): void {
   })
 
   watchWindowState(window)
-  attachTabs(window)
+  // Les raccourcis du registre de commandes marchent dans l'interface comme dans les pages.
+  attachTabs(window, (webContents) => {
+    watchShortcuts(window, webContents)
+  })
 
   // On n'affiche la fenêtre qu'une fois le contenu prêt : pas d'écran blanc.
   window.once('ready-to-show', () => {
@@ -69,6 +73,7 @@ void app.whenReady().then(() => {
   setupWebSession()
   registerWindowControls()
   registerTabs()
+  registerCommands()
   createWindow()
 
   // Comportement macOS (sans effet sous Windows) : recréer une fenêtre au clic sur l'icône du dock.
