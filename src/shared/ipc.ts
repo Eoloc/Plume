@@ -33,7 +33,9 @@ export const IPC_CHANNELS = {
   bookmarksGetState: 'bookmarks:get-state',
   bookmarksStateChanged: 'bookmarks:state-changed',
   downloadsGetState: 'downloads:get-state',
-  downloadsStateChanged: 'downloads:state-changed'
+  downloadsStateChanged: 'downloads:state-changed',
+  findRequest: 'find:request',
+  findHidden: 'find:hidden'
 } as const
 
 // Longueur maximale acceptée pour une adresse à ouvrir (vérifiée côté main).
@@ -41,6 +43,9 @@ export const MAX_ADDRESS_LENGTH = 8192
 
 // Longueur maximale d'une recherche dans l'historique (vérifiée côté main).
 export const MAX_HISTORY_QUERY_LENGTH = 2048
+
+// Longueur maximale du texte recherché dans la page (vérifiée côté main).
+export const MAX_FIND_TEXT_LENGTH = 1024
 
 // État de la fenêtre dont l'interface a besoin pour dessiner la barre de titre.
 export interface WindowState {
@@ -211,6 +216,42 @@ export interface DownloadsApi {
   onStateChange: (listener: (state: Download[]) => void) => () => void
 }
 
+// Résultat de la recherche dans la page : « active sur total » (« 3 sur 12 »).
+// active vaut 0 quand aucun résultat n'est trouvé.
+export interface FindResult {
+  active: number
+  total: number
+}
+
+// Demande du main à la barre de recherche dans la page. Comme pour la
+// palette, chaque ouverture porte un numéro, que la barre rappelle une fois
+// effacée (FindApi.hidden). La barre est propre à chaque onglet : le main
+// l'ouvre aussi, sans animation, sur l'onglet affiché qui en avait une, avec
+// son texte et son résultat. result : null tant qu'aucune recherche n'a abouti.
+export type FindRequest =
+  | {
+      type: 'open'
+      openId: number
+      text: string
+      result: FindResult | null
+      animate: boolean
+    }
+  | { type: 'result'; result: FindResult | null }
+  // Ctrl+F alors que la barre est déjà ouverte : le texte est sélectionné.
+  | { type: 'focus' }
+  // animate : faux quand la barre disparaît avec son onglet (changement d'onglet).
+  | { type: 'close'; animate: boolean }
+
+// Barre de recherche dans la page, exposée par le preload. Elle s'affiche dans
+// sa propre vue, au-dessus de la page ; pour chercher, passer au résultat
+// suivant ou la fermer, elle passe par les commandes (find.query, find.next…).
+export interface FindApi {
+  // Renvoie une fonction qui annule l'abonnement.
+  onRequest: (listener: (request: FindRequest) => void) => () => void
+  // La barre est effacée : le main peut masquer sa vue.
+  hidden: (openId: number) => void
+}
+
 // API complète disponible dans le renderer sous `window.plume`.
 export interface PlumeApi {
   windowControls: WindowControlsApi
@@ -223,4 +264,5 @@ export interface PlumeApi {
   history: HistoryApi
   bookmarks: BookmarksApi
   downloads: DownloadsApi
+  find: FindApi
 }
