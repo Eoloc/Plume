@@ -7,9 +7,11 @@ import { ipcMain } from 'electron'
 import { COMMANDS, isCommandId, type CommandArgs, type CommandId } from '../shared/commands'
 import { IPC_CHANNELS, MAX_ADDRESS_LENGTH, type TabId } from '../shared/ipc'
 import { resolveAddress } from '../shared/address'
+import { getBar, type Bar } from './bar'
 import { windowFromEvent } from './ipc-guard'
 import { getPalette, type Palette } from './palette'
 import { matchShortcut } from './shortcuts'
+import { setSpaceColor } from './space-color'
 import { getTabManager, type TabManager } from './tabs'
 import { toggleTheme, useSystemTheme } from './theme'
 
@@ -17,6 +19,7 @@ import { toggleTheme, useSystemTheme } from './theme'
 interface CommandContext {
   tabs: TabManager
   palette: Palette
+  bar: Bar
 }
 
 interface CommandHandler<Arg> {
@@ -28,6 +31,15 @@ interface CommandHandler<Arg> {
 
 function isNothing(arg: unknown): arg is undefined {
   return arg === undefined
+}
+
+function isBoolean(arg: unknown): arg is boolean {
+  return typeof arg === 'boolean'
+}
+
+// Une largeur en pixels ; la barre la ramène ensuite entre ses limites.
+function isWidth(arg: unknown): arg is number {
+  return typeof arg === 'number' && Number.isFinite(arg)
 }
 
 function isAddress(arg: unknown): arg is string {
@@ -59,10 +71,11 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   'tab.new': {
     isValidArg: optional(isAddress),
     run: ({ tabs, palette }, address) => {
+      // Sans adresse, pas d'onglet vide : la palette s'ouvre, et l'onglet n'est
+      // créé qu'une fois l'adresse ou la recherche choisie (comme dans Arc).
       const url = address === undefined ? null : resolveAddress(address)
-      tabs.create({ url, activate: true, openerId: null })
-      // Un onglet vide ouvre la palette, prête pour une adresse ou une recherche.
-      if (url === null) palette.open('search')
+      if (url === null) palette.toggle('newTab')
+      else tabs.create({ url, activate: true, openerId: null })
     }
   },
   'tab.close': {
@@ -151,6 +164,97 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     run: () => {
       useSystemTheme()
     }
+  },
+  'bar.toggle': {
+    isValidArg: isNothing,
+    run: ({ bar }) => {
+      bar.toggle()
+    }
+  },
+  'bar.resize': {
+    isValidArg: isWidth,
+    run: ({ bar }, width) => {
+      bar.resize(width)
+    }
+  },
+  'bar.peek': {
+    isValidArg: isBoolean,
+    run: ({ bar }, isPeeking) => {
+      bar.peek(isPeeking)
+    }
+  },
+  'bar.position': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('tabPosition')
+    }
+  },
+  'bar.positionLeft': {
+    isValidArg: isNothing,
+    run: ({ bar }) => {
+      void bar.setPosition('left')
+    }
+  },
+  'bar.positionRight': {
+    isValidArg: isNothing,
+    run: ({ bar }) => {
+      void bar.setPosition('right')
+    }
+  },
+  'bar.positionTop': {
+    isValidArg: isNothing,
+    run: ({ bar }) => {
+      void bar.setPosition('top')
+    }
+  },
+  'bar.positionBottom': {
+    isValidArg: isNothing,
+    run: ({ bar }) => {
+      void bar.setPosition('bottom')
+    }
+  },
+  // La couleur de l'espace est commune à toutes les fenêtres.
+  'space.color': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('spaceColor')
+    }
+  },
+  'space.colorGray': {
+    isValidArg: isNothing,
+    run: () => {
+      setSpaceColor('gray')
+    }
+  },
+  'space.colorBlue': {
+    isValidArg: isNothing,
+    run: () => {
+      setSpaceColor('blue')
+    }
+  },
+  'space.colorGreen': {
+    isValidArg: isNothing,
+    run: () => {
+      setSpaceColor('green')
+    }
+  },
+  'space.colorViolet': {
+    isValidArg: isNothing,
+    run: () => {
+      setSpaceColor('violet')
+    }
+  },
+  'space.colorRose': {
+    isValidArg: isNothing,
+    run: () => {
+      setSpaceColor('rose')
+    }
+  },
+  'space.colorAmber': {
+    isValidArg: isNothing,
+    run: () => {
+      setSpaceColor('amber')
+    }
   }
 }
 
@@ -165,8 +269,9 @@ function runCommand<Id extends CommandId>(
 ): void {
   const tabs = getTabManager(window)
   const palette = getPalette(window)
+  const bar = getBar(window)
   const handler: CommandHandler<CommandArgs[Id]> = HANDLERS[id]
-  if (tabs && palette && handler.isValidArg(arg)) handler.run({ tabs, palette }, arg)
+  if (tabs && palette && bar && handler.isValidArg(arg)) handler.run({ tabs, palette, bar }, arg)
 }
 
 // Intercepte les raccourcis du registre avant qu'ils n'atteignent la page ou

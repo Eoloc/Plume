@@ -5,7 +5,18 @@
 // Touches utilisables dans un raccourci : valeurs de KeyboardEvent.key, lettres
 // en majuscules. On en ajoute ici au besoin.
 type ShortcutKey =
-  'K' | 'L' | 'R' | 'T' | 'W' | 'Tab' | 'PageUp' | 'PageDown' | 'ArrowLeft' | 'ArrowRight' | 'F5'
+  | 'K'
+  | 'L'
+  | 'R'
+  | 'S'
+  | 'T'
+  | 'W'
+  | 'Tab'
+  | 'PageUp'
+  | 'PageDown'
+  | 'ArrowLeft'
+  | 'ArrowRight'
+  | 'F5'
 
 // Les modificateurs sont toujours écrits dans cet ordre : Ctrl, Shift, Alt.
 // Une faute de frappe (« Ctlr+T ») est donc refusée dès la compilation.

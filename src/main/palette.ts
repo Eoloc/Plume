@@ -4,7 +4,7 @@
 // La vue est créée et chargée dès l'ouverture de la fenêtre puis simplement
 // affichée ou masquée : la palette apparaît sans délai.
 //
-// Le main ouvre la palette (Ctrl+K, Ctrl+L, nouvel onglet) ; c'est elle qui se
+// Le main ouvre la palette (Ctrl+K, Ctrl+L, Ctrl+T, listes de choix) ; c'est elle qui se
 // ferme (Échap, clic à côté, commande lancée) et qui le prévient ensuite, une
 // fois son contenu effacé : à la prochaine ouverture, l'ancien contenu ne
 // réapparaît pas, même une fraction de seconde.
@@ -77,8 +77,7 @@ export class Palette {
     this.pendingMode = null
     this.openId += 1
     this.mode = mode
-    // Les pages ouvertes depuis la création de la palette ont été posées
-    // au-dessus d'elle : on la remet au premier plan.
+    // Par sécurité, on la remet au premier plan, au-dessus de toute autre vue.
     this.window.contentView.addChildView(this.view)
     this.view.setVisible(true)
     this.view.webContents.focus()
@@ -86,7 +85,7 @@ export class Palette {
   }
 
   // Raccourci de la palette : ferme la palette si elle affiche déjà ce contenu,
-  // sinon l'ouvre (ou passe de Ctrl+K à Ctrl+L).
+  // sinon l'ouvre (ou passe de Ctrl+K à Ctrl+L, d'une liste de choix à une autre…).
   toggle(mode: PaletteMode): void {
     if (this.mode === mode) this.requestClose()
     else this.open(mode)

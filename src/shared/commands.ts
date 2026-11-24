@@ -5,12 +5,15 @@
 // Ajouter une fonctionnalité = ajouter une commande ici, puis son action côté main.
 
 import type { TabId } from './ipc'
+import type { TabPosition } from './layout'
 import type { Shortcut } from './shortcuts'
+import type { SpaceColorId } from './space-colors'
 
 // Argument attendu par chaque commande ; undefined : aucun ou facultatif.
 // Ce sont aussi les identifiants des commandes.
 export interface CommandArgs {
-  // Adresse à ouvrir dans le nouvel onglet ; sans adresse, l'onglet est vide.
+  // Adresse à ouvrir dans le nouvel onglet ; sans adresse, la palette s'ouvre
+  // pour la saisir (comme dans Arc : pas de page blanche).
   'tab.new': string | undefined
   // Onglet à fermer ; par défaut, l'onglet actif.
   'tab.close': TabId | undefined
@@ -33,6 +36,27 @@ export interface CommandArgs {
   'theme.toggle': undefined
   // Revient au thème de Windows.
   'theme.system': undefined
+  // Masque la barre (onglets, navigation, adresse) ou la réaffiche.
+  'bar.toggle': undefined
+  // Nouvelle largeur de la barre latérale, en pixels (en tirant son bord).
+  'bar.resize': number
+  // Barre masquée : vrai la fait ressortir par-dessus la page (survol du
+  // bord de la fenêtre), faux la range.
+  'bar.peek': boolean
+  // Ouvre la palette sur les positions des onglets.
+  'bar.position': undefined
+  'bar.positionLeft': undefined
+  'bar.positionRight': undefined
+  'bar.positionTop': undefined
+  'bar.positionBottom': undefined
+  // Ouvre la palette sur les couleurs de l'espace.
+  'space.color': undefined
+  'space.colorGray': undefined
+  'space.colorBlue': undefined
+  'space.colorGreen': undefined
+  'space.colorViolet': undefined
+  'space.colorRose': undefined
+  'space.colorAmber': undefined
 }
 
 export type CommandId = keyof CommandArgs
@@ -42,6 +66,15 @@ export type CommandId = keyof CommandArgs
 export type CommandRunArgs<Id extends CommandId> = undefined extends CommandArgs[Id]
   ? [arg?: CommandArgs[Id]]
   : [arg: CommandArgs[Id]]
+
+// Listes de choix que la palette peut afficher : une commande « menu » (comme
+// « Position des onglets ») ouvre la palette sur les commandes de sa liste.
+export type PaletteMenu = 'tabPosition' | 'spaceColor'
+
+// Commande qui fait partie d'une liste de choix, avec la valeur qu'elle choisit :
+// la palette s'en sert pour marquer le choix actuel.
+export type CommandChoice =
+  { menu: 'tabPosition'; value: TabPosition } | { menu: 'spaceColor'; value: SpaceColorId }
 
 export interface CommandInfo {
   // Nom affiché à l'utilisateur (infobulles, palette).
@@ -58,12 +91,15 @@ export interface CommandInfo {
   // attend un argument (la palette la propose alors sous une autre forme, comme
   // un onglet ou une adresse) ou n'a pas de sens depuis la palette elle-même.
   hiddenInPalette?: boolean
+  // Choix d'une liste de la palette. Sans texte saisi, la palette ne le montre
+  // que dans sa liste ; une recherche le trouve partout.
+  choice?: CommandChoice
 }
 
 export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'tab.new': {
     label: 'Nouvel onglet',
-    keywords: ['ouvrir', 'créer', 'ajouter', 'tab'],
+    keywords: ['ouvrir', 'créer', 'ajouter', 'tab', 'adresse', 'recherche'],
     shortcuts: ['Ctrl+T']
   },
   'tab.close': {
@@ -135,13 +171,100 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   },
   'theme.toggle': {
     label: 'Changer de thème',
-    keywords: ['clair', 'sombre', 'apparence', 'mode', 'couleurs', 'nuit', 'jour'],
+    keywords: ['clair', 'sombre', 'apparence', 'mode', 'nuit', 'jour'],
     shortcuts: []
   },
   'theme.system': {
     label: 'Thème du système',
     keywords: ['windows', 'automatique', 'apparence', 'clair', 'sombre', 'mode'],
     shortcuts: []
+  },
+  'bar.toggle': {
+    label: 'Afficher / masquer la barre',
+    keywords: ['latérale', 'sidebar', 'onglets', 'cacher', 'plein écran', 'focus'],
+    shortcuts: ['Ctrl+S']
+  },
+  'bar.resize': {
+    label: 'Redimensionner la barre latérale',
+    keywords: ['largeur', 'taille'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'bar.peek': {
+    label: 'Faire ressortir la barre',
+    keywords: ['survol', 'bord'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'bar.position': {
+    label: 'Position des onglets',
+    keywords: ['barre', 'disposition', 'gauche', 'droite', 'haut', 'bas', 'déplacer'],
+    shortcuts: []
+  },
+  'bar.positionLeft': {
+    label: 'Onglets à gauche',
+    keywords: ['position', 'barre', 'latérale', 'disposition'],
+    shortcuts: [],
+    choice: { menu: 'tabPosition', value: 'left' }
+  },
+  'bar.positionRight': {
+    label: 'Onglets à droite',
+    keywords: ['position', 'barre', 'latérale', 'disposition'],
+    shortcuts: [],
+    choice: { menu: 'tabPosition', value: 'right' }
+  },
+  'bar.positionTop': {
+    label: 'Onglets en haut',
+    keywords: ['position', 'barre', 'horizontale', 'disposition', 'dessus'],
+    shortcuts: [],
+    choice: { menu: 'tabPosition', value: 'top' }
+  },
+  'bar.positionBottom': {
+    label: 'Onglets en bas',
+    keywords: ['position', 'barre', 'horizontale', 'disposition', 'dessous'],
+    shortcuts: [],
+    choice: { menu: 'tabPosition', value: 'bottom' }
+  },
+  'space.color': {
+    label: 'Changer de couleur',
+    keywords: ['teinte', 'espace', 'cadre', 'fenêtre', 'apparence', 'thème'],
+    shortcuts: []
+  },
+  'space.colorGray': {
+    label: 'Couleur grise',
+    keywords: ['teinte', 'espace', 'neutre'],
+    shortcuts: [],
+    choice: { menu: 'spaceColor', value: 'gray' }
+  },
+  'space.colorBlue': {
+    label: 'Couleur bleue',
+    keywords: ['teinte', 'espace'],
+    shortcuts: [],
+    choice: { menu: 'spaceColor', value: 'blue' }
+  },
+  'space.colorGreen': {
+    label: 'Couleur verte',
+    keywords: ['teinte', 'espace'],
+    shortcuts: [],
+    choice: { menu: 'spaceColor', value: 'green' }
+  },
+  'space.colorViolet': {
+    label: 'Couleur violette',
+    keywords: ['teinte', 'espace', 'mauve'],
+    shortcuts: [],
+    choice: { menu: 'spaceColor', value: 'violet' }
+  },
+  'space.colorRose': {
+    label: 'Couleur rose',
+    keywords: ['teinte', 'espace'],
+    shortcuts: [],
+    choice: { menu: 'spaceColor', value: 'rose' }
+  },
+  'space.colorAmber': {
+    label: 'Couleur ambre',
+    keywords: ['teinte', 'espace', 'jaune', 'orange', 'sable'],
+    shortcuts: [],
+    choice: { menu: 'spaceColor', value: 'amber' }
   }
 }
 

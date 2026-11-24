@@ -1,19 +1,22 @@
+import { once } from 'node:events'
 import { join } from 'node:path'
 import { app, BrowserWindow } from 'electron'
 import { APP_NAME } from '../shared/app'
+import { attachBar, registerBar } from './bar'
 import { registerCommands, watchShortcuts } from './commands'
 import { loadInterfacePage } from './interface-page'
 import { registerInterface } from './ipc-guard'
 import { attachPalette, registerPalette } from './palette'
 import { loadSession, watchSession } from './session-store'
 import { attachTabs, registerTabs } from './tabs'
-import { backgroundColor, setupTheme } from './theme'
+import { frameColor, setupSpaceColor } from './space-color'
+import { setupTheme } from './theme'
 import { setupWebSession } from './web-session'
 import { registerWindowControls, watchWindowState } from './window-controls'
 
 // Hors version installée, F12 ouvre les outils de développement de l'interface
-// (ou de la palette, si elle est ouverte) dans une fenêtre séparée : la console
-// permet d'essayer l'API window.plume.
+// qui a le clavier (cadre de la fenêtre, barre ou palette) dans une fenêtre
+// séparée : la console permet d'essayer l'API window.plume.
 // Ce n'est pas une fonctionnalité de Plume, juste une aide au développement.
 function watchDevToolsKey(webContents: Electron.WebContents): void {
   webContents.on('before-input-event', (event, input) => {
@@ -31,12 +34,13 @@ function createWindow(): void {
     height: 800,
     minWidth: 480,
     minHeight: 320,
-    // Fond du thème affiché, avant le premier rendu de l'interface : pas de flash blanc.
-    backgroundColor: backgroundColor(),
+    // Le fond de la fenêtre est le cadre teinté autour de la page (couleur de
+    // l'espace, dans le thème affiché) : il est là dès la première image, sans flash.
+    backgroundColor: frameColor(),
     show: false,
-    // Fenêtre sans bordure système : la barre de titre et ses boutons sont
-    // dessinés par l'interface. Windows garde le redimensionnement par les bords
-    // et l'ancrage (glisser vers un bord de l'écran, Win+flèches, Win+Z).
+    // Fenêtre sans bordure système : ses boutons sont dessinés dans la barre.
+    // Windows garde le redimensionnement par les bords et l'ancrage (glisser
+    // vers un bord de l'écran, Win+flèches, Win+Z).
     frame: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -48,11 +52,14 @@ function createWindow(): void {
 
   registerInterface(window, window.webContents)
   watchWindowState(window)
-  // Les raccourcis du registre de commandes marchent dans l'interface et la
-  // palette comme dans les pages.
+  // Les raccourcis du registre de commandes marchent dans les interfaces
+  // (cadre, barre, palette) comme dans les pages.
   const tabs = attachTabs(window, (webContents) => {
     watchShortcuts(window, webContents)
   })
+  // La barre place les pages ; la palette, créée ensuite, reste au-dessus d'elle.
+  const bar = attachBar(window, tabs)
+  watchShortcuts(window, bar.webContents)
   const palette = attachPalette(window)
   watchShortcuts(window, palette.webContents)
 
@@ -64,8 +71,10 @@ function createWindow(): void {
   // la première adresse.
   if (!tabs.getActiveTab()?.hasPage) palette.open('search')
 
-  // On n'affiche la fenêtre qu'une fois le contenu prêt : pas d'écran blanc.
-  window.once('ready-to-show', () => {
+  // On n'affiche la fenêtre qu'une fois le cadre et la barre dessinés, la barre
+  // dans sa disposition enregistrée : ni écran blanc, ni barre qui change de place.
+  void Promise.all([once(window, 'ready-to-show'), bar.whenReady()]).then(() => {
+    if (window.isDestroyed()) return
     window.show()
     // Le clavier va à la page de l'onglet actif, ou à la palette si elle est ouverte.
     tabs.focusActive()
@@ -74,6 +83,7 @@ function createWindow(): void {
 
   if (!app.isPackaged) {
     watchDevToolsKey(window.webContents)
+    watchDevToolsKey(bar.webContents)
     watchDevToolsKey(palette.webContents)
   }
 
@@ -82,9 +92,11 @@ function createWindow(): void {
 
 void app.whenReady().then(() => {
   setupWebSession()
+  setupSpaceColor()
   setupTheme()
   registerWindowControls()
   registerTabs()
+  registerBar()
   registerPalette()
   registerCommands()
   createWindow()

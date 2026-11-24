@@ -2,52 +2,9 @@
 
 .navigation {
   display: flex;
-  flex: 1;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  /* Laisse une zone de glissement avant les boutons de la fenêtre. */
-  margin-right: var(--space-4);
+  flex-shrink: 0;
+  gap: var(--tab-gap);
   transition: opacity var(--duration-fast) var(--ease-standard);
-}
-
-.navigation__buttons {
-  display: flex;
-  gap: var(--space-1);
-  -webkit-app-region: no-drag;
-}
-
-.navigation__button {
-  display: grid;
-  place-items: center;
-  width: var(--navigation-button-size);
-  height: var(--navigation-button-size);
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--color-text);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
-  transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    opacity var(--duration-fast) var(--ease-standard);
-}
-
-.navigation__button:hover:not(:disabled) {
-  background: var(--color-control-hover);
-}
-
-.navigation__button:active:not(:disabled) {
-  background: var(--color-control-pressed);
-}
-
-.navigation__button:disabled {
-  opacity: var(--opacity-disabled);
-}
-
-.navigation__button:focus-visible {
-  outline: var(--border-width) solid var(--color-focus-ring);
 }
 
 /* Icônes Segoe Fluent Icons, comme les boutons de la fenêtre. */
@@ -67,12 +24,15 @@
   content: '\E711';
 }
 
-.address-bar {
-  flex: 1;
+/* Adresse réduite au domaine de la page : un clic ouvre la palette (Ctrl+L),
+   qui sert de barre d'adresse. */
+.address {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2);
   min-width: 0;
-  max-width: var(--address-bar-max-width);
-  height: var(--address-bar-height);
-  margin: 0 auto;
+  height: var(--address-height);
   padding: 0 var(--space-3);
   border: none;
   border-radius: var(--radius-control);
@@ -80,29 +40,60 @@
   color: var(--color-text);
   font-family: var(--font-family);
   font-size: var(--font-size-address);
+  font-weight: var(--font-weight-medium);
+  text-align: left;
   -webkit-app-region: no-drag;
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
-.address-bar__text {
+:root[data-orientation='horizontal'] .address {
+  flex: 0 1 var(--address-max-width);
+  min-width: var(--address-min-width);
+}
+
+.address__icon {
+  display: none;
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+}
+
+/* Une icône n'apparaît que quand elle apporte quelque chose : recherche sur
+   un onglet vide, cadenas ouvert sur une page non chiffrée (http). */
+.address.is-empty .address__icon,
+.address.is-insecure .address__icon {
   display: block;
+}
+
+.address.is-empty .address__icon::before {
+  content: '\E721';
+}
+
+.address.is-insecure .address__icon::before {
+  content: '\E785';
+}
+
+.address__text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.address-bar.is-empty {
+.address.is-empty {
   color: var(--color-text-muted);
+  font-weight: normal;
 }
 
-.address-bar:hover {
+.address:hover {
   background: var(--color-field-bg-hover);
 }
 
-.address-bar:active {
+.address:active {
   background: var(--color-control-pressed);
 }
 
-.address-bar:focus-visible {
+.address:focus-visible {
   outline: var(--border-width) solid var(--color-focus-ring);
 }

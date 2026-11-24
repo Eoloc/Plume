@@ -1,11 +1,14 @@
 // Résultats de la palette pour un texte saisi : l'adresse à ouvrir, la
 // recherche web, les onglets ouverts et les commandes du registre, classés par
-// pertinence. Ce module ne fait que calculer la liste ; palette.ts l'affiche.
+// pertinence ; ou, pour une liste de choix (position des onglets, couleur de
+// l'espace), ses seules commandes. Ce module ne fait que calculer la liste ;
+// palette.ts l'affiche.
 
 import { formatAddress, resolveAddress, searchUrl, SEARCH_ENGINE_NAME } from '../shared/address'
-import { COMMANDS, type CommandId } from '../shared/commands'
-import type { TabId, TabState, TabsState } from '../shared/ipc'
+import { COMMANDS, type CommandChoice, type CommandId, type PaletteMenu } from '../shared/commands'
+import type { FrameState, PaletteMode, TabId, TabState, TabsState } from '../shared/ipc'
 import { formatShortcut } from '../shared/shortcuts'
+import { SPACE_COLORS } from '../shared/space-colors'
 import { fold, fuzzyMatch } from './fuzzy'
 
 // Ce que fait un résultat quand on le choisit.
@@ -19,6 +22,8 @@ export interface PaletteResult {
   action: PaletteAction
   // Caractère de la police d'icônes, remplacé par le favicon s'il y en a un.
   icon: string
+  // Couleur de l'icône : pastille d'une couleur de l'espace ; null par défaut.
+  iconColor: string | null
   favicon: string | null
   title: string
   // Positions des lettres du titre trouvées par la recherche, à surligner.
@@ -28,6 +33,8 @@ export interface PaletteResult {
   // Étiquette à droite : touches du raccourci d'une commande, ou type de résultat.
   shortcut: readonly string[]
   badge: string
+  // Choix actuel d'une liste (position des onglets, couleur de l'espace).
+  isCurrent: boolean
 }
 
 // Icônes Segoe Fluent Icons des commandes. TypeScript exige une icône par
@@ -47,7 +54,22 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'palette.open': '',
   'palette.openAddress': '',
   'theme.toggle': '',
-  'theme.system': ''
+  'theme.system': '',
+  'bar.toggle': '',
+  'bar.resize': '',
+  'bar.peek': '',
+  'bar.position': '',
+  'bar.positionLeft': '',
+  'bar.positionRight': '',
+  'bar.positionTop': '',
+  'bar.positionBottom': '',
+  'space.color': '',
+  'space.colorGray': '',
+  'space.colorBlue': '',
+  'space.colorGreen': '',
+  'space.colorViolet': '',
+  'space.colorRose': '',
+  'space.colorAmber': ''
 }
 const ICON_GLOBE = ''
 const ICON_SEARCH = ''
@@ -83,18 +105,38 @@ function isAvailable(id: CommandId, state: TabsState, active: TabState | undefin
   }
 }
 
-function commandResult(id: CommandId, matches: readonly number[] = []): PaletteResult {
-  const { label, shortcuts } = COMMANDS[id]
+function isMenu(mode: PaletteMode): mode is PaletteMenu {
+  return mode === 'tabPosition' || mode === 'spaceColor'
+}
+
+// Vrai si ce choix est celui en vigueur (position des onglets, couleur de l'espace).
+function isCurrentChoice(choice: CommandChoice | undefined, frame: FrameState | null): boolean {
+  if (!choice || !frame) return false
+  return choice.menu === 'tabPosition'
+    ? choice.value === frame.bar.position
+    : choice.value === frame.spaceColor
+}
+
+function commandResult(
+  id: CommandId,
+  frame: FrameState | null,
+  matches: readonly number[] = []
+): PaletteResult {
+  const { label, shortcuts, choice } = COMMANDS[id]
   const shortcut = shortcuts[0]
+  const isCurrent = isCurrentChoice(choice, frame)
   return {
     action: { type: 'command', id },
     icon: COMMAND_ICONS[id],
+    // Une couleur de l'espace s'affiche avec sa pastille.
+    iconColor: choice?.menu === 'spaceColor' ? SPACE_COLORS[choice.value].swatch : null,
     favicon: null,
     title: label,
     matches,
     detail: '',
     shortcut: shortcut ? formatShortcut(shortcut).split('+') : [],
-    badge: ''
+    badge: isCurrent ? 'Actuelle' : '',
+    isCurrent
   }
 }
 
@@ -102,12 +144,14 @@ function tabResult(tab: TabState, matches: readonly number[] = []): PaletteResul
   return {
     action: { type: 'tab', tabId: tab.id },
     icon: ICON_GLOBE,
+    iconColor: null,
     favicon: tab.favicon,
     title: tab.title,
     matches,
     detail: formatAddress(tab.url),
     shortcut: [],
-    badge: 'Onglet'
+    badge: 'Onglet',
+    isCurrent: false
   }
 }
 
@@ -117,20 +161,58 @@ function titleMatches(positions: readonly number[], title: string): number[] {
   return positions.filter((position) => position < title.length)
 }
 
-export function buildResults(query: string, state: TabsState): PaletteResult[] {
+// Liste de choix : ses seules commandes, filtrées par le texte saisi.
+function buildMenuResults(
+  text: string,
+  menu: PaletteMenu,
+  frame: FrameState | null
+): PaletteResult[] {
+  const ids = (Object.keys(COMMANDS) as CommandId[]).filter(
+    (id) => COMMANDS[id].choice?.menu === menu
+  )
+  if (text === '') return ids.map((id) => commandResult(id, frame))
+  const folded = fold(text)
+  const scored: { result: PaletteResult; score: number }[] = []
+  for (const id of ids) {
+    const { label, keywords } = COMMANDS[id]
+    const match = fuzzyMatch(folded, [label, ...keywords].join(' '))
+    if (match) {
+      scored.push({
+        score: match.score,
+        result: commandResult(id, frame, titleMatches(match.positions, label))
+      })
+    }
+  }
+  return scored.sort((a, b) => b.score - a.score).map(({ result }) => result)
+}
+
+export function buildResults(
+  query: string,
+  mode: PaletteMode,
+  state: TabsState,
+  frame: FrameState | null
+): PaletteResult[] {
+  const text = query.trim()
+  if (isMenu(mode)) return buildMenuResults(text, mode, frame)
+
   const active = state.tabs.find(({ id }) => id === state.activeTabId)
   // L'onglet actif n'est pas proposé : on y est déjà.
   const otherTabs = state.tabs.filter((tab) => tab !== active)
   const commandIds = (Object.keys(COMMANDS) as CommandId[]).filter(
-    (id) => !COMMANDS[id].hiddenInPalette && isAvailable(id, state, active)
+    (id) =>
+      !COMMANDS[id].hiddenInPalette &&
+      isAvailable(id, state, active) &&
+      // Ouverte par « Nouvel onglet », la palette ne le propose pas une seconde fois.
+      !(mode === 'newTab' && id === 'tab.new')
   )
 
-  const text = query.trim()
-  // Sans texte : les onglets ouverts, puis les commandes.
+  // Sans texte : les onglets ouverts, puis les commandes. Les choix d'une
+  // liste (« Onglets en haut »…) n'y figurent pas : on les trouve dans leur
+  // liste, ou en les cherchant.
   if (text === '') {
     return [
       ...otherTabs.map((tab) => tabResult(tab)),
-      ...commandIds.map((id) => commandResult(id))
+      ...commandIds.filter((id) => !COMMANDS[id].choice).map((id) => commandResult(id, frame))
     ].slice(0, MAX_RESULTS)
   }
 
@@ -145,12 +227,14 @@ export function buildResults(query: string, state: TabsState): PaletteResult[] {
       result: {
         action: { type: 'url', url: address },
         icon: ICON_GLOBE,
+        iconColor: null,
         favicon: null,
         title: formatAddress(address),
         matches: [],
         detail: "Ouvrir l'adresse",
         shortcut: [],
-        badge: ''
+        badge: '',
+        isCurrent: false
       }
     })
   }
@@ -159,12 +243,14 @@ export function buildResults(query: string, state: TabsState): PaletteResult[] {
     result: {
       action: { type: 'url', url: search },
       icon: ICON_SEARCH,
+      iconColor: null,
       favicon: null,
       title: text,
       matches: [],
       detail: `Rechercher sur ${SEARCH_ENGINE_NAME}`,
       shortcut: [],
-      badge: ''
+      badge: '',
+      isCurrent: false
     }
   })
 
@@ -185,7 +271,7 @@ export function buildResults(query: string, state: TabsState): PaletteResult[] {
     if (match) {
       scored.push({
         score: match.score,
-        result: commandResult(id, titleMatches(match.positions, label))
+        result: commandResult(id, frame, titleMatches(match.positions, label))
       })
     }
   }

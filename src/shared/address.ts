@@ -72,3 +72,14 @@ export function resolveAddress(input: string): string | null {
 export function formatAddress(url: string): string {
   return url.replace(/^https:\/\//, '').replace(/\/$/, '')
 }
+
+// Domaine de la page, tel que la barre l'affiche : « wikipedia.org » pour
+// « https://www.wikipedia.org/wiki/Plume ». Pour une adresse qui n'est pas une
+// page web, l'adresse complète.
+export function formatDomain(url: string): string {
+  const parsed = parseUrl(url)
+  if (!parsed || !ALLOWED_PROTOCOLS.has(parsed.protocol) || parsed.hostname === '') {
+    return formatAddress(url)
+  }
+  return parsed.hostname.replace(/^www\./, '')
+}

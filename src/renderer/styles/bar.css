@@ -1,0 +1,258 @@
+/* Barre de la fenêtre : contrôles de la fenêtre, navigation, adresse, favoris,
+   onglets épinglés et onglets. La même page sert aux quatre positions :
+   bar-layout.ts pose sur <html> data-position (left, right, top, bottom),
+   data-orientation (vertical, horizontal) et data-docked ou data-floating. */
+
+.bar {
+  position: fixed;
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--content-inset);
+  /* Les espaces libres de la barre servent de poignée pour déplacer la fenêtre
+     (double-clic : agrandir). Boutons, adresse et onglets en sont exclus (no-drag). */
+  -webkit-app-region: drag;
+  /* Le fond de la barre flottante (::before) reste derrière son contenu. */
+  isolation: isolate;
+}
+
+/* Barre latérale, à gauche ou à droite : de haut en bas, contrôles et
+   navigation, adresse, favoris, épinglés, séparateur, onglets, nouvel onglet. */
+:root[data-orientation='vertical'] .bar {
+  top: 0;
+  bottom: 0;
+  flex-direction: column;
+  width: var(--sidebar-width);
+}
+
+:root[data-position='left'] .bar {
+  left: 0;
+}
+
+:root[data-position='right'] .bar {
+  right: 0;
+}
+
+/* Barre horizontale fine, en haut ou en bas, façon Dia : navigation, domaine,
+   favoris et épinglés en icônes, onglets, puis contrôles de la fenêtre. */
+:root[data-orientation='horizontal'] .bar {
+  right: 0;
+  left: 0;
+  flex-direction: row;
+  align-items: center;
+  height: var(--topbar-height);
+}
+
+:root[data-position='top'] .bar {
+  top: 0;
+}
+
+:root[data-position='bottom'] .bar {
+  bottom: 0;
+}
+
+/* Barre masquée qui ressort au survol du bord : elle flotte au-dessus de la
+   page, sur un fond teinté comme le cadre, avec une ombre. */
+.bar::before {
+  position: absolute;
+  z-index: -1;
+  inset: var(--bar-float-gap);
+  border-radius: var(--radius-panel);
+  background: var(--color-frame);
+  box-shadow: var(--shadow-bar-floating);
+  opacity: 0;
+  content: '';
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+:root[data-floating] .bar::before {
+  opacity: 1;
+}
+
+/* Flottante, la barre ne déplace pas la fenêtre : la zone de déplacement
+   ferait croire à la page que la souris l'a quittée, et la rangerait. */
+:root[data-floating] .bar {
+  -webkit-app-region: no-drag;
+}
+
+/* En-tête de la barre latérale : navigation à gauche, contrôles de la fenêtre
+   à droite (en haut à droite, comme sous Windows). Dans la barre horizontale,
+   ses éléments prennent place directement dans la barre. */
+.bar__header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+:root[data-orientation='horizontal'] .bar__header {
+  display: contents;
+}
+
+/* Emplacements des favoris (T15) et des onglets épinglés (T21) : rien ne
+   s'affiche tant qu'ils sont vides. */
+.bar__favorites,
+.bar__pinned {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.bar__favorites:empty,
+.bar__pinned:empty {
+  display: none;
+}
+
+.bar__separator {
+  flex-shrink: 0;
+  background: var(--color-separator);
+}
+
+:root[data-orientation='vertical'] .bar__separator {
+  height: var(--border-width);
+  margin: 0 var(--space-2);
+}
+
+:root[data-orientation='horizontal'] .bar__separator {
+  width: var(--border-width);
+  height: var(--separator-length);
+}
+
+/* Fenêtre en arrière-plan : les boutons s'effacent légèrement, comme sous Windows. */
+.is-window-inactive .navigation,
+.is-window-inactive .window-controls {
+  opacity: var(--opacity-inactive);
+}
+
+/* Boutons à icône de la barre : navigation, fenêtre, nouvel onglet. */
+.icon-button {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--control-size);
+  height: var(--control-size);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+  -webkit-app-region: no-drag;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard);
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--color-control-hover);
+}
+
+.icon-button:active:not(:disabled) {
+  background: var(--color-control-pressed);
+}
+
+.icon-button:disabled {
+  opacity: var(--opacity-disabled);
+}
+
+.icon-button:focus-visible {
+  outline: var(--border-width) solid var(--color-focus-ring);
+}
+
+/* Contrôles de la fenêtre frameless. */
+.window-controls {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--tab-gap);
+}
+
+:root[data-orientation='horizontal'] .window-controls {
+  order: 1;
+  margin-left: var(--space-2);
+}
+
+.window-controls .icon-button {
+  font-size: var(--font-size-icon);
+}
+
+.window-controls__close:hover,
+.window-controls__close:active {
+  color: var(--color-close-text);
+}
+
+.window-controls__close:hover {
+  background: var(--color-close-hover);
+}
+
+.window-controls__close:active {
+  background: var(--color-close-pressed);
+}
+
+/* Icônes Segoe Fluent Icons : celles des boutons natifs de Windows 11. */
+[data-action='minimize']::before {
+  content: '\E921';
+}
+
+[data-action='toggle-maximize']::before {
+  content: '\E922';
+}
+
+.is-window-maximized [data-action='toggle-maximize']::before {
+  content: '\E923';
+}
+
+[data-action='close']::before {
+  content: '\E8BB';
+}
+
+/* Poignée de redimensionnement : le bord de la barre latérale côté page.
+   Elle n'existe que pour la barre latérale affichée à côté de la page. */
+.bar__resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: none;
+  width: var(--content-inset);
+  cursor: col-resize;
+  -webkit-app-region: no-drag;
+}
+
+:root[data-orientation='vertical'][data-docked] .bar__resize {
+  display: block;
+}
+
+:root[data-position='left'] .bar__resize {
+  right: 0;
+}
+
+:root[data-position='right'] .bar__resize {
+  left: 0;
+}
+
+/* Au survol, un trait discret indique qu'on peut tirer le bord. */
+.bar__resize::after {
+  position: absolute;
+  top: var(--content-inset);
+  bottom: var(--content-inset);
+  left: calc((var(--content-inset) - var(--resize-line-width)) / 2);
+  width: var(--resize-line-width);
+  border-radius: var(--resize-line-width);
+  background: var(--color-resize-handle);
+  opacity: 0;
+  content: '';
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.bar__resize:hover::after,
+.is-resizing .bar__resize::after {
+  opacity: 1;
+}
+
+/* Pendant le redimensionnement, le curseur reste le même partout. */
+.is-resizing,
+.is-resizing * {
+  cursor: col-resize;
+}

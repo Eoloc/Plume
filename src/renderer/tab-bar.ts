@@ -1,12 +1,13 @@
-// Barre d'onglets verticale : affiche les onglets envoyés par le main (titre,
-// favicon, indicateur de chargement) et transforme les clics et les
-// glisser-déposer en commandes du registre. Le main reste la seule source de
+// Onglets de la barre, en colonne (barre latérale) ou en ligne (barre
+// horizontale) : affiche les onglets envoyés par le main (titre, favicon,
+// indicateur de chargement) et transforme les clics et les glisser-déposer en
+// commandes du registre. Le main reste la seule source de
 // vérité : l'interface ne modifie jamais la liste elle-même, elle attend le
 // nouvel état.
 
 import type { TabId, TabState, TabsState } from '../shared/ipc'
-import { commandTitle, labelButton } from './commands'
-import { setupTabDrag, translate } from './tab-drag'
+import { labelButton } from './commands'
+import { listAxis, setupTabDrag, translate, type Axis } from './tab-drag'
 
 // Éléments d'un onglet, gardés d'un rendu à l'autre : on ne met à jour que ce
 // qui change, sans recréer le DOM (pas de clignotement des icônes).
@@ -73,13 +74,13 @@ function isSameOrder(a: readonly TabId[], b: readonly TabId[]): boolean {
   return a.length === b.length && a.every((id, index) => id === b[index])
 }
 
-export function setupTabBar(sidebar: HTMLElement): void {
-  const { commands, tabs } = window.plume
+export function setupTabBar(bar: HTMLElement): void {
+  const { commands, frame, tabs } = window.plume
 
-  const list = sidebar.querySelector<HTMLElement>('.tab-list')
-  const newTabButton = sidebar.querySelector<HTMLButtonElement>('[data-tab-action="new"]')
+  const list = bar.querySelector<HTMLElement>('.tab-list')
+  const newTabButton = bar.querySelector<HTMLButtonElement>('[data-tab-action="new"]')
   if (!list || !newTabButton) throw new Error("Éléments de la barre d'onglets introuvables")
-  newTabButton.title = commandTitle('tab.new')
+  labelButton(newTabButton, 'tab.new')
 
   const items = new Map<TabId, TabItem>()
   // Ordre des onglets affichés, du haut vers le bas.
@@ -90,9 +91,13 @@ export function setupTabBar(sidebar: HTMLElement): void {
     commands.run('tab.move', { id, index })
   })
 
-  // Position verticale de chaque onglet à l'écran, décalages en cours compris.
+  // Position de chaque onglet à l'écran, le long de la liste, décalages en cours compris.
+  const positionOf = (element: HTMLElement): number => {
+    const rect = element.getBoundingClientRect()
+    return listAxis(list) === 'x' ? rect.left : rect.top
+  }
   const measure = (): Map<TabId, number> =>
-    new Map(Array.from(items, ([id, item]) => [id, item.root.getBoundingClientRect().top]))
+    new Map(Array.from(items, ([id, item]) => [id, positionOf(item.root)]))
 
   // Les onglets qui ont changé de place glissent de leur ancienne position à
   // la nouvelle (technique FLIP) : chacun est d'abord décalé pour paraître ne
@@ -103,12 +108,13 @@ export function setupTabBar(sidebar: HTMLElement): void {
       root.style.transform = ''
     }
     // Toutes les mesures d'abord, puis toutes les écritures : une seule mise en page.
-    const offsets = Array.from(before, ([id, top]) => {
+    const axis = listAxis(list)
+    const offsets = Array.from(before, ([id, position]) => {
       const root = items.get(id)?.root
-      return { root, offset: root ? top - root.getBoundingClientRect().top : 0 }
+      return { root, offset: root ? position - positionOf(root) : 0 }
     })
     for (const { root, offset } of offsets) {
-      if (root && Math.abs(offset) >= 0.5) translate(root, offset)
+      if (root && Math.abs(offset) >= 0.5) translate(root, offset, axis)
     }
     // Le navigateur enregistre ce point de départ avant que la transition ne démarre.
     list.getBoundingClientRect()
@@ -153,7 +159,7 @@ export function setupTabBar(sidebar: HTMLElement): void {
     if (state.activeTabId !== activeTabId) {
       activeTabId = state.activeTabId
       if (activeTabId !== null) {
-        items.get(activeTabId)?.root.scrollIntoView({ block: 'nearest' })
+        items.get(activeTabId)?.root.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       }
     }
   }
@@ -192,6 +198,30 @@ export function setupTabBar(sidebar: HTMLElement): void {
   newTabButton.addEventListener('click', () => {
     commands.run('tab.new')
   })
+
+  // Onglets en ligne : la molette les fait défiler de gauche à droite.
+  list.addEventListener(
+    'wheel',
+    (event) => {
+      if (listAxis(list) !== 'x' || event.deltaX !== 0) return
+      list.scrollLeft += event.deltaY
+      event.preventDefault()
+    },
+    { passive: false }
+  )
+
+  // La liste s'oriente selon la position de la barre (appliquée par bar-layout.ts,
+  // abonné avant). Un changement de position interrompt un glissement en cours.
+  let axis: Axis | null = null
+  const orient = (): void => {
+    const next = listAxis(list)
+    if (next === axis) return
+    if (axis !== null) drag.cancel()
+    axis = next
+    list.setAttribute('aria-orientation', axis === 'x' ? 'horizontal' : 'vertical')
+  }
+  frame.onStateChange(orient)
+  void frame.getState().then(orient)
 
   tabs.onStateChange(render)
   void tabs.getState().then(render)
