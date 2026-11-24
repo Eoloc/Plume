@@ -2,82 +2,22 @@
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
-    <!-- Politique de sécurité : seuls les scripts et styles de l'application sont autorisés.
-         Les images web (http, https) sont permises pour les icônes des sites dans les onglets. -->
+    <!-- Politique de sécurité : seuls les scripts et styles de l'application sont autorisés. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https: http:"
+      content="default-src 'self'; script-src 'self'; style-src 'self'"
     />
     <title>Plume</title>
     <link rel="stylesheet" href="./styles/tokens.css" />
     <link rel="stylesheet" href="./styles/base.css" />
-    <link rel="stylesheet" href="./styles/titlebar.css" />
-    <link rel="stylesheet" href="./styles/navigation.css" />
-    <link rel="stylesheet" href="./styles/tab-bar.css" />
+    <link rel="stylesheet" href="./styles/frame.css" />
   </head>
   <body>
-    <!-- Barre du haut : navigation, adresse de la page et boutons de la fenêtre.
-         Les espaces libres servent de zone de glissement. -->
-    <header class="titlebar" id="titlebar">
-      <nav class="navigation" id="navigation" aria-label="Navigation">
-        <!-- Libellés et infobulles des boutons : tirés du registre de commandes (navigation.ts). -->
-        <div class="navigation__buttons">
-          <button class="navigation__button" type="button" data-navigation="back" disabled></button>
-          <button
-            class="navigation__button"
-            type="button"
-            data-navigation="forward"
-            disabled
-          ></button>
-          <button
-            class="navigation__button"
-            type="button"
-            data-navigation="reload"
-            disabled
-          ></button>
-        </div>
-        <!-- Adresse de la page : un clic ouvre la palette (Ctrl+L), qui sert de barre d'adresse. -->
-        <button class="address-bar" type="button">
-          <span class="address-bar__text"></span>
-        </button>
-      </nav>
-      <div class="window-controls">
-        <button
-          class="window-controls__button"
-          type="button"
-          tabindex="-1"
-          data-action="minimize"
-          aria-label="Réduire"
-          title="Réduire"
-        ></button>
-        <button
-          class="window-controls__button"
-          type="button"
-          tabindex="-1"
-          data-action="toggle-maximize"
-          aria-label="Agrandir"
-          title="Agrandir"
-        ></button>
-        <button
-          class="window-controls__button window-controls__button--close"
-          type="button"
-          tabindex="-1"
-          data-action="close"
-          aria-label="Fermer"
-          title="Fermer"
-        ></button>
-      </div>
-    </header>
-    <div class="workspace">
-      <!-- Barre d'onglets verticale, remplie par tab-bar.ts à partir de l'état du main. -->
-      <aside class="sidebar" id="sidebar" aria-label="Onglets">
-        <button class="sidebar__new-tab" type="button" data-tab-action="new">Nouvel onglet</button>
-        <div class="tab-list" role="tablist" aria-orientation="vertical"></div>
-      </aside>
-      <!-- Emplacement de la page web : la WebContentsView du main s'affiche par-dessus.
-           La palette de commandes a sa propre page (palette.html), posée sur toute la fenêtre. -->
-      <div id="app"></div>
-    </div>
+    <!-- Cadre de la fenêtre, sous la page web et la barre (bar.html, sa propre vue).
+         La palette de commandes a aussi sa propre page (palette.html), posée sur toute la fenêtre. -->
+    <div class="page" aria-hidden="true"></div>
+    <div class="frame__drag" aria-hidden="true"></div>
+    <div class="frame__edge" aria-hidden="true" hidden></div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

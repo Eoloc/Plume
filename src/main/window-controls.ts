@@ -1,10 +1,10 @@
 // Contrôles de la fenêtre frameless : réduire, agrandir/restaurer, fermer.
 // Le renderer les déclenche par IPC ; le main vérifie l'émetteur avant d'agir
-// et renvoie l'état de la fenêtre (agrandie, active) pour la barre de titre.
+// et renvoie l'état de la fenêtre (agrandie, active) à la barre, qui affiche les boutons.
 
 import { ipcMain, type BrowserWindow } from 'electron'
 import { IPC_CHANNELS, type WindowState } from '../shared/ipc'
-import { windowFromEvent } from './ipc-guard'
+import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 
 function getWindowState(window: Electron.BrowserWindow): WindowState {
   return { isMaximized: window.isMaximized(), isFocused: window.isFocused() }
@@ -38,7 +38,7 @@ export function registerWindowControls(): void {
 // Windows (double-clic sur la barre, Win+↑, glisser la fenêtre en haut de l'écran…).
 export function watchWindowState(window: BrowserWindow): void {
   const notify = (): void => {
-    window.webContents.send(IPC_CHANNELS.windowStateChanged, getWindowState(window))
+    sendToInterfaces(window, IPC_CHANNELS.windowStateChanged, getWindowState(window))
   }
   window.on('maximize', notify)
   window.on('unmaximize', notify)
