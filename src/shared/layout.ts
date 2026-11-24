@@ -47,6 +47,15 @@ export const BAR_ANIMATION_MS = 220
 // souris la quitte (un écart d'un instant ne la fait pas disparaître).
 export const BAR_PEEK_HIDE_DELAY_MS = 350
 
+// Barre de recherche dans la page, posée en haut à droite de la page
+// (--find-bar-width, --find-bar-height). Sa vue l'entoure d'un écart avec les
+// bords de la page, en haut et à droite (--find-bar-gap), et de la place de
+// son ombre (--shadow-find-bar), à gauche et en bas (--find-bar-shadow-size).
+export const FIND_BAR_WIDTH = 340
+export const FIND_BAR_HEIGHT = 40
+export const FIND_BAR_GAP = 8
+export const FIND_BAR_SHADOW_SIZE = 12
+
 // Rectangle en pixels, relatif au coin haut gauche de la fenêtre.
 export interface Bounds {
   x: number

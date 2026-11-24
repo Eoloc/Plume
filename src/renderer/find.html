@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Même politique de sécurité que les autres interfaces, sans images : seuls
+         les scripts et styles de l'application. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'"
+    />
+    <title>Rechercher dans la page</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/find.css" />
+  </head>
+  <body>
+    <!-- Petite page transparente posée en haut à droite de la page web : seule la
+         barre est dessinée. Elle reste masquée par le main tant que la barre est fermée. -->
+    <div class="find" id="find">
+      <div class="find__bar" role="search">
+        <span class="find__icon" aria-hidden="true"></span>
+        <input
+          class="find__input"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          maxlength="1024"
+        />
+        <span class="find__count" aria-live="polite"></span>
+        <span class="find__separator" aria-hidden="true"></span>
+        <button class="find__button" type="button" data-find="previous" disabled></button>
+        <button class="find__button" type="button" data-find="next" disabled></button>
+        <button class="find__button" type="button" data-find="close"></button>
+      </div>
+    </div>
+    <script type="module" src="./find.ts"></script>
+  </body>
+</html>
