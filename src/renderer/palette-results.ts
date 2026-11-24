@@ -38,6 +38,7 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'tab.activate': '',
   'tab.next': '',
   'tab.previous': '',
+  'tab.move': '',
   'navigation.go': '',
   'navigation.back': '',
   'navigation.forward': '',
