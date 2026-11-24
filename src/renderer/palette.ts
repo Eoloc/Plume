@@ -8,6 +8,7 @@
 // onglet ; ouverte sur une liste de choix, elle n'affiche que ses commandes.
 
 import type { FrameState, PaletteMode, PaletteRequest, TabsState } from '../shared/ipc'
+import type { Settings } from '../shared/settings'
 import { buildResults, type PaletteResult } from './palette-results'
 
 const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
@@ -15,7 +16,9 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   address: 'Saisir une adresse ou rechercher',
   newTab: 'Nouvel onglet : saisir une adresse ou rechercher',
   tabPosition: 'Position des onglets',
-  spaceColor: "Couleur de l'espace"
+  spaceColor: "Couleur de l'espace",
+  theme: 'Thème',
+  searchEngine: 'Moteur de recherche'
 }
 
 // Titre avec les lettres trouvées surlignées. Le titre d'un onglet vient de la
@@ -104,7 +107,7 @@ function renderResult(result: PaletteResult, index: number): HTMLElement {
 }
 
 function setupPalette(): void {
-  const { commands, frame, tabs, palette } = window.plume
+  const { commands, frame, tabs, palette, settings } = window.plume
 
   const root = document.querySelector<HTMLElement>('#palette')
   const panel = document.querySelector<HTMLElement>('.palette__panel')
@@ -114,6 +117,7 @@ function setupPalette(): void {
 
   let tabsState: TabsState = { tabs: [], activeTabId: null }
   let frameState: FrameState | null = null
+  let settingsState: Settings | null = null
   let mode: PaletteMode = 'search'
   let results: PaletteResult[] = []
   let selected = 0
@@ -136,7 +140,10 @@ function setupPalette(): void {
   // Recalcule la liste pour le texte saisi. keepSelection : l'état des onglets
   // a changé (titre chargé…), le résultat choisi ne doit pas bouger.
   const update = (keepSelection: boolean): void => {
-    results = buildResults(input.value, mode, tabsState, frameState)
+    results = buildResults(input.value, mode, tabsState, {
+      frame: frameState,
+      settings: settingsState
+    })
     list.replaceChildren(...results.map(renderResult))
     list.classList.toggle('is-empty', results.length === 0)
     selected = keepSelection ? Math.min(selected, results.length - 1) : 0
@@ -269,6 +276,15 @@ function setupPalette(): void {
   }
   frame.onStateChange(onFrameChange)
   void frame.getState().then(onFrameChange)
+
+  // Le moteur de recherche et le thème suivent les réglages : un changement
+  // de moteur vaut dès la recherche suivante.
+  const onSettingsChange = (state: Settings): void => {
+    settingsState = state
+    if (isOpen) update(true)
+  }
+  settings.onStateChange(onSettingsChange)
+  void settings.getState().then(onSettingsChange)
 }
 
 setupPalette()

@@ -1,12 +1,13 @@
 // Résultats de la palette pour un texte saisi : l'adresse à ouvrir, la
 // recherche web, les onglets ouverts et les commandes du registre, classés par
 // pertinence ; ou, pour une liste de choix (position des onglets, couleur de
-// l'espace), ses seules commandes. Ce module ne fait que calculer la liste ;
-// palette.ts l'affiche.
+// l'espace, thème, moteur de recherche), ses seules commandes. Ce module ne
+// fait que calculer la liste ; palette.ts l'affiche.
 
-import { formatAddress, resolveAddress, searchUrl, SEARCH_ENGINE_NAME } from '../shared/address'
+import { formatAddress, resolveAddress, searchUrl } from '../shared/address'
 import { COMMANDS, type CommandChoice, type CommandId, type PaletteMenu } from '../shared/commands'
 import type { FrameState, PaletteMode, TabId, TabState, TabsState } from '../shared/ipc'
+import { DEFAULT_SETTINGS, SEARCH_ENGINES, type Settings } from '../shared/settings'
 import { formatShortcut } from '../shared/shortcuts'
 import { SPACE_COLORS } from '../shared/space-colors'
 import { fold, fuzzyMatch } from './fuzzy'
@@ -33,7 +34,7 @@ export interface PaletteResult {
   // Étiquette à droite : touches du raccourci d'une commande, ou type de résultat.
   shortcut: readonly string[]
   badge: string
-  // Choix actuel d'une liste (position des onglets, couleur de l'espace).
+  // Choix actuel d'une liste (position des onglets, thème…).
   isCurrent: boolean
 }
 
@@ -53,8 +54,19 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'navigation.stop': '',
   'palette.open': '',
   'palette.openAddress': '',
+  'settings.open': '',
   'theme.toggle': '',
+  'theme.choose': '',
+  'theme.light': '',
+  'theme.dark': '',
   'theme.system': '',
+  'search.engine': '',
+  'search.engineGoogle': '',
+  'search.engineDuckDuckGo': '',
+  'search.engineBing': '',
+  'search.engineQwant': '',
+  'search.engineEcosia': '',
+  'session.toggleRestore': '',
   'bar.toggle': '',
   'bar.resize': '',
   'bar.peek': '',
@@ -106,25 +118,44 @@ function isAvailable(id: CommandId, state: TabsState, active: TabState | undefin
 }
 
 function isMenu(mode: PaletteMode): mode is PaletteMenu {
-  return mode === 'tabPosition' || mode === 'spaceColor'
+  return (
+    mode === 'tabPosition' || mode === 'spaceColor' || mode === 'theme' || mode === 'searchEngine'
+  )
 }
 
-// Vrai si ce choix est celui en vigueur (position des onglets, couleur de l'espace).
-function isCurrentChoice(choice: CommandChoice | undefined, frame: FrameState | null): boolean {
-  if (!choice || !frame) return false
-  return choice.menu === 'tabPosition'
-    ? choice.value === frame.bar.position
-    : choice.value === frame.spaceColor
+// Ce qui permet de reconnaître le choix en vigueur d'une liste : l'état du
+// cadre (position des onglets, couleur de l'espace) et les réglages (thème,
+// moteur de recherche).
+export interface CurrentState {
+  frame: FrameState | null
+  settings: Settings | null
+}
+
+// Vrai si ce choix est celui en vigueur.
+function isCurrentChoice(choice: CommandChoice | undefined, current: CurrentState): boolean {
+  const { frame, settings } = current
+  switch (choice?.menu) {
+    case 'tabPosition':
+      return choice.value === frame?.bar.position
+    case 'spaceColor':
+      return choice.value === frame?.spaceColor
+    case 'theme':
+      return choice.value === settings?.theme
+    case 'searchEngine':
+      return choice.value === settings?.searchEngine
+    default:
+      return false
+  }
 }
 
 function commandResult(
   id: CommandId,
-  frame: FrameState | null,
+  current: CurrentState,
   matches: readonly number[] = []
 ): PaletteResult {
   const { label, shortcuts, choice } = COMMANDS[id]
   const shortcut = shortcuts[0]
-  const isCurrent = isCurrentChoice(choice, frame)
+  const isCurrent = isCurrentChoice(choice, current)
   return {
     action: { type: 'command', id },
     icon: COMMAND_ICONS[id],
@@ -162,15 +193,11 @@ function titleMatches(positions: readonly number[], title: string): number[] {
 }
 
 // Liste de choix : ses seules commandes, filtrées par le texte saisi.
-function buildMenuResults(
-  text: string,
-  menu: PaletteMenu,
-  frame: FrameState | null
-): PaletteResult[] {
+function buildMenuResults(text: string, menu: PaletteMenu, current: CurrentState): PaletteResult[] {
   const ids = (Object.keys(COMMANDS) as CommandId[]).filter(
     (id) => COMMANDS[id].choice?.menu === menu
   )
-  if (text === '') return ids.map((id) => commandResult(id, frame))
+  if (text === '') return ids.map((id) => commandResult(id, current))
   const folded = fold(text)
   const scored: { result: PaletteResult; score: number }[] = []
   for (const id of ids) {
@@ -179,7 +206,7 @@ function buildMenuResults(
     if (match) {
       scored.push({
         score: match.score,
-        result: commandResult(id, frame, titleMatches(match.positions, label))
+        result: commandResult(id, current, titleMatches(match.positions, label))
       })
     }
   }
@@ -190,10 +217,10 @@ export function buildResults(
   query: string,
   mode: PaletteMode,
   state: TabsState,
-  frame: FrameState | null
+  current: CurrentState
 ): PaletteResult[] {
   const text = query.trim()
-  if (isMenu(mode)) return buildMenuResults(text, mode, frame)
+  if (isMenu(mode)) return buildMenuResults(text, mode, current)
 
   const active = state.tabs.find(({ id }) => id === state.activeTabId)
   // L'onglet actif n'est pas proposé : on y est déjà.
@@ -212,15 +239,17 @@ export function buildResults(
   if (text === '') {
     return [
       ...otherTabs.map((tab) => tabResult(tab)),
-      ...commandIds.filter((id) => !COMMANDS[id].choice).map((id) => commandResult(id, frame))
+      ...commandIds.filter((id) => !COMMANDS[id].choice).map((id) => commandResult(id, current))
     ].slice(0, MAX_RESULTS)
   }
 
   const scored: { result: PaletteResult; score: number }[] = []
 
-  // L'adresse, si le texte en est une, et toujours la recherche web.
-  const search = searchUrl(text)
-  const address = resolveAddress(text)
+  // L'adresse, si le texte en est une, et toujours la recherche web, avec le
+  // moteur choisi dans les paramètres.
+  const engine = current.settings?.searchEngine ?? DEFAULT_SETTINGS.searchEngine
+  const search = searchUrl(text, engine)
+  const address = resolveAddress(text, engine)
   if (address !== null && address !== search) {
     scored.push({
       score: SCORE_ADDRESS,
@@ -247,7 +276,7 @@ export function buildResults(
       favicon: null,
       title: text,
       matches: [],
-      detail: `Rechercher sur ${SEARCH_ENGINE_NAME}`,
+      detail: `Rechercher sur ${SEARCH_ENGINES[engine].name}`,
       shortcut: [],
       badge: '',
       isCurrent: false
@@ -271,7 +300,7 @@ export function buildResults(
     if (match) {
       scored.push({
         score: match.score,
-        result: commandResult(id, frame, titleMatches(match.positions, label))
+        result: commandResult(id, current, titleMatches(match.positions, label))
       })
     }
   }

@@ -17,6 +17,7 @@ type ShortcutKey =
   | 'ArrowLeft'
   | 'ArrowRight'
   | 'F5'
+  | ','
 
 // Les modificateurs sont toujours écrits dans cet ordre : Ctrl, Shift, Alt.
 // Une faute de frappe (« Ctlr+T ») est donc refusée dès la compilation.

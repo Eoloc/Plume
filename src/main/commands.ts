@@ -10,16 +10,19 @@ import { resolveAddress } from '../shared/address'
 import { getBar, type Bar } from './bar'
 import { windowFromEvent } from './ipc-guard'
 import { getPalette, type Palette } from './palette'
+import { getSettings, updateSettings } from './settings'
+import { getSettingsPanel, type SettingsPanel } from './settings-panel'
 import { matchShortcut } from './shortcuts'
 import { setSpaceColor } from './space-color'
 import { getTabManager, type TabManager } from './tabs'
-import { toggleTheme, useSystemTheme } from './theme'
+import { setTheme, toggleTheme } from './theme'
 
 // Ce sur quoi agissent les commandes dans une fenêtre.
 interface CommandContext {
   tabs: TabManager
   palette: Palette
   bar: Bar
+  settingsPanel: SettingsPanel
 }
 
 interface CommandHandler<Arg> {
@@ -73,7 +76,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     run: ({ tabs, palette }, address) => {
       // Sans adresse, pas d'onglet vide : la palette s'ouvre, et l'onglet n'est
       // créé qu'une fois l'adresse ou la recherche choisie (comme dans Arc).
-      const url = address === undefined ? null : resolveAddress(address)
+      const url = address === undefined ? null : resolveAddress(address, getSettings().searchEngine)
       if (url === null) palette.toggle('newTab')
       else tabs.create({ url, activate: true, openerId: null })
     }
@@ -152,6 +155,13 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       palette.toggle('address')
     }
   },
+  'settings.open': {
+    isValidArg: isNothing,
+    run: ({ palette, settingsPanel }) => {
+      palette.requestClose()
+      settingsPanel.toggle()
+    }
+  },
   // Le thème est commun à toutes les fenêtres.
   'theme.toggle': {
     isValidArg: isNothing,
@@ -159,10 +169,72 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       toggleTheme()
     }
   },
+  'theme.choose': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('theme')
+    }
+  },
+  'theme.light': {
+    isValidArg: isNothing,
+    run: () => {
+      setTheme('light')
+    }
+  },
+  'theme.dark': {
+    isValidArg: isNothing,
+    run: () => {
+      setTheme('dark')
+    }
+  },
   'theme.system': {
     isValidArg: isNothing,
     run: () => {
-      useSystemTheme()
+      setTheme('system')
+    }
+  },
+  // Le moteur de recherche est commun à toutes les fenêtres.
+  'search.engine': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('searchEngine')
+    }
+  },
+  'search.engineGoogle': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ searchEngine: 'google' })
+    }
+  },
+  'search.engineDuckDuckGo': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ searchEngine: 'duckduckgo' })
+    }
+  },
+  'search.engineBing': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ searchEngine: 'bing' })
+    }
+  },
+  'search.engineQwant': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ searchEngine: 'qwant' })
+    }
+  },
+  'search.engineEcosia': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ searchEngine: 'ecosia' })
+    }
+  },
+  // Pris en compte au prochain démarrage (src/main/index.ts).
+  'session.toggleRestore': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ restoreSession: !getSettings().restoreSession })
     }
   },
   'bar.toggle': {
@@ -270,8 +342,11 @@ function runCommand<Id extends CommandId>(
   const tabs = getTabManager(window)
   const palette = getPalette(window)
   const bar = getBar(window)
+  const settingsPanel = getSettingsPanel(window)
   const handler: CommandHandler<CommandArgs[Id]> = HANDLERS[id]
-  if (tabs && palette && bar && handler.isValidArg(arg)) handler.run({ tabs, palette, bar }, arg)
+  if (tabs && palette && bar && settingsPanel && handler.isValidArg(arg)) {
+    handler.run({ tabs, palette, bar, settingsPanel }, arg)
+  }
 }
 
 // Intercepte les raccourcis du registre avant qu'ils n'atteignent la page ou

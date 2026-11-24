@@ -8,6 +8,8 @@ import { loadInterfacePage } from './interface-page'
 import { registerInterface } from './ipc-guard'
 import { attachPalette, registerPalette } from './palette'
 import { loadSession, watchSession } from './session-store'
+import { getSettings, setupSettings } from './settings'
+import { attachSettingsPanel, registerSettingsPanel } from './settings-panel'
 import { attachTabs, registerTabs } from './tabs'
 import { frameColor, setupSpaceColor } from './space-color'
 import { setupTheme } from './theme'
@@ -62,9 +64,13 @@ function createWindow(): void {
   watchShortcuts(window, bar.webContents)
   const palette = attachPalette(window)
   watchShortcuts(window, palette.webContents)
+  // Créée après la palette, qui repasse devant elle à chaque ouverture.
+  const settingsPanel = attachSettingsPanel(window)
+  watchShortcuts(window, settingsPanel.webContents)
 
-  // On rouvre les onglets de la dernière session, puis on enregistre chaque changement.
-  const session = loadSession()
+  // On rouvre les onglets de la dernière session (si le réglage le permet),
+  // puis on enregistre chaque changement.
+  const session = getSettings().restoreSession ? loadSession() : null
   if (session) tabs.restore(session)
   watchSession(window, tabs)
   // Sans onglet à rouvrir (ou si l'onglet actif est vide), la palette attend
@@ -85,12 +91,14 @@ function createWindow(): void {
     watchDevToolsKey(window.webContents)
     watchDevToolsKey(bar.webContents)
     watchDevToolsKey(palette.webContents)
+    watchDevToolsKey(settingsPanel.webContents)
   }
 
   loadInterfacePage(window.webContents, 'index.html')
 }
 
 void app.whenReady().then(() => {
+  setupSettings()
   setupWebSession()
   setupSpaceColor()
   setupTheme()
@@ -98,6 +106,7 @@ void app.whenReady().then(() => {
   registerTabs()
   registerBar()
   registerPalette()
+  registerSettingsPanel()
   registerCommands()
   createWindow()
 
