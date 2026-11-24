@@ -42,6 +42,11 @@ export interface Settings {
   restoreSession: boolean
   // Vrai : les pages visitées sont enregistrées dans l'historique.
   recordHistory: boolean
+  // Dossier où sont enregistrés les téléchargements ; vide : le dossier
+  // Téléchargements de Windows.
+  downloadFolder: string
+  // Vrai : chaque téléchargement demande où enregistrer le fichier.
+  askDownloadLocation: boolean
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -49,5 +54,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   theme: 'system',
   tabPosition: DEFAULT_TAB_POSITION,
   restoreSession: true,
-  recordHistory: true
+  recordHistory: true,
+  downloadFolder: '',
+  askDownloadLocation: false
 }

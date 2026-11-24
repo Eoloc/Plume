@@ -6,6 +6,7 @@
 import { ipcMain, Menu } from 'electron'
 import { MAX_BOOKMARK_TITLE_LENGTH, type BookmarkId } from '../shared/bookmarks'
 import { COMMANDS, isCommandId, type CommandArgs, type CommandId } from '../shared/commands'
+import type { DownloadId } from '../shared/downloads'
 import type { HistoryEntryId } from '../shared/history'
 import { IPC_CHANNELS, MAX_ADDRESS_LENGTH, type TabId } from '../shared/ipc'
 import { isWebUrl, resolveAddress } from '../shared/address'
@@ -19,6 +20,14 @@ import {
   removeBookmark,
   updateBookmark
 } from './bookmarks'
+import {
+  checkDownloadFiles,
+  chooseDownloadFolder,
+  clearDownloads,
+  openDownloadFolder,
+  removeDownload,
+  runDownloadAction
+} from './downloads'
 import { clearHistory, deleteHistoryEntry } from './history'
 import { windowFromEvent } from './ipc-guard'
 import { getPalette, type Palette } from './palette'
@@ -75,6 +84,11 @@ function isHistoryEntryId(arg: unknown): arg is HistoryEntryId {
 
 // De même pour un favori.
 function isBookmarkId(arg: unknown): arg is BookmarkId {
+  return Number.isSafeInteger(arg) && (arg as number) > 0
+}
+
+// De même pour un téléchargement.
+function isDownloadId(arg: unknown): arg is DownloadId {
   return Number.isSafeInteger(arg) && (arg as number) > 0
 }
 
@@ -425,6 +439,76 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
         { type: 'separator' },
         entry('bookmark.remove')
       ]).popup({ window })
+    }
+  },
+  // Les téléchargements sont communs à toutes les fenêtres. La page des
+  // téléchargements relit à son ouverture quels fichiers sont toujours là.
+  'download.list': {
+    isValidArg: isNothing,
+    run: ({ palette, panels }) => {
+      palette.requestClose()
+      checkDownloadFiles()
+      panels.toggle('downloads')
+    }
+  },
+  'download.open': {
+    isValidArg: optional(isDownloadId),
+    run: (_context, id) => {
+      runDownloadAction('open', id)
+    }
+  },
+  'download.showInFolder': {
+    isValidArg: optional(isDownloadId),
+    run: (_context, id) => {
+      runDownloadAction('showInFolder', id)
+    }
+  },
+  'download.pause': {
+    isValidArg: optional(isDownloadId),
+    run: (_context, id) => {
+      runDownloadAction('pause', id)
+    }
+  },
+  'download.resume': {
+    isValidArg: optional(isDownloadId),
+    run: (_context, id) => {
+      runDownloadAction('resume', id)
+    }
+  },
+  'download.cancel': {
+    isValidArg: optional(isDownloadId),
+    run: (_context, id) => {
+      runDownloadAction('cancel', id)
+    }
+  },
+  'download.remove': {
+    isValidArg: isDownloadId,
+    run: (_context, id) => {
+      removeDownload(id)
+    }
+  },
+  'download.clearList': {
+    isValidArg: isNothing,
+    run: () => {
+      clearDownloads()
+    }
+  },
+  'download.openFolder': {
+    isValidArg: isNothing,
+    run: () => {
+      openDownloadFolder()
+    }
+  },
+  'download.chooseFolder': {
+    isValidArg: isNothing,
+    run: ({ window }) => {
+      void chooseDownloadFolder(window)
+    }
+  },
+  'download.toggleAsk': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ askDownloadLocation: !getSettings().askDownloadLocation })
     }
   },
   'bar.toggle': {

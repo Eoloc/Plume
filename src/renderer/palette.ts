@@ -12,6 +12,7 @@
 // main à chaque frappe ; elles s'ajoutent à la liste dès sa réponse.
 
 import type { Bookmark, BookmarkId } from '../shared/bookmarks'
+import type { Download } from '../shared/downloads'
 import type { HistoryEntry } from '../shared/history'
 import type { FrameState, PaletteMode, PaletteRequest, TabsState } from '../shared/ipc'
 import type { Settings } from '../shared/settings'
@@ -120,7 +121,7 @@ function renderResult(result: PaletteResult, index: number): HTMLElement {
 }
 
 function setupPalette(): void {
-  const { commands, frame, tabs, palette, settings, history, bookmarks } = window.plume
+  const { commands, frame, tabs, palette, settings, history, bookmarks, downloads } = window.plume
 
   const root = document.querySelector<HTMLElement>('#palette')
   const panel = document.querySelector<HTMLElement>('.palette__panel')
@@ -133,6 +134,7 @@ function setupPalette(): void {
   let settingsState: Settings | null = null
   let mode: PaletteMode = 'search'
   let bookmarksState: Bookmark[] = []
+  let downloadsState: Download[] = []
   // Favori à renommer ou dont l'adresse change (bookmarkTitle, bookmarkUrl).
   let editedId: BookmarkId | null = null
   // Pages de l'historique trouvées pour le texte saisi.
@@ -165,7 +167,7 @@ function setupPalette(): void {
       input.value,
       mode,
       tabsState,
-      { frame: frameState, settings: settingsState },
+      { frame: frameState, settings: settingsState, downloads: downloadsState },
       historyEntries,
       bookmarksState,
       bookmarksState.find(({ id }) => id === editedId) ?? null
@@ -363,6 +365,23 @@ function setupPalette(): void {
   }
   bookmarks.onStateChange(onBookmarksChange)
   void bookmarks.getState().then(onBookmarksChange)
+
+  // Les commandes des téléchargements (ouvrir, mettre en pause…) suivent la
+  // liste : elles n'apparaissent que si elles peuvent agir. La simple
+  // progression d'un fichier (plusieurs fois par seconde) ne change rien à la
+  // liste affichée : on ne la recalcule qu'à un changement d'état.
+  let downloadsKey = ''
+  const onDownloadsChange = (state: Download[]): void => {
+    downloadsState = state
+    const key = JSON.stringify(
+      state.map((download) => [download.id, download.state, download.isMissing, download.canResume])
+    )
+    if (key === downloadsKey) return
+    downloadsKey = key
+    if (isOpen) update(true)
+  }
+  downloads.onStateChange(onDownloadsChange)
+  void downloads.getState().then(onDownloadsChange)
 }
 
 setupPalette()

@@ -101,6 +101,13 @@
   font-size: var(--font-size-small);
 }
 
+/* Chemin d'un dossier : sur une ligne, coupé s'il est trop long. */
+.setting__path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Liste de choix : boutons côte à côte, le choix en vigueur en relief. */
 .segmented {
   display: flex;

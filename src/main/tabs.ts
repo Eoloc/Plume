@@ -28,6 +28,9 @@ interface Tab {
   // Vrai dès qu'une adresse a été demandée. Avant, la vue reste masquée et
   // l'interface montre son état vide.
   hasPage: boolean
+  // Vrai dès qu'une page s'est affichée. Une adresse qui ne mène qu'à un
+  // fichier à télécharger n'affiche rien : l'onglet reste vide.
+  hasShownPage: boolean
   favicon: string | null
   // Onglet depuis lequel celui-ci a été ouvert par un lien : on y revient
   // quand on le ferme.
@@ -159,6 +162,7 @@ export class TabManager {
       id: nextTabId++,
       view,
       hasPage: false,
+      hasShownPage: false,
       favicon: null,
       openerId,
       pendingHistory: null
@@ -216,6 +220,15 @@ export class TabManager {
     this.focusActive()
     this.updateWindowTitle()
     this.scheduleNotify()
+  }
+
+  // Un lien vers un fichier ouvert dans un nouvel onglet (ou une adresse de
+  // fichier saisie dans un nouvel onglet) laisse un onglet vide une fois le
+  // téléchargement parti : on le ferme, comme Chrome. Un onglet qui a déjà
+  // affiché une page reste ouvert.
+  closeIfDownloadOnly(webContents: Electron.WebContents): void {
+    const tab = this.tabs.find((other) => other.view.webContents === webContents)
+    if (tab?.hasPage && !tab.hasShownPage && !tab.pendingHistory) this.close(tab.id)
   }
 
   setCover(cover: Electron.WebContents): void {
@@ -337,6 +350,7 @@ export class TabManager {
     })
     // Nouvelle page : l'ancienne icône disparaît en attendant celle du nouveau site.
     webContents.on('did-navigate', (_event, url) => {
+      tab.hasShownPage = true
       tab.favicon = null
       visit(url)
       onChange()
