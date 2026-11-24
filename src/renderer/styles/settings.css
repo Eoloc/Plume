@@ -1,0 +1,239 @@
+/* Page des paramètres : voile sur toute la fenêtre et panneau centré, du même
+   style que la palette de commandes. */
+
+.settings {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+}
+
+/* Fermée : rien n'est dessiné. Le main masque la vue juste après. */
+.settings:not(.is-open) {
+  visibility: hidden;
+}
+
+.settings::before {
+  position: absolute;
+  inset: 0;
+  background: var(--color-backdrop);
+  content: '';
+}
+
+/* Animation d'ouverture : seules l'opacité et la transformation changent. */
+.settings.is-open::before {
+  animation: settings-fade-in var(--duration-normal) var(--ease-out);
+}
+
+.settings.is-open .settings__panel {
+  animation: settings-panel-enter var(--duration-normal) var(--ease-out);
+}
+
+.settings__panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: var(--settings-width);
+  max-height: 100%;
+  padding: var(--space-4) var(--space-4) 0;
+  overflow-y: auto;
+  border: var(--border-width) solid var(--color-palette-border);
+  border-radius: var(--radius-panel);
+  outline: none;
+  background: var(--color-palette-bg);
+  box-shadow: var(--shadow-palette);
+  scrollbar-width: thin;
+}
+
+.settings__title {
+  margin: 0;
+  padding: var(--space-1) var(--space-1) 0;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
+}
+
+.settings__section {
+  display: flex;
+  flex-direction: column;
+}
+
+.settings__section-title {
+  margin: 0;
+  padding: 0 var(--space-1) var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+}
+
+/* Un réglage : son nom et sa description, puis son contrôle en dessous ; à
+   côté pour un interrupteur. */
+.setting {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-1);
+}
+
+.setting + .setting {
+  border-top: var(--border-width) solid var(--color-separator);
+}
+
+.setting--inline {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.setting__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.setting__hint {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+/* Liste de choix : boutons côte à côte, le choix en vigueur en relief. */
+.segmented {
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-control);
+  background: var(--color-field-bg);
+}
+
+.segmented__option {
+  flex: 1;
+  min-width: 0;
+  height: var(--segment-height);
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  border: none;
+  border-radius: var(--radius-small);
+  outline: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-family);
+  font-size: var(--font-size-address);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.segmented__option:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.segmented__option[aria-checked='true'] {
+  background: var(--color-segment-selected);
+  box-shadow: var(--shadow-segment-selected);
+  color: var(--color-text);
+}
+
+/* Contour de focus, seulement au clavier. */
+.segmented__option:focus-visible,
+.switch:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+/* Interrupteur : la pastille glisse d'un côté à l'autre (transformation seulement). */
+.switch {
+  position: relative;
+  flex-shrink: 0;
+  width: var(--switch-width);
+  height: var(--switch-height);
+  padding: 0;
+  border: none;
+  border-radius: calc(var(--switch-height) / 2);
+  outline: none;
+  background: var(--color-switch-off);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.switch::after {
+  position: absolute;
+  top: calc((var(--switch-height) - var(--switch-knob-size)) / 2);
+  left: calc((var(--switch-height) - var(--switch-knob-size)) / 2);
+  width: var(--switch-knob-size);
+  height: var(--switch-knob-size);
+  border-radius: 50%;
+  background: var(--color-switch-knob-off);
+  content: '';
+  transition:
+    transform var(--duration-normal) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+.switch[aria-checked='true'] {
+  background: var(--color-switch-on);
+}
+
+.switch[aria-checked='true']::after {
+  background: var(--color-switch-knob-on);
+  transform: translateX(calc(var(--switch-width) - var(--switch-height)));
+}
+
+.settings__footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 calc(-1 * var(--space-4));
+  padding: var(--space-2) var(--space-4);
+  border-top: var(--border-width) solid var(--color-palette-border);
+  background: var(--color-palette-bg);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--kbd-size);
+  height: var(--kbd-size);
+  margin-right: var(--space-1);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-small);
+  background: var(--color-kbd-bg);
+  color: var(--color-text-muted);
+  font-family: var(--font-family);
+  font-size: var(--font-size-small);
+}
+
+@keyframes settings-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes settings-panel-enter {
+  from {
+    opacity: 0;
+    transform: scale(var(--palette-enter-scale));
+  }
+}
+
+/* Mouvements réduits demandés par le système : ni animation, ni glissement. */
+@media (prefers-reduced-motion: reduce) {
+  .settings.is-open::before,
+  .settings.is-open .settings__panel {
+    animation: none;
+  }
+
+  .switch::after {
+    transition: none;
+  }
+}

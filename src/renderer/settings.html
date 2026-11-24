@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Même politique de sécurité que l'interface : seuls les scripts et styles de l'application. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'"
+    />
+    <title>Paramètres</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/base.css" />
+    <link rel="stylesheet" href="./styles/settings.css" />
+  </head>
+  <body>
+    <!-- Page transparente posée sur toute la fenêtre : un voile et le panneau des
+         paramètres. Elle reste masquée par le main tant qu'elle est fermée.
+         Chaque contrôle lance une commande du registre (data-menu : une liste de
+         choix, remplie par settings.ts ; data-command : une commande). -->
+    <div class="settings" id="settings">
+      <div
+        class="settings__panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-title"
+        tabindex="-1"
+      >
+        <h1 class="settings__title" id="settings-title">Paramètres</h1>
+
+        <section class="settings__section" aria-labelledby="settings-appearance">
+          <h2 class="settings__section-title" id="settings-appearance">Apparence</h2>
+          <div class="setting">
+            <div class="setting__text">
+              <span class="setting__label" id="setting-theme">Thème</span>
+              <span class="setting__hint">« Système » suit le réglage de Windows.</span>
+            </div>
+            <div
+              class="segmented"
+              role="radiogroup"
+              aria-labelledby="setting-theme"
+              data-menu="theme"
+            ></div>
+          </div>
+          <div class="setting">
+            <div class="setting__text">
+              <span class="setting__label" id="setting-tab-position">Position des onglets</span>
+              <span class="setting__hint"
+                >Barre latérale à gauche ou à droite, fine en haut ou en bas.</span
+              >
+            </div>
+            <div
+              class="segmented"
+              role="radiogroup"
+              aria-labelledby="setting-tab-position"
+              data-menu="tabPosition"
+            ></div>
+          </div>
+        </section>
+
+        <section class="settings__section" aria-labelledby="settings-search">
+          <h2 class="settings__section-title" id="settings-search">Recherche</h2>
+          <div class="setting">
+            <div class="setting__text">
+              <span class="setting__label" id="setting-search-engine">Moteur de recherche</span>
+              <span class="setting__hint"
+                >Utilisé quand le texte saisi dans la palette n'est pas une adresse.</span
+              >
+            </div>
+            <div
+              class="segmented"
+              role="radiogroup"
+              aria-labelledby="setting-search-engine"
+              data-menu="searchEngine"
+            ></div>
+          </div>
+        </section>
+
+        <section class="settings__section" aria-labelledby="settings-startup">
+          <h2 class="settings__section-title" id="settings-startup">Démarrage</h2>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label" id="setting-restore-session">Restaurer la session</span>
+              <span class="setting__hint"
+                >Rouvrir les onglets de la dernière session au démarrage.</span
+              >
+            </div>
+            <button
+              class="switch"
+              type="button"
+              role="switch"
+              aria-checked="false"
+              aria-labelledby="setting-restore-session"
+              data-command="session.toggleRestore"
+            ></button>
+          </div>
+        </section>
+
+        <footer class="settings__footer" aria-hidden="true">
+          <span><kbd>Tab</kbd> parcourir</span>
+          <span><kbd>←</kbd><kbd>→</kbd> choisir</span>
+          <span><kbd>Échap</kbd> fermer</span>
+        </footer>
+      </div>
+    </div>
+    <script type="module" src="./settings.ts"></script>
+  </body>
+</html>

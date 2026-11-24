@@ -13,6 +13,7 @@ import { IPC_CHANNELS, type TabId, type TabState, type TabsState } from '../shar
 import { CONTENT_RADIUS, type Bounds } from '../shared/layout'
 import { isWebUrl, resolveAddress } from '../shared/address'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
+import { getSettings } from './settings'
 import type { SavedHistory, SavedSession } from './session-store'
 
 const NEW_TAB_TITLE = 'Nouvel onglet'
@@ -61,6 +62,9 @@ export class TabManager {
   private readonly stateListeners: (() => void)[] = []
   // Emplacement des pages dans la fenêtre, fixé par la barre.
   private pageBounds: Bounds = { x: 0, y: 0, width: 0, height: 0 }
+  // Interface posée par-dessus les pages (la page des paramètres) : tant
+  // qu'elle est ouverte, elle reçoit le clavier à la place de la page web.
+  private cover: Electron.WebContents | null = null
 
   constructor(window: BrowserWindow, onWebContents: WebContentsListener) {
     this.window = window
@@ -208,9 +212,18 @@ export class TabManager {
     this.scheduleNotify()
   }
 
+  setCover(cover: Electron.WebContents | null): void {
+    this.cover = cover
+  }
+
   // Donne le clavier à la page de l'onglet actif ; pour un onglet vide ou sans
-  // onglet, à l'interface de la fenêtre.
+  // onglet, à l'interface de la fenêtre. Si une interface recouvre les pages,
+  // c'est elle qui le reçoit.
   focusActive(): void {
+    if (this.cover) {
+      this.cover.focus()
+      return
+    }
     const tab = this.getActiveTab()
     if (tab?.hasPage) tab.view.webContents.focus()
     else this.window.webContents.focus()
@@ -245,7 +258,7 @@ export class TabManager {
 
   // Ouvre le texte saisi dans l'onglet actif, ou dans un nouvel onglet s'il n'y en a pas.
   go(input: string): void {
-    const url = resolveAddress(input)
+    const url = resolveAddress(input, getSettings().searchEngine)
     if (!url) return
     const tab = this.getActiveTab()
     if (tab) this.load(tab, url)
