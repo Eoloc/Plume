@@ -39,6 +39,14 @@ function isTabId(arg: unknown): arg is TabId {
   return Number.isSafeInteger(arg) && (arg as number) > 0
 }
 
+// Position dans la liste des onglets : un entier positif ou nul ; le
+// gestionnaire ramène une position trop grande à la fin de la liste.
+function isTabMove(arg: unknown): arg is CommandArgs['tab.move'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { id, index } = arg as Record<string, unknown>
+  return isTabId(id) && Number.isSafeInteger(index) && (index as number) >= 0
+}
+
 // Rend un argument facultatif : undefined est aussi accepté.
 function optional<T>(isValid: (arg: unknown) => arg is T) {
   return (arg: unknown): arg is T | undefined => arg === undefined || isValid(arg)
@@ -79,6 +87,12 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isNothing,
     run: ({ tabs }) => {
       tabs.activateRelative(-1)
+    }
+  },
+  'tab.move': {
+    isValidArg: isTabMove,
+    run: ({ tabs }, { id, index }) => {
+      tabs.move(id, index)
     }
   },
   'navigation.go': {

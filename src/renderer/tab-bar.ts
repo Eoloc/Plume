@@ -1,10 +1,12 @@
 // Barre d'onglets verticale : affiche les onglets envoyés par le main (titre,
-// favicon, indicateur de chargement) et transforme les clics en commandes du
-// registre. Le main reste la seule source de vérité : l'interface ne modifie
-// jamais la liste elle-même, elle attend le nouvel état.
+// favicon, indicateur de chargement) et transforme les clics et les
+// glisser-déposer en commandes du registre. Le main reste la seule source de
+// vérité : l'interface ne modifie jamais la liste elle-même, elle attend le
+// nouvel état.
 
 import type { TabId, TabState, TabsState } from '../shared/ipc'
 import { commandTitle, labelButton } from './commands'
+import { setupTabDrag, translate } from './tab-drag'
 
 // Éléments d'un onglet, gardés d'un rendu à l'autre : on ne met à jour que ce
 // qui change, sans recréer le DOM (pas de clignotement des icônes).
@@ -67,6 +69,10 @@ function updateTabItem(item: TabItem, tab: TabState, isActive: boolean): void {
   }
 }
 
+function isSameOrder(a: readonly TabId[], b: readonly TabId[]): boolean {
+  return a.length === b.length && a.every((id, index) => id === b[index])
+}
+
 export function setupTabBar(sidebar: HTMLElement): void {
   const { commands, tabs } = window.plume
 
@@ -76,12 +82,54 @@ export function setupTabBar(sidebar: HTMLElement): void {
   newTabButton.title = commandTitle('tab.new')
 
   const items = new Map<TabId, TabItem>()
+  // Ordre des onglets affichés, du haut vers le bas.
+  let order: TabId[] = []
   let activeTabId: TabId | null = null
 
+  const drag = setupTabDrag(list, (id, index) => {
+    commands.run('tab.move', { id, index })
+  })
+
+  // Position verticale de chaque onglet à l'écran, décalages en cours compris.
+  const measure = (): Map<TabId, number> =>
+    new Map(Array.from(items, ([id, item]) => [id, item.root.getBoundingClientRect().top]))
+
+  // Les onglets qui ont changé de place glissent de leur ancienne position à
+  // la nouvelle (technique FLIP) : chacun est d'abord décalé pour paraître ne
+  // pas avoir bougé, puis le décalage est retiré avec une transition.
+  const slideFrom = (before: Map<TabId, number>): void => {
+    for (const { root } of items.values()) {
+      root.style.transition = 'none'
+      root.style.transform = ''
+    }
+    // Toutes les mesures d'abord, puis toutes les écritures : une seule mise en page.
+    const offsets = Array.from(before, ([id, top]) => {
+      const root = items.get(id)?.root
+      return { root, offset: root ? top - root.getBoundingClientRect().top : 0 }
+    })
+    for (const { root, offset } of offsets) {
+      if (root && Math.abs(offset) >= 0.5) translate(root, offset)
+    }
+    // Le navigateur enregistre ce point de départ avant que la transition ne démarre.
+    list.getBoundingClientRect()
+    for (const { root } of items.values()) {
+      root.style.transition = ''
+      root.style.transform = ''
+    }
+  }
+
   const render = (state: TabsState): void => {
+    const nextOrder = state.tabs.map(({ id }) => id)
+    const isReordered = !isSameOrder(order, nextOrder)
+    // Un onglet ouvert ou fermé pendant un glissement l'interrompt : les
+    // positions calculées au départ ne correspondent plus.
+    if (isReordered) drag.cancel()
+    const before = isReordered ? measure() : null
+    order = nextOrder
+
     // Les onglets fermés disparaissent d'abord : les autres n'ont ensuite
     // à bouger que si leur ordre a changé.
-    const ids = new Set(state.tabs.map(({ id }) => id))
+    const ids = new Set(nextOrder)
     for (const [id, item] of items) {
       if (ids.has(id)) continue
       item.root.remove()
@@ -99,6 +147,7 @@ export function setupTabBar(sidebar: HTMLElement): void {
       const current = list.children[index] ?? null
       if (current !== item.root) list.insertBefore(item.root, current)
     })
+    if (before) slideFrom(before)
 
     // Avec beaucoup d'onglets, l'onglet qui devient actif (Ctrl+Tab…) reste visible.
     if (state.activeTabId !== activeTabId) {

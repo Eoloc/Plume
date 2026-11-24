@@ -169,6 +169,20 @@ export class TabManager {
     if (next) this.activate(next.id)
   }
 
+  // Déplace un onglet à la position `index` de la liste (0 : en haut), par
+  // exemple après un glisser-déposer. Une position au-delà de la fin place
+  // l'onglet en dernier. L'onglet actif ne change pas.
+  move(id: TabId, index: number): void {
+    const from = this.tabs.findIndex((tab) => tab.id === id)
+    const tab = this.tabs[from]
+    if (!tab) return
+    this.tabs.splice(from, 1)
+    this.tabs.splice(Math.min(index, this.tabs.length), 0, tab)
+    // Même si l'ordre n'a pas changé, l'interface reçoit l'état : c'est à sa
+    // réception qu'elle range l'onglet déposé.
+    this.scheduleNotify()
+  }
+
   // Ouvre le texte saisi dans l'onglet actif, ou dans un nouvel onglet s'il n'y en a pas.
   go(input: string): void {
     const url = resolveAddress(input)
