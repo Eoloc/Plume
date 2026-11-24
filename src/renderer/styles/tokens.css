@@ -61,6 +61,12 @@
   --color-switch-on: #e8e8ec;
   --color-switch-knob-off: #e8e8ec;
   --color-switch-knob-on: #222228;
+  /* Barres de progression des téléchargements (barre, page des téléchargements). */
+  --color-progress: #e8e8ec;
+  --color-progress-paused: #8b8b94;
+  --color-progress-track: rgb(255 255 255 / 10%);
+  /* Téléchargement en échec. */
+  --color-danger: #ff8a80;
 
   /* Typographie */
   --font-family: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
@@ -158,6 +164,15 @@
   --history-width: 680px;
   --history-height: 640px;
 
+  /* Téléchargements : page (Ctrl+J), lignes de la liste, barres de progression. */
+  --downloads-width: 700px;
+  --downloads-height: 560px;
+  --download-row-height: 56px;
+  --progress-height: 2px;
+  /* Barre « en cours sans taille connue » : morceau qui défile. */
+  --progress-indeterminate-width: 40%;
+  --duration-indeterminate: 1200ms;
+
   /* Zone de page : doivent rester égales à CONTENT_INSET et CONTENT_RADIUS (src/shared/layout.ts). */
   --content-inset: 8px;
   --content-radius: 8px;
@@ -208,5 +223,9 @@
     --color-switch-on: #1c1c21;
     --color-switch-knob-off: #ffffff;
     --color-switch-knob-on: #ffffff;
+    --color-progress: #1c1c21;
+    --color-progress-paused: #6f6f78;
+    --color-progress-track: rgb(0 0 0 / 8%);
+    --color-danger: #c42b1c;
   }
 }

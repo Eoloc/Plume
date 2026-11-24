@@ -1,11 +1,13 @@
 // Réglages de Plume (src/shared/settings.ts) : moteur de recherche, thème,
-// position des onglets, restauration de la session, historique. Ils sont enregistrés dans
-// le fichier settings.json du dossier de données de Plume (%APPDATA%\plume sous
-// Windows), communs à toutes les fenêtres, et envoyés à toutes les interfaces
-// à chaque changement. Les interfaces ne les modifient que par les commandes
-// du registre, dont le main vérifie l'argument.
+// position des onglets, restauration de la session, historique,
+// téléchargements. Ils sont enregistrés dans le fichier settings.json du
+// dossier de données de Plume (%APPDATA%\plume sous Windows), communs à toutes
+// les fenêtres, et envoyés à toutes les interfaces à chaque changement. Les
+// interfaces ne les modifient que par les commandes du registre, dont le main
+// vérifie l'argument.
 
 import { BrowserWindow, ipcMain } from 'electron'
+import { isAbsolute } from 'node:path'
 import { IPC_CHANNELS } from '../shared/ipc'
 import { isTabPosition } from '../shared/layout'
 import {
@@ -18,6 +20,9 @@ import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { readSettings, writeSettings } from './settings-file'
 
 const SETTINGS_FILE = 'settings.json'
+// Longueur maximale du chemin du dossier de téléchargement (celle de Windows,
+// chemins longs compris).
+export const MAX_FOLDER_PATH_LENGTH = 32_767
 
 let settings: Settings = { ...DEFAULT_SETTINGS }
 
@@ -29,7 +34,15 @@ function loadSettings(): Settings {
     theme: readSettings('theme.json')?.['source'],
     tabPosition: readSettings('bar.json')?.['position']
   }
-  const { searchEngine, theme, tabPosition, restoreSession, recordHistory } = data
+  const {
+    searchEngine,
+    theme,
+    tabPosition,
+    restoreSession,
+    recordHistory,
+    downloadFolder,
+    askDownloadLocation
+  } = data
   return {
     searchEngine: isSearchEngineId(searchEngine) ? searchEngine : DEFAULT_SETTINGS.searchEngine,
     theme: isThemeSetting(theme) ? theme : DEFAULT_SETTINGS.theme,
@@ -37,8 +50,18 @@ function loadSettings(): Settings {
     restoreSession:
       typeof restoreSession === 'boolean' ? restoreSession : DEFAULT_SETTINGS.restoreSession,
     recordHistory:
-      typeof recordHistory === 'boolean' ? recordHistory : DEFAULT_SETTINGS.recordHistory
+      typeof recordHistory === 'boolean' ? recordHistory : DEFAULT_SETTINGS.recordHistory,
+    downloadFolder: isFolderPath(downloadFolder) ? downloadFolder : DEFAULT_SETTINGS.downloadFolder,
+    askDownloadLocation:
+      typeof askDownloadLocation === 'boolean'
+        ? askDownloadLocation
+        : DEFAULT_SETTINGS.askDownloadLocation
   }
+}
+
+// Un dossier de téléchargement : un chemin complet (C:\…), jamais relatif.
+export function isFolderPath(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= MAX_FOLDER_PATH_LENGTH && isAbsolute(value)
 }
 
 // À appeler une seule fois au démarrage, avant tout autre module qui lit les réglages.
