@@ -6,6 +6,7 @@ import { attachBar, registerBar } from './bar'
 import { setupBookmarks } from './bookmarks'
 import { setupDownloads } from './downloads'
 import { registerCommands, watchShortcuts } from './commands'
+import { watchContextMenu } from './context-menu'
 import { loadInterfacePage } from './interface-page'
 import { registerInterface } from './ipc-guard'
 import { attachPalette, registerPalette } from './palette'
@@ -58,9 +59,11 @@ function createWindow(): void {
   registerInterface(window, window.webContents)
   watchWindowState(window)
   // Les raccourcis du registre de commandes marchent dans les interfaces
-  // (cadre, barre, palette) comme dans les pages.
+  // (cadre, barre, palette) comme dans les pages. Le menu du clic droit ne
+  // concerne que les pages web, pas le cadre de la fenêtre.
   const tabs = attachTabs(window, (webContents) => {
     watchShortcuts(window, webContents)
+    if (webContents !== window.webContents) watchContextMenu(window, webContents)
   })
   // La barre place les pages ; la palette, créée ensuite, reste au-dessus d'elle.
   const bar = attachBar(window, tabs)

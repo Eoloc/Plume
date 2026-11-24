@@ -1,0 +1,218 @@
+// Menu du clic droit sur les pages web. Electron n'en affiche aucun : à chaque
+// clic droit, la page émet l'événement context-menu avec ce qui se trouve sous
+// le pointeur (lien, image, texte sélectionné, champ de saisie, mot mal
+// orthographié…). On construit alors un menu natif de Windows, sobre, qui ne
+// propose que les entrées utiles à cet endroit. Les entrées qui correspondent
+// à une commande du registre (src/shared/commands.ts) la lancent ; les autres
+// (copier, coller…) agissent directement sur la page.
+
+import { clipboard, Menu } from 'electron'
+import { isWebUrl } from '../shared/address'
+import { COMMANDS, type CommandId, type CommandRunArgs } from '../shared/commands'
+import { MAX_ADDRESS_LENGTH } from '../shared/ipc'
+import { SEARCH_ENGINES } from '../shared/settings'
+import { runCommand } from './commands'
+import { getSettings } from './settings'
+
+type MenuItem = Electron.MenuItemConstructorOptions
+
+// Au-delà, le texte sélectionné est coupé dans le libellé « Rechercher « … » ».
+const MAX_SELECTION_LABEL_LENGTH = 30
+// Suggestions du correcteur orthographique affichées, au plus.
+const MAX_SPELLING_SUGGESTIONS = 5
+
+// « Rechercher « un très long texte sélect… » avec Google ».
+function quoteSelection(text: string): string {
+  const short =
+    text.length > MAX_SELECTION_LABEL_LENGTH
+      ? `${text.slice(0, MAX_SELECTION_LABEL_LENGTH).trimEnd()}…`
+      : text
+  return `« ${short} »`
+}
+
+// Image qu'on peut enregistrer : une adresse web, ou une image intégrée à la page.
+function isSavableImage(url: string): boolean {
+  return isWebUrl(url) || url.startsWith('data:image/')
+}
+
+// Assemble les groupes d'entrées, séparés par un trait ; les groupes vides
+// disparaissent.
+function joinGroups(groups: readonly MenuItem[][]): MenuItem[] {
+  return groups
+    .filter((group) => group.length > 0)
+    .flatMap((group, index) => (index === 0 ? group : [{ type: 'separator' }, ...group]))
+}
+
+function buildMenu(
+  window: Electron.BrowserWindow,
+  page: Electron.WebContents,
+  params: Electron.ContextMenuParams
+): MenuItem[] {
+  // Entrée qui lance une commande du registre, avec son libellé sauf mention contraire.
+  const command = <Id extends CommandId>(
+    id: Id,
+    options: { label?: string; enabled?: boolean } = {},
+    ...args: CommandRunArgs<Id>
+  ): MenuItem => ({
+    label: options.label ?? COMMANDS[id].label,
+    enabled: options.enabled ?? true,
+    click: () => {
+      if (!window.isDestroyed()) runCommand(window, id, args[0])
+    }
+  })
+  // Entrée qui agit directement sur la page.
+  const action = (label: string, run: () => void, enabled = true): MenuItem => ({
+    label,
+    enabled,
+    click: () => {
+      if (!page.isDestroyed()) run()
+    }
+  })
+
+  const { linkURL, srcURL, mediaType, isEditable, editFlags, misspelledWord } = params
+  const selection = params.selectionText.trim()
+  const hasLink = linkURL !== ''
+  const isImage = mediaType === 'image' && srcURL !== ''
+
+  // Mot mal orthographié dans un champ : les suggestions du correcteur de
+  // Windows, puis de quoi l'ajouter au dictionnaire.
+  const spelling: MenuItem[] = []
+  if (isEditable && misspelledWord !== '') {
+    const suggestions = params.dictionarySuggestions.slice(0, MAX_SPELLING_SUGGESTIONS)
+    for (const suggestion of suggestions) {
+      spelling.push(
+        action(suggestion, () => {
+          page.replaceMisspelling(suggestion)
+        })
+      )
+    }
+    if (suggestions.length === 0) spelling.push({ label: 'Aucune suggestion', enabled: false })
+    spelling.push(
+      action('Ajouter au dictionnaire', () => {
+        page.session.addWordToSpellCheckerDictionary(misspelledWord)
+      })
+    )
+  }
+
+  const link: MenuItem[] = hasLink
+    ? [
+        command('tab.openLink', { enabled: isWebUrl(linkURL) }, linkURL),
+        action("Copier l'adresse du lien", () => {
+          void clipboard.writeText(linkURL)
+        })
+      ]
+    : []
+
+  // L'image est enregistrée comme tout téléchargement (src/main/downloads.ts) :
+  // dans le dossier choisi, et visible dans la page des téléchargements.
+  const image: MenuItem[] = isImage
+    ? [
+        command(
+          'tab.openLink',
+          { label: "Ouvrir l'image dans un nouvel onglet", enabled: isWebUrl(srcURL) },
+          srcURL
+        ),
+        action("Copier l'image", () => {
+          page.copyImageAt(params.x, params.y)
+        }),
+        action(
+          "Enregistrer l'image",
+          () => {
+            page.downloadURL(srcURL)
+          },
+          isSavableImage(srcURL)
+        )
+      ]
+    : []
+
+  const edit: MenuItem[] = isEditable
+    ? [
+        action(
+          'Annuler',
+          () => {
+            page.undo()
+          },
+          editFlags.canUndo
+        ),
+        action(
+          'Couper',
+          () => {
+            page.cut()
+          },
+          editFlags.canCut
+        ),
+        action(
+          'Copier',
+          () => {
+            page.copy()
+          },
+          editFlags.canCopy
+        ),
+        action(
+          'Coller',
+          () => {
+            page.paste()
+          },
+          editFlags.canPaste
+        ),
+        action(
+          'Tout sélectionner',
+          () => {
+            page.selectAll()
+          },
+          editFlags.canSelectAll
+        )
+      ]
+    : []
+
+  // Texte sélectionné : la recherche se fait avec le moteur des paramètres.
+  const text: MenuItem[] = []
+  if (selection !== '') {
+    if (!isEditable)
+      text.push(
+        action('Copier', () => {
+          page.copy()
+        })
+      )
+    const engine = SEARCH_ENGINES[getSettings().searchEngine].name
+    text.push(
+      command(
+        'search.text',
+        { label: `Rechercher ${quoteSelection(selection)} avec ${engine}` },
+        selection.slice(0, MAX_ADDRESS_LENGTH)
+      )
+    )
+  }
+
+  // Clic sur la page elle-même (ni lien, ni image, ni texte, ni champ) : la navigation.
+  const isPlainPage = !hasLink && !isImage && !isEditable && selection === ''
+  const navigation: MenuItem[] = isPlainPage
+    ? [
+        command('navigation.back', {
+          label: 'Précédent',
+          enabled: page.navigationHistory.canGoBack()
+        }),
+        command('navigation.forward', {
+          label: 'Suivant',
+          enabled: page.navigationHistory.canGoForward()
+        }),
+        command('navigation.reload', { label: 'Recharger' })
+      ]
+    : []
+
+  // Toujours en bas, comme dans Chrome : de quoi regarder sous le capot.
+  const developer: MenuItem[] = [
+    ...(isPlainPage ? [command('page.viewSource', { enabled: isWebUrl(page.getURL()) })] : []),
+    command('page.inspect', { label: 'Inspecter' }, { x: params.x, y: params.y })
+  ]
+
+  return joinGroups([spelling, link, image, edit, text, navigation, developer])
+}
+
+// Branche le menu du clic droit sur une page web de la fenêtre.
+export function watchContextMenu(window: Electron.BrowserWindow, page: Electron.WebContents): void {
+  page.on('context-menu', (_event, params) => {
+    // Le menu apparaît sous le pointeur, par-dessus la page et la barre.
+    Menu.buildFromTemplate(buildMenu(window, page, params)).popup({ window })
+  })
+}
