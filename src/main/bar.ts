@@ -1,0 +1,392 @@
+// Barre de la fenêtre : contrôles de la fenêtre, navigation, adresse et onglets.
+// Elle s'affiche dans sa propre WebContentsView (bar.html), transparente, sur
+// le bord choisi : à gauche (par défaut, comme Arc), à droite, en haut ou en
+// bas. La page web de l'onglet actif occupe le reste de la fenêtre ; c'est ce
+// module qui la place, puisque sa place dépend de la barre.
+//
+// Masquée (Ctrl+S), la barre sort de la fenêtre et la page prend toute la
+// place ; au survol du bord, elle ressort en flottant par-dessus la page.
+// Toutes ces transitions sont animées ici, côté main : à chaque image, la vue
+// de la barre et celle de la page sont replacées. Déplacer une vue ne
+// recharge rien : les pages restent telles quelles.
+//
+// La position, la largeur et l'état affiché ou masqué sont enregistrés dans
+// bar.json et appliqués dès l'ouverture de la fenêtre.
+
+import { ipcMain, systemPreferences, WebContentsView, type BrowserWindow } from 'electron'
+import { join } from 'node:path'
+import { IPC_CHANNELS, type FrameState } from '../shared/ipc'
+import {
+  BAR_ANIMATION_MS,
+  BAR_SHADOW_SIZE,
+  CONTENT_INSET,
+  DEFAULT_TAB_POSITION,
+  isTabPosition,
+  isVertical,
+  SIDEBAR_DEFAULT_WIDTH,
+  SIDEBAR_MAX_WIDTH,
+  SIDEBAR_MIN_WIDTH,
+  TOPBAR_HEIGHT,
+  type Bounds,
+  type TabPosition
+} from '../shared/layout'
+import { loadInterfacePage } from './interface-page'
+import { registerInterface, sendToInterfaces, windowFromEvent } from './ipc-guard'
+import { readSettings, writeSettings } from './settings-file'
+import { getSpaceColor, onSpaceColorChange } from './space-color'
+import type { TabManager } from './tabs'
+
+const BAR_FILE = 'bar.json'
+// Fond transparent (#RRGGBBAA) : le cadre teinté de la fenêtre reste visible
+// derrière la barre affichée à côté de la page.
+const TRANSPARENT = '#00000000'
+// Intervalle entre deux images d'une animation : 60 images par seconde.
+const FRAME_MS = 1000 / 60
+// Pendant qu'on tire le bord de la barre, la largeur n'est enregistrée qu'une
+// fois le geste terminé.
+const SAVE_DELAY_MS = 500
+// Attente maximale de la mise en page de la barre avant de l'afficher malgré
+// tout : après un changement de position, puis au démarrage (chargement compris).
+const APPLY_TIMEOUT_MS = 300
+const STARTUP_APPLY_TIMEOUT_MS = 3000
+
+interface BarSettings {
+  position: TabPosition
+  width: number
+  isDocked: boolean
+}
+
+// Avancement de l'apparition de la barre, de 0 (rangée) à 1 (affichée).
+interface Reveal {
+  // Partie visible de la barre.
+  bar: number
+  // Place réservée à la barre à côté de la page : 0 quand elle est masquée,
+  // ou quand elle flotte par-dessus la page.
+  page: number
+}
+
+interface Animation {
+  timer: NodeJS.Timeout
+  // Termine l'animation ; isComplete est faux si une autre la remplace.
+  finish: (isComplete: boolean) => void
+}
+
+export function clampSidebarWidth(width: number): number {
+  return Math.round(Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, width)))
+}
+
+// Le fichier vient du disque : une valeur absente ou invalide reprend sa valeur par défaut.
+function loadBarSettings(): BarSettings {
+  const data = readSettings(BAR_FILE)
+  const position = data?.['position']
+  const width = data?.['width']
+  const isDocked = data?.['isDocked']
+  return {
+    position: isTabPosition(position) ? position : DEFAULT_TAB_POSITION,
+    width:
+      typeof width === 'number' && Number.isFinite(width)
+        ? clampSidebarWidth(width)
+        : SIDEBAR_DEFAULT_WIDTH,
+    isDocked: typeof isDocked === 'boolean' ? isDocked : true
+  }
+}
+
+// Départ rapide, arrivée en douceur.
+function easeOut(progress: number): number {
+  return 1 - (1 - progress) ** 3
+}
+
+function interpolate(from: number, to: number, progress: number): number {
+  return from + (to - from) * progress
+}
+
+export class Bar {
+  private readonly window: BrowserWindow
+  private readonly tabs: TabManager
+  private readonly view: WebContentsView
+  private settings: BarSettings
+  private isPeeking = false
+  private reveal: Reveal
+  private animation: Animation | null = null
+  // Chaque action (Ctrl+S, survol, position) prend un numéro : une action en
+  // plusieurs étapes s'arrête si une plus récente l'a remplacée entre-temps.
+  private action = 0
+  // Numéro de l'état envoyé aux interfaces, et du dernier appliqué par la barre.
+  private revision = 1
+  private appliedRevision = 0
+  private applyWaiters: { revision: number; resolve: () => void }[] = []
+  private pageBounds: Bounds = { x: 0, y: 0, width: 0, height: 0 }
+  private saveTimer: NodeJS.Timeout | null = null
+
+  constructor(window: BrowserWindow, tabs: TabManager) {
+    this.window = window
+    this.tabs = tabs
+    this.settings = loadBarSettings()
+    const shown = this.settings.isDocked ? 1 : 0
+    this.reveal = { bar: shown, page: shown }
+
+    // Même isolation que les autres interfaces : la barre n'a accès qu'à
+    // l'API du preload. Elle reste active masquée, pour ressortir sans attendre.
+    this.view = new WebContentsView({
+      webPreferences: {
+        preload: join(__dirname, '../preload/index.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        backgroundThrottling: false
+      }
+    })
+    this.view.setBackgroundColor(TRANSPARENT)
+    window.contentView.addChildView(this.view)
+    registerInterface(window, this.view.webContents)
+    this.layout(true)
+
+    window.on('resize', () => {
+      this.layout(true)
+    })
+    // L'interface de la fenêtre dessine la carte de la page dès son chargement.
+    window.webContents.on('did-finish-load', () => {
+      this.sendPageBounds()
+    })
+    const stopWatchingColor = onSpaceColorChange(() => {
+      this.notify()
+    })
+    // Comme les pages, la vue n'est pas détruite avec la fenêtre.
+    window.on('closed', () => {
+      stopWatchingColor()
+      this.animation?.finish(false)
+      if (this.saveTimer) this.save()
+      this.view.webContents.close()
+    })
+
+    loadInterfacePage(this.view.webContents, 'bar.html')
+  }
+
+  get webContents(): Electron.WebContents {
+    return this.view.webContents
+  }
+
+  getState(): FrameState {
+    return {
+      bar: { ...this.settings, isPeeking: this.isPeeking },
+      spaceColor: getSpaceColor(),
+      revision: this.revision
+    }
+  }
+
+  // Résolue quand la barre a appliqué son premier état : la fenêtre peut s'afficher.
+  whenReady(): Promise<void> {
+    return this.waitApplied(STARTUP_APPLY_TIMEOUT_MS)
+  }
+
+  // La barre a appliqué l'état portant ce numéro.
+  applied(revision: number): void {
+    this.appliedRevision = Math.max(this.appliedRevision, revision)
+    const ready = this.applyWaiters.filter((waiter) => waiter.revision <= revision)
+    this.applyWaiters = this.applyWaiters.filter((waiter) => waiter.revision > revision)
+    for (const { resolve } of ready) resolve()
+  }
+
+  // Ctrl+S : masque la barre, ou la réaffiche à côté de la page.
+  toggle(): void {
+    this.action += 1
+    const isDocked = !this.settings.isDocked
+    this.settings.isDocked = isDocked
+    this.isPeeking = false
+    this.save()
+    this.notify()
+    // Le clavier ne reste pas sur une barre qui disparaît.
+    if (!isDocked && this.view.webContents.isFocused()) this.tabs.focusActive()
+    const shown = isDocked ? 1 : 0
+    void this.animate({ bar: shown, page: shown })
+  }
+
+  // Barre masquée : la fait ressortir par-dessus la page, ou la range.
+  peek(isPeeking: boolean): void {
+    if (this.settings.isDocked || isPeeking === this.isPeeking) return
+    this.action += 1
+    this.isPeeking = isPeeking
+    this.notify()
+    if (!isPeeking && this.view.webContents.isFocused()) this.tabs.focusActive()
+    void this.animate({ bar: isPeeking ? 1 : 0, page: 0 })
+  }
+
+  // Nouvelle largeur de la barre latérale, quand on tire son bord.
+  resize(width: number): void {
+    if (!isVertical(this.settings.position) || !this.settings.isDocked) return
+    const clamped = clampSidebarWidth(width)
+    if (clamped === this.settings.width) return
+    this.settings.width = clamped
+    this.layout(true)
+    this.notify()
+    this.scheduleSave()
+  }
+
+  // Déplace la barre sur un autre bord : elle sort de la fenêtre, change de
+  // disposition, puis entre par le nouveau bord.
+  async setPosition(position: TabPosition): Promise<void> {
+    if (position === this.settings.position) return
+    this.action += 1
+    const action = this.action
+    this.isPeeking = false
+    this.notify()
+    if (this.view.webContents.isFocused()) this.tabs.focusActive()
+    if (!(await this.animate({ bar: 0, page: 0 }))) return
+
+    this.settings.position = position
+    this.save()
+    this.notify()
+    this.layout(true)
+    // La barre prend sa nouvelle disposition avant d'apparaître.
+    await this.waitApplied(APPLY_TIMEOUT_MS)
+    if (action !== this.action || !this.settings.isDocked) return
+    await this.animate({ bar: 1, page: 1 })
+  }
+
+  // Anime la barre et la page jusqu'à `target`. Résolue à vrai une fois
+  // l'animation terminée, à faux si une autre l'a interrompue.
+  private animate(target: Reveal): Promise<boolean> {
+    this.animation?.finish(false)
+    const from = { ...this.reveal }
+    // Mouvements réduits demandés par Windows : la barre change d'un coup.
+    const duration = systemPreferences.getAnimationSettings().prefersReducedMotion
+      ? 0
+      : BAR_ANIMATION_MS
+    const start = performance.now()
+
+    return new Promise((resolve) => {
+      const step = (): void => {
+        const elapsed = performance.now() - start
+        const progress = duration === 0 ? 1 : Math.min(1, elapsed / duration)
+        const eased = easeOut(progress)
+        this.reveal = {
+          bar: interpolate(from.bar, target.bar, eased),
+          page: interpolate(from.page, target.page, eased)
+        }
+        if (progress < 1) {
+          // Pendant l'animation, seule la page affichée est redimensionnée.
+          this.layout(false)
+          animation.timer = setTimeout(step, FRAME_MS)
+        } else {
+          this.layout(true)
+          animation.finish(true)
+        }
+      }
+      const animation: Animation = {
+        timer: setTimeout(step, 0),
+        finish: (isComplete) => {
+          clearTimeout(animation.timer)
+          if (this.animation === animation) this.animation = null
+          resolve(isComplete)
+        }
+      }
+      this.animation = animation
+    })
+  }
+
+  // Place la barre et la page selon la position et l'avancement des
+  // animations. isFinal : faux pendant une animation (voir TabManager.setPageBounds).
+  private layout(isFinal: boolean): void {
+    if (this.window.isDestroyed()) return
+    const [width = 0, height = 0] = this.window.getContentSize()
+    const { position, isDocked } = this.settings
+    const vertical = isVertical(position)
+    const thickness = vertical ? this.settings.width : TOPBAR_HEIGHT
+
+    // La page occupe la fenêtre, moins une marge sur chaque bord et la place
+    // réservée à la barre (la marge de ce côté-là en fait partie).
+    const reserved = Math.round((thickness - CONTENT_INSET) * this.reveal.page)
+    const page: Bounds = {
+      x: CONTENT_INSET + (position === 'left' ? reserved : 0),
+      y: CONTENT_INSET + (position === 'top' ? reserved : 0),
+      width: Math.max(0, width - 2 * CONTENT_INSET - (vertical ? reserved : 0)),
+      height: Math.max(0, height - 2 * CONTENT_INSET - (vertical ? 0 : reserved))
+    }
+
+    // La barre est collée à son bord, et sort de la fenêtre pour disparaître.
+    // Quand elle flotte au-dessus de la page, sa vue s'élargit de la place de son ombre.
+    const size = thickness + (isDocked ? 0 : BAR_SHADOW_SIZE)
+    const hidden = Math.round(size * (1 - this.reveal.bar))
+    const bar: Record<TabPosition, Bounds> = {
+      left: { x: -hidden, y: 0, width: size, height },
+      right: { x: width - size + hidden, y: 0, width: size, height },
+      top: { x: 0, y: -hidden, width, height: size },
+      bottom: { x: 0, y: height - size + hidden, width, height: size }
+    }
+    // Rangée, la vue reste hors de la fenêtre sans être masquée : elle reste
+    // à jour et ressort sans délai.
+    this.view.setBounds(bar[position])
+
+    this.pageBounds = page
+    this.tabs.setPageBounds(page, isFinal)
+    this.sendPageBounds()
+  }
+
+  private sendPageBounds(): void {
+    if (this.window.isDestroyed()) return
+    this.window.webContents.send(IPC_CHANNELS.framePageBounds, this.pageBounds)
+  }
+
+  // Envoie le nouvel état aux interfaces de la fenêtre.
+  private notify(): void {
+    if (this.window.isDestroyed()) return
+    this.revision += 1
+    sendToInterfaces(this.window, IPC_CHANNELS.frameStateChanged, this.getState())
+  }
+
+  // Résolue quand la barre a appliqué l'état actuel, ou au bout de `timeout` ms.
+  private waitApplied(timeout: number): Promise<void> {
+    const revision = this.revision
+    if (this.appliedRevision >= revision) return Promise.resolve()
+    return new Promise((resolve) => {
+      this.applyWaiters.push({ revision, resolve })
+      setTimeout(resolve, timeout)
+    })
+  }
+
+  private scheduleSave(): void {
+    if (this.saveTimer) clearTimeout(this.saveTimer)
+    this.saveTimer = setTimeout(() => {
+      this.save()
+    }, SAVE_DELAY_MS)
+  }
+
+  private save(): void {
+    if (this.saveTimer) clearTimeout(this.saveTimer)
+    this.saveTimer = null
+    writeSettings(BAR_FILE, this.settings)
+  }
+}
+
+const bars = new WeakMap<Electron.BrowserWindow, Bar>()
+
+// Barre d'une fenêtre, null si la fenêtre n'en a pas.
+export function getBar(window: Electron.BrowserWindow): Bar | null {
+  return bars.get(window) ?? null
+}
+
+// À appeler une seule fois au démarrage : les canaux sont communs à toutes les fenêtres.
+export function registerBar(): void {
+  ipcMain.handle(IPC_CHANNELS.frameGetState, (event) => {
+    const window = windowFromEvent(event)
+    const bar = window ? getBar(window) : null
+    if (!bar) throw new Error('Émetteur IPC non autorisé')
+    return bar.getState()
+  })
+
+  // Seule la barre elle-même peut dire qu'elle a appliqué un état.
+  ipcMain.on(IPC_CHANNELS.frameApplied, (event, revision: unknown) => {
+    const window = windowFromEvent(event)
+    const bar = window ? getBar(window) : null
+    if (bar && event.sender === bar.webContents && Number.isSafeInteger(revision)) {
+      bar.applied(revision as number)
+    }
+  })
+}
+
+// Crée la barre d'une fenêtre et place la page de ses onglets.
+export function attachBar(window: BrowserWindow, tabs: TabManager): Bar {
+  const bar = new Bar(window, tabs)
+  bars.set(window, bar)
+  return bar
+}

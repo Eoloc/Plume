@@ -1,19 +1,8 @@
-/* Barre d'onglets verticale, à gauche de la page. */
-
-.sidebar {
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  gap: var(--space-1);
-  /* Même largeur que celle réservée par le main (SIDEBAR_WIDTH) : la page
-     commence exactement à son bord droit. */
-  width: var(--sidebar-width);
-  padding: 0 var(--space-2) var(--content-inset) var(--content-inset);
-  user-select: none;
-}
+/* Onglets de la barre : en liste verticale dans la barre latérale, en ligne
+   dans la barre horizontale. */
 
 /* Bouton « Nouvel onglet » et onglets partagent la même forme. */
-.sidebar__new-tab,
+.bar__new-tab,
 .tab {
   display: flex;
   flex-shrink: 0;
@@ -29,17 +18,19 @@
     box-shadow var(--duration-fast) var(--ease-standard);
 }
 
-.sidebar__new-tab {
+.bar__new-tab {
   width: 100%;
   border: none;
   background: transparent;
   color: var(--color-text-muted);
   font-family: var(--font-family);
   text-align: left;
+  -webkit-app-region: no-drag;
 }
 
-.sidebar__new-tab::before {
+.bar__new-tab::before {
   display: grid;
+  flex-shrink: 0;
   place-items: center;
   width: var(--tab-icon-size);
   font-family: var(--font-family-icons);
@@ -47,17 +38,31 @@
   content: '\E710';
 }
 
-.sidebar__new-tab:hover {
+.bar__new-tab:hover {
   background: var(--color-control-hover);
   color: var(--color-text);
 }
 
-.sidebar__new-tab:active {
+.bar__new-tab:active {
   background: var(--color-control-pressed);
 }
 
-.sidebar__new-tab:focus-visible {
+.bar__new-tab:focus-visible {
   outline: var(--border-width) solid var(--color-focus-ring);
+}
+
+/* Barre horizontale : le bouton se réduit à son icône, juste après les
+   onglets ; l'espace qui le suit sert à déplacer la fenêtre. */
+:root[data-orientation='horizontal'] .bar__new-tab {
+  justify-content: center;
+  width: var(--control-size);
+  height: var(--control-size);
+  margin-right: auto;
+  padding: 0;
+}
+
+:root[data-orientation='horizontal'] .bar__new-tab-label {
+  display: none;
 }
 
 /* Liste des onglets : elle défile quand ils ne tiennent plus en hauteur. */
@@ -66,19 +71,40 @@
   flex: 1;
   flex-direction: column;
   gap: var(--tab-gap);
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
+  -webkit-app-region: no-drag;
+}
+
+/* En ligne, les onglets se partagent la largeur disponible, puis défilent (molette). */
+:root[data-orientation='horizontal'] .tab-list {
+  flex: 0 1 auto;
+  flex-direction: row;
+  align-items: center;
+  align-self: stretch;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-app-region: drag;
 }
 
 .tab {
   cursor: default;
+  -webkit-app-region: no-drag;
   /* Les déplacements (glisser-déposer, réordonnancement) passent par transform. */
   transition:
     background-color var(--duration-fast) var(--ease-standard),
     box-shadow var(--duration-fast) var(--ease-standard),
     transform var(--duration-normal) var(--ease-out);
   animation: tab-enter var(--duration-normal) var(--ease-standard);
+}
+
+:root[data-orientation='horizontal'] .tab {
+  flex: 0 1 var(--tab-max-width);
+  min-width: var(--tab-min-width);
+  height: var(--control-size);
 }
 
 .tab:hover {

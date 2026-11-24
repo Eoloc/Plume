@@ -4,13 +4,18 @@
 // - ↑ ↓ (ou Tab, Maj+Tab) : choisir un résultat ;
 // - Entrée : le lancer ; Alt+Entrée : ouvrir l'adresse ou la recherche dans un nouvel onglet ;
 // - Échap : fermer.
+// Ouverte par Ctrl+T, elle ouvre l'adresse ou la recherche dans un nouvel
+// onglet ; ouverte sur une liste de choix, elle n'affiche que ses commandes.
 
-import type { PaletteMode, PaletteRequest, TabsState } from '../shared/ipc'
+import type { FrameState, PaletteMode, PaletteRequest, TabsState } from '../shared/ipc'
 import { buildResults, type PaletteResult } from './palette-results'
 
 const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   search: 'Rechercher, saisir une adresse ou une commande',
-  address: 'Saisir une adresse ou rechercher'
+  address: 'Saisir une adresse ou rechercher',
+  newTab: 'Nouvel onglet : saisir une adresse ou rechercher',
+  tabPosition: 'Position des onglets',
+  spaceColor: "Couleur de l'espace"
 }
 
 // Titre avec les lettres trouvées surlignées. Le titre d'un onglet vient de la
@@ -47,6 +52,7 @@ function renderResult(result: PaletteResult, index: number): HTMLElement {
   const icon = document.createElement('span')
   icon.className = 'palette-result__icon'
   icon.setAttribute('aria-hidden', 'true')
+  if (result.iconColor) icon.style.color = result.iconColor
   if (result.favicon) {
     // Comme dans la barre d'onglets : l'icône du site remplace l'icône par
     // défaut une fois chargée, sinon l'icône par défaut reste.
@@ -98,7 +104,7 @@ function renderResult(result: PaletteResult, index: number): HTMLElement {
 }
 
 function setupPalette(): void {
-  const { commands, tabs, palette } = window.plume
+  const { commands, frame, tabs, palette } = window.plume
 
   const root = document.querySelector<HTMLElement>('#palette')
   const panel = document.querySelector<HTMLElement>('.palette__panel')
@@ -107,6 +113,8 @@ function setupPalette(): void {
   if (!root || !panel || !input || !list) throw new Error('Éléments de la palette introuvables')
 
   let tabsState: TabsState = { tabs: [], activeTabId: null }
+  let frameState: FrameState | null = null
+  let mode: PaletteMode = 'search'
   let results: PaletteResult[] = []
   let selected = 0
   let isOpen = false
@@ -128,7 +136,7 @@ function setupPalette(): void {
   // Recalcule la liste pour le texte saisi. keepSelection : l'état des onglets
   // a changé (titre chargé…), le résultat choisi ne doit pas bouger.
   const update = (keepSelection: boolean): void => {
-    results = buildResults(input.value, tabsState)
+    results = buildResults(input.value, mode, tabsState, frameState)
     list.replaceChildren(...results.map(renderResult))
     list.classList.toggle('is-empty', results.length === 0)
     selected = keepSelection ? Math.min(selected, results.length - 1) : 0
@@ -139,10 +147,14 @@ function setupPalette(): void {
   const open = (request: Extract<PaletteRequest, { type: 'open' }>): void => {
     isOpen = true
     openId = request.openId
+    mode = request.mode
     const active = tabsState.tabs.find(({ id }) => id === tabsState.activeTabId)
-    input.value = request.mode === 'address' ? (active?.url ?? '') : ''
-    input.placeholder = PLACEHOLDERS[request.mode]
+    input.value = mode === 'address' ? (active?.url ?? '') : ''
+    input.placeholder = PLACEHOLDERS[mode]
     update(false)
+    // Une liste de choix s'ouvre sur le choix actuel.
+    const current = results.findIndex((result) => result.isCurrent)
+    if (current > 0) select(current)
     // L'animation d'ouverture repart du début, même si la palette était déjà ouverte.
     // (Lire la taille force le navigateur à prendre en compte le retrait de la classe.)
     root.classList.remove('is-open')
@@ -185,7 +197,7 @@ function setupPalette(): void {
         commands.run('tab.activate', action.tabId)
         break
       case 'url':
-        if (inNewTab) commands.run('tab.new', action.url)
+        if (inNewTab || mode === 'newTab') commands.run('tab.new', action.url)
         else commands.run('navigation.go', action.url)
         break
     }
@@ -249,6 +261,14 @@ function setupPalette(): void {
   }
   tabs.onStateChange(onTabsChange)
   void tabs.getState().then(onTabsChange)
+
+  // Le choix actuel d'une liste suit l'état du cadre (position, couleur).
+  const onFrameChange = (state: FrameState): void => {
+    frameState = state
+    if (isOpen) update(true)
+  }
+  frame.onStateChange(onFrameChange)
+  void frame.getState().then(onFrameChange)
 }
 
 setupPalette()

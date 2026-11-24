@@ -1,7 +1,9 @@
 // Contrats IPC partagés entre le main, le preload et le renderer.
 // Chaque canal est déclaré ici une seule fois pour éviter les fautes de frappe.
 
-import type { CommandId, CommandRunArgs } from './commands'
+import type { CommandId, CommandRunArgs, PaletteMenu } from './commands'
+import type { Bounds, TabPosition } from './layout'
+import type { SpaceColorId } from './space-colors'
 
 export const IPC_CHANNELS = {
   windowMinimize: 'window:minimize',
@@ -13,7 +15,11 @@ export const IPC_CHANNELS = {
   tabsGetState: 'tabs:get-state',
   tabsStateChanged: 'tabs:state-changed',
   paletteRequest: 'palette:request',
-  paletteClose: 'palette:close'
+  paletteClose: 'palette:close',
+  frameGetState: 'frame:get-state',
+  frameStateChanged: 'frame:state-changed',
+  frameApplied: 'frame:applied',
+  framePageBounds: 'frame:page-bounds'
 } as const
 
 // Longueur maximale acceptée pour une adresse à ouvrir (vérifiée côté main).
@@ -78,8 +84,10 @@ export interface TabsApi {
 }
 
 // Contenu de la palette à son ouverture : « search » (Ctrl+K) part d'un champ
-// vide, « address » (Ctrl+L) de l'adresse de la page, sélectionnée.
-export type PaletteMode = 'search' | 'address'
+// vide, « address » (Ctrl+L) de l'adresse de la page, sélectionnée ;
+// « newTab » (Ctrl+T) ouvre l'adresse saisie dans un nouvel onglet. Une liste
+// de choix (PaletteMenu) n'affiche que ses commandes.
+export type PaletteMode = 'search' | 'address' | 'newTab' | PaletteMenu
 
 // Demande du main à la palette. Chaque ouverture porte un numéro, que la palette
 // rappelle en se fermant : le main ignore ainsi une fermeture qui arriverait
@@ -95,10 +103,46 @@ export interface PaletteApi {
   close: (openId: number) => void
 }
 
+// État de la barre (onglets, navigation, adresse) d'une fenêtre.
+export interface BarState {
+  position: TabPosition
+  // Largeur de la barre latérale (à gauche ou à droite), en pixels.
+  width: number
+  // Vrai : la barre est affichée à côté de la page. Faux : elle est masquée
+  // (Ctrl+S) et ne ressort qu'au survol du bord, par-dessus la page.
+  isDocked: boolean
+  // Barre masquée, ressortie par-dessus la page.
+  isPeeking: boolean
+}
+
+// État du cadre de la fenêtre : la barre et la couleur de l'espace.
+export interface FrameState {
+  bar: BarState
+  spaceColor: SpaceColorId
+  // Numéro de l'état, augmenté à chaque changement (voir FrameApi.applied).
+  revision: number
+}
+
+// Cadre de la fenêtre, exposé par le preload. Pour le modifier, l'interface
+// passe par les commandes (bar.toggle, bar.position…).
+export interface FrameApi {
+  getState: () => Promise<FrameState>
+  // Renvoie une fonction qui annule l'abonnement.
+  onStateChange: (listener: (state: FrameState) => void) => () => void
+  // La barre prévient le main qu'elle a appliqué un état (sa disposition est
+  // prête) : il attend ce signal avant de la faire apparaître, au démarrage et
+  // après un changement de position.
+  applied: (revision: number) => void
+  // Emplacement de la page web, envoyé à l'interface de la fenêtre pour
+  // qu'elle dessine la carte de la page dessous (y compris pendant les animations).
+  onPageBounds: (listener: (bounds: Bounds) => void) => () => void
+}
+
 // API complète disponible dans le renderer sous `window.plume`.
 export interface PlumeApi {
   windowControls: WindowControlsApi
   commands: CommandsApi
   tabs: TabsApi
   palette: PaletteApi
+  frame: FrameApi
 }

@@ -1,5 +1,6 @@
-// Glisser-déposer des onglets dans la barre verticale. Pendant le glissement,
-// tout se passe dans l'interface : l'onglet saisi suit la souris et les autres
+// Glisser-déposer des onglets, dans la barre latérale (de haut en bas) comme
+// dans la barre horizontale (de gauche à droite). Pendant le glissement, tout
+// se passe dans l'interface : l'onglet saisi suit la souris et les autres
 // s'écartent pour lui faire de la place. Seul `transform` bouge, ce que le GPU
 // anime sans recalculer la mise en page (60 fps). Au dépôt, la nouvelle
 // position part au main par la commande tab.move ; la liste n'est réordonnée
@@ -7,15 +8,19 @@
 
 import type { TabId } from '../shared/ipc'
 
+// Direction de la liste : x pour une ligne d'onglets, y pour une colonne.
+export type Axis = 'x' | 'y'
+
 // Distance (px) à parcourir, bouton enfoncé, avant que le glissement commence :
 // un simple clic, même un peu tremblé, ne déplace rien.
 const DRAG_THRESHOLD = 4
-// Vitesse maximale du défilement automatique, en fraction de la hauteur d'un
+// Vitesse maximale du défilement automatique, en fraction de la taille d'un
 // onglet par image.
 const MAX_SCROLL_STEP = 0.25
 
 interface Drag {
   pointerId: number
+  axis: Axis
   id: TabId
   item: HTMLElement
   // Onglets de la liste, dans l'ordre, au moment où le bouton a été enfoncé.
@@ -23,11 +28,11 @@ interface Drag {
   // Position de départ de l'onglet saisi, puis celle où il serait déposé.
   from: number
   to: number
-  // Distance entre le haut de deux onglets voisins (hauteur + espacement).
+  // Distance entre le début de deux onglets voisins (taille + espacement).
   slot: number
-  startY: number
+  start: number
   startScroll: number
-  clientY: number
+  pointer: number
   // Faux tant que la souris n'a pas dépassé DRAG_THRESHOLD.
   isStarted: boolean
   // Boucle du défilement automatique (requestAnimationFrame).
@@ -43,9 +48,23 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
 }
 
-// Décale verticalement un élément de `offset` pixels (0 : le remet en place).
-export function translate(element: HTMLElement, offset: number): void {
-  element.style.transform = offset === 0 ? '' : `translateY(${String(offset)}px)`
+// Direction actuelle de la liste, d'après sa mise en page (la barre peut changer de position).
+export function listAxis(list: HTMLElement): Axis {
+  return getComputedStyle(list).flexDirection.startsWith('row') ? 'x' : 'y'
+}
+
+// Décale un élément de `offset` pixels le long de la liste (0 : le remet en place).
+export function translate(element: HTMLElement, offset: number, axis: Axis): void {
+  const direction = axis === 'x' ? 'X' : 'Y'
+  element.style.transform = offset === 0 ? '' : `translate${direction}(${String(offset)}px)`
+}
+
+function pointerOf(event: PointerEvent, axis: Axis): number {
+  return axis === 'x' ? event.clientX : event.clientY
+}
+
+function scrollOf(list: HTMLElement, axis: Axis): number {
+  return axis === 'x' ? list.scrollLeft : list.scrollTop
 }
 
 export function setupTabDrag(
@@ -57,39 +76,42 @@ export function setupTabDrag(
   // Place l'onglet saisi sous la souris (sans sortir de la liste) et écarte
   // les onglets situés entre sa position de départ et celle visée.
   const update = (current: Drag): void => {
-    const { items, from, slot } = current
-    const scrolled = list.scrollTop - current.startScroll
+    const { axis, items, from, slot } = current
+    const scrolled = scrollOf(list, axis) - current.startScroll
     const offset = clamp(
-      current.clientY - current.startY + scrolled,
+      current.pointer - current.start + scrolled,
       -from * slot,
       (items.length - 1 - from) * slot
     )
-    translate(current.item, offset)
+    translate(current.item, offset, axis)
 
     const to = clamp(Math.round(from + offset / slot), 0, items.length - 1)
     if (to === current.to) return
     current.to = to
     items.forEach((item, index) => {
       if (item === current.item) return
-      if (from < index && index <= to) translate(item, -slot)
-      else if (to <= index && index < from) translate(item, slot)
-      else translate(item, 0)
+      if (from < index && index <= to) translate(item, -slot, axis)
+      else if (to <= index && index < from) translate(item, slot, axis)
+      else translate(item, 0, axis)
     })
   }
 
-  // Près du haut ou du bas de la liste, elle défile d'autant plus vite que la
-  // souris s'approche du bord (ou le dépasse).
+  // Près d'un bout de la liste, elle défile d'autant plus vite que la souris
+  // s'approche du bord (ou le dépasse).
   const autoScroll = (current: Drag): void => {
-    const { top, bottom } = list.getBoundingClientRect()
+    const rect = list.getBoundingClientRect()
+    const [low, high] = current.axis === 'x' ? [rect.left, rect.right] : [rect.top, rect.bottom]
     const edge = current.slot
     const depth =
-      current.clientY < top + edge
-        ? current.clientY - (top + edge)
-        : Math.max(0, current.clientY - (bottom - edge))
+      current.pointer < low + edge
+        ? current.pointer - (low + edge)
+        : Math.max(0, current.pointer - (high - edge))
     if (depth !== 0) {
-      const scrollTop = list.scrollTop
-      list.scrollTop += clamp(depth / edge, -1, 1) * edge * MAX_SCROLL_STEP
-      if (list.scrollTop !== scrollTop) update(current)
+      const before = scrollOf(list, current.axis)
+      const step = clamp(depth / edge, -1, 1) * edge * MAX_SCROLL_STEP
+      if (current.axis === 'x') list.scrollLeft += step
+      else list.scrollTop += step
+      if (scrollOf(list, current.axis) !== before) update(current)
     }
     current.frame = requestAnimationFrame(() => {
       autoScroll(current)
@@ -121,7 +143,7 @@ export function setupTabDrag(
     if (isDropped && current.to !== current.from) {
       onDrop(current.id, current.to)
     } else {
-      for (const item of current.items) translate(item, 0)
+      for (const item of current.items) translate(item, 0, current.axis)
     }
   }
 
@@ -136,17 +158,20 @@ export function setupTabDrag(
     // Avec un seul onglet, il n'y a rien à réordonner.
     if (!item || from === -1 || !first || !second) return
 
+    const axis = listAxis(list)
     drag = {
       pointerId: event.pointerId,
+      axis,
       id: Number(item.dataset['tabId']),
       item,
       items,
       from,
       to: from,
-      slot: second.offsetTop - first.offsetTop,
-      startY: event.clientY,
-      startScroll: list.scrollTop,
-      clientY: event.clientY,
+      slot:
+        axis === 'x' ? second.offsetLeft - first.offsetLeft : second.offsetTop - first.offsetTop,
+      start: pointerOf(event, axis),
+      startScroll: scrollOf(list, axis),
+      pointer: pointerOf(event, axis),
       isStarted: false,
       frame: null
     }
@@ -154,9 +179,14 @@ export function setupTabDrag(
 
   list.addEventListener('pointermove', (event) => {
     if (drag?.pointerId !== event.pointerId) return
-    drag.clientY = event.clientY
+    // Bouton relâché sans que l'interface le voie (hors de la fenêtre…) : rien à déplacer.
+    if ((event.buttons & 1) === 0) {
+      finish(false)
+      return
+    }
+    drag.pointer = pointerOf(event, drag.axis)
     if (!drag.isStarted) {
-      if (Math.abs(drag.clientY - drag.startY) < DRAG_THRESHOLD) return
+      if (Math.abs(drag.pointer - drag.start) < DRAG_THRESHOLD) return
       start(drag)
     }
     update(drag)
@@ -165,14 +195,13 @@ export function setupTabDrag(
   list.addEventListener('pointerup', (event) => {
     if (drag?.pointerId === event.pointerId) finish(true)
   })
-  // Glissement interrompu par le système (perte de la souris, Alt+Tab…).
+  // Glissement interrompu par le système (perte de la souris, Alt+Tab…). La
+  // perte du clavier, elle, ne l'interrompt pas : cliquer un onglet inactif
+  // donne justement le clavier à sa page, au moment où le glissement commence.
   list.addEventListener('pointercancel', () => {
     finish(false)
   })
   list.addEventListener('lostpointercapture', () => {
-    finish(false)
-  })
-  window.addEventListener('blur', () => {
     finish(false)
   })
 

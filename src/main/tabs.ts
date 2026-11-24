@@ -1,7 +1,7 @@
 // Gestionnaire d'onglets : chaque fenêtre garde la liste ordonnée de ses onglets
 // et l'onglet actif. Chaque onglet a sa propre WebContentsView (sa page, son
-// historique, son process) ; seule celle de l'onglet actif est visible, placée
-// sous la barre du haut, à droite de la barre d'onglets. Les commandes du
+// historique, son process) ; seule celle de l'onglet actif est visible, à
+// l'emplacement que lui donne la barre (src/main/bar.ts). Les commandes du
 // registre (src/main/commands.ts) pilotent les onglets et la navigation ;
 // les interfaces (fenêtre et palette) reçoivent l'état complet des onglets à
 // chaque changement. Au démarrage, les onglets de la session précédente sont
@@ -10,7 +10,7 @@
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
 import { APP_NAME } from '../shared/app'
 import { IPC_CHANNELS, type TabId, type TabState, type TabsState } from '../shared/ipc'
-import { CONTENT_INSET, CONTENT_RADIUS, SIDEBAR_WIDTH, TITLEBAR_HEIGHT } from '../shared/layout'
+import { CONTENT_RADIUS, type Bounds } from '../shared/layout'
 import { isWebUrl, resolveAddress } from '../shared/address'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 import type { SavedHistory, SavedSession } from './session-store'
@@ -59,14 +59,12 @@ export class TabManager {
   private activeTabId: TabId | null = null
   private isNotifyScheduled = false
   private readonly stateListeners: (() => void)[] = []
+  // Emplacement des pages dans la fenêtre, fixé par la barre.
+  private pageBounds: Bounds = { x: 0, y: 0, width: 0, height: 0 }
 
   constructor(window: BrowserWindow, onWebContents: WebContentsListener) {
     this.window = window
     this.onWebContents = onWebContents
-
-    window.on('resize', () => {
-      for (const tab of this.tabs) this.layout(tab.view)
-    })
 
     // Interface de la fenêtre (barre de titre, onglets…).
     onWebContents(window.webContents)
@@ -76,6 +74,17 @@ export class TabManager {
       for (const tab of this.tabs) tab.view.webContents.close()
       this.tabs.length = 0
     })
+  }
+
+  // Place les pages. Pendant une animation de la barre (isFinal faux), seule
+  // la page affichée suit, image par image : redimensionner aussi les pages
+  // masquées ralentirait l'animation. Elles sont replacées à la dernière image.
+  setPageBounds(bounds: Bounds, isFinal: boolean): void {
+    this.pageBounds = bounds
+    const active = this.getActiveTab()
+    for (const tab of this.tabs) {
+      if (isFinal || tab === active) tab.view.setBounds(bounds)
+    }
   }
 
   getState(): TabsState {
@@ -131,8 +140,10 @@ export class TabManager {
     })
     view.setBorderRadius(CONTENT_RADIUS)
     view.setVisible(false)
-    this.layout(view)
-    this.window.contentView.addChildView(view)
+    view.setBounds(this.pageBounds)
+    // Les pages passent sous les autres vues (barre, palette) : la barre peut
+    // ainsi flotter au-dessus d'elles.
+    this.window.contentView.addChildView(view, 0)
 
     const tab: Tab = {
       id: nextTabId++,
@@ -186,7 +197,9 @@ export class TabManager {
     this.loadPendingHistory(tab)
 
     // La nouvelle page est affichée avant de masquer l'ancienne : aucune image
-    // intermédiaire vide entre les deux.
+    // intermédiaire vide entre les deux. Elle prend d'abord l'emplacement
+    // actuel, qui a pu changer pendant une animation de la barre.
+    tab.view.setBounds(this.pageBounds)
     tab.view.setVisible(tab.hasPage)
     if (previous && previous !== tab) previous.view.setVisible(false)
 
@@ -258,18 +271,6 @@ export class TabManager {
     tab.pendingHistory = null
     // Comme pour load(), un échec laisse la page sur l'erreur.
     tab.view.webContents.navigationHistory.restore(history).catch(() => undefined)
-  }
-
-  // Place la page sous la barre du haut et à droite de la barre d'onglets,
-  // avec une marge à droite et en bas.
-  private layout(view: WebContentsView): void {
-    const [width = 0, height = 0] = this.window.getContentSize()
-    view.setBounds({
-      x: SIDEBAR_WIDTH,
-      y: TITLEBAR_HEIGHT,
-      width: Math.max(0, width - SIDEBAR_WIDTH - CONTENT_INSET),
-      height: Math.max(0, height - TITLEBAR_HEIGHT - CONTENT_INSET)
-    })
   }
 
   // Suit les événements de la page qui modifient l'état de l'onglet.
