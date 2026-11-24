@@ -26,12 +26,20 @@ export interface CommandArgs {
   'tab.previous': undefined
   // Onglet à déplacer et sa nouvelle position dans la liste (0 : en haut).
   'tab.move': { id: TabId; index: number }
+  // Lien à ouvrir dans un nouvel onglet en arrière-plan, juste après l'onglet
+  // actif, comme un Ctrl+clic (menu du clic droit).
+  'tab.openLink': string
   // Texte saisi : une adresse ou, à défaut, une recherche.
   'navigation.go': string
   'navigation.back': undefined
   'navigation.forward': undefined
   'navigation.reload': undefined
   'navigation.stop': undefined
+  // Ouvre le code source de la page dans un nouvel onglet.
+  'page.viewSource': undefined
+  // Ouvre ou ferme les outils de développement de la page ; avec un point de
+  // la page (« Inspecter » au clic droit), les ouvre sur l'élément situé là.
+  'page.inspect': { x: number; y: number } | undefined
   // Ouvre la palette, ou la ferme si elle est déjà ouverte.
   'palette.open': undefined
   // Ouvre la palette avec l'adresse de la page, prête à être modifiée.
@@ -53,6 +61,9 @@ export interface CommandArgs {
   'search.engineBing': undefined
   'search.engineQwant': undefined
   'search.engineEcosia': undefined
+  // Texte à rechercher avec le moteur choisi, dans un nouvel onglet (menu du
+  // clic droit sur une sélection) : même s'il ressemble à une adresse.
+  'search.text': string
   // Active ou désactive la réouverture des onglets au démarrage.
   'session.toggleRestore': undefined
   // Ouvre la page historique, ou la ferme si elle est déjà ouverte.
@@ -204,6 +215,12 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: [],
     hiddenInPalette: true
   },
+  'tab.openLink': {
+    label: 'Ouvrir le lien dans un nouvel onglet',
+    keywords: ['lien', 'arrière-plan', 'tab'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
   'navigation.go': {
     label: 'Ouvrir une adresse ou rechercher',
     keywords: ['aller', 'naviguer', 'url', 'recherche', 'site'],
@@ -229,6 +246,16 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     label: 'Arrêter le chargement',
     keywords: ['stop', 'annuler'],
     shortcuts: []
+  },
+  'page.viewSource': {
+    label: 'Afficher le code source',
+    keywords: ['source', 'html', 'développeur', 'page'],
+    shortcuts: ['Ctrl+U']
+  },
+  'page.inspect': {
+    label: 'Outils de développement',
+    keywords: ['inspecter', 'devtools', 'console', 'développeur', 'élément', 'page'],
+    shortcuts: ['Ctrl+Shift+I']
   },
   'palette.open': {
     label: 'Palette de commandes',
@@ -309,6 +336,12 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['moteur', 'arbres', 'écologie'],
     shortcuts: [],
     choice: { menu: 'searchEngine', value: 'ecosia' }
+  },
+  'search.text': {
+    label: 'Rechercher la sélection',
+    keywords: ['moteur', 'texte', 'sélection'],
+    shortcuts: [],
+    hiddenInPalette: true
   },
   'session.toggleRestore': {
     label: 'Activer / désactiver la restauration de session',
