@@ -1,5 +1,5 @@
 // Preload : seul pont entre le renderer (le cadre de la fenêtre, la barre, la
-// palette et la page des paramètres) et le main. Il s'exécute isolé
+// palette, la page des paramètres et la page historique) et le main. Il s'exécute isolé
 // (contextIsolation) et sandboxé, et n'expose via contextBridge que le strict
 // nécessaire : jamais ipcRenderer lui-même. Il n'est chargé que dans ces
 // interfaces : les pages web n'y ont jamais accès.
@@ -10,11 +10,12 @@ import {
   IPC_CHANNELS,
   type FrameState,
   type PaletteRequest,
+  type PanelRequest,
   type PlumeApi,
-  type SettingsPanelRequest,
   type TabsState,
   type WindowState
 } from '../shared/ipc'
+import type { HistoryEntry, HistoryList } from '../shared/history'
 import type { Settings } from '../shared/settings'
 
 // Donnée transportée par chaque message envoyé du main vers l'interface.
@@ -25,7 +26,7 @@ interface MainEvents {
   [IPC_CHANNELS.frameStateChanged]: FrameState
   [IPC_CHANNELS.framePageBounds]: Bounds
   [IPC_CHANNELS.settingsStateChanged]: Settings
-  [IPC_CHANNELS.settingsPanelRequest]: SettingsPanelRequest
+  [IPC_CHANNELS.panelRequest]: PanelRequest
 }
 
 // Abonne l'interface à un message du main et renvoie la fonction de désabonnement.
@@ -85,11 +86,17 @@ const api: PlumeApi = {
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.settingsGetState) as Promise<Settings>,
     onStateChange: (listener) => subscribe(IPC_CHANNELS.settingsStateChanged, listener)
   },
-  settingsPanel: {
-    onRequest: (listener) => subscribe(IPC_CHANNELS.settingsPanelRequest, listener),
+  panel: {
+    onRequest: (listener) => subscribe(IPC_CHANNELS.panelRequest, listener),
     close: (openId) => {
-      ipcRenderer.send(IPC_CHANNELS.settingsPanelClose, openId)
+      ipcRenderer.send(IPC_CHANNELS.panelClose, openId)
     }
+  },
+  history: {
+    // La recherche est vérifiée par le main avant d'interroger l'historique.
+    search: (text) =>
+      ipcRenderer.invoke(IPC_CHANNELS.historySearch, text) as Promise<HistoryEntry[]>,
+    list: (query) => ipcRenderer.invoke(IPC_CHANNELS.historyList, query) as Promise<HistoryList>
   }
 }
 

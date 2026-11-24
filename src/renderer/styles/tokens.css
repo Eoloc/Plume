@@ -139,6 +139,10 @@
   --switch-height: 20px;
   --switch-knob-size: 14px;
 
+  /* Historique */
+  --history-width: 680px;
+  --history-height: 640px;
+
   /* Zone de page : doivent rester égales à CONTENT_INSET et CONTENT_RADIUS (src/shared/layout.ts). */
   --content-inset: 8px;
   --content-radius: 8px;

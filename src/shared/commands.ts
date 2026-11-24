@@ -4,6 +4,7 @@
 // l'action de chaque commande (src/main/commands.ts) et intercepte ses raccourcis.
 // Ajouter une fonctionnalité = ajouter une commande ici, puis son action côté main.
 
+import type { HistoryClearPeriod, HistoryEntryId } from './history'
 import type { TabId } from './ipc'
 import type { TabPosition } from './layout'
 import type { SearchEngineId, ThemeSetting } from './settings'
@@ -52,6 +53,17 @@ export interface CommandArgs {
   'search.engineEcosia': undefined
   // Active ou désactive la réouverture des onglets au démarrage.
   'session.toggleRestore': undefined
+  // Ouvre la page historique, ou la ferme si elle est déjà ouverte.
+  'history.open': undefined
+  // Ouvre la palette sur les périodes à effacer.
+  'history.clear': undefined
+  'history.clearHour': undefined
+  'history.clearToday': undefined
+  'history.clearAll': undefined
+  // Page à retirer de l'historique (toutes ses visites).
+  'history.deleteEntry': HistoryEntryId
+  // Active ou désactive l'enregistrement des pages visitées.
+  'history.toggleRecording': undefined
   // Masque la barre (onglets, navigation, adresse) ou la réaffiche.
   'bar.toggle': undefined
   // Nouvelle largeur de la barre latérale, en pixels (en tirant son bord).
@@ -85,7 +97,7 @@ export type CommandRunArgs<Id extends CommandId> = undefined extends CommandArgs
 
 // Listes de choix que la palette peut afficher : une commande « menu » (comme
 // « Position des onglets ») ouvre la palette sur les commandes de sa liste.
-export type PaletteMenu = 'tabPosition' | 'spaceColor' | 'theme' | 'searchEngine'
+export type PaletteMenu = 'tabPosition' | 'spaceColor' | 'theme' | 'searchEngine' | 'historyClear'
 
 // Commande qui fait partie d'une liste de choix, avec la valeur qu'elle choisit :
 // la palette s'en sert pour marquer le choix actuel.
@@ -94,6 +106,7 @@ export type CommandChoice =
   | { menu: 'spaceColor'; value: SpaceColorId }
   | { menu: 'theme'; value: ThemeSetting }
   | { menu: 'searchEngine'; value: SearchEngineId }
+  | { menu: 'historyClear'; value: HistoryClearPeriod }
 
 export interface CommandInfo {
   // Nom affiché à l'utilisateur (infobulles, palette).
@@ -259,6 +272,45 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'session.toggleRestore': {
     label: 'Activer / désactiver la restauration de session',
     keywords: ['démarrage', 'rouvrir', 'onglets', 'paramètres'],
+    shortcuts: []
+  },
+  'history.open': {
+    label: "Afficher l'historique",
+    keywords: ['pages', 'visitées', 'récentes', 'sites', 'journal'],
+    shortcuts: ['Ctrl+H']
+  },
+  'history.clear': {
+    label: "Effacer l'historique",
+    keywords: ['supprimer', 'vider', 'nettoyer', 'pages', 'visitées', 'confidentialité'],
+    shortcuts: []
+  },
+  'history.clearHour': {
+    label: 'Effacer la dernière heure',
+    keywords: ['historique', 'supprimer', 'vider', 'récent'],
+    shortcuts: [],
+    choice: { menu: 'historyClear', value: 'hour' }
+  },
+  'history.clearToday': {
+    label: "Effacer l'historique d'aujourd'hui",
+    keywords: ['supprimer', 'vider', 'journée', 'jour'],
+    shortcuts: [],
+    choice: { menu: 'historyClear', value: 'today' }
+  },
+  'history.clearAll': {
+    label: "Effacer tout l'historique",
+    keywords: ['supprimer', 'vider', 'tout', 'complet'],
+    shortcuts: [],
+    choice: { menu: 'historyClear', value: 'all' }
+  },
+  'history.deleteEntry': {
+    label: "Retirer de l'historique",
+    keywords: ['supprimer', 'page'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'history.toggleRecording': {
+    label: "Activer / désactiver l'historique",
+    keywords: ['enregistrer', 'pages', 'visitées', 'confidentialité', 'paramètres'],
     shortcuts: []
   },
   'bar.toggle': {

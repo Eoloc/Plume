@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { IPC_CHANNELS, type PaletteMode, type PaletteRequest } from '../shared/ipc'
 import { loadInterfacePage } from './interface-page'
 import { registerInterface, windowFromEvent } from './ipc-guard'
-import { getSettingsPanel } from './settings-panel'
+import { getPanels } from './panels'
 import { getTabManager } from './tabs'
 
 // Couleur de fond transparente (#RRGGBBAA) : seuls le voile et le panneau de
@@ -78,9 +78,9 @@ export class Palette {
     this.pendingMode = null
     this.openId += 1
     this.mode = mode
-    // La palette mène ailleurs (un onglet, une adresse…) : la page des
-    // paramètres se ferme pour laisser voir le résultat.
-    getSettingsPanel(this.window)?.requestClose()
+    // La palette mène ailleurs (un onglet, une adresse…) : les panneaux
+    // (paramètres, historique) se ferment pour laisser voir le résultat.
+    getPanels(this.window)?.requestClose()
     // Par sécurité, on la remet au premier plan, au-dessus de toute autre vue.
     this.window.contentView.addChildView(this.view)
     this.view.setVisible(true)

@@ -2,6 +2,7 @@
 // Chaque canal est déclaré ici une seule fois pour éviter les fautes de frappe.
 
 import type { CommandId, CommandRunArgs, PaletteMenu } from './commands'
+import type { HistoryEntry, HistoryList, HistoryListQuery } from './history'
 import type { Bounds, TabPosition } from './layout'
 import type { Settings } from './settings'
 import type { SpaceColorId } from './space-colors'
@@ -23,12 +24,17 @@ export const IPC_CHANNELS = {
   framePageBounds: 'frame:page-bounds',
   settingsGetState: 'settings:get-state',
   settingsStateChanged: 'settings:state-changed',
-  settingsPanelRequest: 'settings-panel:request',
-  settingsPanelClose: 'settings-panel:close'
+  panelRequest: 'panel:request',
+  panelClose: 'panel:close',
+  historySearch: 'history:search',
+  historyList: 'history:list'
 } as const
 
 // Longueur maximale acceptée pour une adresse à ouvrir (vérifiée côté main).
 export const MAX_ADDRESS_LENGTH = 8192
+
+// Longueur maximale d'une recherche dans l'historique (vérifiée côté main).
+export const MAX_HISTORY_QUERY_LENGTH = 2048
 
 // État de la fenêtre dont l'interface a besoin pour dessiner la barre de titre.
 export interface WindowState {
@@ -151,18 +157,29 @@ export interface SettingsApi {
   onStateChange: (listener: (state: Settings) => void) => () => void
 }
 
-// Demande du main à la page des paramètres, numérotée comme celles de la
-// palette (voir PaletteRequest).
-export type SettingsPanelRequest = { type: 'open'; openId: number } | { type: 'close' }
+// Demande du main à un panneau (paramètres, historique), numérotée comme
+// celles de la palette (voir PaletteRequest).
+export type PanelRequest = { type: 'open'; openId: number } | { type: 'close' }
 
-// Page des paramètres, exposée par le preload. Comme la palette, elle
-// s'affiche dans sa propre vue, au-dessus des pages : le main l'ouvre, elle
-// lui dit quand elle se ferme.
-export interface SettingsPanelApi {
+// Panneau de l'interface (page des paramètres, page historique), exposé par
+// le preload. Comme la palette, chaque panneau s'affiche dans sa propre vue,
+// au-dessus des pages : le main l'ouvre, il lui dit quand il se ferme.
+export interface PanelApi {
   // Renvoie une fonction qui annule l'abonnement.
-  onRequest: (listener: (request: SettingsPanelRequest) => void) => () => void
-  // La page est fermée : le main la masque et rend le clavier à la page web.
+  onRequest: (listener: (request: PanelRequest) => void) => () => void
+  // Le panneau est fermé : le main le masque et rend le clavier à la page web.
   close: (openId: number) => void
+}
+
+// Historique de navigation, exposé par le preload. Pour le modifier
+// (supprimer une page, effacer une période), l'interface passe par les
+// commandes (history.deleteEntry, history.clearHour…).
+export interface HistoryApi {
+  // Pages dont l'adresse ou le titre contient le texte, les plus fréquentes
+  // et les plus récentes d'abord : les suggestions de la palette.
+  search: (text: string) => Promise<HistoryEntry[]>
+  // Portion de la liste de la page historique, de la plus récente à la plus ancienne.
+  list: (query: HistoryListQuery) => Promise<HistoryList>
 }
 
 // API complète disponible dans le renderer sous `window.plume`.
@@ -173,5 +190,6 @@ export interface PlumeApi {
   palette: PaletteApi
   frame: FrameApi
   settings: SettingsApi
-  settingsPanel: SettingsPanelApi
+  panel: PanelApi
+  history: HistoryApi
 }
