@@ -6,13 +6,15 @@
 // les interfaces (fenêtre et palette) reçoivent l'état complet des onglets à
 // chaque changement. Au démarrage, les onglets de la session précédente sont
 // rouverts (src/main/session-store.ts). Les pages visitées sont enregistrées
-// dans l'historique (src/main/history.ts).
+// dans l'historique (src/main/history.ts) ; leur icône sert aussi aux favoris
+// (src/main/bookmarks.ts).
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
 import { APP_NAME } from '../shared/app'
 import { IPC_CHANNELS, type TabId, type TabState, type TabsState } from '../shared/ipc'
 import { CONTENT_RADIUS, type Bounds } from '../shared/layout'
 import { isFaviconUrl, isWebUrl, resolveAddress } from '../shared/address'
+import { recordBookmarkFavicon } from './bookmarks'
 import { recordFavicon, recordTitle, recordVisit } from './history'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { getSettings } from './settings'
@@ -123,6 +125,13 @@ export class TabManager {
     })
     const active = restored[session.activeIndex] ?? restored[0]
     if (active) this.activate(active.id)
+  }
+
+  // État d'un onglet (adresse, titre, icône) ; par défaut, de l'onglet actif.
+  // null si l'onglet n'existe pas.
+  getTabState(id = this.activeTabId): TabState | null {
+    const tab = this.tabs.find((other) => other.id === id)
+    return tab ? getTabState(tab) : null
   }
 
   getActiveTab(): Tab | null {
@@ -344,6 +353,7 @@ export class TabManager {
     webContents.on('page-favicon-updated', (_event, favicons) => {
       tab.favicon = favicons.find(isFaviconUrl) ?? null
       recordFavicon(webContents.getURL(), tab.favicon)
+      recordBookmarkFavicon(webContents.getURL(), tab.favicon)
       onChange()
     })
 

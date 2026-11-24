@@ -5,14 +5,17 @@
 // - Entrée : le lancer ; Alt+Entrée : ouvrir l'adresse ou la recherche dans un nouvel onglet ;
 // - Échap : fermer.
 // Ouverte par Ctrl+T, elle ouvre l'adresse ou la recherche dans un nouvel
-// onglet ; ouverte sur une liste de choix, elle n'affiche que ses commandes.
+// onglet ; ouverte sur une liste de choix, elle n'affiche que ses commandes ;
+// ouverte pour renommer un favori ou changer son adresse, elle part de son nom
+// ou de son adresse, et Entrée enregistre le texte saisi.
 // Les pages de l'historique qui contiennent le texte saisi sont demandées au
 // main à chaque frappe ; elles s'ajoutent à la liste dès sa réponse.
 
+import type { Bookmark, BookmarkId } from '../shared/bookmarks'
 import type { HistoryEntry } from '../shared/history'
 import type { FrameState, PaletteMode, PaletteRequest, TabsState } from '../shared/ipc'
 import type { Settings } from '../shared/settings'
-import { buildResults, isMenu, type PaletteResult } from './palette-results'
+import { buildResults, suggestsPages, type PaletteResult } from './palette-results'
 
 const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   search: 'Rechercher, saisir une adresse ou une commande',
@@ -22,8 +25,14 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   spaceColor: "Couleur de l'espace",
   theme: 'Thème',
   searchEngine: 'Moteur de recherche',
-  historyClear: "Effacer l'historique : choisir la période"
+  historyClear: "Effacer l'historique : choisir la période",
+  bookmarks: 'Favoris',
+  bookmarkTitle: 'Nom du favori (vide : nom du site)',
+  bookmarkUrl: 'Adresse du favori'
 }
+
+// « Afficher les favoris » sans aucun favori : la palette dit comment en ajouter.
+const NO_BOOKMARKS_PLACEHOLDER = 'Aucun favori : Ctrl+D ajoute la page affichée'
 
 // Titre avec les lettres trouvées surlignées. Le titre d'un onglet vient de la
 // page web : il n'est jamais interprété comme du HTML (textContent seulement).
@@ -111,7 +120,7 @@ function renderResult(result: PaletteResult, index: number): HTMLElement {
 }
 
 function setupPalette(): void {
-  const { commands, frame, tabs, palette, settings, history } = window.plume
+  const { commands, frame, tabs, palette, settings, history, bookmarks } = window.plume
 
   const root = document.querySelector<HTMLElement>('#palette')
   const panel = document.querySelector<HTMLElement>('.palette__panel')
@@ -123,6 +132,9 @@ function setupPalette(): void {
   let frameState: FrameState | null = null
   let settingsState: Settings | null = null
   let mode: PaletteMode = 'search'
+  let bookmarksState: Bookmark[] = []
+  // Favori à renommer ou dont l'adresse change (bookmarkTitle, bookmarkUrl).
+  let editedId: BookmarkId | null = null
   // Pages de l'historique trouvées pour le texte saisi.
   let historyEntries: readonly HistoryEntry[] = []
   // Numéro de la dernière demande à l'historique : une réponse plus ancienne,
@@ -154,7 +166,9 @@ function setupPalette(): void {
       mode,
       tabsState,
       { frame: frameState, settings: settingsState },
-      historyEntries
+      historyEntries,
+      bookmarksState,
+      bookmarksState.find(({ id }) => id === editedId) ?? null
     )
     list.replaceChildren(...results.map(renderResult))
     list.classList.toggle('is-empty', results.length === 0)
@@ -166,12 +180,12 @@ function setupPalette(): void {
   // Texte saisi : la liste est recalculée tout de suite (Entrée ouvre ainsi
   // toujours ce qui est saisi), avec les pages de l'historique de la frappe
   // précédente qui contiennent encore le texte. Puis on demande à l'historique
-  // les pages qui le contiennent, ajoutées dès la réponse. Sans texte, ou dans
-  // une liste de choix, l'historique n'est pas consulté.
+  // les pages qui le contiennent, ajoutées dès la réponse. Sans texte, dans
+  // une liste de choix ou pour modifier un favori, l'historique n'est pas consulté.
   const search = (): void => {
     const text = input.value.trim()
     const request = ++historyRequest
-    const usesHistory = text !== '' && !isMenu(mode)
+    const usesHistory = text !== '' && suggestsPages(mode)
     if (!usesHistory) historyEntries = []
     update(false)
     if (!usesHistory) return
@@ -189,9 +203,21 @@ function setupPalette(): void {
     isOpen = true
     openId = request.openId
     mode = request.mode
+    editedId = request.bookmarkId
     const active = tabsState.tabs.find(({ id }) => id === tabsState.activeTabId)
-    input.value = mode === 'address' ? (active?.url ?? '') : ''
-    input.placeholder = PLACEHOLDERS[mode]
+    const edited = bookmarksState.find(({ id }) => id === editedId)
+    input.value =
+      mode === 'address'
+        ? (active?.url ?? '')
+        : mode === 'bookmarkTitle'
+          ? (edited?.title ?? '')
+          : mode === 'bookmarkUrl'
+            ? (edited?.url ?? '')
+            : ''
+    input.placeholder =
+      mode === 'bookmarks' && bookmarksState.length === 0
+        ? NO_BOOKMARKS_PLACEHOLDER
+        : PLACEHOLDERS[mode]
     // L'adresse de la page (Ctrl+L) n'est qu'un point de départ : la liste
     // s'affiche sans attendre l'historique, qui ne sert qu'une fois le texte modifié.
     historyRequest++
@@ -246,6 +272,13 @@ function setupPalette(): void {
       case 'url':
         if (inNewTab || mode === 'newTab') commands.run('tab.new', action.url)
         else commands.run('navigation.go', action.url)
+        break
+      case 'bookmark':
+        if (inNewTab || mode === 'newTab') commands.run('tab.new', action.url)
+        else commands.run('bookmark.open', action.id)
+        break
+      case 'bookmarkUpdate':
+        commands.run('bookmark.update', action.update)
         break
     }
   }
@@ -323,6 +356,13 @@ function setupPalette(): void {
   }
   settings.onStateChange(onSettingsChange)
   void settings.getState().then(onSettingsChange)
+
+  const onBookmarksChange = (state: Bookmark[]): void => {
+    bookmarksState = state
+    if (isOpen) update(true)
+  }
+  bookmarks.onStateChange(onBookmarksChange)
+  void bookmarks.getState().then(onBookmarksChange)
 }
 
 setupPalette()
