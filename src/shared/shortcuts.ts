@@ -5,6 +5,7 @@
 // Touches utilisables dans un raccourci : valeurs de KeyboardEvent.key, lettres
 // en majuscules. On en ajoute ici au besoin.
 type ShortcutKey =
+  | 'H'
   | 'K'
   | 'L'
   | 'R'

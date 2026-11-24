@@ -19,6 +19,11 @@ export function searchUrl(text: string, engine: SearchEngineId): string {
   return SEARCH_ENGINES[engine].url + encodeURIComponent(text)
 }
 
+// Adresse d'icône de site acceptée : une adresse web, ou une image intégrée à la page.
+export function isFaviconUrl(url: string): boolean {
+  return isWebUrl(url) || url.startsWith('data:image/')
+}
+
 function parseUrl(text: string): URL | null {
   try {
     return new URL(text)

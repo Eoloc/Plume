@@ -40,11 +40,14 @@ export interface Settings {
   tabPosition: TabPosition
   // Vrai : les onglets de la dernière session sont rouverts au démarrage.
   restoreSession: boolean
+  // Vrai : les pages visitées sont enregistrées dans l'historique.
+  recordHistory: boolean
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   searchEngine: 'google',
   theme: 'system',
   tabPosition: DEFAULT_TAB_POSITION,
-  restoreSession: true
+  restoreSession: true,
+  recordHistory: true
 }

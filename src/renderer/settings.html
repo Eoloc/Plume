@@ -16,7 +16,8 @@
     <!-- Page transparente posée sur toute la fenêtre : un voile et le panneau des
          paramètres. Elle reste masquée par le main tant qu'elle est fermée.
          Chaque contrôle lance une commande du registre (data-menu : une liste de
-         choix, remplie par settings.ts ; data-command : une commande). -->
+         choix, remplie par settings.ts ; data-command : une commande ;
+         data-setting : le réglage qu'un interrupteur affiche). -->
     <div class="settings" id="settings">
       <div
         class="settings__panel"
@@ -75,6 +76,41 @@
           </div>
         </section>
 
+        <section class="settings__section" aria-labelledby="settings-history">
+          <h2 class="settings__section-title" id="settings-history">Historique</h2>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label" id="setting-record-history"
+                >Enregistrer l'historique</span
+              >
+              <span class="setting__hint"
+                >Garder les pages visitées pour les retrouver depuis la palette.</span
+              >
+            </div>
+            <button
+              class="switch"
+              type="button"
+              role="switch"
+              aria-checked="false"
+              aria-labelledby="setting-record-history"
+              data-command="history.toggleRecording"
+              data-setting="recordHistory"
+            ></button>
+          </div>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label">Pages visitées</span>
+              <span class="setting__hint"
+                >Les parcourir, en retirer une ou effacer une période.</span
+              >
+            </div>
+            <div class="setting__actions">
+              <button class="button" type="button" data-command="history.open">Afficher</button>
+              <button class="button" type="button" data-command="history.clear">Effacer…</button>
+            </div>
+          </div>
+        </section>
+
         <section class="settings__section" aria-labelledby="settings-startup">
           <h2 class="settings__section-title" id="settings-startup">Démarrage</h2>
           <div class="setting setting--inline">
@@ -91,6 +127,7 @@
               aria-checked="false"
               aria-labelledby="setting-restore-session"
               data-command="session.toggleRestore"
+              data-setting="restoreSession"
             ></button>
           </div>
         </section>
