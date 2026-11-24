@@ -24,11 +24,13 @@ export function readSettings(name: string): Record<string, unknown> | null {
 
 // Même écriture que la session (session-store.ts) : un fichier temporaire
 // renommé ensuite, pour ne jamais laisser un fichier à moitié écrit.
-export function writeSettings(name: string, data: object): void {
+// indented : le fichier est mis en forme, une valeur par ligne, pour rester
+// lisible et facile à reprendre ailleurs (les favoris, par exemple).
+export function writeSettings(name: string, data: object, indented = false): void {
   const path = settingsPath(name)
   const temporaryPath = `${path}.tmp`
   try {
-    writeFileSync(temporaryPath, JSON.stringify(data), 'utf8')
+    writeFileSync(temporaryPath, JSON.stringify(data, null, indented ? 2 : undefined), 'utf8')
     renameSync(temporaryPath, path)
   } catch (error) {
     console.error(`Plume : impossible d'enregistrer ${name}`, error)

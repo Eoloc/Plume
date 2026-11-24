@@ -7,7 +7,7 @@
 
 import type { TabId, TabState, TabsState } from '../shared/ipc'
 import { labelButton } from './commands'
-import { listAxis, setupTabDrag, translate, type Axis } from './tab-drag'
+import { listAxis, setupTabDrag, translate, type Axis, type TabDropTarget } from './tab-drag'
 
 // Éléments d'un onglet, gardés d'un rendu à l'autre : on ne met à jour que ce
 // qui change, sans recréer le DOM (pas de clignotement des icônes).
@@ -74,7 +74,8 @@ function isSameOrder(a: readonly TabId[], b: readonly TabId[]): boolean {
   return a.length === b.length && a.every((id, index) => id === b[index])
 }
 
-export function setupTabBar(bar: HTMLElement): void {
+// favorites : la grille des favoris, où l'on peut glisser un onglet.
+export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
   const { commands, frame, tabs } = window.plume
 
   const list = bar.querySelector<HTMLElement>('.tab-list')
@@ -87,9 +88,13 @@ export function setupTabBar(bar: HTMLElement): void {
   let order: TabId[] = []
   let activeTabId: TabId | null = null
 
-  const drag = setupTabDrag(list, (id, index) => {
-    commands.run('tab.move', { id, index })
-  })
+  const drag = setupTabDrag(
+    list,
+    (id, index) => {
+      commands.run('tab.move', { id, index })
+    },
+    favorites
+  )
 
   // Position de chaque onglet à l'écran, le long de la liste, décalages en cours compris.
   const positionOf = (element: HTMLElement): number => {

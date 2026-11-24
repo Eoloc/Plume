@@ -5,6 +5,11 @@
 // anime sans recalculer la mise en page (60 fps). Au dépôt, la nouvelle
 // position part au main par la commande tab.move ; la liste n'est réordonnée
 // qu'à la réception du nouvel état, comme pour tout autre changement.
+//
+// Un onglet peut aussi être glissé hors de la liste, sur une cible (la grille
+// des favoris). La liste, qui défile, couperait l'onglet qui en sort : une
+// copie flottante, posée sur la barre, suit alors la souris, pendant que
+// l'onglet attend estompé à sa place. Le dépôt est confié à la cible.
 
 import type { TabId } from '../shared/ipc'
 
@@ -17,6 +22,16 @@ const DRAG_THRESHOLD = 4
 // Vitesse maximale du défilement automatique, en fraction de la taille d'un
 // onglet par image.
 const MAX_SCROLL_STEP = 0.25
+
+// Cible où déposer un onglet en dehors de la liste.
+export interface TabDropTarget {
+  // Vrai si la souris (coordonnées dans la page) est au-dessus de la cible ;
+  // la cible montre alors où l'onglet serait déposé.
+  hover: (x: number, y: number) => boolean
+  // La souris a quitté la cible, ou le glissement est abandonné.
+  leave: () => void
+  drop: (id: TabId) => void
+}
 
 interface Drag {
   pointerId: number
@@ -33,6 +48,10 @@ interface Drag {
   start: number
   startScroll: number
   pointer: number
+  // Position de la souris dans la page.
+  client: { x: number; y: number }
+  // Copie flottante de l'onglet, tant que la souris est au-dessus de la cible.
+  ghost: HTMLElement | null
   // Faux tant que la souris n'a pas dépassé DRAG_THRESHOLD.
   isStarted: boolean
   // Boucle du défilement automatique (requestAnimationFrame).
@@ -67,16 +86,63 @@ function scrollOf(list: HTMLElement, axis: Axis): number {
   return axis === 'x' ? list.scrollLeft : list.scrollTop
 }
 
+// Copie flottante d'un onglet, posée sur la barre. Elle prend la forme d'une
+// tuile de favori (son icône seule, tab-bar.css) : on voit ce qu'il va devenir.
+function createGhost(item: HTMLElement, container: HTMLElement): HTMLElement {
+  const ghost = item.cloneNode(true) as HTMLElement
+  ghost.classList.add('tab-ghost')
+  ghost.removeAttribute('role')
+  ghost.setAttribute('aria-hidden', 'true')
+  ghost.style.transform = ''
+  container.append(ghost)
+  return ghost
+}
+
+// La copie s'efface à l'endroit du dépôt, où le favori apparaît.
+function fadeOut(ghost: HTMLElement): void {
+  const duration = parseFloat(
+    getComputedStyle(document.documentElement).getPropertyValue('--duration-fast')
+  )
+  const animation = ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration, fill: 'forwards' })
+  animation.onfinish = () => {
+    ghost.remove()
+  }
+}
+
 export function setupTabDrag(
   list: HTMLElement,
-  onDrop: (id: TabId, index: number) => void
+  onDrop: (id: TabId, index: number) => void,
+  target: TabDropTarget
 ): TabDrag {
   let drag: Drag | null = null
+
+  // Au-dessus de la cible, la copie flottante suit la souris, et les onglets
+  // reprennent leur place dans la liste. Renvoie faux ailleurs.
+  const updateOverTarget = (current: Drag): boolean => {
+    const isOver = target.hover(current.client.x, current.client.y)
+    if (isOver && !current.ghost) {
+      current.ghost = createGhost(current.item, list.parentElement ?? list)
+      current.item.classList.add('is-over-target')
+      for (const item of current.items) translate(item, 0, current.axis)
+      current.to = current.from
+    } else if (!isOver && current.ghost) {
+      current.ghost.remove()
+      current.ghost = null
+      current.item.classList.remove('is-over-target')
+    }
+    if (!current.ghost) return false
+    // La copie est centrée sous la souris.
+    const x = current.client.x - current.ghost.offsetWidth / 2
+    const y = current.client.y - current.ghost.offsetHeight / 2
+    current.ghost.style.transform = `translate(${String(x)}px, ${String(y)}px)`
+    return true
+  }
 
   // Place l'onglet saisi sous la souris (sans sortir de la liste) et écarte
   // les onglets situés entre sa position de départ et celle visée.
   const update = (current: Drag): void => {
     const { axis, items, from, slot } = current
+    if (updateOverTarget(current)) return
     const scrolled = scrollOf(list, axis) - current.startScroll
     const offset = clamp(
       current.pointer - current.start + scrolled,
@@ -106,7 +172,8 @@ export function setupTabDrag(
       current.pointer < low + edge
         ? current.pointer - (low + edge)
         : Math.max(0, current.pointer - (high - edge))
-    if (depth !== 0) {
+    // Au-dessus de la cible, la liste ne défile pas.
+    if (depth !== 0 && !current.ghost) {
       const before = scrollOf(list, current.axis)
       const step = clamp(depth / edge, -1, 1) * edge * MAX_SCROLL_STEP
       if (current.axis === 'x') list.scrollLeft += step
@@ -138,9 +205,19 @@ export function setupTabDrag(
       current.item.releasePointerCapture(current.pointerId)
     }
     list.classList.remove('is-dragging')
-    current.item.classList.remove('is-dragging')
+    current.item.classList.remove('is-dragging', 'is-over-target')
 
-    if (isDropped && current.to !== current.from) {
+    const { ghost } = current
+    if (ghost) {
+      // Déposé sur la cible : l'onglet, lui, est resté à sa place.
+      if (isDropped) {
+        target.drop(current.id)
+        fadeOut(ghost)
+      } else {
+        target.leave()
+        ghost.remove()
+      }
+    } else if (isDropped && current.to !== current.from) {
       onDrop(current.id, current.to)
     } else {
       for (const item of current.items) translate(item, 0, current.axis)
@@ -155,10 +232,12 @@ export function setupTabDrag(
     const items = Array.from(list.querySelectorAll<HTMLElement>(':scope > .tab'))
     const from = item ? items.indexOf(item) : -1
     const [first, second] = items
-    // Avec un seul onglet, il n'y a rien à réordonner.
-    if (!item || from === -1 || !first || !second) return
+    // Même seul, un onglet peut être glissé vers la cible.
+    if (!item || from === -1 || !first) return
 
     const axis = listAxis(list)
+    // Distance entre deux onglets voisins ; avec un seul onglet, sa taille.
+    const firstSize = axis === 'x' ? first.offsetWidth : first.offsetHeight
     drag = {
       pointerId: event.pointerId,
       axis,
@@ -167,11 +246,16 @@ export function setupTabDrag(
       items,
       from,
       to: from,
-      slot:
-        axis === 'x' ? second.offsetLeft - first.offsetLeft : second.offsetTop - first.offsetTop,
+      slot: !second
+        ? firstSize
+        : axis === 'x'
+          ? second.offsetLeft - first.offsetLeft
+          : second.offsetTop - first.offsetTop,
       start: pointerOf(event, axis),
       startScroll: scrollOf(list, axis),
       pointer: pointerOf(event, axis),
+      client: { x: event.clientX, y: event.clientY },
+      ghost: null,
       isStarted: false,
       frame: null
     }
@@ -185,6 +269,7 @@ export function setupTabDrag(
       return
     }
     drag.pointer = pointerOf(event, drag.axis)
+    drag.client = { x: event.clientX, y: event.clientY }
     if (!drag.isStarted) {
       if (Math.abs(drag.pointer - drag.start) < DRAG_THRESHOLD) return
       start(drag)

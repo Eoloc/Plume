@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { app, BrowserWindow } from 'electron'
 import { APP_NAME } from '../shared/app'
 import { attachBar, registerBar } from './bar'
+import { setupBookmarks } from './bookmarks'
 import { registerCommands, watchShortcuts } from './commands'
 import { loadInterfacePage } from './interface-page'
 import { registerInterface } from './ipc-guard'
@@ -102,6 +103,7 @@ function createWindow(): void {
 void app.whenReady().then(() => {
   setupSettings()
   setupHistory()
+  setupBookmarks()
   setupWebSession()
   setupSpaceColor()
   setupTheme()
