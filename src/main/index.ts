@@ -5,6 +5,7 @@ import { registerCommands, watchShortcuts } from './commands'
 import { loadInterfacePage } from './interface-page'
 import { registerInterface } from './ipc-guard'
 import { attachPalette, registerPalette } from './palette'
+import { loadSession, watchSession } from './session-store'
 import { attachTabs, registerTabs } from './tabs'
 import { setupWebSession } from './web-session'
 import { registerWindowControls, watchWindowState } from './window-controls'
@@ -53,17 +54,25 @@ function createWindow(): void {
   watchWindowState(window)
   // Les raccourcis du registre de commandes marchent dans l'interface et la
   // palette comme dans les pages.
-  attachTabs(window, (webContents) => {
+  const tabs = attachTabs(window, (webContents) => {
     watchShortcuts(window, webContents)
   })
   const palette = attachPalette(window)
   watchShortcuts(window, palette.webContents)
-  // La fenêtre s'ouvre sans onglet : la palette attend la première adresse.
-  palette.open('search')
+
+  // On rouvre les onglets de la dernière session, puis on enregistre chaque changement.
+  const session = loadSession()
+  if (session) tabs.restore(session)
+  watchSession(window, tabs)
+  // Sans onglet à rouvrir (ou si l'onglet actif est vide), la palette attend
+  // la première adresse.
+  if (!tabs.getActiveTab()?.hasPage) palette.open('search')
 
   // On n'affiche la fenêtre qu'une fois le contenu prêt : pas d'écran blanc.
   window.once('ready-to-show', () => {
     window.show()
+    // Le clavier va à la page de l'onglet actif, ou à la palette si elle est ouverte.
+    tabs.focusActive()
     palette.refocus()
   })
 
