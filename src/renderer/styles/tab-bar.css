@@ -73,6 +73,11 @@
 
 .tab {
   cursor: default;
+  /* Les déplacements (glisser-déposer, réordonnancement) passent par transform. */
+  transition:
+    background-color var(--duration-fast) ease-out,
+    box-shadow var(--duration-fast) ease-out,
+    transform var(--duration-normal) var(--ease-out);
   animation: tab-enter var(--duration-normal) ease-out;
 }
 
@@ -83,6 +88,24 @@
 .tab.is-active {
   background: var(--color-tab-active);
   box-shadow: var(--shadow-tab-active);
+}
+
+/* Glisser-déposer : l'onglet saisi suit la souris sans délai, au-dessus des
+   autres, légèrement soulevé. */
+.tab.is-dragging {
+  z-index: 1;
+  background: var(--color-tab-active);
+  box-shadow: var(--shadow-tab-dragging);
+  transition: box-shadow var(--duration-fast) ease-out;
+}
+
+/* Pendant le glissement, les onglets survolés ne réagissent pas. */
+.tab-list.is-dragging .tab:not(.is-active, .is-dragging):hover {
+  background: transparent;
+}
+
+.tab-list.is-dragging .tab:not(.is-active, .is-dragging):hover .tab__close {
+  opacity: 0;
 }
 
 /* Icône : favicon du site, icône par défaut ou indicateur de chargement. */
@@ -200,9 +223,13 @@
   }
 }
 
-/* Mouvements réduits demandés par le système : les onglets apparaissent sans glisser. */
+/* Mouvements réduits demandés par le système : les onglets apparaissent et
+   changent de place sans glisser. */
 @media (prefers-reduced-motion: reduce) {
   .tab {
+    transition:
+      background-color var(--duration-fast) ease-out,
+      box-shadow var(--duration-fast) ease-out;
     animation: none;
   }
 }

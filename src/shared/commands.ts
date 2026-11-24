@@ -17,6 +17,8 @@ export interface CommandArgs {
   'tab.activate': TabId
   'tab.next': undefined
   'tab.previous': undefined
+  // Onglet à déplacer et sa nouvelle position dans la liste (0 : en haut).
+  'tab.move': { id: TabId; index: number }
   // Texte saisi : une adresse ou, à défaut, une recherche.
   'navigation.go': string
   'navigation.back': undefined
@@ -82,6 +84,12 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['changer', 'basculer', 'tab'],
     shortcuts: ['Ctrl+Shift+Tab', 'Ctrl+PageUp'],
     repeatable: true
+  },
+  'tab.move': {
+    label: "Déplacer l'onglet",
+    keywords: ['réordonner', 'glisser', 'ranger', 'tab'],
+    shortcuts: [],
+    hiddenInPalette: true
   },
   'navigation.go': {
     label: 'Ouvrir une adresse ou rechercher',
