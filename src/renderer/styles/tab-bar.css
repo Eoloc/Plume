@@ -25,8 +25,8 @@
   color: var(--color-text);
   font-size: var(--font-size-tab);
   transition:
-    background-color var(--duration-fast) ease-out,
-    box-shadow var(--duration-fast) ease-out;
+    background-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
 }
 
 .sidebar__new-tab {
@@ -57,7 +57,7 @@
 }
 
 .sidebar__new-tab:focus-visible {
-  outline: 1px solid var(--color-focus-ring);
+  outline: var(--border-width) solid var(--color-focus-ring);
 }
 
 /* Liste des onglets : elle défile quand ils ne tiennent plus en hauteur. */
@@ -75,10 +75,10 @@
   cursor: default;
   /* Les déplacements (glisser-déposer, réordonnancement) passent par transform. */
   transition:
-    background-color var(--duration-fast) ease-out,
-    box-shadow var(--duration-fast) ease-out,
+    background-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard),
     transform var(--duration-normal) var(--ease-out);
-  animation: tab-enter var(--duration-normal) ease-out;
+  animation: tab-enter var(--duration-normal) var(--ease-standard);
 }
 
 .tab:hover {
@@ -96,7 +96,7 @@
   z-index: 1;
   background: var(--color-tab-active);
   box-shadow: var(--shadow-tab-dragging);
-  transition: box-shadow var(--duration-fast) ease-out;
+  transition: box-shadow var(--duration-fast) var(--ease-standard);
 }
 
 /* Pendant le glissement, les onglets survolés ne réagissent pas. */
@@ -187,9 +187,9 @@
   font-size: var(--font-size-icon);
   opacity: 0;
   transition:
-    background-color var(--duration-fast) ease-out,
-    color var(--duration-fast) ease-out,
-    opacity var(--duration-fast) ease-out;
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard);
 }
 
 .tab__close::before {
@@ -228,8 +228,8 @@
 @media (prefers-reduced-motion: reduce) {
   .tab {
     transition:
-      background-color var(--duration-fast) ease-out,
-      box-shadow var(--duration-fast) ease-out;
+      background-color var(--duration-fast) var(--ease-standard),
+      box-shadow var(--duration-fast) var(--ease-standard);
     animation: none;
   }
 }

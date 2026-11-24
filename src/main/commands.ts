@@ -11,6 +11,7 @@ import { windowFromEvent } from './ipc-guard'
 import { getPalette, type Palette } from './palette'
 import { matchShortcut } from './shortcuts'
 import { getTabManager, type TabManager } from './tabs'
+import { toggleTheme, useSystemTheme } from './theme'
 
 // Ce sur quoi agissent les commandes dans une fenêtre.
 interface CommandContext {
@@ -136,6 +137,19 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isNothing,
     run: ({ palette }) => {
       palette.toggle('address')
+    }
+  },
+  // Le thème est commun à toutes les fenêtres.
+  'theme.toggle': {
+    isValidArg: isNothing,
+    run: () => {
+      toggleTheme()
+    }
+  },
+  'theme.system': {
+    isValidArg: isNothing,
+    run: () => {
+      useSystemTheme()
     }
   }
 }
