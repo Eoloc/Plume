@@ -29,6 +29,10 @@ export interface CommandArgs {
   'palette.open': undefined
   // Ouvre la palette avec l'adresse de la page, prête à être modifiée.
   'palette.openAddress': undefined
+  // Passe du thème clair au sombre, ou l'inverse.
+  'theme.toggle': undefined
+  // Revient au thème de Windows.
+  'theme.system': undefined
 }
 
 export type CommandId = keyof CommandArgs
@@ -128,6 +132,16 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['url', 'barre', 'adresse'],
     shortcuts: ['Ctrl+L'],
     hiddenInPalette: true
+  },
+  'theme.toggle': {
+    label: 'Changer de thème',
+    keywords: ['clair', 'sombre', 'apparence', 'mode', 'couleurs', 'nuit', 'jour'],
+    shortcuts: []
+  },
+  'theme.system': {
+    label: 'Thème du système',
+    keywords: ['windows', 'automatique', 'apparence', 'clair', 'sombre', 'mode'],
+    shortcuts: []
   }
 }
 

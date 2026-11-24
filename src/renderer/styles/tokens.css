@@ -1,9 +1,15 @@
-/* Design tokens : toute couleur, espacement ou durée de l'interface passe par ces variables. */
+/* Design tokens : toute couleur, espacement, rayon ou durée de l'interface passe
+   par ces variables. Les composants n'écrivent jamais de valeur en dur.
+
+   Thèmes : les couleurs ci-dessous sont celles du thème sombre ; le bloc
+   prefers-color-scheme: light, en bas du fichier, les remplace pour le thème
+   clair. Le main choisit le thème (src/main/theme.ts) : celui de Windows, ou
+   celui imposé par la commande « Changer de thème ». */
 
 :root {
   color-scheme: light dark;
 
-  /* Couleurs — thème sombre par défaut */
+  /* Couleurs — thème sombre */
   --color-bg: #16161a;
   --color-text: #e8e8ec;
   --color-text-muted: #8b8b94;
@@ -44,12 +50,21 @@
   --font-size-tab: 13px;
   --font-size-palette-input: 16px;
   --font-size-icon-palette: 14px;
+  /* Lettres trouvées par la recherche de la palette. */
+  --font-weight-strong: 600;
 
   /* Espacements */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
+
+  /* Bordures et contours de focus */
+  --border-width: 1px;
+
+  /* Opacités : barre du haut quand la fenêtre est en arrière-plan, bouton désactivé. */
+  --opacity-inactive: 0.5;
+  --opacity-disabled: 0.35;
 
   /* Rayons */
   --radius-control: 6px;
@@ -94,10 +109,13 @@
   --duration-normal: 180ms;
   /* Un tour de l'indicateur de chargement. */
   --duration-spin: 800ms;
+  /* Courbe des changements d'état (survol, apparition d'un bouton…). */
+  --ease-standard: ease-out;
   /* Courbe des apparitions : départ rapide, arrivée tout en douceur. */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* Couleurs — thème clair */
 @media (prefers-color-scheme: light) {
   :root {
     --color-bg: #f7f7f8;
