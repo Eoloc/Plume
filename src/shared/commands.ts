@@ -6,6 +6,7 @@
 
 import type { TabId } from './ipc'
 import type { TabPosition } from './layout'
+import type { SearchEngineId, ThemeSetting } from './settings'
 import type { Shortcut } from './shortcuts'
 import type { SpaceColorId } from './space-colors'
 
@@ -32,10 +33,25 @@ export interface CommandArgs {
   'palette.open': undefined
   // Ouvre la palette avec l'adresse de la page, prête à être modifiée.
   'palette.openAddress': undefined
+  // Ouvre la page des paramètres, ou la ferme si elle est déjà ouverte.
+  'settings.open': undefined
   // Passe du thème clair au sombre, ou l'inverse.
   'theme.toggle': undefined
+  // Ouvre la palette sur les thèmes.
+  'theme.choose': undefined
+  'theme.light': undefined
+  'theme.dark': undefined
   // Revient au thème de Windows.
   'theme.system': undefined
+  // Ouvre la palette sur les moteurs de recherche.
+  'search.engine': undefined
+  'search.engineGoogle': undefined
+  'search.engineDuckDuckGo': undefined
+  'search.engineBing': undefined
+  'search.engineQwant': undefined
+  'search.engineEcosia': undefined
+  // Active ou désactive la réouverture des onglets au démarrage.
+  'session.toggleRestore': undefined
   // Masque la barre (onglets, navigation, adresse) ou la réaffiche.
   'bar.toggle': undefined
   // Nouvelle largeur de la barre latérale, en pixels (en tirant son bord).
@@ -69,12 +85,15 @@ export type CommandRunArgs<Id extends CommandId> = undefined extends CommandArgs
 
 // Listes de choix que la palette peut afficher : une commande « menu » (comme
 // « Position des onglets ») ouvre la palette sur les commandes de sa liste.
-export type PaletteMenu = 'tabPosition' | 'spaceColor'
+export type PaletteMenu = 'tabPosition' | 'spaceColor' | 'theme' | 'searchEngine'
 
 // Commande qui fait partie d'une liste de choix, avec la valeur qu'elle choisit :
 // la palette s'en sert pour marquer le choix actuel.
 export type CommandChoice =
-  { menu: 'tabPosition'; value: TabPosition } | { menu: 'spaceColor'; value: SpaceColorId }
+  | { menu: 'tabPosition'; value: TabPosition }
+  | { menu: 'spaceColor'; value: SpaceColorId }
+  | { menu: 'theme'; value: ThemeSetting }
+  | { menu: 'searchEngine'; value: SearchEngineId }
 
 export interface CommandInfo {
   // Nom affiché à l'utilisateur (infobulles, palette).
@@ -169,14 +188,77 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: ['Ctrl+L'],
     hiddenInPalette: true
   },
+  'settings.open': {
+    label: 'Ouvrir les paramètres',
+    keywords: ['réglages', 'préférences', 'options', 'configuration'],
+    shortcuts: ['Ctrl+,']
+  },
   'theme.toggle': {
     label: 'Changer de thème',
     keywords: ['clair', 'sombre', 'apparence', 'mode', 'nuit', 'jour'],
     shortcuts: []
   },
+  'theme.choose': {
+    label: 'Choisir le thème',
+    keywords: ['clair', 'sombre', 'système', 'apparence', 'mode'],
+    shortcuts: []
+  },
+  'theme.light': {
+    label: 'Thème clair',
+    keywords: ['apparence', 'mode', 'jour'],
+    shortcuts: [],
+    choice: { menu: 'theme', value: 'light' }
+  },
+  'theme.dark': {
+    label: 'Thème sombre',
+    keywords: ['apparence', 'mode', 'nuit'],
+    shortcuts: [],
+    choice: { menu: 'theme', value: 'dark' }
+  },
   'theme.system': {
     label: 'Thème du système',
     keywords: ['windows', 'automatique', 'apparence', 'clair', 'sombre', 'mode'],
+    shortcuts: [],
+    choice: { menu: 'theme', value: 'system' }
+  },
+  'search.engine': {
+    label: 'Moteur de recherche',
+    keywords: ['google', 'duckduckgo', 'bing', 'qwant', 'ecosia', 'changer'],
+    shortcuts: []
+  },
+  'search.engineGoogle': {
+    label: 'Rechercher avec Google',
+    keywords: ['moteur'],
+    shortcuts: [],
+    choice: { menu: 'searchEngine', value: 'google' }
+  },
+  'search.engineDuckDuckGo': {
+    label: 'Rechercher avec DuckDuckGo',
+    keywords: ['moteur', 'ddg', 'vie privée'],
+    shortcuts: [],
+    choice: { menu: 'searchEngine', value: 'duckduckgo' }
+  },
+  'search.engineBing': {
+    label: 'Rechercher avec Bing',
+    keywords: ['moteur', 'microsoft'],
+    shortcuts: [],
+    choice: { menu: 'searchEngine', value: 'bing' }
+  },
+  'search.engineQwant': {
+    label: 'Rechercher avec Qwant',
+    keywords: ['moteur', 'français', 'vie privée'],
+    shortcuts: [],
+    choice: { menu: 'searchEngine', value: 'qwant' }
+  },
+  'search.engineEcosia': {
+    label: 'Rechercher avec Ecosia',
+    keywords: ['moteur', 'arbres', 'écologie'],
+    shortcuts: [],
+    choice: { menu: 'searchEngine', value: 'ecosia' }
+  },
+  'session.toggleRestore': {
+    label: 'Activer / désactiver la restauration de session',
+    keywords: ['démarrage', 'rouvrir', 'onglets', 'paramètres'],
     shortcuts: []
   },
   'bar.toggle': {

@@ -1,0 +1,65 @@
+// Réglages de Plume (src/shared/settings.ts) : moteur de recherche, thème,
+// position des onglets, restauration de la session. Ils sont enregistrés dans
+// le fichier settings.json du dossier de données de Plume (%APPDATA%\plume sous
+// Windows), communs à toutes les fenêtres, et envoyés à toutes les interfaces
+// à chaque changement. Les interfaces ne les modifient que par les commandes
+// du registre, dont le main vérifie l'argument.
+
+import { BrowserWindow, ipcMain } from 'electron'
+import { IPC_CHANNELS } from '../shared/ipc'
+import { isTabPosition } from '../shared/layout'
+import {
+  DEFAULT_SETTINGS,
+  isSearchEngineId,
+  isThemeSetting,
+  type Settings
+} from '../shared/settings'
+import { sendToInterfaces, windowFromEvent } from './ipc-guard'
+import { readSettings, writeSettings } from './settings-file'
+
+const SETTINGS_FILE = 'settings.json'
+
+let settings: Settings = { ...DEFAULT_SETTINGS }
+
+// Le fichier vient du disque : une valeur absente ou invalide reprend sa
+// valeur par défaut. Avant settings.json, le thème et la position des onglets
+// avaient leur propre fichier : on les reprend au premier démarrage.
+function loadSettings(): Settings {
+  const data = readSettings(SETTINGS_FILE) ?? {
+    theme: readSettings('theme.json')?.['source'],
+    tabPosition: readSettings('bar.json')?.['position']
+  }
+  const { searchEngine, theme, tabPosition, restoreSession } = data
+  return {
+    searchEngine: isSearchEngineId(searchEngine) ? searchEngine : DEFAULT_SETTINGS.searchEngine,
+    theme: isThemeSetting(theme) ? theme : DEFAULT_SETTINGS.theme,
+    tabPosition: isTabPosition(tabPosition) ? tabPosition : DEFAULT_SETTINGS.tabPosition,
+    restoreSession:
+      typeof restoreSession === 'boolean' ? restoreSession : DEFAULT_SETTINGS.restoreSession
+  }
+}
+
+// À appeler une seule fois au démarrage, avant tout autre module qui lit les réglages.
+export function setupSettings(): void {
+  settings = loadSettings()
+  ipcMain.handle(IPC_CHANNELS.settingsGetState, (event) => {
+    if (!windowFromEvent(event)) throw new Error('Émetteur IPC non autorisé')
+    return settings
+  })
+}
+
+export function getSettings(): Readonly<Settings> {
+  return settings
+}
+
+// Modifie des réglages, les enregistre et prévient les interfaces. Les valeurs
+// doivent déjà être vérifiées (c'est le rôle des commandes).
+export function updateSettings(changes: Partial<Settings>): void {
+  const next = { ...settings, ...changes }
+  if ((Object.keys(next) as (keyof Settings)[]).every((key) => next[key] === settings[key])) return
+  settings = next
+  writeSettings(SETTINGS_FILE, settings)
+  for (const window of BrowserWindow.getAllWindows()) {
+    sendToInterfaces(window, IPC_CHANNELS.settingsStateChanged, settings)
+  }
+}

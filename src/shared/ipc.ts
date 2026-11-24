@@ -3,6 +3,7 @@
 
 import type { CommandId, CommandRunArgs, PaletteMenu } from './commands'
 import type { Bounds, TabPosition } from './layout'
+import type { Settings } from './settings'
 import type { SpaceColorId } from './space-colors'
 
 export const IPC_CHANNELS = {
@@ -19,7 +20,11 @@ export const IPC_CHANNELS = {
   frameGetState: 'frame:get-state',
   frameStateChanged: 'frame:state-changed',
   frameApplied: 'frame:applied',
-  framePageBounds: 'frame:page-bounds'
+  framePageBounds: 'frame:page-bounds',
+  settingsGetState: 'settings:get-state',
+  settingsStateChanged: 'settings:state-changed',
+  settingsPanelRequest: 'settings-panel:request',
+  settingsPanelClose: 'settings-panel:close'
 } as const
 
 // Longueur maximale acceptée pour une adresse à ouvrir (vérifiée côté main).
@@ -138,6 +143,28 @@ export interface FrameApi {
   onPageBounds: (listener: (bounds: Bounds) => void) => () => void
 }
 
+// Réglages, exposés par le preload. Pour les modifier, l'interface passe par
+// les commandes (search.engineGoogle, theme.dark…).
+export interface SettingsApi {
+  getState: () => Promise<Settings>
+  // Renvoie une fonction qui annule l'abonnement.
+  onStateChange: (listener: (state: Settings) => void) => () => void
+}
+
+// Demande du main à la page des paramètres, numérotée comme celles de la
+// palette (voir PaletteRequest).
+export type SettingsPanelRequest = { type: 'open'; openId: number } | { type: 'close' }
+
+// Page des paramètres, exposée par le preload. Comme la palette, elle
+// s'affiche dans sa propre vue, au-dessus des pages : le main l'ouvre, elle
+// lui dit quand elle se ferme.
+export interface SettingsPanelApi {
+  // Renvoie une fonction qui annule l'abonnement.
+  onRequest: (listener: (request: SettingsPanelRequest) => void) => () => void
+  // La page est fermée : le main la masque et rend le clavier à la page web.
+  close: (openId: number) => void
+}
+
 // API complète disponible dans le renderer sous `window.plume`.
 export interface PlumeApi {
   windowControls: WindowControlsApi
@@ -145,4 +172,6 @@ export interface PlumeApi {
   tabs: TabsApi
   palette: PaletteApi
   frame: FrameApi
+  settings: SettingsApi
+  settingsPanel: SettingsPanelApi
 }

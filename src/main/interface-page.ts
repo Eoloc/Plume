@@ -1,9 +1,10 @@
-// Chargement des pages de l'interface (src/renderer) : la fenêtre, la barre et la palette.
+// Chargement des pages de l'interface (src/renderer) : la fenêtre, la barre,
+// la palette et les paramètres.
 
 import { join } from 'node:path'
 import { app } from 'electron'
 
-type InterfacePage = 'index.html' | 'bar.html' | 'palette.html'
+type InterfacePage = 'index.html' | 'bar.html' | 'palette.html' | 'settings.html'
 
 // En dev, electron-vite sert les pages avec rechargement à chaud ;
 // en production, on charge les fichiers HTML compilés.

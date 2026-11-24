@@ -10,8 +10,9 @@
 // de la barre et celle de la page sont replacées. Déplacer une vue ne
 // recharge rien : les pages restent telles quelles.
 //
-// La position, la largeur et l'état affiché ou masqué sont enregistrés dans
-// bar.json et appliqués dès l'ouverture de la fenêtre.
+// La largeur et l'état affiché ou masqué sont enregistrés dans bar.json, la
+// position dans les réglages (settings.json) ; tous sont appliqués dès
+// l'ouverture de la fenêtre.
 
 import { ipcMain, systemPreferences, WebContentsView, type BrowserWindow } from 'electron'
 import { join } from 'node:path'
@@ -20,8 +21,6 @@ import {
   BAR_ANIMATION_MS,
   BAR_SHADOW_SIZE,
   CONTENT_INSET,
-  DEFAULT_TAB_POSITION,
-  isTabPosition,
   isVertical,
   SIDEBAR_DEFAULT_WIDTH,
   SIDEBAR_MAX_WIDTH,
@@ -32,6 +31,7 @@ import {
 } from '../shared/layout'
 import { loadInterfacePage } from './interface-page'
 import { registerInterface, sendToInterfaces, windowFromEvent } from './ipc-guard'
+import { getSettings, updateSettings } from './settings'
 import { readSettings, writeSettings } from './settings-file'
 import { getSpaceColor, onSpaceColorChange } from './space-color'
 import type { TabManager } from './tabs'
@@ -78,11 +78,10 @@ export function clampSidebarWidth(width: number): number {
 // Le fichier vient du disque : une valeur absente ou invalide reprend sa valeur par défaut.
 function loadBarSettings(): BarSettings {
   const data = readSettings(BAR_FILE)
-  const position = data?.['position']
   const width = data?.['width']
   const isDocked = data?.['isDocked']
   return {
-    position: isTabPosition(position) ? position : DEFAULT_TAB_POSITION,
+    position: getSettings().tabPosition,
     width:
       typeof width === 'number' && Number.isFinite(width)
         ? clampSidebarWidth(width)
@@ -234,7 +233,7 @@ export class Bar {
     if (!(await this.animate({ bar: 0, page: 0 }))) return
 
     this.settings.position = position
-    this.save()
+    updateSettings({ tabPosition: position })
     this.notify()
     this.layout(true)
     // La barre prend sa nouvelle disposition avant d'apparaître.
@@ -354,7 +353,8 @@ export class Bar {
   private save(): void {
     if (this.saveTimer) clearTimeout(this.saveTimer)
     this.saveTimer = null
-    writeSettings(BAR_FILE, this.settings)
+    const { width, isDocked } = this.settings
+    writeSettings(BAR_FILE, { width, isDocked })
   }
 }
 

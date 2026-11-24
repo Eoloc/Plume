@@ -1,11 +1,9 @@
 // Transforme le texte saisi dans la palette en URL à charger : une adresse si
-// le texte en a l'air, sinon une recherche. Partagé : la palette s'en sert pour
-// annoncer ce qu'elle va ouvrir, le main pour vérifier ce qu'il charge.
+// le texte en a l'air, sinon une recherche avec le moteur choisi dans les
+// paramètres. Partagé : la palette s'en sert pour annoncer ce qu'elle va
+// ouvrir, le main pour vérifier ce qu'il charge.
 
-// Moteur de recherche utilisé quand le texte n'est pas une adresse.
-const SEARCH_URL = 'https://www.google.com/search?q='
-// Son nom, affiché dans la palette.
-export const SEARCH_ENGINE_NAME = 'Google'
+import { SEARCH_ENGINES, type SearchEngineId } from './settings'
 
 // Seuls ces protocoles peuvent être ouverts depuis la palette :
 // file:, javascript:, data:… sont refusés et deviennent une recherche.
@@ -17,8 +15,8 @@ export function isWebUrl(address: string): boolean {
   return url !== null && ALLOWED_PROTOCOLS.has(url.protocol)
 }
 
-export function searchUrl(text: string): string {
-  return SEARCH_URL + encodeURIComponent(text)
+export function searchUrl(text: string, engine: SearchEngineId): string {
+  return SEARCH_ENGINES[engine].url + encodeURIComponent(text)
 }
 
 function parseUrl(text: string): URL | null {
@@ -39,22 +37,22 @@ function looksLikeDomain(hostname: string): boolean {
   return /\.[a-z]{2,}$/i.test(hostname)
 }
 
-export function resolveAddress(input: string): string | null {
+export function resolveAddress(input: string, engine: SearchEngineId): string | null {
   const text = input.trim()
   if (text === '') return null
 
   // Un espace n'apparaît jamais dans une adresse : c'est une recherche.
-  if (/\s/.test(text)) return searchUrl(text)
+  if (/\s/.test(text)) return searchUrl(text, engine)
 
   // Protocole explicite : « https://exemple.fr ».
   if (/^[a-z][a-z\d+.-]*:\/\//i.test(text)) {
     const url = parseUrl(text)
-    return url && ALLOWED_PROTOCOLS.has(url.protocol) ? url.href : searchUrl(text)
+    return url && ALLOWED_PROTOCOLS.has(url.protocol) ? url.href : searchUrl(text, engine)
   }
 
   // Sans protocole : « exemple.fr/page », « localhost:5173 », « 192.168.1.1 ».
   const url = parseUrl(`https://${text}`)
-  if (!url) return searchUrl(text)
+  if (!url) return searchUrl(text, engine)
   const { hostname } = url
   // Les adresses locales n'ont en général pas de certificat : on les ouvre en http.
   // On vérifie que l'IP a bien été saisie telle quelle : « 12345 » serait sinon
@@ -64,7 +62,7 @@ export function resolveAddress(input: string): string | null {
     url.protocol = 'http:'
     return url.href
   }
-  return looksLikeDomain(hostname) ? url.href : searchUrl(text)
+  return looksLikeDomain(hostname) ? url.href : searchUrl(text, engine)
 }
 
 // Adresse telle qu'on l'affiche : sans « https:// » ni « / » final, plus
