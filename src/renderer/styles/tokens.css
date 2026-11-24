@@ -38,6 +38,12 @@
   --shadow-tab-active: none;
   /* Onglet saisi pendant un glisser-déposer */
   --shadow-tab-dragging: 0 2px 8px rgb(0 0 0 / 40%);
+  /* Favoris de la barre, et trait qui montre où un onglet glissé sera déposé. */
+  --color-favorite-bg: rgb(255 255 255 / 6%);
+  --color-favorite-bg-hover: rgb(255 255 255 / 11%);
+  --color-drop-indicator: rgb(255 255 255 / 55%);
+  /* Copie flottante d'un onglet glissé vers les favoris : opaque, au-dessus des tuiles. */
+  --color-ghost-bg: #2c2c33;
   /* Barre masquée qui ressort par-dessus la page. L'ombre doit tenir dans
      BAR_SHADOW_SIZE (src/shared/layout.ts) : décalage + flou ≤ 24px. */
   --shadow-bar-floating: 0 4px 16px rgb(0 0 0 / 45%), 0 0 0 1px rgb(255 255 255 / 6%);
@@ -122,6 +128,15 @@
   --tab-max-width: 200px;
   --spinner-stroke: 2px;
 
+  /* Favoris : tuiles de la grille de la barre latérale (au moins
+     --favorite-min-width de large, soit quatre par ligne avec la largeur par
+     défaut), icônes de --control-size dans la barre horizontale. */
+  --favorite-height: 40px;
+  --favorite-min-width: 48px;
+  --drop-indicator-width: 2px;
+  /* Taille de départ d'un nouveau favori (il grandit jusqu'à 1). */
+  --favorite-enter-scale: 0.6;
+
   /* Palette de commandes */
   --palette-width: 640px;
   --palette-offset-top: 14vh;
@@ -176,6 +191,10 @@
     --color-tab-active: #ffffff;
     --shadow-tab-active: 0 1px 2px rgb(0 0 0 / 8%);
     --shadow-tab-dragging: 0 2px 8px rgb(0 0 0 / 14%);
+    --color-favorite-bg: rgb(0 0 0 / 5%);
+    --color-favorite-bg-hover: rgb(0 0 0 / 8%);
+    --color-drop-indicator: rgb(0 0 0 / 40%);
+    --color-ghost-bg: #ffffff;
     --shadow-bar-floating: 0 4px 16px rgb(0 0 0 / 16%), 0 0 0 1px rgb(0 0 0 / 6%);
     --color-backdrop: rgb(0 0 0 / 18%);
     --color-palette-bg: #ffffff;

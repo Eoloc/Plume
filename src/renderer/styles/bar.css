@@ -89,8 +89,8 @@
   display: contents;
 }
 
-/* Emplacements des favoris (T15) et des onglets épinglés (T21) : rien ne
-   s'affiche tant qu'ils sont vides. */
+/* Emplacements des favoris (favorites.css) et des onglets épinglés (T21) :
+   rien ne s'affiche tant qu'ils sont vides. */
 .bar__favorites,
 .bar__pinned {
   display: flex;

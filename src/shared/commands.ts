@@ -4,6 +4,7 @@
 // l'action de chaque commande (src/main/commands.ts) et intercepte ses raccourcis.
 // Ajouter une fonctionnalité = ajouter une commande ici, puis son action côté main.
 
+import type { BookmarkId } from './bookmarks'
 import type { HistoryClearPeriod, HistoryEntryId } from './history'
 import type { TabId } from './ipc'
 import type { TabPosition } from './layout'
@@ -64,6 +65,26 @@ export interface CommandArgs {
   'history.deleteEntry': HistoryEntryId
   // Active ou désactive l'enregistrement des pages visitées.
   'history.toggleRecording': undefined
+  // Ajoute la page de l'onglet actif aux favoris, ou l'en retire si elle y est déjà.
+  'bookmark.toggle': undefined
+  // Ouvre la palette sur les favoris.
+  'bookmark.list': undefined
+  // Favori à ouvrir : son onglet s'il est déjà ouvert, sinon un nouvel onglet.
+  'bookmark.open': BookmarkId
+  // Onglet glissé dans la grille des favoris, et sa position dans la grille.
+  'bookmark.add': { tabId: TabId; index: number }
+  // Favori à déplacer et sa nouvelle position dans la grille (0 : en premier).
+  'bookmark.move': { id: BookmarkId; index: number }
+  // Favori à retirer, à renommer ou dont l'adresse change ; par défaut, celui
+  // de la page affichée. Renommer et changer l'adresse ouvrent la palette, qui
+  // envoie ensuite bookmark.update.
+  'bookmark.remove': BookmarkId | undefined
+  'bookmark.rename': BookmarkId | undefined
+  'bookmark.editUrl': BookmarkId | undefined
+  // Nouveau nom ou nouvelle adresse d'un favori.
+  'bookmark.update': { id: BookmarkId; title: string } | { id: BookmarkId; url: string }
+  // Menu du clic droit sur un favori.
+  'bookmark.menu': BookmarkId
   // Masque la barre (onglets, navigation, adresse) ou la réaffiche.
   'bar.toggle': undefined
   // Nouvelle largeur de la barre latérale, en pixels (en tirant son bord).
@@ -312,6 +333,62 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     label: "Activer / désactiver l'historique",
     keywords: ['enregistrer', 'pages', 'visitées', 'confidentialité', 'paramètres'],
     shortcuts: []
+  },
+  'bookmark.toggle': {
+    label: 'Ajouter aux favoris / Retirer des favoris',
+    keywords: ['favori', 'marque-page', 'signet', 'étoile', 'enregistrer', 'page'],
+    shortcuts: ['Ctrl+D']
+  },
+  'bookmark.list': {
+    label: 'Afficher les favoris',
+    keywords: ['favori', 'marque-page', 'signet', 'sites', 'liste'],
+    shortcuts: []
+  },
+  'bookmark.open': {
+    label: 'Ouvrir le favori',
+    keywords: ['favori', 'site'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'bookmark.add': {
+    label: "Ajouter l'onglet aux favoris",
+    keywords: ['favori', 'glisser'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'bookmark.move': {
+    label: 'Déplacer le favori',
+    keywords: ['favori', 'réordonner', 'glisser'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'bookmark.remove': {
+    label: 'Retirer des favoris',
+    keywords: ['favori', 'supprimer'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'bookmark.rename': {
+    label: 'Renommer le favori',
+    keywords: ['favori', 'nom', 'titre', 'modifier'],
+    shortcuts: []
+  },
+  'bookmark.editUrl': {
+    label: "Changer l'adresse du favori",
+    keywords: ['favori', 'url', 'lien', 'modifier'],
+    shortcuts: []
+  },
+  'bookmark.update': {
+    label: 'Modifier le favori',
+    keywords: ['favori'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'bookmark.menu': {
+    label: 'Menu du favori',
+    keywords: ['favori', 'clic droit'],
+    shortcuts: [],
+    hiddenInPalette: true
   },
   'bar.toggle': {
     label: 'Afficher / masquer la barre',

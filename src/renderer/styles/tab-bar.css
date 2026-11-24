@@ -125,6 +125,41 @@
   transition: box-shadow var(--duration-fast) var(--ease-standard);
 }
 
+/* Onglet glissé jusqu'aux favoris : il attend estompé à sa place, pendant
+   qu'une copie flottante (tab-drag.ts), en forme de tuile de favori, suit la
+   souris. */
+.tab.is-over-target {
+  opacity: var(--opacity-disabled);
+}
+
+.tab.tab-ghost {
+  position: fixed;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  justify-content: center;
+  width: var(--favorite-min-width);
+  min-width: 0;
+  height: var(--favorite-height);
+  padding: 0;
+  background: var(--color-ghost-bg);
+  box-shadow: var(--shadow-tab-dragging);
+  pointer-events: none;
+  transition: none;
+  animation: tab-ghost-lift var(--duration-fast) var(--ease-out);
+}
+
+:root[data-orientation='horizontal'] .tab.tab-ghost {
+  width: var(--control-size);
+  min-width: 0;
+  height: var(--control-size);
+}
+
+.tab-ghost .tab__title,
+.tab-ghost .tab__close {
+  display: none;
+}
+
 /* Pendant le glissement, les onglets survolés ne réagissent pas. */
 .tab-list.is-dragging .tab:not(.is-active, .is-dragging):hover {
   background: transparent;
@@ -240,6 +275,13 @@
   from {
     opacity: 0;
     transform: translateY(calc(-1 * var(--space-1)));
+  }
+}
+
+@keyframes tab-ghost-lift {
+  from {
+    opacity: 0;
+    scale: var(--favorite-enter-scale);
   }
 }
 

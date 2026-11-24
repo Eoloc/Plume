@@ -3,12 +3,22 @@
 // - par son raccourci clavier, intercepté ici avant d'atteindre la page ou l'interface ;
 // - depuis l'interface, par IPC (boutons, palette).
 
-import { ipcMain } from 'electron'
+import { ipcMain, Menu } from 'electron'
+import { MAX_BOOKMARK_TITLE_LENGTH, type BookmarkId } from '../shared/bookmarks'
 import { COMMANDS, isCommandId, type CommandArgs, type CommandId } from '../shared/commands'
 import type { HistoryEntryId } from '../shared/history'
 import { IPC_CHANNELS, MAX_ADDRESS_LENGTH, type TabId } from '../shared/ipc'
-import { resolveAddress } from '../shared/address'
+import { isWebUrl, resolveAddress } from '../shared/address'
 import { getBar, type Bar } from './bar'
+import {
+  addBookmark,
+  findBookmark,
+  getBookmark,
+  moveBookmark,
+  openBookmark,
+  removeBookmark,
+  updateBookmark
+} from './bookmarks'
 import { clearHistory, deleteHistoryEntry } from './history'
 import { windowFromEvent } from './ipc-guard'
 import { getPalette, type Palette } from './palette'
@@ -21,6 +31,7 @@ import { setTheme, toggleTheme } from './theme'
 
 // Ce sur quoi agissent les commandes dans une fenêtre.
 interface CommandContext {
+  window: Electron.BrowserWindow
   tabs: TabManager
   palette: Palette
   bar: Bar
@@ -62,12 +73,53 @@ function isHistoryEntryId(arg: unknown): arg is HistoryEntryId {
   return Number.isSafeInteger(arg) && (arg as number) > 0
 }
 
-// Position dans la liste des onglets : un entier positif ou nul ; le
-// gestionnaire ramène une position trop grande à la fin de la liste.
+// De même pour un favori.
+function isBookmarkId(arg: unknown): arg is BookmarkId {
+  return Number.isSafeInteger(arg) && (arg as number) > 0
+}
+
+// Position dans une liste (onglets, favoris) : un entier positif ou nul ; une
+// position trop grande est ramenée à la fin de la liste.
+function isIndex(arg: unknown): arg is number {
+  return Number.isSafeInteger(arg) && (arg as number) >= 0
+}
+
 function isTabMove(arg: unknown): arg is CommandArgs['tab.move'] {
   if (typeof arg !== 'object' || arg === null) return false
   const { id, index } = arg as Record<string, unknown>
-  return isTabId(id) && Number.isSafeInteger(index) && (index as number) >= 0
+  return isTabId(id) && isIndex(index)
+}
+
+function isBookmarkAdd(arg: unknown): arg is CommandArgs['bookmark.add'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { tabId, index } = arg as Record<string, unknown>
+  return isTabId(tabId) && isIndex(index)
+}
+
+function isBookmarkMove(arg: unknown): arg is CommandArgs['bookmark.move'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { id, index } = arg as Record<string, unknown>
+  return isBookmarkId(id) && isIndex(index)
+}
+
+// Un nouveau nom, ou une nouvelle adresse qui doit être une page web.
+function isBookmarkUpdate(arg: unknown): arg is CommandArgs['bookmark.update'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { id, title, url } = arg as Record<string, unknown>
+  if (!isBookmarkId(id)) return false
+  if (title !== undefined) {
+    return (
+      url === undefined && typeof title === 'string' && title.length <= MAX_BOOKMARK_TITLE_LENGTH
+    )
+  }
+  return isAddress(url) && isWebUrl(url)
+}
+
+// Favori visé par une commande : celui donné, sinon celui de la page affichée.
+function targetBookmark(tabs: TabManager, id: BookmarkId | undefined): BookmarkId | null {
+  if (id !== undefined) return getBookmark(id)?.id ?? null
+  const url = tabs.getTabState()?.url
+  return url ? (findBookmark(url)?.id ?? null) : null
 }
 
 // Rend un argument facultatif : undefined est aussi accepté.
@@ -288,6 +340,93 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       updateSettings({ recordHistory: !getSettings().recordHistory })
     }
   },
+  // Les favoris sont communs à toutes les fenêtres.
+  'bookmark.toggle': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      const page = tabs.getTabState()
+      if (!page) return
+      const existing = findBookmark(page.url)
+      if (existing) removeBookmark(existing.id)
+      else addBookmark(page)
+    }
+  },
+  'bookmark.list': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('bookmarks')
+    }
+  },
+  'bookmark.open': {
+    isValidArg: isBookmarkId,
+    run: ({ tabs }, id) => {
+      openBookmark(tabs, id)
+    }
+  },
+  'bookmark.add': {
+    isValidArg: isBookmarkAdd,
+    run: ({ tabs }, { tabId, index }) => {
+      const page = tabs.getTabState(tabId)
+      if (page) addBookmark(page, index)
+    }
+  },
+  'bookmark.move': {
+    isValidArg: isBookmarkMove,
+    run: (_context, { id, index }) => {
+      moveBookmark(id, index)
+    }
+  },
+  'bookmark.remove': {
+    isValidArg: optional(isBookmarkId),
+    run: ({ tabs }, id) => {
+      const target = targetBookmark(tabs, id)
+      if (target !== null) removeBookmark(target)
+    }
+  },
+  // Le nouveau nom et la nouvelle adresse se saisissent dans la palette.
+  'bookmark.rename': {
+    isValidArg: optional(isBookmarkId),
+    run: ({ tabs, palette }, id) => {
+      const target = targetBookmark(tabs, id)
+      if (target !== null) palette.open('bookmarkTitle', target)
+    }
+  },
+  'bookmark.editUrl': {
+    isValidArg: optional(isBookmarkId),
+    run: ({ tabs, palette }, id) => {
+      const target = targetBookmark(tabs, id)
+      if (target !== null) palette.open('bookmarkUrl', target)
+    }
+  },
+  'bookmark.update': {
+    isValidArg: isBookmarkUpdate,
+    run: (_context, { id, ...changes }) => {
+      updateBookmark(id, changes)
+    }
+  },
+  // Menu natif de Windows : il s'affiche par-dessus les pages, là où un menu
+  // dessiné dans la barre serait coupé par les bords de sa vue (barre
+  // horizontale). Chaque entrée lance une commande du registre.
+  'bookmark.menu': {
+    isValidArg: isBookmarkId,
+    run: ({ window }, id) => {
+      if (!getBookmark(id)) return
+      const entry = (
+        commandId: 'bookmark.rename' | 'bookmark.editUrl' | 'bookmark.remove'
+      ): Electron.MenuItemConstructorOptions => ({
+        label: COMMANDS[commandId].label,
+        click: () => {
+          if (!window.isDestroyed()) runCommand(window, commandId, id)
+        }
+      })
+      Menu.buildFromTemplate([
+        entry('bookmark.rename'),
+        entry('bookmark.editUrl'),
+        { type: 'separator' },
+        entry('bookmark.remove')
+      ]).popup({ window })
+    }
+  },
   'bar.toggle': {
     isValidArg: isNothing,
     run: ({ bar }) => {
@@ -396,7 +535,7 @@ function runCommand<Id extends CommandId>(
   const panels = getPanels(window)
   const handler: CommandHandler<CommandArgs[Id]> = HANDLERS[id]
   if (tabs && palette && bar && panels && handler.isValidArg(arg)) {
-    handler.run({ tabs, palette, bar, panels }, arg)
+    handler.run({ window, tabs, palette, bar, panels }, arg)
   }
 }
 

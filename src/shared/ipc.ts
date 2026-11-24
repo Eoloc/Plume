@@ -1,6 +1,7 @@
 // Contrats IPC partagés entre le main, le preload et le renderer.
 // Chaque canal est déclaré ici une seule fois pour éviter les fautes de frappe.
 
+import type { Bookmark, BookmarkId } from './bookmarks'
 import type { CommandId, CommandRunArgs, PaletteMenu } from './commands'
 import type { HistoryEntry, HistoryList, HistoryListQuery } from './history'
 import type { Bounds, TabPosition } from './layout'
@@ -27,7 +28,9 @@ export const IPC_CHANNELS = {
   panelRequest: 'panel:request',
   panelClose: 'panel:close',
   historySearch: 'history:search',
-  historyList: 'history:list'
+  historyList: 'history:list',
+  bookmarksGetState: 'bookmarks:get-state',
+  bookmarksStateChanged: 'bookmarks:state-changed'
 } as const
 
 // Longueur maximale acceptée pour une adresse à ouvrir (vérifiée côté main).
@@ -97,13 +100,19 @@ export interface TabsApi {
 // Contenu de la palette à son ouverture : « search » (Ctrl+K) part d'un champ
 // vide, « address » (Ctrl+L) de l'adresse de la page, sélectionnée ;
 // « newTab » (Ctrl+T) ouvre l'adresse saisie dans un nouvel onglet. Une liste
-// de choix (PaletteMenu) n'affiche que ses commandes.
-export type PaletteMode = 'search' | 'address' | 'newTab' | PaletteMenu
+// de choix (PaletteMenu) n'affiche que ses commandes. « bookmarks » n'affiche
+// que les favoris ; « bookmarkTitle » et « bookmarkUrl » partent du nom ou de
+// l'adresse d'un favori, à modifier.
+export type PaletteMode =
+  'search' | 'address' | 'newTab' | 'bookmarks' | 'bookmarkTitle' | 'bookmarkUrl' | PaletteMenu
 
 // Demande du main à la palette. Chaque ouverture porte un numéro, que la palette
 // rappelle en se fermant : le main ignore ainsi une fermeture qui arriverait
-// après une nouvelle ouverture.
-export type PaletteRequest = { type: 'open'; openId: number; mode: PaletteMode } | { type: 'close' }
+// après une nouvelle ouverture. bookmarkId : le favori à modifier
+// (bookmarkTitle, bookmarkUrl), null pour les autres contenus.
+export type PaletteRequest =
+  | { type: 'open'; openId: number; mode: PaletteMode; bookmarkId: BookmarkId | null }
+  | { type: 'close' }
 
 // Palette de commandes, exposée par le preload. Elle s'affiche dans sa propre
 // vue, au-dessus des pages : le main l'ouvre, elle lui dit quand elle se ferme.
@@ -182,6 +191,14 @@ export interface HistoryApi {
   list: (query: HistoryListQuery) => Promise<HistoryList>
 }
 
+// Favoris, exposés par le preload, dans l'ordre de la grille. Pour les
+// modifier, l'interface passe par les commandes (bookmark.toggle, bookmark.move…).
+export interface BookmarksApi {
+  getState: () => Promise<Bookmark[]>
+  // Renvoie une fonction qui annule l'abonnement.
+  onStateChange: (listener: (state: Bookmark[]) => void) => () => void
+}
+
 // API complète disponible dans le renderer sous `window.plume`.
 export interface PlumeApi {
   windowControls: WindowControlsApi
@@ -192,4 +209,5 @@ export interface PlumeApi {
   settings: SettingsApi
   panel: PanelApi
   history: HistoryApi
+  bookmarks: BookmarksApi
 }

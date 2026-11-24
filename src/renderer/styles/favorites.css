@@ -1,0 +1,129 @@
+/* Favoris de la barre, comme dans Arc : une grille de tuiles en haut de la
+   barre latérale, une rangée d'icônes dans la barre horizontale. Le conteneur
+   (.bar__favorites, bar.css) ne s'affiche que s'il contient des favoris. */
+
+:root[data-orientation='vertical'] .bar__favorites:not(:empty) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--favorite-min-width), 1fr));
+}
+
+.favorite {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: var(--favorite-height);
+  border-radius: var(--radius-control);
+  background: var(--color-favorite-bg);
+  cursor: default;
+  -webkit-app-region: no-drag;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard),
+    transform var(--duration-normal) var(--ease-out);
+  animation: favorite-enter var(--duration-normal) var(--ease-out);
+}
+
+/* Barre horizontale : de simples icônes, sans fond, comme les boutons. */
+:root[data-orientation='horizontal'] .favorite {
+  width: var(--control-size);
+  height: var(--control-size);
+  background: transparent;
+}
+
+.favorite:hover {
+  background: var(--color-favorite-bg-hover);
+}
+
+/* Favori de la page affichée : mis en avant comme l'onglet actif. */
+.favorite.is-active {
+  background: var(--color-tab-active);
+  box-shadow: var(--shadow-tab-active);
+}
+
+/* Glisser-déposer : le favori saisi suit la souris sans délai, au-dessus des
+   autres, légèrement soulevé. */
+.favorite.is-dragging {
+  z-index: 1;
+  background: var(--color-tab-active);
+  box-shadow: var(--shadow-tab-dragging);
+  transition: box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.bar__favorites.is-dragging .favorite:not(.is-active, .is-dragging):hover {
+  background: var(--color-favorite-bg);
+}
+
+:root[data-orientation='horizontal'] .bar__favorites.is-dragging .favorite:not(.is-dragging):hover {
+  background: transparent;
+}
+
+/* Icône du site et icône par défaut (globe) occupent la même case : une
+   seule est visible à la fois. */
+.favorite > *,
+.favorite::before {
+  grid-area: 1 / 1;
+}
+
+.favorite__favicon {
+  display: none;
+  width: var(--tab-icon-size);
+  height: var(--tab-icon-size);
+  object-fit: contain;
+}
+
+.favorite.has-favicon .favorite__favicon {
+  display: block;
+}
+
+.favorite::before {
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+  content: '\E774';
+}
+
+.favorite.has-favicon::before {
+  content: none;
+}
+
+/* Onglet glissé sur la grille : un trait, avant ou après le favori le plus
+   proche, montre où le nouveau favori sera placé. */
+.favorite::after {
+  position: absolute;
+  top: var(--space-1);
+  bottom: var(--space-1);
+  left: calc(-1 * (var(--space-1) + var(--drop-indicator-width)) / 2);
+  width: var(--drop-indicator-width);
+  border-radius: var(--drop-indicator-width);
+  background: var(--color-drop-indicator);
+  opacity: 0;
+  content: '';
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.favorite.is-drop-after::after {
+  right: calc(-1 * (var(--space-1) + var(--drop-indicator-width)) / 2);
+  left: auto;
+}
+
+.favorite.is-drop-before::after,
+.favorite.is-drop-after::after {
+  opacity: 1;
+}
+
+/* Nouveau favori : il grandit jusqu'à sa taille en apparaissant. */
+@keyframes favorite-enter {
+  from {
+    opacity: 0;
+    transform: scale(var(--favorite-enter-scale));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .favorite {
+    transition:
+      background-color var(--duration-fast) var(--ease-standard),
+      box-shadow var(--duration-fast) var(--ease-standard);
+    animation: none;
+  }
+}
