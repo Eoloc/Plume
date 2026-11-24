@@ -9,7 +9,7 @@ import { COMMANDS, isCommandId, type CommandArgs, type CommandId } from '../shar
 import type { DownloadId } from '../shared/downloads'
 import type { HistoryEntryId } from '../shared/history'
 import { IPC_CHANNELS, MAX_ADDRESS_LENGTH, type TabId } from '../shared/ipc'
-import { isWebUrl, resolveAddress } from '../shared/address'
+import { isWebUrl, resolveAddress, searchUrl } from '../shared/address'
 import { getBar, type Bar } from './bar'
 import {
   addBookmark,
@@ -96,6 +96,18 @@ function isDownloadId(arg: unknown): arg is DownloadId {
 // position trop grande est ramenée à la fin de la liste.
 function isIndex(arg: unknown): arg is number {
   return Number.isSafeInteger(arg) && (arg as number) >= 0
+}
+
+// Adresse d'une page web : un lien ne doit pas ouvrir file:, javascript:…
+function isWebAddress(arg: unknown): arg is string {
+  return isAddress(arg) && isWebUrl(arg)
+}
+
+// Point de la page, en pixels depuis son coin supérieur gauche.
+function isPoint(arg: unknown): arg is { x: number; y: number } {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { x, y } = arg as Record<string, unknown>
+  return Number.isSafeInteger(x) && Number.isSafeInteger(y)
 }
 
 function isTabMove(arg: unknown): arg is CommandArgs['tab.move'] {
@@ -185,6 +197,12 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       tabs.move(id, index)
     }
   },
+  'tab.openLink': {
+    isValidArg: isWebAddress,
+    run: ({ tabs }, url) => {
+      tabs.create({ url, activate: false, openerId: tabs.getActiveTab()?.id ?? null })
+    }
+  },
   'navigation.go': {
     isValidArg: isAddress,
     run: ({ tabs }, input) => {
@@ -214,6 +232,35 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isNothing,
     run: ({ tabs }) => {
       tabs.getActivePage()?.stop()
+    }
+  },
+  // Le code source s'affiche dans un onglet à part (adresse « view-source: »),
+  // ouvert juste après la page, qu'on retrouve en le fermant.
+  'page.viewSource': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      const tab = tabs.getActiveTab()
+      const url = tab?.view.webContents.getURL() ?? ''
+      if (tab && isWebUrl(url)) {
+        tabs.create({ url: `view-source:${url}`, activate: true, openerId: tab.id })
+      }
+    }
+  },
+  // Les outils de développement s'ouvrent dans une fenêtre séparée : une
+  // WebContentsView ne peut pas les accueillir à côté de sa page.
+  'page.inspect': {
+    isValidArg: optional(isPoint),
+    run: ({ tabs }, point) => {
+      const page = tabs.getActiveTab()?.hasPage ? tabs.getActivePage() : null
+      if (!page) return
+      if (point) {
+        if (!page.isDevToolsOpened()) page.openDevTools({ mode: 'detach' })
+        page.inspectElement(point.x, point.y)
+      } else if (page.isDevToolsOpened()) {
+        page.closeDevTools()
+      } else {
+        page.openDevTools({ mode: 'detach' })
+      }
     }
   },
   'palette.open': {
@@ -301,6 +348,20 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isNothing,
     run: () => {
       updateSettings({ searchEngine: 'ecosia' })
+    }
+  },
+  // Toujours une recherche, même pour « exemple.fr » : c'est ce qu'annonce le
+  // menu du clic droit. L'onglet s'ouvre juste après la page.
+  'search.text': {
+    isValidArg: isAddress,
+    run: ({ tabs }, text) => {
+      const query = text.trim()
+      if (query === '') return
+      tabs.create({
+        url: searchUrl(query, getSettings().searchEngine),
+        activate: true,
+        openerId: tabs.getActiveTab()?.id ?? null
+      })
     }
   },
   // Pris en compte au prochain démarrage (src/main/index.ts).
@@ -608,7 +669,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
 // Le paramètre Id relie la commande à son action : TypeScript sait ainsi que
 // l'argument validé est bien celui qu'attend cette action-là.
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
-function runCommand<Id extends CommandId>(
+export function runCommand<Id extends CommandId>(
   window: Electron.BrowserWindow,
   id: Id,
   arg: unknown
