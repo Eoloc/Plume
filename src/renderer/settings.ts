@@ -5,7 +5,7 @@
 // Clavier : Tab pour passer d'un réglage à l'autre, ← → pour choisir, Échap pour fermer.
 
 import { COMMANDS, isCommandId, type CommandChoice, type CommandId } from '../shared/commands'
-import type { SettingsPanelRequest } from '../shared/ipc'
+import type { PanelRequest } from '../shared/ipc'
 import type { TabPosition } from '../shared/layout'
 import { SEARCH_ENGINES, type Settings, type ThemeSetting } from '../shared/settings'
 import { commandTitle } from './commands'
@@ -23,6 +23,19 @@ function isSettingsMenu(value: unknown): value is SettingsMenu {
   return typeof value === 'string' && Object.hasOwn(MENU_SETTINGS, value)
 }
 
+type SettingsChoice = Extract<CommandChoice, { menu: SettingsMenu }>
+
+function isSettingsChoice(choice: CommandChoice): choice is SettingsChoice {
+  return isSettingsMenu(choice.menu)
+}
+
+// Réglages affichés par un interrupteur.
+type SwitchSetting = 'restoreSession' | 'recordHistory'
+
+function isSwitchSetting(value: unknown): value is SwitchSetting {
+  return value === 'restoreSession' || value === 'recordHistory'
+}
+
 // Libellés courts des boutons ; le libellé complet de la commande (« Thème
 // clair »…) reste dans l'infobulle.
 const THEME_LABELS: Readonly<Record<ThemeSetting, string>> = {
@@ -38,7 +51,7 @@ const TAB_POSITION_LABELS: Readonly<Record<TabPosition, string>> = {
   bottom: 'Bas'
 }
 
-function choiceLabel(choice: Extract<CommandChoice, { menu: SettingsMenu }>): string {
+function choiceLabel(choice: SettingsChoice): string {
   switch (choice.menu) {
     case 'theme':
       return THEME_LABELS[choice.value]
@@ -53,7 +66,7 @@ function choiceLabel(choice: Extract<CommandChoice, { menu: SettingsMenu }>): st
 function renderMenu(group: HTMLElement, menu: SettingsMenu): void {
   const buttons = (Object.keys(COMMANDS) as CommandId[]).flatMap((id) => {
     const { choice } = COMMANDS[id]
-    if (!choice || choice.menu === 'spaceColor' || choice.menu !== menu) return []
+    if (!choice || !isSettingsChoice(choice) || choice.menu !== menu) return []
     const button = document.createElement('button')
     button.type = 'button'
     button.className = 'segmented__option'
@@ -69,19 +82,23 @@ function renderMenu(group: HTMLElement, menu: SettingsMenu): void {
 }
 
 function setupSettings(): void {
-  const { commands, settings, settingsPanel } = window.plume
+  const { commands, settings, panel: settingsPanel } = window.plume
 
   const root = document.querySelector<HTMLElement>('#settings')
   const panel = document.querySelector<HTMLElement>('.settings__panel')
   const groups = [...document.querySelectorAll<HTMLElement>('.segmented[data-menu]')]
-  const restoreSwitch = document.querySelector<HTMLElement>('.switch')
-  if (!root || !panel || !restoreSwitch) throw new Error('Éléments des paramètres introuvables')
+  const switches = [...document.querySelectorAll<HTMLElement>('.switch[data-setting]')]
+  if (!root || !panel) throw new Error('Éléments des paramètres introuvables')
 
   for (const group of groups) {
     const menu = group.dataset['menu']
     if (isSettingsMenu(menu)) renderMenu(group, menu)
   }
-  restoreSwitch.title = commandTitle('session.toggleRestore')
+  // Infobulle des interrupteurs et des boutons : le libellé de leur commande.
+  for (const control of document.querySelectorAll<HTMLElement>('.switch, .button')) {
+    const id = control.dataset['command']
+    if (isCommandId(id)) control.title = commandTitle(id)
+  }
 
   let isOpen = false
   // Numéro de l'ouverture en cours, rappelé au main à la fermeture.
@@ -100,10 +117,13 @@ function setupSettings(): void {
         option.tabIndex = isChecked ? 0 : -1
       }
     }
-    restoreSwitch.setAttribute('aria-checked', String(state.restoreSession))
+    for (const toggle of switches) {
+      const setting = toggle.dataset['setting']
+      if (isSwitchSetting(setting)) toggle.setAttribute('aria-checked', String(state[setting]))
+    }
   }
 
-  const open = (request: Extract<SettingsPanelRequest, { type: 'open' }>): void => {
+  const open = (request: Extract<PanelRequest, { type: 'open' }>): void => {
     isOpen = true
     openId = request.openId
     // L'animation d'ouverture repart du début, même si la page était déjà ouverte.

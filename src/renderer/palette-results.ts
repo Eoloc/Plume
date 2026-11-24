@@ -1,16 +1,19 @@
 // Résultats de la palette pour un texte saisi : l'adresse à ouvrir, la
-// recherche web, les onglets ouverts et les commandes du registre, classés par
-// pertinence ; ou, pour une liste de choix (position des onglets, couleur de
-// l'espace, thème, moteur de recherche), ses seules commandes. Ce module ne
+// recherche web, les onglets ouverts, les pages de l'historique et les
+// commandes du registre, classés par pertinence ; ou, pour une liste de choix
+// (position des onglets, couleur de l'espace, thème, moteur de recherche,
+// période à effacer de l'historique), ses seules commandes. Ce module ne
 // fait que calculer la liste ; palette.ts l'affiche.
 
 import { formatAddress, resolveAddress, searchUrl } from '../shared/address'
 import { COMMANDS, type CommandChoice, type CommandId, type PaletteMenu } from '../shared/commands'
+import { fold } from '../shared/fold'
+import type { HistoryEntry } from '../shared/history'
 import type { FrameState, PaletteMode, TabId, TabState, TabsState } from '../shared/ipc'
 import { DEFAULT_SETTINGS, SEARCH_ENGINES, type Settings } from '../shared/settings'
 import { formatShortcut } from '../shared/shortcuts'
 import { SPACE_COLORS } from '../shared/space-colors'
-import { fold, fuzzyMatch } from './fuzzy'
+import { fuzzyMatch } from './fuzzy'
 
 // Ce que fait un résultat quand on le choisit.
 export type PaletteAction =
@@ -67,6 +70,13 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'search.engineQwant': '',
   'search.engineEcosia': '',
   'session.toggleRestore': '',
+  'history.open': '',
+  'history.clear': '',
+  'history.clearHour': '',
+  'history.clearToday': '',
+  'history.clearAll': '',
+  'history.deleteEntry': '',
+  'history.toggleRecording': '',
   'bar.toggle': '',
   'bar.resize': '',
   'bar.peek': '',
@@ -91,6 +101,12 @@ const ICON_SEARCH = ''
 // (score ≥ 0,75), derrière s'il n'y est qu'éparpillé lettre par lettre.
 const SCORE_ADDRESS = 2
 const SCORE_SEARCH = 0.6
+// Pages de l'historique : elles arrivent du main déjà classées par fréquence
+// et récence, et gardent cet ordre, de SCORE_HISTORY_FIRST pour la première à
+// SCORE_HISTORY_LAST pour la dernière. Toujours devant la recherche web, elles
+// se mêlent aux onglets et commandes trouvés.
+const SCORE_HISTORY_FIRST = 0.95
+const SCORE_HISTORY_LAST = 0.8
 
 // Nombre maximal de résultats : la liste reste courte et rapide à afficher.
 const MAX_RESULTS = 50
@@ -117,9 +133,13 @@ function isAvailable(id: CommandId, state: TabsState, active: TabState | undefin
   }
 }
 
-function isMenu(mode: PaletteMode): mode is PaletteMenu {
+export function isMenu(mode: PaletteMode): mode is PaletteMenu {
   return (
-    mode === 'tabPosition' || mode === 'spaceColor' || mode === 'theme' || mode === 'searchEngine'
+    mode === 'tabPosition' ||
+    mode === 'spaceColor' ||
+    mode === 'theme' ||
+    mode === 'searchEngine' ||
+    mode === 'historyClear'
   )
 }
 
@@ -186,6 +206,21 @@ function tabResult(tab: TabState, matches: readonly number[] = []): PaletteResul
   }
 }
 
+function historyResult(entry: HistoryEntry, matches: readonly number[]): PaletteResult {
+  return {
+    action: { type: 'url', url: entry.url },
+    icon: ICON_GLOBE,
+    iconColor: null,
+    favicon: entry.favicon,
+    title: entry.title || formatAddress(entry.url),
+    matches,
+    detail: formatAddress(entry.url),
+    shortcut: [],
+    badge: 'Historique',
+    isCurrent: false
+  }
+}
+
 // Ne garde que les positions qui tombent dans le titre (les suivantes
 // correspondent aux mots-clés ou à l'adresse cherchés avec lui).
 function titleMatches(positions: readonly number[], title: string): number[] {
@@ -213,11 +248,14 @@ function buildMenuResults(text: string, menu: PaletteMenu, current: CurrentState
   return scored.sort((a, b) => b.score - a.score).map(({ result }) => result)
 }
 
+// history : pages de l'historique qui contiennent le texte saisi, classées
+// par le main.
 export function buildResults(
   query: string,
   mode: PaletteMode,
   state: TabsState,
-  current: CurrentState
+  current: CurrentState,
+  history: readonly HistoryEntry[]
 ): PaletteResult[] {
   const text = query.trim()
   if (isMenu(mode)) return buildMenuResults(text, mode, current)
@@ -304,6 +342,20 @@ export function buildResults(
       })
     }
   }
+
+  // Les pages de l'historique qui contiennent le texte, sauf celles déjà
+  // proposées (onglet ouvert, adresse saisie).
+  const proposed = new Set([address, ...state.tabs.map((tab) => tab.url)])
+  const pages = history.flatMap((entry) => {
+    const title = entry.title || formatAddress(entry.url)
+    const match = fuzzyMatch(folded, `${title} ${formatAddress(entry.url)}`)
+    if (!match || proposed.has(entry.url)) return []
+    return [historyResult(entry, titleMatches(match.positions, title))]
+  })
+  const step = (SCORE_HISTORY_FIRST - SCORE_HISTORY_LAST) / Math.max(1, pages.length - 1)
+  pages.forEach((result, rank) => {
+    scored.push({ score: SCORE_HISTORY_FIRST - rank * step, result })
+  })
 
   // Tri stable : à score égal, l'ordre ci-dessus est conservé.
   return scored

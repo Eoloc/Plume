@@ -141,8 +141,38 @@
   color: var(--color-text);
 }
 
+/* Boutons d'action d'un réglage (afficher, effacer…). */
+.setting__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-2);
+}
+
+.button {
+  height: var(--segment-height);
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--color-field-bg);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-address);
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.button:hover {
+  background: var(--color-field-bg-hover);
+}
+
+.button:active {
+  background: var(--color-control-pressed);
+}
+
 /* Contour de focus, seulement au clavier. */
 .segmented__option:focus-visible,
+.button:focus-visible,
 .switch:focus-visible {
   box-shadow: 0 0 0 2px var(--color-focus-ring);
 }

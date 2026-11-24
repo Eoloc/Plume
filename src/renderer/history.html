@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Même politique de sécurité que la palette : seuls les scripts et styles de
+         l'application ; images web permises pour les icônes des sites. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https: http:"
+    />
+    <title>Historique</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/base.css" />
+    <link rel="stylesheet" href="./styles/history.css" />
+  </head>
+  <body>
+    <!-- Page transparente posée sur toute la fenêtre : un voile et le panneau de
+         l'historique. Elle reste masquée par le main tant qu'elle est fermée. -->
+    <div class="history" id="history">
+      <div class="history__panel" role="dialog" aria-modal="true" aria-label="Historique">
+        <div class="history__search">
+          <span class="history__search-icon" aria-hidden="true"></span>
+          <input
+            class="history__input"
+            type="text"
+            role="combobox"
+            placeholder="Rechercher dans l'historique"
+            aria-label="Rechercher dans l'historique"
+            aria-controls="history-list"
+            aria-expanded="true"
+            aria-autocomplete="list"
+            autocomplete="off"
+            spellcheck="false"
+            maxlength="2048"
+          />
+          <button class="history__clear" type="button" data-command="history.clear">
+            Effacer…
+          </button>
+        </div>
+        <!-- Pages visitées, groupées par jour, remplies par history.ts au fil du défilement. -->
+        <div
+          class="history__list"
+          id="history-list"
+          role="listbox"
+          aria-label="Pages visitées"
+        ></div>
+        <p class="history__empty" hidden></p>
+        <footer class="history__footer" aria-hidden="true">
+          <span><kbd>↑</kbd><kbd>↓</kbd> choisir</span>
+          <span><kbd>Entrée</kbd> ouvrir</span>
+          <span><kbd>Alt</kbd><kbd>Entrée</kbd> nouvel onglet</span>
+          <span><kbd>Maj</kbd><kbd>Suppr</kbd> retirer</span>
+          <span><kbd>Échap</kbd> fermer</span>
+        </footer>
+      </div>
+    </div>
+    <script type="module" src="./history.ts"></script>
+  </body>
+</html>

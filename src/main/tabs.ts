@@ -5,13 +5,15 @@
 // registre (src/main/commands.ts) pilotent les onglets et la navigation ;
 // les interfaces (fenêtre et palette) reçoivent l'état complet des onglets à
 // chaque changement. Au démarrage, les onglets de la session précédente sont
-// rouverts (src/main/session-store.ts).
+// rouverts (src/main/session-store.ts). Les pages visitées sont enregistrées
+// dans l'historique (src/main/history.ts).
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
 import { APP_NAME } from '../shared/app'
 import { IPC_CHANNELS, type TabId, type TabState, type TabsState } from '../shared/ipc'
 import { CONTENT_RADIUS, type Bounds } from '../shared/layout'
-import { isWebUrl, resolveAddress } from '../shared/address'
+import { isFaviconUrl, isWebUrl, resolveAddress } from '../shared/address'
+import { recordFavicon, recordTitle, recordVisit } from './history'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { getSettings } from './settings'
 import type { SavedHistory, SavedSession } from './session-store'
@@ -47,11 +49,6 @@ type WebContentsListener = (webContents: Electron.WebContents) => void
 
 // Compteur global : un identifiant n'est jamais réutilisé, même entre fenêtres.
 let nextTabId = 1
-
-// Seules les icônes web ou intégrées à la page sont transmises à l'interface.
-export function isFaviconUrl(url: string): boolean {
-  return isWebUrl(url) || url.startsWith('data:image/')
-}
 
 export class TabManager {
   private readonly window: BrowserWindow
@@ -212,8 +209,14 @@ export class TabManager {
     this.scheduleNotify()
   }
 
-  setCover(cover: Electron.WebContents | null): void {
+  setCover(cover: Electron.WebContents): void {
     this.cover = cover
+  }
+
+  // L'interface qui recouvrait les pages est fermée. Si une autre a pris sa
+  // place entre-temps (un panneau remplacé par un autre), elle la garde.
+  releaseCover(cover: Electron.WebContents): void {
+    if (this.cover === cover) this.cover = null
   }
 
   // Donne le clavier à la page de l'onglet actif ; pour un onglet vide ou sans
@@ -295,17 +298,52 @@ export class TabManager {
       this.scheduleNotify()
     }
     webContents.on('did-start-loading', onChange)
-    webContents.on('did-stop-loading', onChange)
-    webContents.on('did-navigate-in-page', onChange)
-    webContents.on('page-title-updated', onChange)
 
+    // Historique : chaque page visitée, puis son titre et son icône une fois
+    // connus. Recharger la page ou passer d'une ancre à l'autre (#section)
+    // n'est pas une nouvelle visite.
+    let visitedUrl = ''
+    let recordedTitle = ''
+    const visit = (url: string): void => {
+      const page = url.split('#')[0] ?? url
+      if (page === visitedUrl) return
+      visitedUrl = page
+      recordedTitle = ''
+      recordVisit(url)
+    }
+    // Le titre est relu à la fin du chargement : une page rouverte depuis la
+    // session garde son titre enregistré, et Chromium ne signale alors aucun
+    // changement de titre. getTitle() renvoie l'adresse si la page n'en a pas.
+    const saveTitle = (): void => {
+      const url = webContents.getURL()
+      const title = webContents.getTitle()
+      if (title === recordedTitle || title === url) return
+      recordedTitle = title
+      recordTitle(url, title)
+    }
+
+    webContents.on('did-stop-loading', () => {
+      saveTitle()
+      onChange()
+    })
     // Nouvelle page : l'ancienne icône disparaît en attendant celle du nouveau site.
-    webContents.on('did-navigate', () => {
+    webContents.on('did-navigate', (_event, url) => {
       tab.favicon = null
+      visit(url)
+      onChange()
+    })
+    // Navigation sans rechargement (sites qui changent d'adresse en JavaScript).
+    webContents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
+      if (isMainFrame) visit(url)
+      onChange()
+    })
+    webContents.on('page-title-updated', () => {
+      saveTitle()
       onChange()
     })
     webContents.on('page-favicon-updated', (_event, favicons) => {
       tab.favicon = favicons.find(isFaviconUrl) ?? null
+      recordFavicon(webContents.getURL(), tab.favicon)
       onChange()
     })
 

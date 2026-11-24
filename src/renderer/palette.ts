@@ -6,10 +6,13 @@
 // - Échap : fermer.
 // Ouverte par Ctrl+T, elle ouvre l'adresse ou la recherche dans un nouvel
 // onglet ; ouverte sur une liste de choix, elle n'affiche que ses commandes.
+// Les pages de l'historique qui contiennent le texte saisi sont demandées au
+// main à chaque frappe ; elles s'ajoutent à la liste dès sa réponse.
 
+import type { HistoryEntry } from '../shared/history'
 import type { FrameState, PaletteMode, PaletteRequest, TabsState } from '../shared/ipc'
 import type { Settings } from '../shared/settings'
-import { buildResults, type PaletteResult } from './palette-results'
+import { buildResults, isMenu, type PaletteResult } from './palette-results'
 
 const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   search: 'Rechercher, saisir une adresse ou une commande',
@@ -18,7 +21,8 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   tabPosition: 'Position des onglets',
   spaceColor: "Couleur de l'espace",
   theme: 'Thème',
-  searchEngine: 'Moteur de recherche'
+  searchEngine: 'Moteur de recherche',
+  historyClear: "Effacer l'historique : choisir la période"
 }
 
 // Titre avec les lettres trouvées surlignées. Le titre d'un onglet vient de la
@@ -107,7 +111,7 @@ function renderResult(result: PaletteResult, index: number): HTMLElement {
 }
 
 function setupPalette(): void {
-  const { commands, frame, tabs, palette, settings } = window.plume
+  const { commands, frame, tabs, palette, settings, history } = window.plume
 
   const root = document.querySelector<HTMLElement>('#palette')
   const panel = document.querySelector<HTMLElement>('.palette__panel')
@@ -119,6 +123,11 @@ function setupPalette(): void {
   let frameState: FrameState | null = null
   let settingsState: Settings | null = null
   let mode: PaletteMode = 'search'
+  // Pages de l'historique trouvées pour le texte saisi.
+  let historyEntries: readonly HistoryEntry[] = []
+  // Numéro de la dernière demande à l'historique : une réponse plus ancienne,
+  // arrivée en retard, est ignorée.
+  let historyRequest = 0
   let results: PaletteResult[] = []
   let selected = 0
   let isOpen = false
@@ -140,15 +149,40 @@ function setupPalette(): void {
   // Recalcule la liste pour le texte saisi. keepSelection : l'état des onglets
   // a changé (titre chargé…), le résultat choisi ne doit pas bouger.
   const update = (keepSelection: boolean): void => {
-    results = buildResults(input.value, mode, tabsState, {
-      frame: frameState,
-      settings: settingsState
-    })
+    results = buildResults(
+      input.value,
+      mode,
+      tabsState,
+      { frame: frameState, settings: settingsState },
+      historyEntries
+    )
     list.replaceChildren(...results.map(renderResult))
     list.classList.toggle('is-empty', results.length === 0)
     selected = keepSelection ? Math.min(selected, results.length - 1) : 0
     if (!keepSelection) list.scrollTop = 0
     select(selected)
+  }
+
+  // Texte saisi : la liste est recalculée tout de suite (Entrée ouvre ainsi
+  // toujours ce qui est saisi), avec les pages de l'historique de la frappe
+  // précédente qui contiennent encore le texte. Puis on demande à l'historique
+  // les pages qui le contiennent, ajoutées dès la réponse. Sans texte, ou dans
+  // une liste de choix, l'historique n'est pas consulté.
+  const search = (): void => {
+    const text = input.value.trim()
+    const request = ++historyRequest
+    const usesHistory = text !== '' && !isMenu(mode)
+    if (!usesHistory) historyEntries = []
+    update(false)
+    if (!usesHistory) return
+    void history
+      .search(text)
+      .catch(() => [])
+      .then((entries) => {
+        if (request !== historyRequest || !isOpen) return
+        historyEntries = entries
+        update(true)
+      })
   }
 
   const open = (request: Extract<PaletteRequest, { type: 'open' }>): void => {
@@ -158,6 +192,10 @@ function setupPalette(): void {
     const active = tabsState.tabs.find(({ id }) => id === tabsState.activeTabId)
     input.value = mode === 'address' ? (active?.url ?? '') : ''
     input.placeholder = PLACEHOLDERS[mode]
+    // L'adresse de la page (Ctrl+L) n'est qu'un point de départ : la liste
+    // s'affiche sans attendre l'historique, qui ne sert qu'une fois le texte modifié.
+    historyRequest++
+    historyEntries = []
     update(false)
     // Une liste de choix s'ouvre sur le choix actuel.
     const current = results.findIndex((result) => result.isCurrent)
@@ -179,6 +217,8 @@ function setupPalette(): void {
     isOpen = false
     root.classList.remove('is-open')
     input.value = ''
+    historyRequest++
+    historyEntries = []
     results = []
     list.replaceChildren()
     const closingId = openId
@@ -210,9 +250,7 @@ function setupPalette(): void {
     }
   }
 
-  input.addEventListener('input', () => {
-    update(false)
-  })
+  input.addEventListener('input', search)
 
   input.addEventListener('keydown', (event) => {
     switch (event.key) {
