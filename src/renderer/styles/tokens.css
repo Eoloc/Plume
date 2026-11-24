@@ -4,32 +4,43 @@
    Thèmes : les couleurs ci-dessous sont celles du thème sombre ; le bloc
    prefers-color-scheme: light, en bas du fichier, les remplace pour le thème
    clair. Le main choisit le thème (src/main/theme.ts) : celui de Windows, ou
-   celui imposé par la commande « Changer de thème ». */
+   celui imposé par la commande « Changer de thème ».
+
+   Couleur de l'espace : la teinte du cadre autour de la page est le fond de la
+   fenêtre, choisi par le main. Les interfaces qui la dessinent elles-mêmes (la
+   barre quand elle flotte) la reçoivent dans --color-frame, calculée à partir
+   de src/shared/space-colors.ts, seule source de ces teintes. */
 
 :root {
   color-scheme: light dark;
 
   /* Couleurs — thème sombre */
-  --color-bg: #16161a;
   --color-text: #e8e8ec;
   --color-text-muted: #8b8b94;
   --color-control-hover: rgb(255 255 255 / 8%);
   --color-control-pressed: rgb(255 255 255 / 5%);
-  /* Fond de la zone de page, visible tant qu'aucune page n'est ouverte. */
+  /* Carte de la page, visible tant qu'aucune page n'est ouverte. */
   --color-surface: #1e1e23;
-  /* Adresse de la page, dans la barre du haut */
+  --shadow-page: 0 1px 3px rgb(0 0 0 / 35%);
+  /* Adresse de la page, dans la barre */
   --color-field-bg: rgb(255 255 255 / 6%);
   --color-field-bg-hover: rgb(255 255 255 / 9%);
   --color-focus-ring: rgb(255 255 255 / 22%);
+  /* Séparateur de la barre et poignée de redimensionnement. */
+  --color-separator: rgb(255 255 255 / 8%);
+  --color-resize-handle: rgb(255 255 255 / 18%);
   /* Rouge du bouton fermer, identique à celui de Windows 11 dans les deux thèmes. */
   --color-close-hover: #c42b1c;
   --color-close-pressed: #c83c30;
   --color-close-text: #ffffff;
-  /* Onglet actif de la barre latérale */
+  /* Onglet actif de la barre */
   --color-tab-active: rgb(255 255 255 / 10%);
   --shadow-tab-active: none;
   /* Onglet saisi pendant un glisser-déposer */
   --shadow-tab-dragging: 0 2px 8px rgb(0 0 0 / 40%);
+  /* Barre masquée qui ressort par-dessus la page. L'ombre doit tenir dans
+     BAR_SHADOW_SIZE (src/shared/layout.ts) : décalage + flou ≤ 24px. */
+  --shadow-bar-floating: 0 4px 16px rgb(0 0 0 / 45%), 0 0 0 1px rgb(255 255 255 / 6%);
   /* Palette de commandes */
   --color-backdrop: rgb(0 0 0 / 35%);
   --color-palette-bg: #222228;
@@ -39,7 +50,7 @@
   --shadow-palette: 0 16px 48px rgb(0 0 0 / 45%), 0 2px 8px rgb(0 0 0 / 30%);
 
   /* Typographie */
-  --font-family: 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-family: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
   /* Police d'icônes de Windows 11 (repli sur celle de Windows 10). */
   --font-family-icons: 'Segoe Fluent Icons', 'Segoe MDL2 Assets';
   --font-size-base: 14px;
@@ -50,8 +61,9 @@
   --font-size-tab: 13px;
   --font-size-palette-input: 16px;
   --font-size-icon-palette: 14px;
-  /* Lettres trouvées par la recherche de la palette. */
+  /* Lettres trouvées par la recherche de la palette, domaine de la page. */
   --font-weight-strong: 600;
+  --font-weight-medium: 500;
 
   /* Espacements */
   --space-1: 4px;
@@ -62,7 +74,7 @@
   /* Bordures et contours de focus */
   --border-width: 1px;
 
-  /* Opacités : barre du haut quand la fenêtre est en arrière-plan, bouton désactivé. */
+  /* Opacités : barre quand la fenêtre est en arrière-plan, bouton désactivé. */
   --opacity-inactive: 0.5;
   --opacity-disabled: 0.35;
 
@@ -71,23 +83,35 @@
   --radius-small: 4px;
   --radius-panel: 12px;
 
-  /* Barre de titre : boutons aux dimensions des boutons natifs de Windows 11.
-     --titlebar-height doit rester égale à TITLEBAR_HEIGHT (src/shared/layout.ts). */
-  --titlebar-height: 40px;
-  --window-control-width: 46px;
+  /* Boutons de la barre : navigation, fenêtre, nouvel onglet. */
+  --control-size: 28px;
 
-  /* Navigation */
-  --navigation-button-size: 28px;
-  --address-bar-height: 28px;
-  --address-bar-max-width: 720px;
-
-  /* Barre d'onglets verticale.
-     --sidebar-width doit rester égale à SIDEBAR_WIDTH (src/shared/layout.ts). */
+  /* Barre (onglets, navigation, adresse). Les valeurs suivies d'un nom en
+     majuscules doivent rester égales à la constante de src/shared/layout.ts.
+     --sidebar-width : largeur par défaut (SIDEBAR_DEFAULT_WIDTH), remplacée
+     par la largeur choisie en tirant le bord de la barre.
+     --topbar-height (TOPBAR_HEIGHT) : barre horizontale, en haut ou en bas ;
+     elle vaut deux --content-inset plus --control-size. */
   --sidebar-width: 240px;
+  --topbar-height: 44px;
+  /* Barre qui flotte au-dessus de la page : écart avec les bords de la fenêtre. */
+  --bar-float-gap: 4px;
+  --address-height: 28px;
+  /* Adresse dans la barre horizontale. */
+  --address-min-width: 120px;
+  --address-max-width: 260px;
+  --separator-length: 16px;
+  /* Poignée de redimensionnement : épaisseur du trait affiché au survol. */
+  --resize-line-width: 2px;
+
+  /* Onglets */
   --tab-height: 32px;
   --tab-gap: 2px;
   --tab-icon-size: 16px;
   --tab-close-size: 20px;
+  /* Onglets de la barre horizontale. */
+  --tab-min-width: 96px;
+  --tab-max-width: 200px;
   --spinner-stroke: 2px;
 
   /* Palette de commandes */
@@ -104,7 +128,8 @@
   --content-inset: 8px;
   --content-radius: 8px;
 
-  /* Durées */
+  /* Durées. L'apparition et la disparition de la barre sont animées par le
+     main (BAR_ANIMATION_MS, src/shared/layout.ts). */
   --duration-fast: 120ms;
   --duration-normal: 180ms;
   /* Un tour de l'indicateur de chargement. */
@@ -118,18 +143,21 @@
 /* Couleurs — thème clair */
 @media (prefers-color-scheme: light) {
   :root {
-    --color-bg: #f7f7f8;
     --color-text: #1c1c21;
-    --color-text-muted: #75757e;
+    --color-text-muted: #6f6f78;
     --color-control-hover: rgb(0 0 0 / 6%);
     --color-control-pressed: rgb(0 0 0 / 4%);
     --color-surface: #ffffff;
+    --shadow-page: 0 1px 3px rgb(0 0 0 / 10%);
     --color-field-bg: rgb(0 0 0 / 5%);
     --color-field-bg-hover: rgb(0 0 0 / 7%);
     --color-focus-ring: rgb(0 0 0 / 18%);
+    --color-separator: rgb(0 0 0 / 8%);
+    --color-resize-handle: rgb(0 0 0 / 16%);
     --color-tab-active: #ffffff;
     --shadow-tab-active: 0 1px 2px rgb(0 0 0 / 8%);
     --shadow-tab-dragging: 0 2px 8px rgb(0 0 0 / 14%);
+    --shadow-bar-floating: 0 4px 16px rgb(0 0 0 / 16%), 0 0 0 1px rgb(0 0 0 / 6%);
     --color-backdrop: rgb(0 0 0 / 18%);
     --color-palette-bg: #ffffff;
     --color-palette-border: rgb(0 0 0 / 8%);

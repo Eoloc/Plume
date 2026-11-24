@@ -1,10 +1,10 @@
 // Navigation : boutons précédent / suivant / recharger et adresse de la page.
 // Chaque action est une commande du registre, exécutée par le main sur la page
 // de l'onglet actif ; l'état des onglets revient pour mettre l'interface à jour.
-// L'adresse n'est pas un champ de saisie : un clic ouvre la palette (comme
-// Ctrl+L), qui sert de barre d'adresse.
+// L'adresse n'est pas un champ de saisie : elle n'affiche que le domaine de la
+// page, et un clic ouvre la palette (comme Ctrl+L), qui sert de barre d'adresse.
 
-import { formatAddress } from '../shared/address'
+import { formatDomain } from '../shared/address'
 import type { TabsState } from '../shared/ipc'
 import { commandTitle, labelButton } from './commands'
 
@@ -13,8 +13,8 @@ const EMPTY_ADDRESS = 'Rechercher ou saisir une adresse'
 export function setupNavigation(container: HTMLElement): void {
   const { commands, tabs } = window.plume
 
-  const addressButton = container.querySelector<HTMLButtonElement>('.address-bar')
-  const addressText = container.querySelector<HTMLElement>('.address-bar__text')
+  const addressButton = container.querySelector<HTMLButtonElement>('.address')
+  const addressText = container.querySelector<HTMLElement>('.address__text')
   const backButton = container.querySelector<HTMLButtonElement>('[data-navigation="back"]')
   const forwardButton = container.querySelector<HTMLButtonElement>('[data-navigation="forward"]')
   const reloadButton = container.querySelector<HTMLButtonElement>('[data-navigation="reload"]')
@@ -24,7 +24,6 @@ export function setupNavigation(container: HTMLElement): void {
   labelButton(backButton, 'navigation.back')
   labelButton(forwardButton, 'navigation.forward')
   labelButton(reloadButton, 'navigation.reload')
-  addressButton.title = commandTitle('palette.openAddress')
 
   let isLoading = false
 
@@ -32,8 +31,14 @@ export function setupNavigation(container: HTMLElement): void {
     const tab = state.tabs.find(({ id }) => id === state.activeTabId)
     const url = tab?.url ?? ''
 
-    addressText.textContent = url === '' ? EMPTY_ADDRESS : formatAddress(url)
+    addressText.textContent = url === '' ? EMPTY_ADDRESS : formatDomain(url)
     addressButton.classList.toggle('is-empty', url === '')
+    // Page non chiffrée : un cadenas ouvert le signale à côté du domaine.
+    addressButton.classList.toggle('is-insecure', url.startsWith('http:'))
+    // L'infobulle donne l'adresse complète, puis l'action du clic.
+    const action = commandTitle('palette.openAddress')
+    addressButton.title = url === '' ? action : `${url}\n${action}`
+
     isLoading = tab?.isLoading ?? false
     backButton.disabled = !tab?.canGoBack
     forwardButton.disabled = !tab?.canGoForward

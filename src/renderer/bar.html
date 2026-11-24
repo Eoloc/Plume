@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Même politique de sécurité que les autres interfaces : seuls les scripts et
+         styles de l'application ; images web permises pour les icônes des sites. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https: http:"
+    />
+    <title>Barre</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/base.css" />
+    <link rel="stylesheet" href="./styles/bar.css" />
+    <link rel="stylesheet" href="./styles/navigation.css" />
+    <link rel="stylesheet" href="./styles/tab-bar.css" />
+  </head>
+  <body>
+    <!-- Barre de la fenêtre, affichée par le main dans sa propre vue, sur le bord choisi.
+         Libellés et infobulles des boutons : tirés du registre de commandes. -->
+    <div class="bar" id="bar">
+      <div class="bar__header">
+        <nav class="navigation" aria-label="Navigation">
+          <button class="icon-button" type="button" data-navigation="back" disabled></button>
+          <button class="icon-button" type="button" data-navigation="forward" disabled></button>
+          <button class="icon-button" type="button" data-navigation="reload" disabled></button>
+        </nav>
+        <div class="window-controls">
+          <button
+            class="icon-button"
+            type="button"
+            tabindex="-1"
+            data-action="minimize"
+            aria-label="Réduire"
+            title="Réduire"
+          ></button>
+          <button
+            class="icon-button"
+            type="button"
+            tabindex="-1"
+            data-action="toggle-maximize"
+            aria-label="Agrandir"
+            title="Agrandir"
+          ></button>
+          <button
+            class="icon-button window-controls__close"
+            type="button"
+            tabindex="-1"
+            data-action="close"
+            aria-label="Fermer"
+            title="Fermer"
+          ></button>
+        </div>
+      </div>
+      <!-- Domaine de la page : un clic ouvre la palette (Ctrl+L), qui sert de barre d'adresse. -->
+      <button class="address" type="button">
+        <span class="address__icon" aria-hidden="true"></span>
+        <span class="address__text"></span>
+      </button>
+      <!-- Emplacements des favoris (T15) et des onglets épinglés (T21). -->
+      <div class="bar__favorites" role="group" aria-label="Favoris"></div>
+      <div class="bar__pinned" role="group" aria-label="Onglets épinglés"></div>
+      <div class="bar__separator" role="separator"></div>
+      <!-- Onglets ouverts, remplis par tab-bar.ts à partir de l'état du main. -->
+      <div class="tab-list" role="tablist"></div>
+      <button class="bar__new-tab" type="button" data-tab-action="new">
+        <span class="bar__new-tab-label">Nouvel onglet</span>
+      </button>
+      <!-- Bord à tirer pour changer la largeur de la barre latérale. -->
+      <div class="bar__resize" aria-hidden="true"></div>
+    </div>
+    <script type="module" src="./bar.ts"></script>
+  </body>
+</html>

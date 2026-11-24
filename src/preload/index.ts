@@ -1,10 +1,12 @@
-// Preload : seul pont entre le renderer (l'interface de la fenêtre et la palette)
+// Preload : seul pont entre le renderer (le cadre de la fenêtre, la barre et la palette)
 // et le main. Il s'exécute isolé (contextIsolation) et sandboxé, et n'expose via
 // contextBridge que le strict nécessaire : jamais ipcRenderer lui-même.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import type { Bounds } from '../shared/layout'
 import {
   IPC_CHANNELS,
+  type FrameState,
   type PaletteRequest,
   type PlumeApi,
   type TabsState,
@@ -16,6 +18,8 @@ interface MainEvents {
   [IPC_CHANNELS.windowStateChanged]: WindowState
   [IPC_CHANNELS.tabsStateChanged]: TabsState
   [IPC_CHANNELS.paletteRequest]: PaletteRequest
+  [IPC_CHANNELS.frameStateChanged]: FrameState
+  [IPC_CHANNELS.framePageBounds]: Bounds
 }
 
 // Abonne l'interface à un message du main et renvoie la fonction de désabonnement.
@@ -62,6 +66,14 @@ const api: PlumeApi = {
     close: (openId) => {
       ipcRenderer.send(IPC_CHANNELS.paletteClose, openId)
     }
+  },
+  frame: {
+    getState: () => ipcRenderer.invoke(IPC_CHANNELS.frameGetState) as Promise<FrameState>,
+    onStateChange: (listener) => subscribe(IPC_CHANNELS.frameStateChanged, listener),
+    applied: (revision) => {
+      ipcRenderer.send(IPC_CHANNELS.frameApplied, revision)
+    },
+    onPageBounds: (listener) => subscribe(IPC_CHANNELS.framePageBounds, listener)
   }
 }
 

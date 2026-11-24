@@ -1,0 +1,61 @@
+/* Cadre de la fenêtre, sous la page web et la barre. Sa teinte est le fond de
+   la fenêtre ; on n'y dessine que la carte de la page et deux bandes
+   invisibles le long des bords. */
+
+/* Carte de la page : la WebContentsView du main se pose exactement dessus
+   (main.ts la place à chaque déplacement). Elle donne son ombre à la page et
+   reste visible tant qu'aucune page n'est ouverte. */
+.page {
+  position: fixed;
+  border-radius: var(--content-radius);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-page);
+}
+
+.page:not(.is-placed) {
+  visibility: hidden;
+}
+
+/* Bande au-dessus de la page : elle sert de poignée pour déplacer la fenêtre
+   (double-clic : agrandir) quand la barre n'est pas en haut. */
+.frame__drag {
+  position: fixed;
+  top: 0;
+  height: var(--content-inset);
+  -webkit-app-region: drag;
+}
+
+/* Bord sensible : barre masquée, le survol de son bord la fait ressortir. */
+.frame__edge {
+  position: fixed;
+}
+
+.frame__edge[data-edge='left'],
+.frame__edge[data-edge='right'] {
+  top: 0;
+  bottom: 0;
+  width: var(--content-inset);
+}
+
+.frame__edge[data-edge='top'],
+.frame__edge[data-edge='bottom'] {
+  right: 0;
+  left: 0;
+  height: var(--content-inset);
+}
+
+.frame__edge[data-edge='left'] {
+  left: 0;
+}
+
+.frame__edge[data-edge='right'] {
+  right: 0;
+}
+
+.frame__edge[data-edge='top'] {
+  top: 0;
+}
+
+.frame__edge[data-edge='bottom'] {
+  bottom: 0;
+}

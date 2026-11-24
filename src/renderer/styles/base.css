@@ -1,4 +1,4 @@
-/* Styles de base de la fenêtre. */
+/* Styles de base du cadre de la fenêtre et de la barre. */
 
 *,
 *::before,
@@ -6,34 +6,19 @@
   box-sizing: border-box;
 }
 
+/* Pages transparentes : le cadre teinté est le fond de la fenêtre, posé dessous. */
 html,
 body {
   height: 100%;
   margin: 0;
+  overflow: hidden;
+  background: transparent;
 }
 
 body {
-  display: flex;
-  flex-direction: column;
-  background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-family);
   font-size: var(--font-size-base);
   -webkit-font-smoothing: antialiased;
-}
-
-/* Sous la barre du haut : barre d'onglets à gauche, page à droite. */
-.workspace {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-}
-
-/* Zone de la page web : la WebContentsView du main vient se poser exactement dessus. */
-#app {
-  flex: 1;
-  min-width: 0;
-  margin: 0 var(--content-inset) var(--content-inset) 0;
-  border-radius: var(--content-radius);
-  background: var(--color-surface);
+  user-select: none;
 }

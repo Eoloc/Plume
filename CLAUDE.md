@@ -41,6 +41,16 @@ Scripts npm, à lancer depuis la racine du dépôt (PowerShell) :
 4. **Sécurité par défaut.** `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true` pour les pages web, preload minimal via `contextBridge`, messages IPC typés (types dans `src/shared`) et validés côté main.
 5. **Simplicité.** Séparation claire main / preload / renderer. Pas d'abstraction prématurée, pas de dépendance ajoutée sans raison.
 
+## Inspiration UX (Arc, Dia)
+Plume doit rester aussi simple qu'Arc et Dia. Pour chaque nouvel élément d'interface :
+- **Tout part de la barre et de la palette.** Pas de barre d'outils supplémentaire ; chaque bouton correspond à une commande du registre, dont il affiche le libellé et le raccourci en infobulle.
+- **La page d'abord.** Elle est posée en carte aux coins arrondis sur le cadre teinté de la fenêtre (couleur de l'espace) ; rien ne la recouvre en permanence.
+- **La barre a quatre positions.** À gauche par défaut (barre latérale, comme Arc), à droite, en haut ou en bas (barre fine, façon Dia). Masquée (Ctrl+S), elle ressort au survol du bord, par-dessus la page. Un nouvel élément de la barre doit fonctionner dans les quatre positions.
+- **Discret, et seulement quand c'est utile.** Bouton fermer visible au survol, icône dans l'adresse seulement pour une page non chiffrée, emplacements vides invisibles.
+- **Pas de page blanche.** Ctrl+T ouvre la palette ; l'onglet n'est créé qu'une fois l'adresse ou la recherche choisie.
+- **Beaucoup d'air, typographie soignée, animations courtes.** Côté interface, on n'anime que `transform` et `opacity` ; côté main, les vues sont déplacées image par image.
+- **Les réglages d'apparence sont des commandes** (position des onglets, couleur, thème) : mémorisés et appliqués dès le démarrage, sans flash.
+
 ## Règles de travail
 - Une pull request par ticket, ciblant `main`.
 - Chaque PR doit se lancer avec `npm run dev` et montrer un résultat visible.
