@@ -15,7 +15,7 @@
 /* Fenêtre en arrière-plan : la barre s'efface légèrement, comme sous Windows. */
 .is-window-inactive .navigation,
 .is-window-inactive .window-controls__button {
-  opacity: 0.5;
+  opacity: var(--opacity-inactive);
 }
 
 .window-controls {
@@ -36,9 +36,9 @@
   font-family: var(--font-family-icons);
   font-size: var(--font-size-icon);
   transition:
-    background-color var(--duration-fast) ease-out,
-    color var(--duration-fast) ease-out,
-    opacity var(--duration-fast) ease-out;
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard);
 }
 
 .window-controls__button:hover {
