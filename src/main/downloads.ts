@@ -1,0 +1,453 @@
+// Téléchargements (src/shared/downloads.ts), communs à toutes les fenêtres.
+// Quand une page envoie un fichier au lieu de s'afficher, la session de
+// Chromium émet l'événement will-download avec un DownloadItem : l'objet qui
+// pilote ce téléchargement (pause, reprise, annulation) et signale sa
+// progression. Ce module choisit où enregistrer le fichier, suit sa
+// progression, prévient les interfaces (barre, page des téléchargements,
+// palette) et affiche une notification de Windows à la fin si Plume est au
+// second plan. Les commandes du registre (src/main/commands.ts) agissent sur
+// les téléchargements par les fonctions exportées ici.
+//
+// Stockage : le fichier downloads.json du dossier de données de Plume
+// (%APPDATA%\plume sous Windows), en JSON mis en forme, comme les favoris :
+//   { "version": 1, "downloads": [{ "filename": "…", "path": "C:\\…", … }] }
+// Il garde les 100 téléchargements les plus récents, réécrit à chaque
+// changement d'état (début, pause, fin…), jamais pendant la progression.
+
+import { app, BrowserWindow, dialog, ipcMain, Notification, session, shell } from 'electron'
+import { copyFileSync, existsSync, readFileSync } from 'node:fs'
+import { basename, isAbsolute, join, parse } from 'node:path'
+import {
+  canRunDownloadAction,
+  defaultDownload,
+  isActiveDownload,
+  type Download,
+  type DownloadAction,
+  type DownloadId,
+  type DownloadState
+} from '../shared/downloads'
+import { IPC_CHANNELS, MAX_ADDRESS_LENGTH } from '../shared/ipc'
+import { sendToInterfaces, windowFromEvent } from './ipc-guard'
+import { getPalette } from './palette'
+import { getPanels } from './panels'
+import { getSettings, isFolderPath, MAX_FOLDER_PATH_LENGTH, updateSettings } from './settings'
+import { writeSettings } from './settings-file'
+import { getTabManager } from './tabs'
+
+const DOWNLOADS_FILE = 'downloads.json'
+// Version du format du fichier, enregistrée dans le fichier lui-même.
+const DOWNLOADS_VERSION = 1
+// Au-delà, les plus anciens téléchargements terminés sortent de la liste
+// (leurs fichiers restent sur le disque).
+const MAX_DOWNLOADS = 100
+// Pendant un téléchargement, la progression est envoyée aux interfaces au plus
+// cinq fois par seconde : assez pour une barre fluide, sans les inonder.
+const PROGRESS_INTERVAL_MS = 200
+
+const DOWNLOAD_STATES: readonly DownloadState[] = [
+  'progressing',
+  'paused',
+  'completed',
+  'cancelled',
+  'interrupted'
+]
+
+// Téléchargements, du plus récent au plus ancien.
+let downloads: Download[] = []
+// DownloadItem de chaque téléchargement de cette session pas encore terminé :
+// c'est par lui qu'on le met en pause, le reprend ou l'annule.
+const items = new Map<DownloadId, Electron.DownloadItem>()
+// Compteur global : un identifiant n'est jamais réutilisé.
+let nextDownloadId = 1
+let notifyTimer: NodeJS.Timeout | null = null
+// Notifications affichées : gardées en mémoire jusqu'au clic, sans quoi
+// Electron pourrait les libérer et oublier ce que fait le clic.
+const notifications = new Set<Notification>()
+
+function downloadsPath(): string {
+  return join(app.getPath('userData'), DOWNLOADS_FILE)
+}
+
+function isDownloadState(value: unknown): value is DownloadState {
+  return DOWNLOAD_STATES.includes(value as DownloadState)
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+}
+
+// Un téléchargement lu sur le disque, null s'il est invalide. Un
+// téléchargement en cours à la fermeture de Plume a été interrompu.
+function readDownload(item: unknown): Download | null {
+  if (typeof item !== 'object' || item === null) return null
+  const { path, url, state, receivedBytes, totalBytes, startTime, endTime } = item as Record<
+    string,
+    unknown
+  >
+  if (
+    typeof path !== 'string' ||
+    path.length > MAX_FOLDER_PATH_LENGTH ||
+    !isAbsolute(path) ||
+    typeof url !== 'string' ||
+    url.length > MAX_ADDRESS_LENGTH ||
+    !isDownloadState(state) ||
+    !isCount(receivedBytes) ||
+    !isCount(totalBytes) ||
+    !isCount(startTime) ||
+    !(endTime === null || isCount(endTime))
+  ) {
+    return null
+  }
+  const wasActive = state === 'progressing' || state === 'paused'
+  return {
+    id: nextDownloadId++,
+    filename: basename(path),
+    path,
+    url,
+    state: wasActive ? 'interrupted' : state,
+    receivedBytes,
+    totalBytes,
+    canResume: false,
+    startTime,
+    endTime: wasActive ? startTime : endTime,
+    isMissing: state === 'completed' && !existsSync(path)
+  }
+}
+
+// Le fichier vient du disque (et a pu être modifié à la main) : un
+// téléchargement invalide est ignoré. Un fichier illisible est mis de côté
+// (downloads.json.bak), comme pour les favoris.
+function loadDownloads(): Download[] {
+  let text: string
+  try {
+    text = readFileSync(downloadsPath(), 'utf8')
+  } catch {
+    // Pas encore de téléchargements.
+    return []
+  }
+  try {
+    const data = JSON.parse(text) as Record<string, unknown> | null
+    const list = data?.['version'] === DOWNLOADS_VERSION ? data['downloads'] : null
+    if (!Array.isArray(list)) throw new Error('Format de fichier inconnu')
+    return list.flatMap((item: unknown) => readDownload(item) ?? []).slice(0, MAX_DOWNLOADS)
+  } catch (error) {
+    console.error(`Plume : ${DOWNLOADS_FILE} illisible, copié dans ${DOWNLOADS_FILE}.bak`, error)
+    try {
+      copyFileSync(downloadsPath(), `${downloadsPath()}.bak`)
+    } catch {
+      // Rien de plus à faire : on repart d'une liste vide.
+    }
+    return []
+  }
+}
+
+function save(): void {
+  writeSettings(
+    DOWNLOADS_FILE,
+    {
+      version: DOWNLOADS_VERSION,
+      downloads: downloads.map(
+        ({ filename, path, url, state, receivedBytes, totalBytes, startTime, endTime }) => ({
+          filename,
+          path,
+          url,
+          state,
+          receivedBytes,
+          totalBytes,
+          startTime,
+          endTime
+        })
+      )
+    },
+    true
+  )
+}
+
+// Progression de tous les téléchargements en cours dans la barre des tâches
+// de Windows, sur l'icône de chaque fenêtre : verte pendant le
+// téléchargement, jaune en pause, animée si la taille est inconnue.
+function updateTaskbar(): void {
+  const active = downloads.filter(isActiveDownload)
+  const total = active.reduce((sum, download) => sum + download.totalBytes, 0)
+  const received = active.reduce((sum, download) => sum + download.receivedBytes, 0)
+  const isPaused = active.length > 0 && active.every(({ state }) => state === 'paused')
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (active.length === 0) window.setProgressBar(-1)
+    else if (total <= 0) window.setProgressBar(1, { mode: 'indeterminate' })
+    else window.setProgressBar(received / total, { mode: isPaused ? 'paused' : 'normal' })
+  }
+}
+
+// Envoie la liste aux interfaces de toutes les fenêtres, tout de suite.
+function notify(): void {
+  if (notifyTimer) clearTimeout(notifyTimer)
+  notifyTimer = null
+  for (const window of BrowserWindow.getAllWindows()) {
+    sendToInterfaces(window, IPC_CHANNELS.downloadsStateChanged, downloads)
+  }
+  updateTaskbar()
+}
+
+// Progression : la liste part au plus tard dans PROGRESS_INTERVAL_MS, avec
+// toutes les progressions arrivées entre-temps.
+function notifySoon(): void {
+  notifyTimer ??= setTimeout(notify, PROGRESS_INTERVAL_MS)
+}
+
+// Changement d'état : enregistré, puis envoyé aux interfaces.
+function commit(): void {
+  save()
+  notify()
+}
+
+// Dossier où enregistrer les fichiers : celui des paramètres, ou le dossier
+// Téléchargements de Windows (par défaut, ou si celui choisi n'existe plus).
+function downloadFolder(): string {
+  const chosen = getSettings().downloadFolder
+  return chosen !== '' && existsSync(chosen) ? chosen : app.getPath('downloads')
+}
+
+// Chemin libre pour le fichier dans le dossier : « rapport.pdf », sinon
+// « rapport (1).pdf », « rapport (2).pdf »… comme Chrome. Un fichier en cours
+// de téléchargement compte comme pris, même s'il n'existe pas encore.
+function freePath(folder: string, filename: string): string {
+  const { name, ext } = parse(filename)
+  for (let copy = 0; ; copy++) {
+    const path = join(folder, copy === 0 ? filename : `${name} (${String(copy)})${ext}`)
+    const isTaken =
+      existsSync(path) || downloads.some((other) => isActiveDownload(other) && other.path === path)
+    if (!isTaken) return path
+  }
+}
+
+// Au-delà de MAX_DOWNLOADS, les plus anciens téléchargements terminés sortent
+// de la liste (qui va du plus récent au plus ancien).
+function trim(list: Download[]): Download[] {
+  const excess = list.length - MAX_DOWNLOADS
+  if (excess <= 0) return list
+  const finished = list.filter((download) => !isActiveDownload(download))
+  const dropped = new Set(finished.slice(Math.max(0, finished.length - excess)))
+  return list.filter((download) => !dropped.has(download))
+}
+
+// Met à jour un téléchargement d'après son DownloadItem. Vrai si son état a
+// changé (à enregistrer), faux pour une simple progression.
+function refresh(download: Download, item: Electron.DownloadItem, state: DownloadState): boolean {
+  download.receivedBytes = item.getReceivedBytes()
+  download.totalBytes = item.getTotalBytes()
+  download.canResume = item.canResume()
+  const hasChanged = download.state !== state
+  download.state = state
+  return hasChanged
+}
+
+// Fichier terminé à nouveau présent, ou disparu (supprimé, déplacé) : relu à
+// l'ouverture de la page des téléchargements et avant d'ouvrir un fichier.
+function checkFile(download: Download): void {
+  const isMissing = download.state === 'completed' && !existsSync(download.path)
+  if (isMissing === download.isMissing) return
+  download.isMissing = isMissing
+  notify()
+}
+
+// Fenêtre de Plume à montrer : la dernière utilisée, sinon la première.
+function mainWindow(): Electron.BrowserWindow | null {
+  return BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null
+}
+
+// Ramène Plume au premier plan, sur la page des téléchargements.
+function showDownloads(): void {
+  const window = mainWindow()
+  if (!window) return
+  if (window.isMinimized()) window.restore()
+  window.focus()
+  getPalette(window)?.requestClose()
+  getPanels(window)?.open('downloads')
+}
+
+// Fin d'un téléchargement : la barre l'annonce dans la fenêtre. Si Plume est
+// au second plan, une notification de Windows prévient aussi ; un clic dessus
+// ramène Plume sur la page des téléchargements.
+function notifyCompleted(download: Download): void {
+  if (BrowserWindow.getFocusedWindow() || !Notification.isSupported()) return
+  const notification = new Notification({
+    title: 'Téléchargement terminé',
+    body: download.filename
+  })
+  notifications.add(notification)
+  notification.on('click', () => {
+    notifications.delete(notification)
+    showDownloads()
+  })
+  notification.on('close', () => {
+    notifications.delete(notification)
+  })
+  notification.show()
+}
+
+// Un nouveau fichier arrive. L'événement attend une réponse immédiate : soit
+// le chemin où l'enregistrer, soit les options de la fenêtre « Enregistrer
+// sous » (réglage « Toujours demander »), qu'Electron affiche ensuite.
+function onWillDownload(
+  item: Electron.DownloadItem,
+  webContents: Electron.WebContents | undefined
+): void {
+  // Le nom proposé par le site, sans dossier : le fichier reste dans le dossier choisi.
+  const filename = basename(item.getFilename())
+  const folder = downloadFolder()
+  if (getSettings().askDownloadLocation) {
+    item.setSaveDialogOptions({ defaultPath: join(folder, filename) })
+  } else {
+    item.setSavePath(freePath(folder, filename))
+  }
+
+  // Le téléchargement n'entre dans la liste qu'une fois son emplacement connu :
+  // tout de suite, ou après la fenêtre « Enregistrer sous » (rien si on l'annule).
+  let download: Download | null = null
+  const track = (): Download | null => {
+    if (download) return download
+    const path = item.getSavePath()
+    if (path === '') return null
+    download = {
+      id: nextDownloadId++,
+      filename: basename(path),
+      path,
+      url: item.getURL(),
+      state: 'progressing',
+      receivedBytes: 0,
+      totalBytes: item.getTotalBytes(),
+      canResume: false,
+      startTime: Date.now(),
+      endTime: null,
+      isMissing: false
+    }
+    items.set(download.id, item)
+    downloads = trim([download, ...downloads])
+    commit()
+    return download
+  }
+  track()
+
+  item.on('updated', (_event, state) => {
+    const tracked = track()
+    if (!tracked) return
+    const next =
+      state === 'interrupted' ? 'interrupted' : item.isPaused() ? 'paused' : 'progressing'
+    if (refresh(tracked, item, next)) commit()
+    else notifySoon()
+  })
+
+  item.once('done', (_event, state) => {
+    const tracked = track()
+    if (!tracked) return
+    items.delete(tracked.id)
+    refresh(tracked, item, state)
+    // Terminé, annulé ou interrompu pour de bon : plus rien à reprendre.
+    tracked.canResume = false
+    tracked.endTime = Date.now()
+    commit()
+    if (state === 'completed') notifyCompleted(tracked)
+  })
+
+  // Un lien vers un fichier ouvert dans un nouvel onglet laisserait un onglet
+  // vide : on le ferme, comme Chrome (juste après l'événement, pour ne pas
+  // détruire la page pendant qu'elle le traite).
+  if (webContents) {
+    setImmediate(() => {
+      for (const window of BrowserWindow.getAllWindows()) {
+        getTabManager(window)?.closeIfDownloadOnly(webContents)
+      }
+    })
+  }
+}
+
+export function getDownloads(): readonly Download[] {
+  return downloads
+}
+
+// Relit la présence des fichiers terminés (à l'ouverture de la page des téléchargements).
+export function checkDownloadFiles(): void {
+  for (const download of downloads) checkFile(download)
+}
+
+// Lance une action sur un téléchargement ; sans identifiant, sur le plus
+// récent qui s'y prête. Une action impossible (fichier pas encore terminé…)
+// est ignorée.
+export function runDownloadAction(action: DownloadAction, id: DownloadId | undefined): void {
+  const download =
+    id === undefined
+      ? defaultDownload(action, downloads)
+      : (downloads.find((other) => other.id === id) ?? null)
+  if (download && (action === 'open' || action === 'showInFolder')) checkFile(download)
+  if (!download || !canRunDownloadAction(action, download)) return
+  const item = items.get(download.id)
+  switch (action) {
+    case 'open':
+      // Windows ouvre le fichier avec son application habituelle.
+      void shell.openPath(download.path)
+      break
+    case 'showInFolder':
+      // L'Explorateur s'ouvre sur le dossier, le fichier sélectionné.
+      shell.showItemInFolder(download.path)
+      break
+    case 'pause':
+      item?.pause()
+      if (item && refresh(download, item, 'paused')) commit()
+      break
+    case 'resume':
+      if (!item?.canResume()) break
+      item.resume()
+      if (refresh(download, item, 'progressing')) commit()
+      break
+    case 'cancel':
+      // L'événement done suit, avec l'état « annulé » ; Chromium supprime le
+      // fichier incomplet.
+      item?.cancel()
+      break
+  }
+}
+
+// Retire un téléchargement terminé de la liste ; son fichier reste sur le disque.
+export function removeDownload(id: DownloadId): void {
+  const download = downloads.find((other) => other.id === id)
+  if (!download || isActiveDownload(download)) return
+  downloads = downloads.filter((other) => other !== download)
+  commit()
+}
+
+// Retire de la liste tous les téléchargements terminés (les fichiers restent).
+export function clearDownloads(): void {
+  if (downloads.every(isActiveDownload)) return
+  downloads = downloads.filter(isActiveDownload)
+  commit()
+}
+
+// Ouvre le dossier de téléchargement dans l'Explorateur.
+export function openDownloadFolder(): void {
+  void shell.openPath(downloadFolder())
+}
+
+// Fenêtre de Windows pour choisir le dossier de téléchargement. Le dossier
+// Téléchargements de Windows est enregistré comme « par défaut » (vide).
+export async function chooseDownloadFolder(window: Electron.BrowserWindow): Promise<void> {
+  const result = await dialog.showOpenDialog(window, {
+    title: 'Dossier de téléchargement',
+    defaultPath: downloadFolder(),
+    properties: ['openDirectory', 'createDirectory']
+  })
+  const folder = result.filePaths[0]
+  if (result.canceled || !isFolderPath(folder)) return
+  updateSettings({ downloadFolder: folder === app.getPath('downloads') ? '' : folder })
+}
+
+// À appeler une seule fois au démarrage, avant de créer la première fenêtre.
+export function setupDownloads(): void {
+  downloads = loadDownloads()
+  ipcMain.handle(IPC_CHANNELS.downloadsGetState, (event) => {
+    if (!windowFromEvent(event)) throw new Error('Émetteur IPC non autorisé')
+    return downloads
+  })
+  session.defaultSession.on('will-download', (_event, item, webContents) => {
+    onWillDownload(item, webContents)
+  })
+}

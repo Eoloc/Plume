@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="./styles/navigation.css" />
     <link rel="stylesheet" href="./styles/tab-bar.css" />
     <link rel="stylesheet" href="./styles/favorites.css" />
+    <link rel="stylesheet" href="./styles/download-indicator.css" />
   </head>
   <body>
     <!-- Barre de la fenêtre, affichée par le main dans sa propre vue, sur le bord choisi.
@@ -66,6 +67,16 @@
       <div class="tab-list" role="tablist"></div>
       <button class="bar__new-tab" type="button" data-tab-action="new">
         <span class="bar__new-tab-label">Nouvel onglet</span>
+      </button>
+      <!-- Téléchargements en cours ou tout juste terminés, remplis par
+           download-indicator.ts ; invisible le reste du temps. -->
+      <button class="download-indicator" type="button" hidden>
+        <span class="download-indicator__icon" aria-hidden="true"></span>
+        <span class="download-indicator__label"></span>
+        <span class="download-indicator__detail"></span>
+        <span class="download-indicator__track" aria-hidden="true">
+          <span class="download-indicator__progress"></span>
+        </span>
       </button>
       <!-- Bord à tirer pour changer la largeur de la barre latérale. -->
       <div class="bar__resize" aria-hidden="true"></div>

@@ -1,0 +1,303 @@
+/* Page des téléchargements : voile sur toute la fenêtre et panneau centré, du
+   même style que la palette de commandes, les paramètres et l'historique. */
+
+.downloads {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+}
+
+/* Fermée : rien n'est dessiné. Le main masque la vue juste après. */
+.downloads:not(.is-open) {
+  visibility: hidden;
+}
+
+.downloads::before {
+  position: absolute;
+  inset: 0;
+  background: var(--color-backdrop);
+  content: '';
+}
+
+/* Animation d'ouverture : seules l'opacité et la transformation changent. */
+.downloads.is-open::before {
+  animation: downloads-fade-in var(--duration-normal) var(--ease-out);
+}
+
+.downloads.is-open .downloads__panel {
+  animation: downloads-panel-enter var(--duration-normal) var(--ease-out);
+}
+
+.downloads__panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: var(--downloads-width);
+  height: min(var(--downloads-height), 100%);
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-palette-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-palette-bg);
+  box-shadow: var(--shadow-palette);
+}
+
+.downloads__header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--palette-input-height);
+  padding: 0 var(--space-3) 0 var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-palette-border);
+}
+
+.downloads__title {
+  flex: 1;
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-strong);
+}
+
+/* « Ouvrir le dossier », « Effacer la liste » : discrets, texte seul jusqu'au survol. */
+.downloads__button {
+  flex-shrink: 0;
+  height: var(--control-size);
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-family);
+  font-size: var(--font-size-address);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard);
+}
+
+.downloads__button:hover:not(:disabled) {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.downloads__button:disabled {
+  opacity: var(--opacity-disabled);
+}
+
+.downloads__list {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-2);
+  overflow-y: auto;
+  outline: none;
+  scrollbar-width: thin;
+}
+
+.downloads__empty {
+  flex: 1;
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.download-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--download-row-height);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border-radius: var(--radius-control);
+  cursor: default;
+}
+
+.download-row.is-selected {
+  background: var(--color-palette-selected);
+}
+
+.download-row__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--tab-icon-size);
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-palette);
+}
+
+.download-row.is-failed .download-row__icon {
+  color: var(--color-danger);
+}
+
+.download-row__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.download-row__name,
+.download-row__detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Fichier qui n'est pas (ou plus) sur le disque : son nom s'estompe. */
+.download-row[data-state='cancelled'] .download-row__name,
+.download-row.is-failed .download-row__name {
+  color: var(--color-text-muted);
+}
+
+.download-row__detail {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Barre de progression, seulement pendant le téléchargement ; seule sa
+   transformation change. */
+.download-row__track {
+  display: none;
+  height: var(--progress-height);
+  overflow: hidden;
+  border-radius: var(--progress-height);
+  background: var(--color-progress-track);
+}
+
+.download-row[data-state='progressing'] .download-row__track,
+.download-row[data-state='paused'] .download-row__track {
+  display: block;
+}
+
+.download-row__progress {
+  display: block;
+  height: 100%;
+  background: var(--color-progress);
+  transform: scaleX(var(--download-progress, 0));
+  transform-origin: left;
+  transition: transform var(--duration-normal) var(--ease-standard);
+}
+
+.download-row[data-state='paused'] .download-row__progress {
+  background: var(--color-progress-paused);
+}
+
+/* Taille inconnue : un morceau de barre défile en boucle. */
+.download-row.is-indeterminate .download-row__progress {
+  width: var(--progress-indeterminate-width);
+  transform: none;
+  animation: download-row-slide var(--duration-indeterminate) var(--ease-standard) infinite;
+}
+
+/* Boutons d'une ligne : visibles seulement sur le fichier survolé ou choisi. */
+.download-row__actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-1);
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.download-row.is-selected .download-row__actions {
+  opacity: 1;
+}
+
+.download-row__action {
+  display: grid;
+  place-items: center;
+  width: var(--control-size);
+  height: var(--control-size);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.download-row__action:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.download-row__action:active {
+  background: var(--color-control-pressed);
+}
+
+.downloads__footer {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-top: var(--border-width) solid var(--color-palette-border);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--kbd-size);
+  height: var(--kbd-size);
+  margin-right: var(--space-1);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-small);
+  background: var(--color-kbd-bg);
+  color: var(--color-text-muted);
+  font-family: var(--font-family);
+  font-size: var(--font-size-small);
+}
+
+@keyframes downloads-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes downloads-panel-enter {
+  from {
+    opacity: 0;
+    transform: scale(var(--palette-enter-scale));
+  }
+}
+
+@keyframes download-row-slide {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}
+
+/* Mouvements réduits demandés par le système : ni animation, ni défilement. */
+@media (prefers-reduced-motion: reduce) {
+  .downloads.is-open::before,
+  .downloads.is-open .downloads__panel {
+    animation: none;
+  }
+
+  .download-row__progress,
+  .download-row__actions {
+    transition: none;
+  }
+
+  .download-row.is-indeterminate .download-row__progress {
+    width: 100%;
+    animation: none;
+  }
+}

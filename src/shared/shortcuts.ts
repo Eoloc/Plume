@@ -7,6 +7,7 @@
 type ShortcutKey =
   | 'D'
   | 'H'
+  | 'J'
   | 'K'
   | 'L'
   | 'R'

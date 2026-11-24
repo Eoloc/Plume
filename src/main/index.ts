@@ -4,6 +4,7 @@ import { app, BrowserWindow } from 'electron'
 import { APP_NAME } from '../shared/app'
 import { attachBar, registerBar } from './bar'
 import { setupBookmarks } from './bookmarks'
+import { setupDownloads } from './downloads'
 import { registerCommands, watchShortcuts } from './commands'
 import { loadInterfacePage } from './interface-page'
 import { registerInterface } from './ipc-guard'
@@ -66,8 +67,8 @@ function createWindow(): void {
   watchShortcuts(window, bar.webContents)
   const palette = attachPalette(window)
   watchShortcuts(window, palette.webContents)
-  // Paramètres et historique, créés après la palette, qui repasse devant eux
-  // à chaque ouverture.
+  // Paramètres, historique et téléchargements, créés après la palette, qui
+  // repasse devant eux à chaque ouverture.
   const panels = attachPanels(window)
   for (const webContents of panels.webContents) watchShortcuts(window, webContents)
 
@@ -105,6 +106,7 @@ void app.whenReady().then(() => {
   setupHistory()
   setupBookmarks()
   setupWebSession()
+  setupDownloads()
   setupSpaceColor()
   setupTheme()
   registerWindowControls()

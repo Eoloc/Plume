@@ -3,6 +3,7 @@
 
 import type { Bookmark, BookmarkId } from './bookmarks'
 import type { CommandId, CommandRunArgs, PaletteMenu } from './commands'
+import type { Download } from './downloads'
 import type { HistoryEntry, HistoryList, HistoryListQuery } from './history'
 import type { Bounds, TabPosition } from './layout'
 import type { Settings } from './settings'
@@ -30,7 +31,9 @@ export const IPC_CHANNELS = {
   historySearch: 'history:search',
   historyList: 'history:list',
   bookmarksGetState: 'bookmarks:get-state',
-  bookmarksStateChanged: 'bookmarks:state-changed'
+  bookmarksStateChanged: 'bookmarks:state-changed',
+  downloadsGetState: 'downloads:get-state',
+  downloadsStateChanged: 'downloads:state-changed'
 } as const
 
 // Longueur maximale acceptée pour une adresse à ouvrir (vérifiée côté main).
@@ -166,11 +169,11 @@ export interface SettingsApi {
   onStateChange: (listener: (state: Settings) => void) => () => void
 }
 
-// Demande du main à un panneau (paramètres, historique), numérotée comme
+// Demande du main à un panneau (paramètres, historique, téléchargements), numérotée comme
 // celles de la palette (voir PaletteRequest).
 export type PanelRequest = { type: 'open'; openId: number } | { type: 'close' }
 
-// Panneau de l'interface (page des paramètres, page historique), exposé par
+// Panneau de l'interface (paramètres, historique, téléchargements), exposé par
 // le preload. Comme la palette, chaque panneau s'affiche dans sa propre vue,
 // au-dessus des pages : le main l'ouvre, il lui dit quand il se ferme.
 export interface PanelApi {
@@ -199,6 +202,15 @@ export interface BookmarksApi {
   onStateChange: (listener: (state: Bookmark[]) => void) => () => void
 }
 
+// Téléchargements, exposés par le preload, du plus récent au plus ancien.
+// Pour agir dessus (ouvrir, mettre en pause, annuler…), l'interface passe par
+// les commandes (download.open, download.pause…).
+export interface DownloadsApi {
+  getState: () => Promise<Download[]>
+  // Renvoie une fonction qui annule l'abonnement.
+  onStateChange: (listener: (state: Download[]) => void) => () => void
+}
+
 // API complète disponible dans le renderer sous `window.plume`.
 export interface PlumeApi {
   windowControls: WindowControlsApi
@@ -210,4 +222,5 @@ export interface PlumeApi {
   panel: PanelApi
   history: HistoryApi
   bookmarks: BookmarksApi
+  downloads: DownloadsApi
 }

@@ -22,14 +22,15 @@ export default defineConfig({
     root: resolve(__dirname, 'src/renderer'),
     build: {
       rollupOptions: {
-        // Cinq pages : le cadre de la fenêtre, la barre, la palette de
-        // commandes, les paramètres et l'historique.
+        // Six pages : le cadre de la fenêtre, la barre, la palette de
+        // commandes, les paramètres, l'historique et les téléchargements.
         input: {
           index: resolve(__dirname, 'src/renderer/index.html'),
           bar: resolve(__dirname, 'src/renderer/bar.html'),
           palette: resolve(__dirname, 'src/renderer/palette.html'),
           settings: resolve(__dirname, 'src/renderer/settings.html'),
-          history: resolve(__dirname, 'src/renderer/history.html')
+          history: resolve(__dirname, 'src/renderer/history.html'),
+          downloads: resolve(__dirname, 'src/renderer/downloads.html')
         }
       }
     }

@@ -111,6 +111,51 @@
           </div>
         </section>
 
+        <section class="settings__section" aria-labelledby="settings-downloads">
+          <h2 class="settings__section-title" id="settings-downloads">Téléchargements</h2>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label">Dossier de téléchargement</span>
+              <span class="setting__hint setting__path" data-folder-setting="downloadFolder"></span>
+            </div>
+            <div class="setting__actions">
+              <button class="button" type="button" data-command="download.chooseFolder">
+                Modifier…
+              </button>
+            </div>
+          </div>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label" id="setting-ask-download-location"
+                >Toujours demander où enregistrer</span
+              >
+              <span class="setting__hint"
+                >Choisir le dossier et le nom de chaque fichier avant de le télécharger.</span
+              >
+            </div>
+            <button
+              class="switch"
+              type="button"
+              role="switch"
+              aria-checked="false"
+              aria-labelledby="setting-ask-download-location"
+              data-command="download.toggleAsk"
+              data-setting="askDownloadLocation"
+            ></button>
+          </div>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label">Fichiers téléchargés</span>
+              <span class="setting__hint"
+                >Suivre leur progression, les ouvrir ou les retrouver dans leur dossier.</span
+              >
+            </div>
+            <div class="setting__actions">
+              <button class="button" type="button" data-command="download.list">Afficher</button>
+            </div>
+          </div>
+        </section>
+
         <section class="settings__section" aria-labelledby="settings-startup">
           <h2 class="settings__section-title" id="settings-startup">Démarrage</h2>
           <div class="setting setting--inline">
