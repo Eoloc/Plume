@@ -11,6 +11,7 @@
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
 import { join } from 'node:path'
+import type { BookmarkId } from '../shared/bookmarks'
 import { IPC_CHANNELS, type PaletteMode, type PaletteRequest } from '../shared/ipc'
 import { loadInterfacePage } from './interface-page'
 import { registerInterface, windowFromEvent } from './ipc-guard'
@@ -27,10 +28,13 @@ export class Palette {
   private isReady = false
   // Ouverture demandée avant que la palette soit chargée (au démarrage).
   private pendingMode: PaletteMode | null = null
+  private pendingBookmarkId: BookmarkId | null = null
   // Numéro de la dernière ouverture (voir PaletteRequest).
   private openId = 0
   // Contenu affiché ; null quand la palette est fermée.
   private mode: PaletteMode | null = null
+  // Favori à modifier (bookmarkTitle, bookmarkUrl), null pour les autres contenus.
+  private bookmarkId: BookmarkId | null = null
 
   constructor(window: BrowserWindow) {
     this.window = window
@@ -61,7 +65,7 @@ export class Palette {
 
     this.view.webContents.once('did-finish-load', () => {
       this.isReady = true
-      if (this.pendingMode) this.open(this.pendingMode)
+      if (this.pendingMode) this.open(this.pendingMode, this.pendingBookmarkId)
     })
     loadInterfacePage(this.view.webContents, 'palette.html')
   }
@@ -70,14 +74,16 @@ export class Palette {
     return this.view.webContents
   }
 
-  open(mode: PaletteMode): void {
+  open(mode: PaletteMode, bookmarkId: BookmarkId | null = null): void {
     if (!this.isReady) {
       this.pendingMode = mode
+      this.pendingBookmarkId = bookmarkId
       return
     }
     this.pendingMode = null
     this.openId += 1
     this.mode = mode
+    this.bookmarkId = bookmarkId
     // La palette mène ailleurs (un onglet, une adresse…) : les panneaux
     // (paramètres, historique) se ferment pour laisser voir le résultat.
     getPanels(this.window)?.requestClose()
@@ -85,14 +91,14 @@ export class Palette {
     this.window.contentView.addChildView(this.view)
     this.view.setVisible(true)
     this.view.webContents.focus()
-    this.send({ type: 'open', openId: this.openId, mode })
+    this.send({ type: 'open', openId: this.openId, mode, bookmarkId })
   }
 
   // Raccourci de la palette : ferme la palette si elle affiche déjà ce contenu,
   // sinon l'ouvre (ou passe de Ctrl+K à Ctrl+L, d'une liste de choix à une autre…).
-  toggle(mode: PaletteMode): void {
-    if (this.mode === mode) this.requestClose()
-    else this.open(mode)
+  toggle(mode: PaletteMode, bookmarkId: BookmarkId | null = null): void {
+    if (this.mode === mode && this.bookmarkId === bookmarkId) this.requestClose()
+    else this.open(mode, bookmarkId)
   }
 
   // Demande à la palette de se fermer ; elle répond par close().

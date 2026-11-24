@@ -1,12 +1,21 @@
 // Résultats de la palette pour un texte saisi : l'adresse à ouvrir, la
-// recherche web, les onglets ouverts, les pages de l'historique et les
-// commandes du registre, classés par pertinence ; ou, pour une liste de choix
-// (position des onglets, couleur de l'espace, thème, moteur de recherche,
-// période à effacer de l'historique), ses seules commandes. Ce module ne
+// recherche web, les favoris (en priorité), les onglets ouverts, les pages de
+// l'historique et les commandes du registre, classés par pertinence ; ou, pour
+// une liste de choix (position des onglets, couleur de l'espace, thème, moteur
+// de recherche, période à effacer de l'historique), ses seules commandes ;
+// pour « Afficher les favoris », les seuls favoris ; pour renommer un favori
+// ou changer son adresse, le nouveau nom ou la nouvelle adresse. Ce module ne
 // fait que calculer la liste ; palette.ts l'affiche.
 
-import { formatAddress, resolveAddress, searchUrl } from '../shared/address'
-import { COMMANDS, type CommandChoice, type CommandId, type PaletteMenu } from '../shared/commands'
+import { formatAddress, isWebUrl, resolveAddress, searchUrl } from '../shared/address'
+import { bookmarkName, type Bookmark } from '../shared/bookmarks'
+import {
+  COMMANDS,
+  type CommandArgs,
+  type CommandChoice,
+  type CommandId,
+  type PaletteMenu
+} from '../shared/commands'
 import { fold } from '../shared/fold'
 import type { HistoryEntry } from '../shared/history'
 import type { FrameState, PaletteMode, TabId, TabState, TabsState } from '../shared/ipc'
@@ -21,6 +30,10 @@ export type PaletteAction =
   | { type: 'tab'; tabId: TabId }
   // Adresse ou recherche : ouverte dans l'onglet actif, ou dans un nouvel onglet (Alt+Entrée).
   | { type: 'url'; url: string }
+  // Favori : son onglet, ou son adresse dans un nouvel onglet (Alt+Entrée).
+  | { type: 'bookmark'; id: Bookmark['id']; url: string }
+  // Nouveau nom ou nouvelle adresse d'un favori.
+  | { type: 'bookmarkUpdate'; update: CommandArgs['bookmark.update'] }
 
 export interface PaletteResult {
   action: PaletteAction
@@ -77,6 +90,17 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'history.clearAll': '',
   'history.deleteEntry': '',
   'history.toggleRecording': '',
+  // Favoris : étoile, liste, renommer, lien, supprimer, modifier, menu.
+  'bookmark.toggle': '',
+  'bookmark.list': '',
+  'bookmark.open': '',
+  'bookmark.add': '',
+  'bookmark.move': '',
+  'bookmark.remove': '',
+  'bookmark.rename': '',
+  'bookmark.editUrl': '',
+  'bookmark.update': '',
+  'bookmark.menu': '',
   'bar.toggle': '',
   'bar.resize': '',
   'bar.peek': '',
@@ -95,6 +119,10 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
 }
 const ICON_GLOBE = ''
 const ICON_SEARCH = ''
+// Favori, nouveau nom, nouvelle adresse.
+const ICON_STAR = ''
+const ICON_RENAME = ''
+const ICON_LINK = ''
 
 // Classement : l'adresse saisie passe en tête ; un onglet ou une commande
 // passe devant la recherche web si le texte s'y retrouve d'un seul tenant
@@ -107,13 +135,28 @@ const SCORE_SEARCH = 0.6
 // se mêlent aux onglets et commandes trouvés.
 const SCORE_HISTORY_FIRST = 0.95
 const SCORE_HISTORY_LAST = 0.8
+// Favoris où le texte se retrouve d'un seul tenant (score ≥ 0,75) :
+// SCORE_BOOKMARK plus leur score de recherche, réduit de moitié. Ils passent
+// devant les onglets, les commandes et l'historique, mais restent derrière
+// l'adresse saisie : Entrée ouvre toujours l'adresse tapée en entier. Un
+// favori où le texte n'est qu'éparpillé lettre par lettre garde son score,
+// comme un onglet.
+const SCORE_BOOKMARK = 1
+const SCORE_BOOKMARK_MATCH_WEIGHT = 0.5
+const SCORE_BOOKMARK_MIN_MATCH = 0.75
 
 // Nombre maximal de résultats : la liste reste courte et rapide à afficher.
 const MAX_RESULTS = 50
 
 // Une commande n'est proposée que si elle peut agir maintenant : pas de « Page
-// précédente » sans historique, ni de « Fermer l'onglet » sans onglet.
-function isAvailable(id: CommandId, state: TabsState, active: TabState | undefined): boolean {
+// précédente » sans historique, ni de « Fermer l'onglet » sans onglet, ni de
+// « Renommer le favori » si la page n'est pas un favori.
+function isAvailable(
+  id: CommandId,
+  state: TabsState,
+  active: TabState | undefined,
+  bookmarks: readonly Bookmark[]
+): boolean {
   switch (id) {
     case 'tab.close':
       return active !== undefined
@@ -128,6 +171,11 @@ function isAvailable(id: CommandId, state: TabsState, active: TabState | undefin
       return active !== undefined && active.url !== '' && !active.isLoading
     case 'navigation.stop':
       return active?.isLoading ?? false
+    case 'bookmark.toggle':
+      return active !== undefined && isWebUrl(active.url)
+    case 'bookmark.rename':
+    case 'bookmark.editUrl':
+      return active !== undefined && bookmarks.some(({ url }) => url === active.url)
     default:
       return true
   }
@@ -141,6 +189,12 @@ export function isMenu(mode: PaletteMode): mode is PaletteMenu {
     mode === 'searchEngine' ||
     mode === 'historyClear'
   )
+}
+
+// Vrai si la palette propose des pages à ouvrir (adresse, recherche, favoris,
+// onglets, historique) : Ctrl+K, Ctrl+L et Ctrl+T.
+export function suggestsPages(mode: PaletteMode): mode is 'search' | 'address' | 'newTab' {
+  return mode === 'search' || mode === 'address' || mode === 'newTab'
 }
 
 // Ce qui permet de reconnaître le choix en vigueur d'une liste : l'état du
@@ -221,6 +275,21 @@ function historyResult(entry: HistoryEntry, matches: readonly number[]): Palette
   }
 }
 
+function bookmarkResult(bookmark: Bookmark, matches: readonly number[] = []): PaletteResult {
+  return {
+    action: { type: 'bookmark', id: bookmark.id, url: bookmark.url },
+    icon: ICON_STAR,
+    iconColor: null,
+    favicon: bookmark.favicon,
+    title: bookmarkName(bookmark),
+    matches,
+    detail: formatAddress(bookmark.url),
+    shortcut: [],
+    badge: 'Favori',
+    isCurrent: false
+  }
+}
+
 // Ne garde que les positions qui tombent dans le titre (les suivantes
 // correspondent aux mots-clés ou à l'adresse cherchés avec lui).
 function titleMatches(positions: readonly number[], title: string): number[] {
@@ -248,17 +317,90 @@ function buildMenuResults(text: string, menu: PaletteMenu, current: CurrentState
   return scored.sort((a, b) => b.score - a.score).map(({ result }) => result)
 }
 
+// Favoris dont le nom ou l'adresse contient le texte, avec leur score.
+function matchBookmarks(
+  folded: string,
+  bookmarks: readonly Bookmark[]
+): { result: PaletteResult; score: number }[] {
+  return bookmarks.flatMap((bookmark) => {
+    const name = bookmarkName(bookmark)
+    const match = fuzzyMatch(folded, `${name} ${formatAddress(bookmark.url)}`)
+    if (!match) return []
+    return [
+      { score: match.score, result: bookmarkResult(bookmark, titleMatches(match.positions, name)) }
+    ]
+  })
+}
+
+// « Afficher les favoris » : les favoris, dans l'ordre de la grille, ou ceux
+// qui contiennent le texte saisi.
+function buildBookmarkResults(text: string, bookmarks: readonly Bookmark[]): PaletteResult[] {
+  if (text === '') return bookmarks.map((bookmark) => bookmarkResult(bookmark))
+  return matchBookmarks(fold(text), bookmarks)
+    .sort((a, b) => b.score - a.score)
+    .map(({ result }) => result)
+}
+
+// Renommer un favori ou changer son adresse : un seul résultat, le nouveau nom
+// ou la nouvelle adresse. Un nom vide rend au favori le nom du site ; une
+// adresse doit en être une (pas de recherche).
+function buildEditResults(
+  text: string,
+  mode: 'bookmarkTitle' | 'bookmarkUrl',
+  bookmark: Bookmark,
+  current: CurrentState
+): PaletteResult[] {
+  if (mode === 'bookmarkTitle') {
+    return [
+      {
+        action: { type: 'bookmarkUpdate', update: { id: bookmark.id, title: text } },
+        icon: ICON_RENAME,
+        iconColor: null,
+        favicon: null,
+        title: bookmarkName({ ...bookmark, title: text }),
+        matches: [],
+        detail: text === '' ? 'Reprendre le nom du site' : 'Renommer le favori',
+        shortcut: [],
+        badge: '',
+        isCurrent: false
+      }
+    ]
+  }
+  const engine = current.settings?.searchEngine ?? DEFAULT_SETTINGS.searchEngine
+  const url = resolveAddress(text, engine)
+  if (url === null || url === searchUrl(text, engine) || !isWebUrl(url)) return []
+  return [
+    {
+      action: { type: 'bookmarkUpdate', update: { id: bookmark.id, url } },
+      icon: ICON_LINK,
+      iconColor: null,
+      favicon: null,
+      title: formatAddress(url),
+      matches: [],
+      detail: "Changer l'adresse du favori",
+      shortcut: [],
+      badge: '',
+      isCurrent: false
+    }
+  ]
+}
+
 // history : pages de l'historique qui contiennent le texte saisi, classées
-// par le main.
+// par le main. edited : le favori à renommer ou dont l'adresse change
+// (bookmarkTitle, bookmarkUrl).
 export function buildResults(
   query: string,
   mode: PaletteMode,
   state: TabsState,
   current: CurrentState,
-  history: readonly HistoryEntry[]
+  history: readonly HistoryEntry[],
+  bookmarks: readonly Bookmark[],
+  edited: Bookmark | null
 ): PaletteResult[] {
   const text = query.trim()
   if (isMenu(mode)) return buildMenuResults(text, mode, current)
+  if (mode === 'bookmarks') return buildBookmarkResults(text, bookmarks)
+  if (!suggestsPages(mode)) return edited ? buildEditResults(text, mode, edited, current) : []
 
   const active = state.tabs.find(({ id }) => id === state.activeTabId)
   // L'onglet actif n'est pas proposé : on y est déjà.
@@ -266,7 +408,7 @@ export function buildResults(
   const commandIds = (Object.keys(COMMANDS) as CommandId[]).filter(
     (id) =>
       !COMMANDS[id].hiddenInPalette &&
-      isAvailable(id, state, active) &&
+      isAvailable(id, state, active, bookmarks) &&
       // Ouverte par « Nouvel onglet », la palette ne le propose pas une seconde fois.
       !(mode === 'newTab' && id === 'tab.new')
   )
@@ -321,9 +463,25 @@ export function buildResults(
     }
   })
 
-  // Les onglets par titre et adresse, les commandes par libellé et mots-clés.
+  // Les favoris en priorité, sauf celui de la page affichée et celui de
+  // l'adresse saisie (déjà proposée).
   const folded = fold(text)
+  const shown = bookmarks.filter(({ url }) => url !== active?.url && url !== address)
+  for (const { result, score } of matchBookmarks(folded, shown)) {
+    scored.push({
+      score:
+        score >= SCORE_BOOKMARK_MIN_MATCH
+          ? SCORE_BOOKMARK + SCORE_BOOKMARK_MATCH_WEIGHT * score
+          : score,
+      result
+    })
+  }
+
+  // Les onglets par titre et adresse (sauf ceux d'un favori : le favori mène
+  // à son onglet), les commandes par libellé et mots-clés.
+  const bookmarkUrls = new Set(bookmarks.map(({ url }) => url))
   for (const tab of otherTabs) {
+    if (bookmarkUrls.has(tab.url)) continue
     const match = fuzzyMatch(folded, `${tab.title} ${formatAddress(tab.url)}`)
     if (match) {
       scored.push({
@@ -344,8 +502,8 @@ export function buildResults(
   }
 
   // Les pages de l'historique qui contiennent le texte, sauf celles déjà
-  // proposées (onglet ouvert, adresse saisie).
-  const proposed = new Set([address, ...state.tabs.map((tab) => tab.url)])
+  // proposées (onglet ouvert, adresse saisie, favori).
+  const proposed = new Set([address, ...state.tabs.map((tab) => tab.url), ...bookmarkUrls])
   const pages = history.flatMap((entry) => {
     const title = entry.title || formatAddress(entry.url)
     const match = fuzzyMatch(folded, `${title} ${formatAddress(entry.url)}`)

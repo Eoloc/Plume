@@ -15,6 +15,7 @@ import {
   type TabsState,
   type WindowState
 } from '../shared/ipc'
+import type { Bookmark } from '../shared/bookmarks'
 import type { HistoryEntry, HistoryList } from '../shared/history'
 import type { Settings } from '../shared/settings'
 
@@ -27,6 +28,7 @@ interface MainEvents {
   [IPC_CHANNELS.framePageBounds]: Bounds
   [IPC_CHANNELS.settingsStateChanged]: Settings
   [IPC_CHANNELS.panelRequest]: PanelRequest
+  [IPC_CHANNELS.bookmarksStateChanged]: Bookmark[]
 }
 
 // Abonne l'interface à un message du main et renvoie la fonction de désabonnement.
@@ -97,6 +99,10 @@ const api: PlumeApi = {
     search: (text) =>
       ipcRenderer.invoke(IPC_CHANNELS.historySearch, text) as Promise<HistoryEntry[]>,
     list: (query) => ipcRenderer.invoke(IPC_CHANNELS.historyList, query) as Promise<HistoryList>
+  },
+  bookmarks: {
+    getState: () => ipcRenderer.invoke(IPC_CHANNELS.bookmarksGetState) as Promise<Bookmark[]>,
+    onStateChange: (listener) => subscribe(IPC_CHANNELS.bookmarksStateChanged, listener)
   }
 }
 
