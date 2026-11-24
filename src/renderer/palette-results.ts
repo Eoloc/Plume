@@ -45,7 +45,9 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'navigation.reload': '',
   'navigation.stop': '',
   'palette.open': '',
-  'palette.openAddress': ''
+  'palette.openAddress': '',
+  'theme.toggle': '',
+  'theme.system': ''
 }
 const ICON_GLOBE = ''
 const ICON_SEARCH = ''

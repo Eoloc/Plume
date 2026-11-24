@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, nativeTheme } from 'electron'
+import { app, BrowserWindow } from 'electron'
 import { APP_NAME } from '../shared/app'
 import { registerCommands, watchShortcuts } from './commands'
 import { loadInterfacePage } from './interface-page'
@@ -7,12 +7,9 @@ import { registerInterface } from './ipc-guard'
 import { attachPalette, registerPalette } from './palette'
 import { loadSession, watchSession } from './session-store'
 import { attachTabs, registerTabs } from './tabs'
+import { backgroundColor, setupTheme } from './theme'
 import { setupWebSession } from './web-session'
 import { registerWindowControls, watchWindowState } from './window-controls'
-
-// Couleurs de fond affichées avant le premier rendu du renderer : elles évitent
-// le flash blanc au démarrage. Doivent rester alignées avec --color-bg (tokens.css).
-const BACKGROUND_COLOR = { dark: '#16161a', light: '#f7f7f8' }
 
 // Hors version installée, F12 ouvre les outils de développement de l'interface
 // (ou de la palette, si elle est ouverte) dans une fenêtre séparée : la console
@@ -34,9 +31,8 @@ function createWindow(): void {
     height: 800,
     minWidth: 480,
     minHeight: 320,
-    backgroundColor: nativeTheme.shouldUseDarkColors
-      ? BACKGROUND_COLOR.dark
-      : BACKGROUND_COLOR.light,
+    // Fond du thème affiché, avant le premier rendu de l'interface : pas de flash blanc.
+    backgroundColor: backgroundColor(),
     show: false,
     // Fenêtre sans bordure système : la barre de titre et ses boutons sont
     // dessinés par l'interface. Windows garde le redimensionnement par les bords
@@ -86,6 +82,7 @@ function createWindow(): void {
 
 void app.whenReady().then(() => {
   setupWebSession()
+  setupTheme()
   registerWindowControls()
   registerTabs()
   registerPalette()

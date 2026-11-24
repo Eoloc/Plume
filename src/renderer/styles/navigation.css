@@ -8,7 +8,7 @@
   min-width: 0;
   /* Laisse une zone de glissement avant les boutons de la fenêtre. */
   margin-right: var(--space-4);
-  transition: opacity var(--duration-fast) ease-out;
+  transition: opacity var(--duration-fast) var(--ease-standard);
 }
 
 .navigation__buttons {
@@ -30,8 +30,8 @@
   font-family: var(--font-family-icons);
   font-size: var(--font-size-icon-navigation);
   transition:
-    background-color var(--duration-fast) ease-out,
-    opacity var(--duration-fast) ease-out;
+    background-color var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard);
 }
 
 .navigation__button:hover:not(:disabled) {
@@ -43,11 +43,11 @@
 }
 
 .navigation__button:disabled {
-  opacity: 0.35;
+  opacity: var(--opacity-disabled);
 }
 
 .navigation__button:focus-visible {
-  outline: 1px solid var(--color-focus-ring);
+  outline: var(--border-width) solid var(--color-focus-ring);
 }
 
 /* Icônes Segoe Fluent Icons, comme les boutons de la fenêtre. */
@@ -81,7 +81,7 @@
   font-family: var(--font-family);
   font-size: var(--font-size-address);
   -webkit-app-region: no-drag;
-  transition: background-color var(--duration-fast) ease-out;
+  transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
 .address-bar__text {
@@ -104,5 +104,5 @@
 }
 
 .address-bar:focus-visible {
-  outline: 1px solid var(--color-focus-ring);
+  outline: var(--border-width) solid var(--color-focus-ring);
 }
