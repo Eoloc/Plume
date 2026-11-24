@@ -5,13 +5,15 @@
 
 import { ipcMain } from 'electron'
 import { COMMANDS, isCommandId, type CommandArgs, type CommandId } from '../shared/commands'
+import type { HistoryEntryId } from '../shared/history'
 import { IPC_CHANNELS, MAX_ADDRESS_LENGTH, type TabId } from '../shared/ipc'
 import { resolveAddress } from '../shared/address'
 import { getBar, type Bar } from './bar'
+import { clearHistory, deleteHistoryEntry } from './history'
 import { windowFromEvent } from './ipc-guard'
 import { getPalette, type Palette } from './palette'
+import { getPanels, type Panels } from './panels'
 import { getSettings, updateSettings } from './settings'
-import { getSettingsPanel, type SettingsPanel } from './settings-panel'
 import { matchShortcut } from './shortcuts'
 import { setSpaceColor } from './space-color'
 import { getTabManager, type TabManager } from './tabs'
@@ -22,7 +24,7 @@ interface CommandContext {
   tabs: TabManager
   palette: Palette
   bar: Bar
-  settingsPanel: SettingsPanel
+  panels: Panels
 }
 
 interface CommandHandler<Arg> {
@@ -52,6 +54,11 @@ function isAddress(arg: unknown): arg is string {
 // Un identifiant d'onglet valide est un entier positif ; le gestionnaire
 // vérifie ensuite qu'il désigne bien un onglet de la fenêtre.
 function isTabId(arg: unknown): arg is TabId {
+  return Number.isSafeInteger(arg) && (arg as number) > 0
+}
+
+// De même pour une page de l'historique.
+function isHistoryEntryId(arg: unknown): arg is HistoryEntryId {
   return Number.isSafeInteger(arg) && (arg as number) > 0
 }
 
@@ -157,9 +164,9 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   },
   'settings.open': {
     isValidArg: isNothing,
-    run: ({ palette, settingsPanel }) => {
+    run: ({ palette, panels }) => {
       palette.requestClose()
-      settingsPanel.toggle()
+      panels.toggle('settings')
     }
   },
   // Le thème est commun à toutes les fenêtres.
@@ -235,6 +242,50 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isNothing,
     run: () => {
       updateSettings({ restoreSession: !getSettings().restoreSession })
+    }
+  },
+  'history.open': {
+    isValidArg: isNothing,
+    run: ({ palette, panels }) => {
+      palette.requestClose()
+      panels.toggle('history')
+    }
+  },
+  'history.clear': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('historyClear')
+    }
+  },
+  // L'historique est commun à toutes les fenêtres.
+  'history.clearHour': {
+    isValidArg: isNothing,
+    run: () => {
+      clearHistory('hour')
+    }
+  },
+  'history.clearToday': {
+    isValidArg: isNothing,
+    run: () => {
+      clearHistory('today')
+    }
+  },
+  'history.clearAll': {
+    isValidArg: isNothing,
+    run: () => {
+      clearHistory('all')
+    }
+  },
+  'history.deleteEntry': {
+    isValidArg: isHistoryEntryId,
+    run: (_context, id) => {
+      deleteHistoryEntry(id)
+    }
+  },
+  'history.toggleRecording': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ recordHistory: !getSettings().recordHistory })
     }
   },
   'bar.toggle': {
@@ -342,10 +393,10 @@ function runCommand<Id extends CommandId>(
   const tabs = getTabManager(window)
   const palette = getPalette(window)
   const bar = getBar(window)
-  const settingsPanel = getSettingsPanel(window)
+  const panels = getPanels(window)
   const handler: CommandHandler<CommandArgs[Id]> = HANDLERS[id]
-  if (tabs && palette && bar && settingsPanel && handler.isValidArg(arg)) {
-    handler.run({ tabs, palette, bar, settingsPanel }, arg)
+  if (tabs && palette && bar && panels && handler.isValidArg(arg)) {
+    handler.run({ tabs, palette, bar, panels }, arg)
   }
 }
 

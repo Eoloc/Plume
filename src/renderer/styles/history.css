@@ -1,0 +1,279 @@
+/* Page historique : voile sur toute la fenêtre et panneau centré, du même
+   style que la palette de commandes et les paramètres. */
+
+.history {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+}
+
+/* Fermée : rien n'est dessiné. Le main masque la vue juste après. */
+.history:not(.is-open) {
+  visibility: hidden;
+}
+
+.history::before {
+  position: absolute;
+  inset: 0;
+  background: var(--color-backdrop);
+  content: '';
+}
+
+/* Animation d'ouverture : seules l'opacité et la transformation changent. */
+.history.is-open::before {
+  animation: history-fade-in var(--duration-normal) var(--ease-out);
+}
+
+.history.is-open .history__panel {
+  animation: history-panel-enter var(--duration-normal) var(--ease-out);
+}
+
+/* Hauteur fixe : le panneau ne change pas de taille pendant qu'on filtre. */
+.history__panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: var(--history-width);
+  height: min(var(--history-height), 100%);
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-palette-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-palette-bg);
+  box-shadow: var(--shadow-palette);
+}
+
+.history__search {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--palette-input-height);
+  padding: 0 var(--space-3) 0 var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-palette-border);
+}
+
+.history__search-icon::before {
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-palette);
+  content: '\E721';
+}
+
+.history__input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-palette-input);
+}
+
+.history__input::placeholder {
+  color: var(--color-text-muted);
+}
+
+/* « Effacer… » : discret, texte seul jusqu'au survol. */
+.history__clear {
+  flex-shrink: 0;
+  height: var(--control-size);
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-family);
+  font-size: var(--font-size-address);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.history__clear:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.history__clear:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+.history__list {
+  flex: 1;
+  min-height: 0;
+  padding: 0 var(--space-2) var(--space-2);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+/* Nom du jour, qui reste en haut de la liste tant qu'on parcourt ses pages. */
+.history__day {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding: var(--space-3) var(--space-3) var(--space-1);
+  background: var(--color-palette-bg);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+}
+
+.history__empty {
+  flex: 1;
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--palette-row-height);
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border-radius: var(--radius-control);
+  cursor: default;
+}
+
+.history-row.is-selected {
+  background: var(--color-palette-selected);
+}
+
+.history-row__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--tab-icon-size);
+  height: var(--tab-icon-size);
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+}
+
+.history-row__favicon {
+  width: var(--tab-icon-size);
+  height: var(--tab-icon-size);
+  object-fit: contain;
+}
+
+.history-row__text {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.history-row__title,
+.history-row__detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.history-row__title {
+  flex: 0 1 auto;
+}
+
+.history-row__detail {
+  flex: 1 1 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.history-row__time {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Bouton « Retirer » : visible seulement sur la page survolée ou choisie. */
+.history-row__delete {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--tab-close-size);
+  height: var(--tab-close-size);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-small);
+  outline: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon);
+  opacity: 0;
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+.history-row.is-selected .history-row__delete {
+  opacity: 1;
+}
+
+.history-row__delete:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.history__footer {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-top: var(--border-width) solid var(--color-palette-border);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--kbd-size);
+  height: var(--kbd-size);
+  margin-right: var(--space-1);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-small);
+  background: var(--color-kbd-bg);
+  color: var(--color-text-muted);
+  font-family: var(--font-family);
+  font-size: var(--font-size-small);
+}
+
+@keyframes history-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes history-panel-enter {
+  from {
+    opacity: 0;
+    transform: scale(var(--palette-enter-scale));
+  }
+}
+
+/* Mouvements réduits demandés par le système : ni animation, ni fondu. */
+@media (prefers-reduced-motion: reduce) {
+  .history.is-open::before,
+  .history.is-open .history__panel {
+    animation: none;
+  }
+
+  .history-row__delete {
+    transition: none;
+  }
+}

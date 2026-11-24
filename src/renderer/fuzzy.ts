@@ -2,6 +2,8 @@
 // trouve l'onglet Wikipédia. Sans accents ni majuscules, chaque mot saisi doit
 // se retrouver dans le texte, d'un seul tenant ou lettre par lettre dans l'ordre.
 
+import { fold } from '../shared/fold'
+
 export interface FuzzyMatch {
   // De 0 à 1 : 1 si le texte commence par la recherche.
   score: number
@@ -18,20 +20,7 @@ const SCORE_SUBSTRING = 0.75
 const SCORE_SCATTERED_MIN = 0.2
 const SCORE_SCATTERED_MAX = 0.5
 
-const COMBINING_MARKS = /\p{M}/gu
 const WORD_CHAR = /[\p{L}\p{N}]/u
-
-// Retire accents et majuscules, caractère par caractère : chaque position du
-// texte simplifié correspond à la même position dans le texte d'origine.
-export function fold(text: string): string {
-  let folded = ''
-  for (let index = 0; index < text.length; index++) {
-    const char = text.charAt(index)
-    const simple = char.normalize('NFD').replace(COMBINING_MARKS, '').toLowerCase()
-    folded += simple.length === 1 ? simple : char
-  }
-  return folded
-}
 
 function isWordStart(text: string, index: number): boolean {
   return index === 0 || !WORD_CHAR.test(text.charAt(index - 1))

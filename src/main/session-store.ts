@@ -11,8 +11,8 @@
 import { app, type BrowserWindow } from 'electron'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isWebUrl } from '../shared/address'
-import { isFaviconUrl, type TabManager } from './tabs'
+import { isFaviconUrl, isWebUrl } from '../shared/address'
+import type { TabManager } from './tabs'
 
 // Version du format du fichier : un fichier d'un autre format est ignoré.
 const SESSION_VERSION = 1

@@ -1,5 +1,5 @@
 // Réglages de Plume (src/shared/settings.ts) : moteur de recherche, thème,
-// position des onglets, restauration de la session. Ils sont enregistrés dans
+// position des onglets, restauration de la session, historique. Ils sont enregistrés dans
 // le fichier settings.json du dossier de données de Plume (%APPDATA%\plume sous
 // Windows), communs à toutes les fenêtres, et envoyés à toutes les interfaces
 // à chaque changement. Les interfaces ne les modifient que par les commandes
@@ -29,13 +29,15 @@ function loadSettings(): Settings {
     theme: readSettings('theme.json')?.['source'],
     tabPosition: readSettings('bar.json')?.['position']
   }
-  const { searchEngine, theme, tabPosition, restoreSession } = data
+  const { searchEngine, theme, tabPosition, restoreSession, recordHistory } = data
   return {
     searchEngine: isSearchEngineId(searchEngine) ? searchEngine : DEFAULT_SETTINGS.searchEngine,
     theme: isThemeSetting(theme) ? theme : DEFAULT_SETTINGS.theme,
     tabPosition: isTabPosition(tabPosition) ? tabPosition : DEFAULT_SETTINGS.tabPosition,
     restoreSession:
-      typeof restoreSession === 'boolean' ? restoreSession : DEFAULT_SETTINGS.restoreSession
+      typeof restoreSession === 'boolean' ? restoreSession : DEFAULT_SETTINGS.restoreSession,
+    recordHistory:
+      typeof recordHistory === 'boolean' ? recordHistory : DEFAULT_SETTINGS.recordHistory
   }
 }
 
