@@ -5,6 +5,7 @@
 // Ajouter une fonctionnalité = ajouter une commande ici, puis son action côté main.
 
 import type { BookmarkId } from './bookmarks'
+import type { DownloadId } from './downloads'
 import type { HistoryClearPeriod, HistoryEntryId } from './history'
 import type { TabId } from './ipc'
 import type { TabPosition } from './layout'
@@ -85,6 +86,25 @@ export interface CommandArgs {
   'bookmark.update': { id: BookmarkId; title: string } | { id: BookmarkId; url: string }
   // Menu du clic droit sur un favori.
   'bookmark.menu': BookmarkId
+  // Ouvre la page des téléchargements, ou la ferme si elle est déjà ouverte.
+  'download.list': undefined
+  // Téléchargement visé ; par défaut (depuis la palette), le plus récent sur
+  // lequel l'action est possible (src/shared/downloads.ts).
+  'download.open': DownloadId | undefined
+  'download.showInFolder': DownloadId | undefined
+  'download.pause': DownloadId | undefined
+  'download.resume': DownloadId | undefined
+  'download.cancel': DownloadId | undefined
+  // Téléchargement terminé à retirer de la liste (le fichier reste sur le disque).
+  'download.remove': DownloadId
+  // Retire de la liste tous les téléchargements terminés.
+  'download.clearList': undefined
+  // Ouvre le dossier de téléchargement dans l'Explorateur.
+  'download.openFolder': undefined
+  // Choisit le dossier de téléchargement (fenêtre de Windows).
+  'download.chooseFolder': undefined
+  // Active ou désactive « Toujours demander où enregistrer ».
+  'download.toggleAsk': undefined
   // Masque la barre (onglets, navigation, adresse) ou la réaffiche.
   'bar.toggle': undefined
   // Nouvelle largeur de la barre latérale, en pixels (en tirant son bord).
@@ -389,6 +409,62 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['favori', 'clic droit'],
     shortcuts: [],
     hiddenInPalette: true
+  },
+  'download.list': {
+    label: 'Afficher les téléchargements',
+    keywords: ['téléchargement', 'fichiers', 'reçus', 'liste', 'download'],
+    shortcuts: ['Ctrl+J']
+  },
+  'download.open': {
+    label: 'Ouvrir le fichier téléchargé',
+    keywords: ['téléchargement', 'lancer', 'fichier', 'dernier'],
+    shortcuts: []
+  },
+  'download.showInFolder': {
+    label: 'Afficher le téléchargement dans le dossier',
+    keywords: ['téléchargement', 'explorateur', 'fichier', 'emplacement', 'dernier'],
+    shortcuts: []
+  },
+  'download.pause': {
+    label: 'Mettre en pause le téléchargement',
+    keywords: ['téléchargement', 'suspendre', 'arrêter'],
+    shortcuts: []
+  },
+  'download.resume': {
+    label: 'Reprendre le téléchargement',
+    keywords: ['téléchargement', 'continuer', 'relancer', 'pause'],
+    shortcuts: []
+  },
+  'download.cancel': {
+    label: 'Annuler le téléchargement',
+    keywords: ['téléchargement', 'arrêter', 'stop', 'supprimer'],
+    shortcuts: []
+  },
+  'download.remove': {
+    label: 'Retirer de la liste',
+    keywords: ['téléchargement', 'supprimer', 'effacer'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'download.clearList': {
+    label: 'Effacer la liste des téléchargements',
+    keywords: ['téléchargement', 'vider', 'nettoyer', 'supprimer'],
+    shortcuts: []
+  },
+  'download.openFolder': {
+    label: 'Ouvrir le dossier des téléchargements',
+    keywords: ['téléchargement', 'explorateur', 'fichiers'],
+    shortcuts: []
+  },
+  'download.chooseFolder': {
+    label: 'Choisir le dossier de téléchargement',
+    keywords: ['téléchargement', 'emplacement', 'enregistrer', 'paramètres', 'changer'],
+    shortcuts: []
+  },
+  'download.toggleAsk': {
+    label: 'Activer / désactiver « Toujours demander où enregistrer »',
+    keywords: ['téléchargement', 'emplacement', 'dossier', 'enregistrer sous', 'paramètres'],
+    shortcuts: []
   },
   'bar.toggle': {
     label: 'Afficher / masquer la barre',

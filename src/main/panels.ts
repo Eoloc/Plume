@@ -1,5 +1,6 @@
-// Panneaux de l'interface côté main : la page des paramètres (settings.html)
-// et la page historique (history.html). Ce sont des pages de l'interface de
+// Panneaux de l'interface côté main : la page des paramètres (settings.html),
+// la page historique (history.html) et celle des téléchargements
+// (downloads.html). Ce sont des pages de l'interface de
 // Plume, pas des sites : comme la palette, chacune s'affiche dans sa propre
 // WebContentsView, transparente, posée au-dessus des pages, et n'est jamais
 // chargée dans un onglet. Les pages web n'ont donc aucun moyen d'atteindre
@@ -7,7 +8,7 @@
 //
 // Les vues sont créées dès l'ouverture de la fenêtre puis simplement affichées
 // ou masquées. Comme pour la palette, le main ouvre un panneau (Ctrl+,,
-// Ctrl+H) et c'est lui qui se ferme (Échap, clic à côté) puis le prévient,
+// Ctrl+H, Ctrl+J) et c'est lui qui se ferme (Échap, clic à côté) puis le prévient,
 // une fois effacé. Un seul panneau est ouvert à la fois.
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
@@ -17,11 +18,12 @@ import { loadInterfacePage, type InterfacePage } from './interface-page'
 import { registerInterface, windowFromEvent } from './ipc-guard'
 import { getTabManager } from './tabs'
 
-export type PanelName = 'settings' | 'history'
+export type PanelName = 'settings' | 'history' | 'downloads'
 
 const PANEL_PAGES: Readonly<Record<PanelName, InterfacePage>> = {
   settings: 'settings.html',
-  history: 'history.html'
+  history: 'history.html',
+  downloads: 'downloads.html'
 }
 
 // Couleur de fond transparente (#RRGGBBAA) : seuls le voile et le panneau
@@ -140,7 +142,8 @@ export class Panels {
   constructor(window: BrowserWindow) {
     this.panels = {
       settings: new Panel(window, PANEL_PAGES.settings),
-      history: new Panel(window, PANEL_PAGES.history)
+      history: new Panel(window, PANEL_PAGES.history),
+      downloads: new Panel(window, PANEL_PAGES.downloads)
     }
   }
 
@@ -148,14 +151,17 @@ export class Panels {
     return Object.values(this.panels).map((panel) => panel.webContents)
   }
 
-  // Ctrl+, ou Ctrl+H : ouvre le panneau, ou le ferme s'il est ouvert. Un
-  // autre panneau ouvert se ferme.
+  // Ctrl+,, Ctrl+H ou Ctrl+J : ouvre le panneau, ou le ferme s'il est ouvert.
   toggle(name: PanelName): void {
     const panel = this.panels[name]
-    if (panel.isShown) {
-      panel.requestClose()
-      return
-    }
+    if (panel.isShown) panel.requestClose()
+    else this.open(name)
+  }
+
+  // Ouvre le panneau (sans effet s'il l'est déjà). Un autre panneau ouvert se ferme.
+  open(name: PanelName): void {
+    const panel = this.panels[name]
+    if (panel.isShown) return
     for (const other of Object.values(this.panels)) {
       if (other !== panel) other.requestClose()
     }

@@ -30,11 +30,14 @@ function isSettingsChoice(choice: CommandChoice): choice is SettingsChoice {
 }
 
 // Réglages affichés par un interrupteur.
-type SwitchSetting = 'restoreSession' | 'recordHistory'
+type SwitchSetting = 'restoreSession' | 'recordHistory' | 'askDownloadLocation'
 
 function isSwitchSetting(value: unknown): value is SwitchSetting {
-  return value === 'restoreSession' || value === 'recordHistory'
+  return value === 'restoreSession' || value === 'recordHistory' || value === 'askDownloadLocation'
 }
+
+// Dossier de téléchargement affiché quand aucun n'a été choisi.
+const DEFAULT_DOWNLOAD_FOLDER_LABEL = 'Téléchargements (dossier de Windows)'
 
 // Libellés courts des boutons ; le libellé complet de la commande (« Thème
 // clair »…) reste dans l'infobulle.
@@ -88,7 +91,10 @@ function setupSettings(): void {
   const panel = document.querySelector<HTMLElement>('.settings__panel')
   const groups = [...document.querySelectorAll<HTMLElement>('.segmented[data-menu]')]
   const switches = [...document.querySelectorAll<HTMLElement>('.switch[data-setting]')]
-  if (!root || !panel) throw new Error('Éléments des paramètres introuvables')
+  const downloadFolder = document.querySelector<HTMLElement>(
+    '[data-folder-setting="downloadFolder"]'
+  )
+  if (!root || !panel || !downloadFolder) throw new Error('Éléments des paramètres introuvables')
 
   for (const group of groups) {
     const menu = group.dataset['menu']
@@ -121,6 +127,10 @@ function setupSettings(): void {
       const setting = toggle.dataset['setting']
       if (isSwitchSetting(setting)) toggle.setAttribute('aria-checked', String(state[setting]))
     }
+    // Un long chemin est coupé : il reste entier dans l'infobulle.
+    const folder = state.downloadFolder || DEFAULT_DOWNLOAD_FOLDER_LABEL
+    downloadFolder.textContent = folder
+    downloadFolder.title = folder
   }
 
   const open = (request: Extract<PanelRequest, { type: 'open' }>): void => {

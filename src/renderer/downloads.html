@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Même politique de sécurité que les paramètres : seuls les scripts et styles de l'application. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'"
+    />
+    <title>Téléchargements</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/base.css" />
+    <link rel="stylesheet" href="./styles/downloads.css" />
+  </head>
+  <body>
+    <!-- Page transparente posée sur toute la fenêtre : un voile et le panneau des
+         téléchargements. Elle reste masquée par le main tant qu'elle est fermée.
+         Chaque bouton lance une commande du registre (data-command). -->
+    <div class="downloads" id="downloads">
+      <div
+        class="downloads__panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="downloads-title"
+      >
+        <div class="downloads__header">
+          <h1 class="downloads__title" id="downloads-title">Téléchargements</h1>
+          <button
+            class="downloads__button"
+            type="button"
+            tabindex="-1"
+            data-command="download.openFolder"
+          >
+            Ouvrir le dossier
+          </button>
+          <button
+            class="downloads__button"
+            type="button"
+            tabindex="-1"
+            data-command="download.clearList"
+          >
+            Effacer la liste
+          </button>
+        </div>
+        <!-- Fichiers téléchargés, du plus récent au plus ancien, remplis par downloads.ts. -->
+        <div
+          class="downloads__list"
+          role="listbox"
+          tabindex="-1"
+          aria-labelledby="downloads-title"
+        ></div>
+        <p class="downloads__empty" hidden>
+          Aucun téléchargement pour le moment. Les fichiers reçus des sites apparaîtront ici.
+        </p>
+        <footer class="downloads__footer" aria-hidden="true">
+          <span><kbd>↑</kbd><kbd>↓</kbd> choisir</span>
+          <span><kbd>Entrée</kbd> ouvrir</span>
+          <span><kbd>Maj</kbd><kbd>Entrée</kbd> dossier</span>
+          <span><kbd>Espace</kbd> pause</span>
+          <span><kbd>Suppr</kbd> annuler / retirer</span>
+          <span><kbd>Échap</kbd> fermer</span>
+        </footer>
+      </div>
+    </div>
+    <script type="module" src="./downloads.ts"></script>
+  </body>
+</html>

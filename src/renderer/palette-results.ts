@@ -16,6 +16,12 @@ import {
   type CommandId,
   type PaletteMenu
 } from '../shared/commands'
+import {
+  defaultDownload,
+  isActiveDownload,
+  type Download,
+  type DownloadAction
+} from '../shared/downloads'
 import { fold } from '../shared/fold'
 import type { HistoryEntry } from '../shared/history'
 import type { FrameState, PaletteMode, TabId, TabState, TabsState } from '../shared/ipc'
@@ -101,6 +107,19 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'bookmark.editUrl': '',
   'bookmark.update': '',
   'bookmark.menu': '',
+  // Téléchargements : flèche, fichier, dossier, pause, lecture, annuler,
+  // effacer, dossier, enregistrer sous.
+  'download.list': '',
+  'download.open': '',
+  'download.showInFolder': '',
+  'download.pause': '',
+  'download.resume': '',
+  'download.cancel': '',
+  'download.remove': '',
+  'download.clearList': '',
+  'download.openFolder': '',
+  'download.chooseFolder': '',
+  'download.toggleAsk': '',
   'bar.toggle': '',
   'bar.resize': '',
   'bar.peek': '',
@@ -148,15 +167,35 @@ const SCORE_BOOKMARK_MIN_MATCH = 0.75
 // Nombre maximal de résultats : la liste reste courte et rapide à afficher.
 const MAX_RESULTS = 50
 
+// Commandes qui agissent sur un téléchargement : sans en préciser un, elles
+// visent le plus récent qui s'y prête (src/shared/downloads.ts).
+const DOWNLOAD_ACTIONS: Partial<Record<CommandId, DownloadAction>> = {
+  'download.open': 'open',
+  'download.showInFolder': 'showInFolder',
+  'download.pause': 'pause',
+  'download.resume': 'resume',
+  'download.cancel': 'cancel'
+}
+
+// Téléchargement sur lequel agirait la commande, null si ce n'en est pas une
+// ou si aucun ne s'y prête.
+function downloadTarget(id: CommandId, downloads: readonly Download[]): Download | null {
+  const action = DOWNLOAD_ACTIONS[id]
+  return action ? defaultDownload(action, downloads) : null
+}
+
 // Une commande n'est proposée que si elle peut agir maintenant : pas de « Page
 // précédente » sans historique, ni de « Fermer l'onglet » sans onglet, ni de
-// « Renommer le favori » si la page n'est pas un favori.
+// « Renommer le favori » si la page n'est pas un favori, ni de « Mettre en
+// pause le téléchargement » sans téléchargement en cours.
 function isAvailable(
   id: CommandId,
   state: TabsState,
   active: TabState | undefined,
-  bookmarks: readonly Bookmark[]
+  bookmarks: readonly Bookmark[],
+  downloads: readonly Download[]
 ): boolean {
+  if (DOWNLOAD_ACTIONS[id]) return downloadTarget(id, downloads) !== null
   switch (id) {
     case 'tab.close':
       return active !== undefined
@@ -176,6 +215,8 @@ function isAvailable(
     case 'bookmark.rename':
     case 'bookmark.editUrl':
       return active !== undefined && bookmarks.some(({ url }) => url === active.url)
+    case 'download.clearList':
+      return downloads.some((download) => !isActiveDownload(download))
     default:
       return true
   }
@@ -199,10 +240,12 @@ export function suggestsPages(mode: PaletteMode): mode is 'search' | 'address' |
 
 // Ce qui permet de reconnaître le choix en vigueur d'une liste : l'état du
 // cadre (position des onglets, couleur de l'espace) et les réglages (thème,
-// moteur de recherche).
+// moteur de recherche). S'y ajoutent les téléchargements, dont le fichier
+// visé s'affiche à côté des commandes qui agissent dessus.
 export interface CurrentState {
   frame: FrameState | null
   settings: Settings | null
+  downloads: readonly Download[]
 }
 
 // Vrai si ce choix est celui en vigueur.
@@ -238,7 +281,8 @@ function commandResult(
     favicon: null,
     title: label,
     matches,
-    detail: '',
+    // « Ouvrir le fichier téléchargé » : le nom du fichier qui s'ouvrira.
+    detail: downloadTarget(id, current.downloads)?.filename ?? '',
     shortcut: shortcut ? formatShortcut(shortcut).split('+') : [],
     badge: isCurrent ? 'Actuelle' : '',
     isCurrent
@@ -408,7 +452,7 @@ export function buildResults(
   const commandIds = (Object.keys(COMMANDS) as CommandId[]).filter(
     (id) =>
       !COMMANDS[id].hiddenInPalette &&
-      isAvailable(id, state, active, bookmarks) &&
+      isAvailable(id, state, active, bookmarks, current.downloads) &&
       // Ouverte par « Nouvel onglet », la palette ne le propose pas une seconde fois.
       !(mode === 'newTab' && id === 'tab.new')
   )

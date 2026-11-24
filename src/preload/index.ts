@@ -1,7 +1,7 @@
 // Preload : seul pont entre le renderer (le cadre de la fenêtre, la barre, la
-// palette, la page des paramètres et la page historique) et le main. Il s'exécute isolé
-// (contextIsolation) et sandboxé, et n'expose via contextBridge que le strict
-// nécessaire : jamais ipcRenderer lui-même. Il n'est chargé que dans ces
+// palette et les panneaux : paramètres, historique, téléchargements) et le
+// main. Il s'exécute isolé (contextIsolation) et sandboxé, et n'expose via
+// contextBridge que le strict nécessaire : jamais ipcRenderer lui-même. Il n'est chargé que dans ces
 // interfaces : les pages web n'y ont jamais accès.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
@@ -16,6 +16,7 @@ import {
   type WindowState
 } from '../shared/ipc'
 import type { Bookmark } from '../shared/bookmarks'
+import type { Download } from '../shared/downloads'
 import type { HistoryEntry, HistoryList } from '../shared/history'
 import type { Settings } from '../shared/settings'
 
@@ -29,6 +30,7 @@ interface MainEvents {
   [IPC_CHANNELS.settingsStateChanged]: Settings
   [IPC_CHANNELS.panelRequest]: PanelRequest
   [IPC_CHANNELS.bookmarksStateChanged]: Bookmark[]
+  [IPC_CHANNELS.downloadsStateChanged]: Download[]
 }
 
 // Abonne l'interface à un message du main et renvoie la fonction de désabonnement.
@@ -103,6 +105,10 @@ const api: PlumeApi = {
   bookmarks: {
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.bookmarksGetState) as Promise<Bookmark[]>,
     onStateChange: (listener) => subscribe(IPC_CHANNELS.bookmarksStateChanged, listener)
+  },
+  downloads: {
+    getState: () => ipcRenderer.invoke(IPC_CHANNELS.downloadsGetState) as Promise<Download[]>,
+    onStateChange: (listener) => subscribe(IPC_CHANNELS.downloadsStateChanged, listener)
   }
 }
 
