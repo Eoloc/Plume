@@ -1,7 +1,8 @@
 // Restauration de session : les onglets ouverts (avec leur historique de
 // navigation), leur ordre et l'onglet actif sont enregistrés dans le fichier
 // session.json du dossier de données de Plume (%APPDATA%\plume sous Windows),
-// puis rouverts au démarrage suivant.
+// puis rouverts au démarrage suivant, si le réglage « Restaurer la session »
+// est activé (src/main/index.ts).
 //
 // Le fichier est réécrit peu après chaque changement des onglets, et une
 // dernière fois à la fermeture de la fenêtre : même après un plantage, la

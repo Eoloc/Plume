@@ -22,11 +22,13 @@ export default defineConfig({
     root: resolve(__dirname, 'src/renderer'),
     build: {
       rollupOptions: {
-        // Trois pages : le cadre de la fenêtre, la barre et la palette de commandes.
+        // Quatre pages : le cadre de la fenêtre, la barre, la palette de
+        // commandes et les paramètres.
         input: {
           index: resolve(__dirname, 'src/renderer/index.html'),
           bar: resolve(__dirname, 'src/renderer/bar.html'),
-          palette: resolve(__dirname, 'src/renderer/palette.html')
+          palette: resolve(__dirname, 'src/renderer/palette.html'),
+          settings: resolve(__dirname, 'src/renderer/settings.html')
         }
       }
     }

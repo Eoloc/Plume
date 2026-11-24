@@ -48,6 +48,13 @@
   --color-palette-selected: rgb(255 255 255 / 8%);
   --color-kbd-bg: rgb(255 255 255 / 8%);
   --shadow-palette: 0 16px 48px rgb(0 0 0 / 45%), 0 2px 8px rgb(0 0 0 / 30%);
+  /* Paramètres : choix coché d'une liste, interrupteur. */
+  --color-segment-selected: rgb(255 255 255 / 12%);
+  --shadow-segment-selected: none;
+  --color-switch-off: rgb(255 255 255 / 14%);
+  --color-switch-on: #e8e8ec;
+  --color-switch-knob-off: #e8e8ec;
+  --color-switch-knob-on: #222228;
 
   /* Typographie */
   --font-family: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
@@ -61,6 +68,7 @@
   --font-size-tab: 13px;
   --font-size-palette-input: 16px;
   --font-size-icon-palette: 14px;
+  --font-size-title: 18px;
   /* Lettres trouvées par la recherche de la palette, domaine de la page. */
   --font-weight-strong: 600;
   --font-weight-medium: 500;
@@ -124,6 +132,13 @@
   --palette-enter-scale: 0.98;
   --kbd-size: 20px;
 
+  /* Paramètres */
+  --settings-width: 560px;
+  --segment-height: 30px;
+  --switch-width: 36px;
+  --switch-height: 20px;
+  --switch-knob-size: 14px;
+
   /* Zone de page : doivent rester égales à CONTENT_INSET et CONTENT_RADIUS (src/shared/layout.ts). */
   --content-inset: 8px;
   --content-radius: 8px;
@@ -164,5 +179,11 @@
     --color-palette-selected: rgb(0 0 0 / 5%);
     --color-kbd-bg: rgb(0 0 0 / 6%);
     --shadow-palette: 0 16px 48px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 8%);
+    --color-segment-selected: #ffffff;
+    --shadow-segment-selected: 0 1px 2px rgb(0 0 0 / 12%);
+    --color-switch-off: rgb(0 0 0 / 14%);
+    --color-switch-on: #1c1c21;
+    --color-switch-knob-off: #ffffff;
+    --color-switch-knob-on: #ffffff;
   }
 }

@@ -1,6 +1,8 @@
-// Preload : seul pont entre le renderer (le cadre de la fenêtre, la barre et la palette)
-// et le main. Il s'exécute isolé (contextIsolation) et sandboxé, et n'expose via
-// contextBridge que le strict nécessaire : jamais ipcRenderer lui-même.
+// Preload : seul pont entre le renderer (le cadre de la fenêtre, la barre, la
+// palette et la page des paramètres) et le main. Il s'exécute isolé
+// (contextIsolation) et sandboxé, et n'expose via contextBridge que le strict
+// nécessaire : jamais ipcRenderer lui-même. Il n'est chargé que dans ces
+// interfaces : les pages web n'y ont jamais accès.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { Bounds } from '../shared/layout'
@@ -9,9 +11,11 @@ import {
   type FrameState,
   type PaletteRequest,
   type PlumeApi,
+  type SettingsPanelRequest,
   type TabsState,
   type WindowState
 } from '../shared/ipc'
+import type { Settings } from '../shared/settings'
 
 // Donnée transportée par chaque message envoyé du main vers l'interface.
 interface MainEvents {
@@ -20,6 +24,8 @@ interface MainEvents {
   [IPC_CHANNELS.paletteRequest]: PaletteRequest
   [IPC_CHANNELS.frameStateChanged]: FrameState
   [IPC_CHANNELS.framePageBounds]: Bounds
+  [IPC_CHANNELS.settingsStateChanged]: Settings
+  [IPC_CHANNELS.settingsPanelRequest]: SettingsPanelRequest
 }
 
 // Abonne l'interface à un message du main et renvoie la fonction de désabonnement.
@@ -74,6 +80,16 @@ const api: PlumeApi = {
       ipcRenderer.send(IPC_CHANNELS.frameApplied, revision)
     },
     onPageBounds: (listener) => subscribe(IPC_CHANNELS.framePageBounds, listener)
+  },
+  settings: {
+    getState: () => ipcRenderer.invoke(IPC_CHANNELS.settingsGetState) as Promise<Settings>,
+    onStateChange: (listener) => subscribe(IPC_CHANNELS.settingsStateChanged, listener)
+  },
+  settingsPanel: {
+    onRequest: (listener) => subscribe(IPC_CHANNELS.settingsPanelRequest, listener),
+    close: (openId) => {
+      ipcRenderer.send(IPC_CHANNELS.settingsPanelClose, openId)
+    }
   }
 }
 

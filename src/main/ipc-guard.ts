@@ -1,7 +1,7 @@
 // Interfaces de Plume et vérification de l'émetteur des messages IPC reçus par le main.
-// Une fenêtre a trois interfaces : celle de la fenêtre (le cadre autour de la
-// page), la barre (onglets, navigation) et la palette de commandes, chacune
-// dans sa propre vue.
+// Une fenêtre a quatre interfaces : celle de la fenêtre (le cadre autour de la
+// page), la barre (onglets, navigation), la palette de commandes et la page
+// des paramètres, chacune dans sa propre vue.
 // Seules ces interfaces, déclarées ici, peuvent piloter le main ; les pages web jamais.
 
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
