@@ -1,13 +1,15 @@
 // Preload : seul pont entre le renderer (le cadre de la fenêtre, la barre, la
-// palette et les panneaux : paramètres, historique, téléchargements) et le
-// main. Il s'exécute isolé (contextIsolation) et sandboxé, et n'expose via
-// contextBridge que le strict nécessaire : jamais ipcRenderer lui-même. Il n'est chargé que dans ces
-// interfaces : les pages web n'y ont jamais accès.
+// palette, la recherche dans la page et les panneaux : paramètres, historique,
+// téléchargements) et le main. Il s'exécute isolé (contextIsolation) et
+// sandboxé, et n'expose via contextBridge que le strict nécessaire : jamais
+// ipcRenderer lui-même. Il n'est chargé que dans ces interfaces : les pages
+// web n'y ont jamais accès.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { Bounds } from '../shared/layout'
 import {
   IPC_CHANNELS,
+  type FindRequest,
   type FrameState,
   type PaletteRequest,
   type PanelRequest,
@@ -31,6 +33,7 @@ interface MainEvents {
   [IPC_CHANNELS.panelRequest]: PanelRequest
   [IPC_CHANNELS.bookmarksStateChanged]: Bookmark[]
   [IPC_CHANNELS.downloadsStateChanged]: Download[]
+  [IPC_CHANNELS.findRequest]: FindRequest
 }
 
 // Abonne l'interface à un message du main et renvoie la fonction de désabonnement.
@@ -109,6 +112,12 @@ const api: PlumeApi = {
   downloads: {
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.downloadsGetState) as Promise<Download[]>,
     onStateChange: (listener) => subscribe(IPC_CHANNELS.downloadsStateChanged, listener)
+  },
+  find: {
+    onRequest: (listener) => subscribe(IPC_CHANNELS.findRequest, listener),
+    hidden: (openId) => {
+      ipcRenderer.send(IPC_CHANNELS.findHidden, openId)
+    }
   }
 }
 

@@ -6,6 +6,7 @@
 // en majuscules. On en ajoute ici au besoin.
 type ShortcutKey =
   | 'D'
+  | 'F'
   | 'H'
   | 'I'
   | 'J'
@@ -21,6 +22,7 @@ type ShortcutKey =
   | 'PageDown'
   | 'ArrowLeft'
   | 'ArrowRight'
+  | 'F3'
   | 'F5'
   | ','
 

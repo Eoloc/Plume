@@ -1,0 +1,184 @@
+/* Barre de recherche dans la page : petite barre flottante en haut à droite de la page. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Page transparente : seule la barre est dessinée, la page web reste visible
+   autour. La vue est à peine plus grande que la barre : l'écart avec les bords
+   de la page en haut et à droite, la place de l'ombre à gauche et en bas. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-base);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.find {
+  display: flex;
+  justify-content: flex-end;
+  height: 100%;
+  padding: var(--find-bar-gap) var(--find-bar-gap) var(--find-bar-shadow-size)
+    var(--find-bar-shadow-size);
+}
+
+/* Fermée : rien n'est dessiné. Le main masque la vue juste après. */
+.find:not(.is-open) {
+  visibility: hidden;
+}
+
+.find__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  max-width: var(--find-bar-width);
+  height: var(--find-bar-height);
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border: var(--border-width) solid var(--color-palette-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-palette-bg);
+  box-shadow: var(--shadow-find-bar);
+}
+
+/* Apparition et disparition : seules l'opacité et la transformation changent,
+   ce que le GPU anime à 60 images par seconde sans recalculer la mise en page. */
+.find.is-entering .find__bar {
+  animation: find-enter var(--duration-normal) var(--ease-out);
+}
+
+.find.is-closing .find__bar {
+  animation: find-exit var(--duration-fast) var(--ease-standard) forwards;
+}
+
+.find__icon::before {
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+  content: '\E721';
+}
+
+.find__input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  margin-left: var(--space-1);
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-address);
+}
+
+.find__input::placeholder {
+  color: var(--color-text-muted);
+}
+
+/* « 3 sur 12 » : chiffres de largeur fixe, le décompte ne bouge pas en défilant. */
+.find__count {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.find__count.is-empty {
+  color: var(--color-danger);
+}
+
+.find__count:empty {
+  display: none;
+}
+
+.find__separator {
+  flex-shrink: 0;
+  width: var(--border-width);
+  height: var(--separator-length);
+  margin: 0 var(--space-1);
+  background: var(--color-separator);
+}
+
+/* Boutons à icône, comme ceux de la barre. */
+.find__button {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--control-size);
+  height: var(--control-size);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard);
+}
+
+.find__button:hover:not(:disabled) {
+  background: var(--color-control-hover);
+}
+
+.find__button:active:not(:disabled) {
+  background: var(--color-control-pressed);
+}
+
+.find__button:disabled {
+  opacity: var(--opacity-disabled);
+}
+
+.find__button:focus-visible {
+  outline: var(--border-width) solid var(--color-focus-ring);
+}
+
+[data-find='previous']::before {
+  content: '\E70E';
+}
+
+[data-find='next']::before {
+  content: '\E70D';
+}
+
+[data-find='close']::before {
+  font-size: var(--font-size-icon);
+  content: '\E8BB';
+}
+
+@keyframes find-enter {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--space-2))) scale(var(--find-enter-scale));
+  }
+}
+
+@keyframes find-exit {
+  to {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--space-1))) scale(var(--find-enter-scale));
+  }
+}
+
+/* Mouvements réduits demandés par le système : la barre apparaît et disparaît
+   sans animation. */
+@media (prefers-reduced-motion: reduce) {
+  .find.is-entering .find__bar,
+  .find.is-closing .find__bar {
+    animation: none;
+  }
+}
