@@ -4,7 +4,8 @@
 // sous la barre du haut, à droite de la barre d'onglets. Les commandes du
 // registre (src/main/commands.ts) pilotent les onglets et la navigation ;
 // les interfaces (fenêtre et palette) reçoivent l'état complet des onglets à
-// chaque changement.
+// chaque changement. Au démarrage, les onglets de la session précédente sont
+// rouverts (src/main/session-store.ts).
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
 import { APP_NAME } from '../shared/app'
@@ -12,6 +13,7 @@ import { IPC_CHANNELS, type TabId, type TabState, type TabsState } from '../shar
 import { CONTENT_INSET, CONTENT_RADIUS, SIDEBAR_WIDTH, TITLEBAR_HEIGHT } from '../shared/layout'
 import { isWebUrl, resolveAddress } from '../shared/address'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
+import type { SavedHistory, SavedSession } from './session-store'
 
 const NEW_TAB_TITLE = 'Nouvel onglet'
 
@@ -25,6 +27,9 @@ interface Tab {
   // Onglet depuis lequel celui-ci a été ouvert par un lien : on y revient
   // quand on le ferme.
   openerId: TabId | null
+  // Historique rouvert depuis la session précédente, en attente : la page n'est
+  // chargée qu'au premier affichage de l'onglet. null ensuite.
+  pendingHistory: SavedHistory | null
 }
 
 interface CreateTabOptions {
@@ -43,7 +48,7 @@ type WebContentsListener = (webContents: Electron.WebContents) => void
 let nextTabId = 1
 
 // Seules les icônes web ou intégrées à la page sont transmises à l'interface.
-function isFaviconUrl(url: string): boolean {
+export function isFaviconUrl(url: string): boolean {
   return isWebUrl(url) || url.startsWith('data:image/')
 }
 
@@ -53,6 +58,7 @@ export class TabManager {
   private readonly tabs: Tab[] = []
   private activeTabId: TabId | null = null
   private isNotifyScheduled = false
+  private readonly stateListeners: (() => void)[] = []
 
   constructor(window: BrowserWindow, onWebContents: WebContentsListener) {
     this.window = window
@@ -76,6 +82,39 @@ export class TabManager {
     return { tabs: this.tabs.map(getTabState), activeTabId: this.activeTabId }
   }
 
+  // Appelée après chaque changement des onglets (au plus une fois par série
+  // d'événements), par exemple pour enregistrer la session.
+  onStateChange(listener: () => void): void {
+    this.stateListeners.push(listener)
+  }
+
+  // Onglets à enregistrer pour les rouvrir au prochain démarrage.
+  getSession(): SavedSession {
+    return {
+      tabs: this.tabs.map((tab) => ({ history: getHistory(tab), favicon: tab.favicon })),
+      activeIndex: Math.max(
+        0,
+        this.tabs.findIndex((tab) => tab.id === this.activeTabId)
+      )
+    }
+  }
+
+  // Rouvre les onglets de la session précédente. Seul l'onglet actif charge sa
+  // page tout de suite ; les autres affichent le titre et l'icône enregistrés
+  // et ne chargent la leur qu'une fois affichés : le démarrage reste rapide,
+  // quel que soit le nombre d'onglets.
+  restore(session: SavedSession): void {
+    const restored = session.tabs.map((saved) => {
+      const tab = this.create({ url: null, activate: false, openerId: null })
+      tab.hasPage = saved.history !== null
+      tab.pendingHistory = saved.history
+      tab.favicon = saved.favicon
+      return tab
+    })
+    const active = restored[session.activeIndex] ?? restored[0]
+    if (active) this.activate(active.id)
+  }
+
   getActiveTab(): Tab | null {
     return this.tabs.find((tab) => tab.id === this.activeTabId) ?? null
   }
@@ -95,7 +134,14 @@ export class TabManager {
     this.layout(view)
     this.window.contentView.addChildView(view)
 
-    const tab: Tab = { id: nextTabId++, view, hasPage: false, favicon: null, openerId }
+    const tab: Tab = {
+      id: nextTabId++,
+      view,
+      hasPage: false,
+      favicon: null,
+      openerId,
+      pendingHistory: null
+    }
     // Un onglet ouvert par un lien se place juste après celui qui l'a ouvert,
     // les autres à la fin.
     const openerIndex = this.tabs.findIndex((other) => other.id === openerId)
@@ -137,6 +183,7 @@ export class TabManager {
     if (!tab) return
     const previous = this.getActiveTab()
     this.activeTabId = tab.id
+    this.loadPendingHistory(tab)
 
     // La nouvelle page est affichée avant de masquer l'ancienne : aucune image
     // intermédiaire vide entre les deux.
@@ -196,10 +243,21 @@ export class TabManager {
 
   private load(tab: Tab, url: string): void {
     tab.hasPage = true
+    tab.pendingHistory = null
     if (tab.id === this.activeTabId) tab.view.setVisible(true)
     // Un échec (site injoignable, navigation annulée…) rejette la promesse ;
     // la page reste alors sur l'erreur, sans faire planter le main.
     tab.view.webContents.loadURL(url).catch(() => undefined)
+  }
+
+  // Charge la page d'un onglet rouvert, avec son historique : les boutons
+  // précédent et suivant retrouvent les pages visitées avant la fermeture.
+  private loadPendingHistory(tab: Tab): void {
+    const history = tab.pendingHistory
+    if (!history) return
+    tab.pendingHistory = null
+    // Comme pour load(), un échec laisse la page sur l'erreur.
+    tab.view.webContents.navigationHistory.restore(history).catch(() => undefined)
   }
 
   // Place la page sous la barre du haut et à droite de la barre d'onglets,
@@ -264,11 +322,28 @@ export class TabManager {
       this.isNotifyScheduled = false
       if (this.window.isDestroyed()) return
       sendToInterfaces(this.window, IPC_CHANNELS.tabsStateChanged, this.getState())
+      for (const listener of this.stateListeners) listener()
     })
   }
 }
 
 function getTabState(tab: Tab): TabState {
+  // Onglet rouvert pas encore affiché : sa page n'est pas chargée, on montre
+  // ce qui a été enregistré.
+  const pending = tab.pendingHistory
+  const entry = pending?.entries[pending.index]
+  if (pending && entry) {
+    return {
+      id: tab.id,
+      title: entry.title || entry.url,
+      url: entry.url,
+      favicon: tab.favicon,
+      isLoading: false,
+      canGoBack: pending.index > 0,
+      canGoForward: pending.index < pending.entries.length - 1
+    }
+  }
+
   const { webContents } = tab.view
   return {
     id: tab.id,
@@ -280,6 +355,27 @@ function getTabState(tab: Tab): TabState {
     canGoBack: webContents.navigationHistory.canGoBack(),
     canGoForward: webContents.navigationHistory.canGoForward()
   }
+}
+
+// Historique d'un onglet à enregistrer, null pour un onglet vide. Seules les
+// pages web sont gardées (pas les pages d'erreur internes de Chromium, par exemple).
+function getHistory(tab: Tab): SavedHistory | null {
+  if (tab.pendingHistory) return tab.pendingHistory
+  if (!tab.hasPage) return null
+  const { navigationHistory } = tab.view.webContents
+  const activeIndex = navigationHistory.getActiveIndex()
+  const entries: SavedHistory['entries'] = []
+  let index = 0
+  navigationHistory.getAllEntries().forEach(({ url, title }, position) => {
+    if (!isWebUrl(url)) return
+    // La page affichée, ou à défaut la dernière page gardée qui la précède.
+    if (position <= activeIndex) index = entries.length
+    entries.push({ url, title })
+  })
+  if (entries.length > 0) return { entries, index }
+  // Première page encore en cours de chargement : pas encore dans l'historique.
+  const url = tab.view.webContents.getURL()
+  return isWebUrl(url) ? { entries: [{ url, title: '' }], index: 0 } : null
 }
 
 const managers = new WeakMap<Electron.BrowserWindow, TabManager>()
@@ -299,9 +395,12 @@ export function registerTabs(): void {
   })
 }
 
-// Prépare les onglets d'une fenêtre. Elle démarre sans onglet : la première
-// adresse saisie en ouvre un. onWebContents est appelée pour l'interface de la
+// Prépare les onglets d'une fenêtre. Elle démarre sans onglet : ceux de la
+// session précédente sont rouverts avec restore(), sinon la première adresse
+// saisie en ouvre un. onWebContents est appelée pour l'interface de la
 // fenêtre puis pour chaque page ouverte.
-export function attachTabs(window: BrowserWindow, onWebContents: WebContentsListener): void {
-  managers.set(window, new TabManager(window, onWebContents))
+export function attachTabs(window: BrowserWindow, onWebContents: WebContentsListener): TabManager {
+  const manager = new TabManager(window, onWebContents)
+  managers.set(window, manager)
+  return manager
 }
