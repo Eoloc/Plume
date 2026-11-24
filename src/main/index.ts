@@ -7,6 +7,7 @@ import { setupBookmarks } from './bookmarks'
 import { setupDownloads } from './downloads'
 import { registerCommands, watchShortcuts } from './commands'
 import { watchContextMenu } from './context-menu'
+import { attachFindBar, registerFindBar } from './find-bar'
 import { loadInterfacePage } from './interface-page'
 import { registerInterface } from './ipc-guard'
 import { attachPalette, registerPalette } from './palette'
@@ -21,7 +22,7 @@ import { setupWebSession } from './web-session'
 import { registerWindowControls, watchWindowState } from './window-controls'
 
 // Hors version installée, F12 ouvre les outils de développement de l'interface
-// qui a le clavier (cadre de la fenêtre, barre ou palette) dans une fenêtre
+// qui a le clavier (cadre de la fenêtre, barre, palette, recherche…) dans une fenêtre
 // séparée : la console permet d'essayer l'API window.plume.
 // Ce n'est pas une fonctionnalité de Plume, juste une aide au développement.
 function watchDevToolsKey(webContents: Electron.WebContents): void {
@@ -65,7 +66,11 @@ function createWindow(): void {
     watchShortcuts(window, webContents)
     if (webContents !== window.webContents) watchContextMenu(window, webContents)
   })
-  // La barre place les pages ; la palette, créée ensuite, reste au-dessus d'elle.
+  // La recherche dans la page flotte au-dessus des pages, sous la barre (qui
+  // ressort par-dessus la page quand elle est masquée). La barre place les
+  // pages ; la palette, créée ensuite, reste au-dessus d'elle.
+  const findBar = attachFindBar(window, tabs)
+  watchShortcuts(window, findBar.webContents)
   const bar = attachBar(window, tabs)
   watchShortcuts(window, bar.webContents)
   const palette = attachPalette(window)
@@ -97,6 +102,7 @@ function createWindow(): void {
   if (!app.isPackaged) {
     watchDevToolsKey(window.webContents)
     watchDevToolsKey(bar.webContents)
+    watchDevToolsKey(findBar.webContents)
     watchDevToolsKey(palette.webContents)
     for (const webContents of panels.webContents) watchDevToolsKey(webContents)
   }
@@ -117,6 +123,7 @@ void app.whenReady().then(() => {
   registerBar()
   registerPalette()
   registerPanels()
+  registerFindBar()
   registerCommands()
   createWindow()
 

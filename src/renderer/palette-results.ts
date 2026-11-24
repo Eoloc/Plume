@@ -78,6 +78,12 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   // Code source, outils de développement.
   'page.viewSource': '',
   'page.inspect': '',
+  // Recherche dans la page : loupe, flèches, fermer.
+  'find.open': '',
+  'find.next': '',
+  'find.previous': '',
+  'find.query': '',
+  'find.close': '',
   'palette.open': '',
   'palette.openAddress': '',
   'settings.open': '',
@@ -215,6 +221,8 @@ function isAvailable(
       return active !== undefined && active.url !== '' && !active.isLoading
     case 'navigation.stop':
       return active?.isLoading ?? false
+    case 'find.open':
+      return active !== undefined && active.url !== ''
     case 'bookmark.toggle':
       return active !== undefined && isWebUrl(active.url)
     case 'bookmark.rename':

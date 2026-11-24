@@ -52,6 +52,11 @@ interface CreateTabOptions {
 // les raccourcis clavier.
 type WebContentsListener = (webContents: Electron.WebContents) => void
 
+// Interface posée sur une page (la barre de recherche dans la page) qui peut
+// prendre le clavier à sa place : renvoie l'interface qui doit le recevoir,
+// ou null pour la page elle-même.
+type PageFocusTarget = (page: Electron.WebContents) => Electron.WebContents | null
+
 // Compteur global : un identifiant n'est jamais réutilisé, même entre fenêtres.
 let nextTabId = 1
 
@@ -64,6 +69,8 @@ export class TabManager {
   private readonly stateListeners: (() => void)[] = []
   // Emplacement des pages dans la fenêtre, fixé par la barre.
   private pageBounds: Bounds = { x: 0, y: 0, width: 0, height: 0 }
+  private readonly pageBoundsListeners: ((bounds: Bounds) => void)[] = []
+  private pageFocusTarget: PageFocusTarget | null = null
   // Interface posée par-dessus les pages (la page des paramètres) : tant
   // qu'elle est ouverte, elle reçoit le clavier à la place de la page web.
   private cover: Electron.WebContents | null = null
@@ -91,6 +98,17 @@ export class TabManager {
     for (const tab of this.tabs) {
       if (isFinal || tab === active) tab.view.setBounds(bounds)
     }
+    for (const listener of this.pageBoundsListeners) listener(bounds)
+  }
+
+  // Appelée à chaque déplacement des pages, image par image pendant une
+  // animation de la barre : de quoi y garder accrochée une interface flottante.
+  onPageBoundsChange(listener: (bounds: Bounds) => void): void {
+    this.pageBoundsListeners.push(listener)
+  }
+
+  setPageFocusTarget(target: PageFocusTarget): void {
+    this.pageFocusTarget = target
   }
 
   getState(): TabsState {
@@ -241,17 +259,22 @@ export class TabManager {
     if (this.cover === cover) this.cover = null
   }
 
-  // Donne le clavier à la page de l'onglet actif ; pour un onglet vide ou sans
-  // onglet, à l'interface de la fenêtre. Si une interface recouvre les pages,
-  // c'est elle qui le reçoit.
+  // Donne le clavier à la page de l'onglet actif (ou à sa barre de recherche,
+  // si c'est là qu'il était) ; pour un onglet vide ou sans onglet, à
+  // l'interface de la fenêtre. Si une interface recouvre les pages, c'est
+  // elle qui le reçoit.
   focusActive(): void {
     if (this.cover) {
       this.cover.focus()
       return
     }
     const tab = this.getActiveTab()
-    if (tab?.hasPage) tab.view.webContents.focus()
-    else this.window.webContents.focus()
+    if (tab?.hasPage) {
+      const page = tab.view.webContents
+      ;(this.pageFocusTarget?.(page) ?? page).focus()
+    } else {
+      this.window.webContents.focus()
+    }
   }
 
   // Active l'onglet situé `offset` places plus loin (négatif : en arrière),

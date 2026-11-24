@@ -40,6 +40,16 @@ export interface CommandArgs {
   // Ouvre ou ferme les outils de développement de la page ; avec un point de
   // la page (« Inspecter » au clic droit), les ouvre sur l'élément situé là.
   'page.inspect': { x: number; y: number } | undefined
+  // Ouvre la barre de recherche dans la page de l'onglet actif, ou y redonne
+  // le clavier si elle est déjà ouverte.
+  'find.open': undefined
+  // Résultat suivant ou précédent ; sans barre ouverte, l'ouvre.
+  'find.next': undefined
+  'find.previous': undefined
+  // Texte saisi dans la barre de recherche : la recherche repart du début.
+  'find.query': string
+  // Ferme la barre de recherche de l'onglet actif et retire le surlignage.
+  'find.close': undefined
   // Ouvre la palette, ou la ferme si elle est déjà ouverte.
   'palette.open': undefined
   // Ouvre la palette avec l'adresse de la page, prête à être modifiée.
@@ -256,6 +266,39 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     label: 'Outils de développement',
     keywords: ['inspecter', 'devtools', 'console', 'développeur', 'élément', 'page'],
     shortcuts: ['Ctrl+Shift+I']
+  },
+  'find.open': {
+    label: 'Rechercher dans la page',
+    keywords: ['chercher', 'trouver', 'texte', 'mot', 'occurrence', 'page'],
+    shortcuts: ['Ctrl+F']
+  },
+  // Suivant, précédent et fermer agissent sur la barre de recherche : ils
+  // n'ont pas de sens depuis la palette, qui la recouvrirait.
+  'find.next': {
+    label: 'Résultat suivant',
+    keywords: ['rechercher', 'trouver', 'page'],
+    shortcuts: ['F3'],
+    repeatable: true,
+    hiddenInPalette: true
+  },
+  'find.previous': {
+    label: 'Résultat précédent',
+    keywords: ['rechercher', 'trouver', 'page'],
+    shortcuts: ['Shift+F3'],
+    repeatable: true,
+    hiddenInPalette: true
+  },
+  'find.query': {
+    label: 'Rechercher le texte dans la page',
+    keywords: ['rechercher', 'trouver', 'page'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'find.close': {
+    label: 'Fermer la recherche',
+    keywords: ['rechercher', 'trouver', 'page'],
+    shortcuts: [],
+    hiddenInPalette: true
   },
   'palette.open': {
     label: 'Palette de commandes',

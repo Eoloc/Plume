@@ -8,7 +8,7 @@ import { MAX_BOOKMARK_TITLE_LENGTH, type BookmarkId } from '../shared/bookmarks'
 import { COMMANDS, isCommandId, type CommandArgs, type CommandId } from '../shared/commands'
 import type { DownloadId } from '../shared/downloads'
 import type { HistoryEntryId } from '../shared/history'
-import { IPC_CHANNELS, MAX_ADDRESS_LENGTH, type TabId } from '../shared/ipc'
+import { IPC_CHANNELS, MAX_ADDRESS_LENGTH, MAX_FIND_TEXT_LENGTH, type TabId } from '../shared/ipc'
 import { isWebUrl, resolveAddress, searchUrl } from '../shared/address'
 import { getBar, type Bar } from './bar'
 import {
@@ -28,6 +28,7 @@ import {
   removeDownload,
   runDownloadAction
 } from './downloads'
+import { getFindBar, type FindBar } from './find-bar'
 import { clearHistory, deleteHistoryEntry } from './history'
 import { windowFromEvent } from './ipc-guard'
 import { getPalette, type Palette } from './palette'
@@ -45,6 +46,7 @@ interface CommandContext {
   palette: Palette
   bar: Bar
   panels: Panels
+  findBar: FindBar
 }
 
 interface CommandHandler<Arg> {
@@ -101,6 +103,10 @@ function isIndex(arg: unknown): arg is number {
 // Adresse d'une page web : un lien ne doit pas ouvrir file:, javascript:…
 function isWebAddress(arg: unknown): arg is string {
   return isAddress(arg) && isWebUrl(arg)
+}
+
+function isFindText(arg: unknown): arg is string {
+  return typeof arg === 'string' && arg.length <= MAX_FIND_TEXT_LENGTH
 }
 
 // Point de la page, en pixels depuis son coin supérieur gauche.
@@ -261,6 +267,40 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       } else {
         page.openDevTools({ mode: 'detach' })
       }
+    }
+  },
+  // La recherche agit sur la page de l'onglet actif. La barre ne passe pas
+  // au-dessus de la palette ni des panneaux : ceux-ci se ferment pour la laisser voir.
+  'find.open': {
+    isValidArg: isNothing,
+    run: ({ palette, panels, findBar }) => {
+      palette.requestClose()
+      panels.requestClose()
+      findBar.open()
+    }
+  },
+  'find.next': {
+    isValidArg: isNothing,
+    run: ({ findBar }) => {
+      findBar.step(true)
+    }
+  },
+  'find.previous': {
+    isValidArg: isNothing,
+    run: ({ findBar }) => {
+      findBar.step(false)
+    }
+  },
+  'find.query': {
+    isValidArg: isFindText,
+    run: ({ findBar }, text) => {
+      findBar.query(text)
+    }
+  },
+  'find.close': {
+    isValidArg: isNothing,
+    run: ({ findBar }) => {
+      findBar.close()
     }
   },
   'palette.open': {
@@ -678,9 +718,10 @@ export function runCommand<Id extends CommandId>(
   const palette = getPalette(window)
   const bar = getBar(window)
   const panels = getPanels(window)
+  const findBar = getFindBar(window)
   const handler: CommandHandler<CommandArgs[Id]> = HANDLERS[id]
-  if (tabs && palette && bar && panels && handler.isValidArg(arg)) {
-    handler.run({ window, tabs, palette, bar, panels }, arg)
+  if (tabs && palette && bar && panels && findBar && handler.isValidArg(arg)) {
+    handler.run({ window, tabs, palette, bar, panels, findBar }, arg)
   }
 }
 

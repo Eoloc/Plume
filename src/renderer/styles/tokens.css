@@ -54,6 +54,10 @@
   --color-palette-selected: rgb(255 255 255 / 8%);
   --color-kbd-bg: rgb(255 255 255 / 8%);
   --shadow-palette: 0 16px 48px rgb(0 0 0 / 45%), 0 2px 8px rgb(0 0 0 / 30%);
+  /* Barre de recherche dans la page (mêmes fond et bordure que la palette).
+     L'ombre doit tenir dans --find-bar-gap en haut et à droite, dans
+     --find-bar-shadow-size à gauche et en bas. */
+  --shadow-find-bar: 0 2px 8px rgb(0 0 0 / 40%);
   /* Paramètres : choix coché d'une liste, interrupteur. */
   --color-segment-selected: rgb(255 255 255 / 12%);
   --shadow-segment-selected: none;
@@ -153,6 +157,15 @@
   --palette-enter-scale: 0.98;
   --kbd-size: 20px;
 
+  /* Recherche dans la page : doivent rester égales à FIND_BAR_WIDTH,
+     FIND_BAR_HEIGHT, FIND_BAR_GAP et FIND_BAR_SHADOW_SIZE (src/shared/layout.ts). */
+  --find-bar-width: 340px;
+  --find-bar-height: 40px;
+  --find-bar-gap: 8px;
+  --find-bar-shadow-size: 12px;
+  /* Taille de départ de la barre à l'apparition (elle grandit jusqu'à 1). */
+  --find-enter-scale: 0.96;
+
   /* Paramètres */
   --settings-width: 560px;
   --segment-height: 30px;
@@ -217,6 +230,7 @@
     --color-palette-selected: rgb(0 0 0 / 5%);
     --color-kbd-bg: rgb(0 0 0 / 6%);
     --shadow-palette: 0 16px 48px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 8%);
+    --shadow-find-bar: 0 2px 8px rgb(0 0 0 / 12%);
     --color-segment-selected: #ffffff;
     --shadow-segment-selected: 0 1px 2px rgb(0 0 0 / 12%);
     --color-switch-off: rgb(0 0 0 / 14%);
