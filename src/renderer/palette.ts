@@ -129,7 +129,7 @@ function setupPalette(): void {
   const list = document.querySelector<HTMLElement>('.palette__results')
   if (!root || !panel || !input || !list) throw new Error('Éléments de la palette introuvables')
 
-  let tabsState: TabsState = { tabs: [], activeTabId: null }
+  let tabsState: TabsState = { tabs: [], activeTabId: null, closedTabs: [] }
   let frameState: FrameState | null = null
   let settingsState: Settings | null = null
   let mode: PaletteMode = 'search'
@@ -270,6 +270,10 @@ function setupPalette(): void {
         break
       case 'tab':
         commands.run('tab.activate', action.tabId)
+        break
+      // Un onglet fermé revient toujours dans un onglet à lui.
+      case 'closedTab':
+        commands.run('tab.reopenClosed', action.tabId)
         break
       case 'url':
         if (inNewTab || mode === 'newTab') commands.run('tab.new', action.url)
