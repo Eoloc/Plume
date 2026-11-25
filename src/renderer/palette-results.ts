@@ -82,6 +82,8 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'tab.next': '',
   'tab.previous': '',
   'tab.move': '',
+  // Punaise.
+  'tab.togglePin': '',
   'tab.openLink': '',
   'navigation.go': '',
   'navigation.back': '',
@@ -257,6 +259,9 @@ function isAvailable(
       )
     case 'zoom.reset':
       return active !== undefined && active.url !== '' && active.zoom !== DEFAULT_ZOOM
+    // Seule une page web s'épingle ; un onglet épinglé se désépingle toujours.
+    case 'tab.togglePin':
+      return active !== undefined && (active.isPinned || isWebUrl(active.url))
     case 'bookmark.toggle':
       return active !== undefined && isWebUrl(active.url)
     case 'bookmark.rename':

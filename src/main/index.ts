@@ -11,7 +11,7 @@ import { attachFindBar, registerFindBar } from './find-bar'
 import { loadInterfacePage } from './interface-page'
 import { registerInterface } from './ipc-guard'
 import { attachPalette, registerPalette } from './palette'
-import { loadSession, watchSession } from './session-store'
+import { loadSession, pinnedTabsOnly, watchSession } from './session-store'
 import { getSettings, setupSettings } from './settings'
 import { setupHistory } from './history'
 import { attachPanels, registerPanels } from './panels'
@@ -84,9 +84,10 @@ function createWindow(): void {
   const panels = attachPanels(window)
   for (const webContents of panels.webContents) watchShortcuts(window, webContents)
 
-  // On rouvre les onglets de la dernière session (si le réglage le permet),
-  // puis on enregistre chaque changement.
-  const session = getSettings().restoreSession ? loadSession() : null
+  // On rouvre les onglets de la dernière session (si le réglage le permet ;
+  // sinon, seulement les épinglés), puis on enregistre chaque changement.
+  const saved = loadSession()
+  const session = saved && (getSettings().restoreSession ? saved : pinnedTabsOnly(saved))
   if (session) tabs.restore(session)
   watchSession(window, tabs)
   // Sans onglet à rouvrir (ou si l'onglet actif est vide), la palette attend
