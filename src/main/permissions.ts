@@ -14,6 +14,10 @@
 // « Refuser » y figurent ; « Autoriser une fois » ne vaut que pour la page
 // affichée, jusqu'à ce qu'elle change (lien, rechargement, fermeture) :
 //   { "version": 1, "sites": { "https://meet.jit.si": { "camera": "allow", "microphone": "allow" } } }
+//
+// Dans une fenêtre privée (src/main/private-window.ts), les choix mémorisés
+// s'appliquent, mais aucun nouveau choix n'est enregistré : on y autorise
+// une fois, ou on refuse cette fois.
 
 import { BrowserWindow, ipcMain } from 'electron'
 import { IPC_CHANNELS } from '../shared/ipc'
@@ -31,6 +35,7 @@ import {
   type SitePermissions
 } from '../shared/permissions'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
+import { isPrivateSession } from './private-window'
 import { readSettings, writeSettings } from './settings-file'
 import { getTabManager, type TabManager } from './tabs'
 
@@ -53,6 +58,14 @@ const CHROMIUM_PERMISSIONS: Readonly<Record<string, PermissionKind>> = {
 }
 
 type Decisions = Partial<Record<PermissionKind, PermissionDecision>>
+
+// Réponse retenue dans une fenêtre privée, où rien n'est mémorisé.
+const PRIVATE_ANSWERS: Readonly<Record<PermissionAnswer, PermissionAnswer>> = {
+  once: 'once',
+  always: 'once',
+  deny: 'dismiss',
+  dismiss: 'dismiss'
+}
 
 // Demande d'un site en attente de réponse.
 interface PendingRequest {
@@ -345,7 +358,8 @@ export function pendingPrompt(page: Electron.WebContents): PermissionPromptState
     id: request.id,
     site: formatSite(request.origin),
     kinds: askedKinds(page, request),
-    externalProtocol: request.externalProtocol
+    externalProtocol: request.externalProtocol,
+    isPrivate: isPrivateSession(page.session)
   }
 }
 
@@ -355,7 +369,9 @@ export function onPendingChange(listener: () => void): void {
 }
 
 // Réponse de l'utilisateur à une demande affichée sur une page. Sans effet si
-// la demande n'est plus en attente (la page a changé entre-temps).
+// la demande n'est plus en attente (la page a changé entre-temps). Dans une
+// fenêtre privée, rien n'est mémorisé : « Toujours autoriser » vaut une fois,
+// « Refuser » refuse cette fois.
 export function answerPermissionRequest(
   page: Electron.WebContents,
   id: PermissionRequestId,
@@ -365,7 +381,8 @@ export function answerPermissionRequest(
   const request = state?.pending.find((other) => other.id === id)
   if (!state || !request) return
   const kinds = askedKinds(page, request)
-  switch (answer) {
+  const given = isPrivateSession(page.session) ? PRIVATE_ANSWERS[answer] : answer
+  switch (given) {
     case 'once': {
       const once = state.once.get(request.origin) ?? new Set()
       for (const kind of kinds) once.add(kind)
@@ -375,7 +392,7 @@ export function answerPermissionRequest(
     case 'always':
     case 'deny': {
       const decisions = { ...sites.get(request.origin) }
-      for (const kind of kinds) decisions[kind] = answer === 'always' ? 'allow' : 'deny'
+      for (const kind of kinds) decisions[kind] = given === 'always' ? 'allow' : 'deny'
       sites.set(request.origin, decisions)
       saveSites()
       break

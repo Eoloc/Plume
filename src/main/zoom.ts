@@ -4,12 +4,17 @@
 // (src/main/commands.ts) ; les onglets l'appliquent à chaque nouvelle page
 // (src/main/tabs.ts).
 //
+// Dans une fenêtre privée, un zoom choisi n'est gardé qu'en mémoire, pour sa
+// session, et oublié à la fermeture de la fenêtre ; les zooms mémorisés
+// restent appliqués aux sites qui n'en ont pas changé.
+//
 // Stockage : le fichier zoom.json du dossier de données de Plume
 // (%APPDATA%\plume sous Windows). Seuls les sites qui ne sont pas à 100 % y figurent :
 //   { "version": 1, "sites": { "fr.wikipedia.org": 125, "file:///C:/notes.html": 150 } }
 
 import { MAX_ADDRESS_LENGTH } from '../shared/ipc'
 import { DEFAULT_ZOOM, isZoomLevel } from '../shared/zoom'
+import { isPrivateSession } from './private-window'
 import { readSettings, writeSettings } from './settings-file'
 
 const ZOOM_FILE = 'zoom.json'
@@ -22,6 +27,9 @@ const VIEW_SOURCE = 'view-source:'
 // local, page interne comme about:blank) est son propre site, désigné par son
 // adresse complète.
 let sites = new Map<string, number>()
+// Zooms choisis dans chaque fenêtre privée, par session : ils priment sur
+// ceux de `sites`. Un site revenu à 100 % y figure aussi.
+const privateSites = new WeakMap<Electron.Session, Map<string, number>>()
 
 // Site d'une page : son domaine, sinon son adresse sans l'ancre (#section).
 // Comme dans Chromium, le code source d'une page (view-source:https://…)
@@ -54,22 +62,36 @@ function loadSites(): Map<string, number> {
   )
 }
 
-// Zoom auquel afficher une page : celui mémorisé pour son site, sinon 100 %.
-// null si la page n'a pas de site (onglet vide) : Plume ne touche pas à son zoom.
-export function siteZoom(url: string): number | null {
+// Zoom auquel afficher une page de la session donnée : celui choisi pour son
+// site, sinon 100 %. null si la page n'a pas de site (onglet vide) : Plume ne
+// touche pas à son zoom.
+export function siteZoom(url: string, webSession: Electron.Session): number | null {
   const site = siteOf(url)
-  return site === null ? null : (sites.get(site) ?? DEFAULT_ZOOM)
+  if (site === null) return null
+  return privateSites.get(webSession)?.get(site) ?? sites.get(site) ?? DEFAULT_ZOOM
 }
 
-// Mémorise le zoom du site d'une page ; revenir à 100 % l'oublie. Renvoie
-// faux si la page n'a pas de site : elle ne se zoome pas.
-export function setSiteZoom(url: string, zoom: number): boolean {
+// Retient le zoom du site d'une page ; revenir à 100 % l'oublie. Dans une
+// fenêtre privée, il n'est retenu qu'en mémoire. Renvoie faux si la page n'a
+// pas de site : elle ne se zoome pas.
+export function setSiteZoom(url: string, zoom: number, webSession: Electron.Session): boolean {
   const site = siteOf(url)
   if (!site || !isZoomLevel(zoom)) return false
+  if (isPrivateSession(webSession)) {
+    const zooms = privateSites.get(webSession) ?? new Map<string, number>()
+    zooms.set(site, zoom)
+    privateSites.set(webSession, zooms)
+    return true
+  }
   if (zoom === DEFAULT_ZOOM) sites.delete(site)
   else sites.set(site, zoom)
   writeSettings(ZOOM_FILE, { version: ZOOM_VERSION, sites: Object.fromEntries(sites) }, true)
   return true
+}
+
+// Fenêtre privée fermée : ses zooms sont oubliés.
+export function forgetPrivateZoom(privateSession: Electron.Session): void {
+  privateSites.delete(privateSession)
 }
 
 // À appeler une seule fois au démarrage, avant d'ouvrir les onglets.

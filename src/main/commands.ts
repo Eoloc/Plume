@@ -3,6 +3,10 @@
 // - par son raccourci clavier, intercepté ici avant d'atteindre la page ou
 //   l'interface (ou par Ctrl+molette sur une page, pour le zoom) ;
 // - depuis l'interface, par IPC (boutons, palette).
+//
+// Une commande agit dans la fenêtre d'où elle part : dans une fenêtre privée,
+// le zoom n'est retenu qu'en mémoire et les téléchargements sont ceux de la
+// fenêtre (src/main/private-window.ts).
 
 import { BrowserWindow, ipcMain, Menu } from 'electron'
 import { MAX_BOOKMARK_TITLE_LENGTH, type BookmarkId } from '../shared/bookmarks'
@@ -181,15 +185,20 @@ function targetBookmark(tabs: TabManager, id: BookmarkId | undefined): BookmarkI
 
 // Zoome la page de l'onglet actif d'un palier (direction 1 ou -1), ou la
 // remet à 100 % (0). Le zoom est mémorisé pour son site : tous les onglets
-// ouverts sur ce site le prennent, dans toutes les fenêtres.
+// ouverts sur ce site le prennent, dans toutes les fenêtres (dans une fenêtre
+// privée, seulement dans celle-ci).
 function zoomActivePage(tabs: TabManager, direction: 1 | -1 | 0): void {
   const page = tabs.getActiveTab()?.hasPage ? tabs.getActivePage() : null
   const zoom = tabs.getTabState()?.zoom
   if (!page || zoom === undefined) return
   const next = direction === 0 ? DEFAULT_ZOOM : nextZoom(zoom, direction)
-  if (next === zoom || !setSiteZoom(page.getURL(), next)) return
+  if (next === zoom || !setSiteZoom(page.getURL(), next, page.session)) return
   for (const window of BrowserWindow.getAllWindows()) getTabManager(window)?.applySiteZoom()
 }
+
+// Ouvre une nouvelle fenêtre privée : fournie au démarrage par
+// src/main/index.ts, qui crée les fenêtres (registerCommands).
+let openPrivateWindow: () => void = () => undefined
 
 // Rend un argument facultatif : undefined est aussi accepté.
 function optional<T>(isValid: (arg: unknown) => arg is T) {
@@ -257,6 +266,12 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isWebAddress,
     run: ({ tabs }, url) => {
       tabs.create({ url, activate: false, openerId: tabs.getActiveTab()?.id ?? null })
+    }
+  },
+  'window.newPrivate': {
+    isValidArg: isNothing,
+    run: () => {
+      openPrivateWindow()
     }
   },
   'navigation.go': {
@@ -610,8 +625,9 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       ]).popup({ window })
     }
   },
-  // Les téléchargements sont communs à toutes les fenêtres. La page des
-  // téléchargements relit à son ouverture quels fichiers sont toujours là.
+  // Les téléchargements sont communs aux fenêtres normales ; une fenêtre
+  // privée n'a que les siens. La page des téléchargements relit à son
+  // ouverture quels fichiers sont toujours là.
   'download.list': {
     isValidArg: isNothing,
     run: ({ palette, panels }) => {
@@ -622,44 +638,44 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   },
   'download.open': {
     isValidArg: optional(isDownloadId),
-    run: (_context, id) => {
-      runDownloadAction('open', id)
+    run: ({ window }, id) => {
+      runDownloadAction(window, 'open', id)
     }
   },
   'download.showInFolder': {
     isValidArg: optional(isDownloadId),
-    run: (_context, id) => {
-      runDownloadAction('showInFolder', id)
+    run: ({ window }, id) => {
+      runDownloadAction(window, 'showInFolder', id)
     }
   },
   'download.pause': {
     isValidArg: optional(isDownloadId),
-    run: (_context, id) => {
-      runDownloadAction('pause', id)
+    run: ({ window }, id) => {
+      runDownloadAction(window, 'pause', id)
     }
   },
   'download.resume': {
     isValidArg: optional(isDownloadId),
-    run: (_context, id) => {
-      runDownloadAction('resume', id)
+    run: ({ window }, id) => {
+      runDownloadAction(window, 'resume', id)
     }
   },
   'download.cancel': {
     isValidArg: optional(isDownloadId),
-    run: (_context, id) => {
-      runDownloadAction('cancel', id)
+    run: ({ window }, id) => {
+      runDownloadAction(window, 'cancel', id)
     }
   },
   'download.remove': {
     isValidArg: isDownloadId,
-    run: (_context, id) => {
-      removeDownload(id)
+    run: ({ window }, id) => {
+      removeDownload(window, id)
     }
   },
   'download.clearList': {
     isValidArg: isNothing,
-    run: () => {
-      clearDownloads()
+    run: ({ window }) => {
+      clearDownloads(window)
     }
   },
   'download.openFolder': {
@@ -857,8 +873,10 @@ export function watchZoomWheel(
   })
 }
 
-// À appeler une seule fois au démarrage : le canal est commun à toutes les fenêtres.
-export function registerCommands(): void {
+// À appeler une seule fois au démarrage : le canal est commun à toutes les
+// fenêtres. onNewPrivateWindow ouvre une fenêtre privée.
+export function registerCommands(onNewPrivateWindow: () => void): void {
+  openPrivateWindow = onNewPrivateWindow
   ipcMain.on(IPC_CHANNELS.commandsRun, (event, id: unknown, arg: unknown) => {
     const window = windowFromEvent(event)
     if (window && isCommandId(id)) runCommand(window, id, arg)

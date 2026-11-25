@@ -57,7 +57,8 @@
       <!-- Domaine de la page : un clic ouvre la palette (Ctrl+L), qui sert de barre
            d'adresse. À droite, la caméra ou le micro quand la page les utilise (un
            clic ouvre ses autorisations), puis le zoom de la page, seulement quand il
-           n'est pas à 100 % : un clic revient à la taille réelle (Ctrl+0). -->
+           n'est pas à 100 % : un clic revient à la taille réelle (Ctrl+0). Tout au
+           bout, dans une fenêtre privée seulement, l'icône de la navigation privée. -->
       <div class="address">
         <button class="address__open" type="button">
           <span class="address__icon" aria-hidden="true"></span>
@@ -65,6 +66,12 @@
         </button>
         <button class="address__media" type="button" hidden></button>
         <button class="address__zoom" type="button" hidden></button>
+        <span
+          class="address__private"
+          role="img"
+          aria-label="Navigation privée"
+          title="Navigation privée&#10;Ni historique ni onglets gardés ; cookies, cache et données des sites effacés à la fermeture de la fenêtre"
+        ></span>
       </div>
       <!-- Favoris, remplis par favorites.ts, et onglets épinglés, remplis par tab-bar.ts. -->
       <div class="bar__favorites" role="group" aria-label="Favoris"></div>

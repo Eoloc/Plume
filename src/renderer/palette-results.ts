@@ -85,6 +85,8 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   // Punaise.
   'tab.togglePin': '',
   'tab.openLink': '',
+  // Œil barré : la navigation privée.
+  'window.newPrivate': '',
   'navigation.go': '',
   'navigation.back': '',
   'navigation.forward': '',
