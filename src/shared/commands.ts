@@ -26,8 +26,11 @@ export interface CommandArgs {
   'tab.activate': TabId
   'tab.next': undefined
   'tab.previous': undefined
-  // Onglet à déplacer et sa nouvelle position dans la liste (0 : en haut).
-  'tab.move': { id: TabId; index: number }
+  // Onglet à déplacer, la zone où il va (pinned : les onglets épinglés, sinon
+  // les autres) et sa nouvelle position dans cette zone (0 : en haut).
+  'tab.move': { id: TabId; index: number; pinned: boolean }
+  // Onglet à épingler, ou à désépingler s'il l'est déjà ; par défaut, l'onglet actif.
+  'tab.togglePin': TabId | undefined
   // Lien à ouvrir dans un nouvel onglet en arrière-plan, juste après l'onglet
   // actif, comme un Ctrl+clic (menu du clic droit).
   'tab.openLink': string
@@ -238,6 +241,13 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['réordonner', 'glisser', 'ranger', 'tab'],
     shortcuts: [],
     hiddenInPalette: true
+  },
+  // Comme dans Arc : l'onglet épinglé passe en haut de la barre, survit au
+  // redémarrage et n'est pas fermé par Ctrl+W.
+  'tab.togglePin': {
+    label: "Épingler / Désépingler l'onglet",
+    keywords: ['épingle', 'fixer', 'garder', 'retirer', 'tab'],
+    shortcuts: []
   },
   'tab.openLink': {
     label: 'Ouvrir le lien dans un nouvel onglet',
