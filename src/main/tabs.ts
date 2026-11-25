@@ -10,6 +10,9 @@
 // (src/main/bookmarks.ts). Chaque page s'affiche au zoom mémorisé pour son
 // site (src/main/zoom.ts). Les onglets fermés sont gardés, avec leur
 // historique, pour pouvoir les rouvrir (Ctrl+Maj+T).
+//
+// Les onglets épinglés restent en tête de la liste, dans leur propre zone de
+// la barre. Ils ne se ferment pas : Ctrl+W les ramène à leur page d'origine.
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
 import { APP_NAME } from '../shared/app'
@@ -51,13 +54,16 @@ interface Tab {
   // Historique rouvert depuis la session précédente, en attente : la page n'est
   // chargée qu'au premier affichage de l'onglet. null ensuite.
   pendingHistory: SavedHistory | null
+  // Onglet épinglé : l'adresse de la page où il a été épinglé, où Ctrl+W le
+  // ramène. null pour un onglet qui n'est pas épinglé.
+  pinnedUrl: string | null
 }
 
 // Onglet fermé, de quoi le rouvrir tel qu'il était.
 interface ClosedTab {
   // Identifiant qu'avait l'onglet ; l'onglet rouvert en reçoit un nouveau.
   id: TabId
-  // Position de l'onglet dans la liste au moment de sa fermeture.
+  // Position de l'onglet parmi les onglets non épinglés au moment de sa fermeture.
   index: number
   history: SavedHistory
   favicon: string | null
@@ -153,7 +159,11 @@ export class TabManager {
   // Onglets à enregistrer pour les rouvrir au prochain démarrage.
   getSession(): SavedSession {
     return {
-      tabs: this.tabs.map((tab) => ({ history: getHistory(tab), favicon: tab.favicon })),
+      tabs: this.tabs.map((tab) => ({
+        history: getHistory(tab),
+        favicon: tab.favicon,
+        pinnedUrl: tab.pinnedUrl
+      })),
       activeIndex: Math.max(
         0,
         this.tabs.findIndex((tab) => tab.id === this.activeTabId)
@@ -171,8 +181,11 @@ export class TabManager {
       tab.hasPage = saved.history !== null
       tab.pendingHistory = saved.history
       tab.favicon = saved.favicon
+      tab.pinnedUrl = saved.pinnedUrl
       return tab
     })
+    // Les épinglés passent en tête, dans leur ordre (le tri garde l'ordre des égaux).
+    this.tabs.sort((a, b) => Number(isPinned(b)) - Number(isPinned(a)))
     const active = restored[session.activeIndex] ?? restored[0]
     if (active) this.activate(active.id)
   }
@@ -212,13 +225,16 @@ export class TabManager {
       hasShownPage: false,
       favicon: null,
       openerId,
-      pendingHistory: null
+      pendingHistory: null,
+      pinnedUrl: null
     }
     // Un onglet ouvert par un lien se place juste après celui qui l'a ouvert,
+    // ou en tête des onglets non épinglés s'il vient d'un onglet épinglé ;
     // les autres à la fin.
-    const openerIndex = this.tabs.findIndex((other) => other.id === openerId)
-    if (openerIndex === -1) this.tabs.push(tab)
-    else this.tabs.splice(openerIndex + 1, 0, tab)
+    const opener = this.tabs.find((other) => other.id === openerId)
+    if (!opener) this.tabs.push(tab)
+    else if (isPinned(opener)) this.tabs.splice(this.pinnedCount(), 0, tab)
+    else this.tabs.splice(this.tabs.indexOf(opener) + 1, 0, tab)
 
     this.watch(tab)
     if (url) this.load(tab, url)
@@ -228,11 +244,17 @@ export class TabManager {
   }
 
   // remember : faux pour un onglet qu'il n'y aurait pas de sens à rouvrir.
+  // Un onglet épinglé n'est pas fermé : il revient à sa page d'origine,
+  // comme dans Arc. Pour le fermer, on le désépingle d'abord.
   close(id: TabId, remember = true): void {
     const index = this.tabs.findIndex((tab) => tab.id === id)
     const tab = this.tabs[index]
     if (!tab) return
-    if (remember) this.rememberClosed(tab, index)
+    if (tab.pinnedUrl !== null) {
+      if (getTabState(tab).url !== tab.pinnedUrl) this.load(tab, tab.pinnedUrl)
+      return
+    }
+    if (remember) this.rememberClosed(tab, index - this.pinnedCount())
 
     if (tab.id === this.activeTabId) {
       // On revient à l'onglet d'origine s'il existe encore, sinon à l'onglet
@@ -277,7 +299,9 @@ export class TabManager {
   // affiché une page reste ouvert.
   closeIfDownloadOnly(webContents: Electron.WebContents): void {
     const tab = this.tabs.find((other) => other.view.webContents === webContents)
-    if (tab?.hasPage && !tab.hasShownPage && !tab.pendingHistory) this.close(tab.id, false)
+    if (tab?.hasPage && !tab.hasShownPage && !tab.pendingHistory && !isPinned(tab)) {
+      this.close(tab.id, false)
+    }
   }
 
   // Rouvre un onglet fermé (par défaut, le dernier) à la place qu'il occupait,
@@ -298,7 +322,7 @@ export class TabManager {
     tab.favicon = closed.favicon
     // Les onglets fermés après lui ne sont pas encore revenus : sa position
     // d'origine est la bonne, sauf si la liste a raccourci depuis.
-    this.move(tab.id, closed.index)
+    this.move(tab.id, closed.index, false)
     this.activate(tab.id)
   }
 
@@ -343,18 +367,35 @@ export class TabManager {
     if (next) this.activate(next.id)
   }
 
-  // Déplace un onglet à la position `index` de la liste (0 : en haut), par
+  // Déplace un onglet dans la zone des épinglés (pinned vrai) ou dans celle
+  // des autres onglets, à la position `index` de cette zone (0 : en haut), par
   // exemple après un glisser-déposer. Une position au-delà de la fin place
-  // l'onglet en dernier. L'onglet actif ne change pas.
-  move(id: TabId, index: number): void {
-    const from = this.tabs.findIndex((tab) => tab.id === id)
-    const tab = this.tabs[from]
+  // l'onglet en dernier. L'onglet actif ne change pas. Épingler un onglet
+  // retient sa page comme page d'origine ; seule une page web s'épingle.
+  move(id: TabId, index: number, pinned: boolean): void {
+    const tab = this.tabs.find((other) => other.id === id)
     if (!tab) return
-    this.tabs.splice(from, 1)
-    this.tabs.splice(Math.min(index, this.tabs.length), 0, tab)
-    // Même si l'ordre n'a pas changé, l'interface reçoit l'état : c'est à sa
+    // Même si rien ne change, l'interface reçoit l'état : c'est à sa
     // réception qu'elle range l'onglet déposé.
     this.scheduleNotify()
+    if (pinned !== isPinned(tab)) {
+      const { url } = getTabState(tab)
+      if (pinned && !isWebUrl(url)) return
+      tab.pinnedUrl = pinned ? url : null
+    }
+    this.tabs.splice(this.tabs.indexOf(tab), 1)
+    const pinnedCount = this.pinnedCount()
+    const [start, end] = pinned ? [0, pinnedCount] : [pinnedCount, this.tabs.length]
+    this.tabs.splice(start + Math.min(index, end - start), 0, tab)
+  }
+
+  // Épingle un onglet (en dernier des épinglés) ou le désépingle (en tête des
+  // autres onglets, juste sous la zone des épinglés).
+  togglePin(id: TabId): void {
+    const tab = this.tabs.find((other) => other.id === id)
+    if (!tab) return
+    if (isPinned(tab)) this.move(id, 0, false)
+    else this.move(id, this.tabs.length, true)
   }
 
   // Le zoom d'un site vient de changer : chaque page chargée reprend celui de
@@ -484,6 +525,10 @@ export class TabManager {
     if (this.closedTabs.length > MAX_CLOSED_TABS) this.closedTabs.shift()
   }
 
+  private pinnedCount(): number {
+    return this.tabs.filter(isPinned).length
+  }
+
   // Envoie l'état aux interfaces. Une page déclenche souvent plusieurs événements
   // d'affilée (début de chargement, navigation, titre…) : on les regroupe en un
   // seul message, envoyé juste après.
@@ -513,7 +558,8 @@ function getTabState(tab: Tab): TabState {
       isLoading: false,
       canGoBack: pending.index > 0,
       canGoForward: pending.index < pending.entries.length - 1,
-      zoom: siteZoom(entry.url) ?? DEFAULT_ZOOM
+      zoom: siteZoom(entry.url) ?? DEFAULT_ZOOM,
+      isPinned: isPinned(tab)
     }
   }
 
@@ -527,8 +573,13 @@ function getTabState(tab: Tab): TabState {
     isLoading: webContents.isLoading(),
     canGoBack: webContents.navigationHistory.canGoBack(),
     canGoForward: webContents.navigationHistory.canGoForward(),
-    zoom: zoomOf(webContents)
+    zoom: zoomOf(webContents),
+    isPinned: isPinned(tab)
   }
+}
+
+function isPinned(tab: Tab): boolean {
+  return tab.pinnedUrl !== null
 }
 
 function getClosedTabState(closed: ClosedTab): ClosedTabState {

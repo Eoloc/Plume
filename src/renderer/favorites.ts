@@ -13,6 +13,7 @@
 import { formatAddress } from '../shared/address'
 import { bookmarkName, type Bookmark, type BookmarkId } from '../shared/bookmarks'
 import type { TabId, TabsState } from '../shared/ipc'
+import { pinnedZoneStart } from './tab-bar'
 import { listAxis, type TabDropTarget } from './tab-drag'
 
 // Distance (px) à parcourir, bouton enfoncé, avant que le glissement commence :
@@ -321,8 +322,8 @@ export function setupFavorites(bar: HTMLElement): Favorites {
     commands.run('bookmark.menu', idOf(item))
   })
 
-  // Onglet glissé jusqu'aux favoris : tout ce qui précède la liste des
-  // onglets (la grille, et au-dessus) sert de cible. Le favori est inséré
+  // Onglet glissé jusqu'aux favoris : tout ce qui précède l'espace des onglets
+  // épinglés (la grille, et au-dessus) sert de cible. Le favori est inséré
   // avant ou après celui dont la souris est la plus proche, ce qu'indique un
   // trait ; une grille vide le reçoit en premier.
   const markDrop = (element: HTMLElement | null, side: 'before' | 'after'): void => {
@@ -336,9 +337,10 @@ export function setupFavorites(bar: HTMLElement): Favorites {
 
   let dropIndex = 0
   const dropTarget: TabDropTarget = {
+    // La copie de l'onglet prend la forme d'une tuile de favori (son icône seule).
+    ghostClass: 'tab-ghost--tile',
     hover: (x, y) => {
-      const list = tabList.getBoundingClientRect()
-      const isOver = listAxis(tabList) === 'x' ? x < list.left : y < list.top
+      const isOver = (listAxis(tabList) === 'x' ? x : y) < pinnedZoneStart(bar)
       if (!isOver) {
         dropTarget.leave()
         return false
@@ -354,9 +356,11 @@ export function setupFavorites(bar: HTMLElement): Favorites {
     leave: () => {
       markDrop(null, 'before')
     },
+    // L'onglet reste à sa place : sa copie s'efface là où le favori apparaît.
     drop: (tabId: TabId) => {
       dropTarget.leave()
       commands.run('bookmark.add', { tabId, index: dropIndex })
+      return false
     }
   }
 

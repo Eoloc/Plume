@@ -1,5 +1,6 @@
 /* Onglets de la barre : en liste verticale dans la barre latérale, en ligne
-   dans la barre horizontale. */
+   dans la barre horizontale. Les onglets épinglés ont leur zone au-dessus du
+   séparateur (.bar__pinned). */
 
 /* Bouton « Nouvel onglet » et onglets partagent la même forme. */
 .bar__new-tab,
@@ -91,6 +92,7 @@
 }
 
 .tab {
+  position: relative;
   cursor: default;
   -webkit-app-region: no-drag;
   /* Les déplacements (glisser-déposer, réordonnancement) passent par transform. */
@@ -101,10 +103,51 @@
   animation: tab-enter var(--duration-normal) var(--ease-standard);
 }
 
+/* L'animation d'apparition ne joue qu'une fois (tab-bar.ts). */
+.tab.is-entered {
+  animation: none;
+}
+
 :root[data-orientation='horizontal'] .tab {
   flex: 0 1 var(--tab-max-width);
   min-width: var(--tab-min-width);
   height: var(--control-size);
+}
+
+/* Onglets épinglés : sans bouton fermer, puisqu'ils ne se ferment pas
+   (Ctrl+W les ramène à leur page d'origine). Dans la barre latérale, une
+   colonne d'onglets, icône et titre raccourci ; dans la barre horizontale,
+   une rangée d'icônes seules. */
+.bar__pinned {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: var(--tab-gap);
+}
+
+:root[data-orientation='horizontal'] .bar__pinned {
+  flex-direction: row;
+  align-items: center;
+}
+
+.bar__pinned .tab {
+  padding-right: var(--space-2);
+}
+
+.bar__pinned .tab__close {
+  display: none;
+}
+
+:root[data-orientation='horizontal'] .bar__pinned .tab {
+  flex: none;
+  justify-content: center;
+  width: var(--control-size);
+  min-width: 0;
+  padding: 0;
+}
+
+:root[data-orientation='horizontal'] .bar__pinned .tab__title {
+  display: none;
 }
 
 .tab:hover {
@@ -125,9 +168,9 @@
   transition: box-shadow var(--duration-fast) var(--ease-standard);
 }
 
-/* Onglet glissé jusqu'aux favoris : il attend estompé à sa place, pendant
-   qu'une copie flottante (tab-drag.ts), en forme de tuile de favori, suit la
-   souris. */
+/* Onglet glissé hors de sa zone (vers les favoris, ou d'une zone d'onglets
+   à l'autre) : il attend estompé à sa place, pendant qu'une copie flottante
+   (tab-drag.ts), dans la forme de ce qu'il va devenir, suit la souris. */
 .tab.is-over-target {
   opacity: var(--opacity-disabled);
 }
@@ -137,11 +180,6 @@
   z-index: 2;
   top: 0;
   left: 0;
-  justify-content: center;
-  width: var(--favorite-min-width);
-  min-width: 0;
-  height: var(--favorite-height);
-  padding: 0;
   background: var(--color-ghost-bg);
   box-shadow: var(--shadow-tab-dragging);
   pointer-events: none;
@@ -150,23 +188,95 @@
 }
 
 :root[data-orientation='horizontal'] .tab.tab-ghost {
-  width: var(--control-size);
   min-width: 0;
-  height: var(--control-size);
 }
 
-.tab-ghost .tab__title,
 .tab-ghost .tab__close {
   display: none;
 }
 
+/* Vers les favoris : une tuile de favori. Vers les épinglés de la barre
+   horizontale : une icône. */
+.tab.tab-ghost--tile,
+:root[data-orientation='horizontal'] .tab.tab-ghost--pinned {
+  justify-content: center;
+  padding: 0;
+}
+
+.tab.tab-ghost--tile {
+  width: var(--favorite-min-width);
+  height: var(--favorite-height);
+}
+
+:root[data-orientation='horizontal'] .tab.tab-ghost--tile,
+:root[data-orientation='horizontal'] .tab.tab-ghost--pinned {
+  width: var(--control-size);
+  height: var(--control-size);
+}
+
+.tab-ghost--tile .tab__title,
+:root[data-orientation='horizontal'] .tab-ghost--pinned .tab__title {
+  display: none;
+}
+
+/* Vers l'autre zone de la barre latérale : un onglet de toute sa largeur. */
+.tab.tab-ghost--pinned,
+.tab.tab-ghost--tab {
+  width: calc(var(--sidebar-width) - 2 * var(--content-inset));
+}
+
+:root[data-orientation='horizontal'] .tab.tab-ghost--tab {
+  width: var(--tab-max-width);
+}
+
 /* Pendant le glissement, les onglets survolés ne réagissent pas. */
-.tab-list.is-dragging .tab:not(.is-active, .is-dragging):hover {
+:is(.tab-list, .bar__pinned).is-dragging .tab:not(.is-active, .is-dragging):hover {
   background: transparent;
 }
 
 .tab-list.is-dragging .tab:not(.is-active, .is-dragging):hover .tab__close {
   opacity: 0;
+}
+
+/* Onglet glissé d'une zone à l'autre : un trait, au bord de l'onglet le plus
+   proche, montre où il sera placé. Il est dessiné à l'intérieur de l'onglet :
+   la liste, qui défile, couperait ce qui dépasse. */
+.tab::after {
+  position: absolute;
+  top: 0;
+  right: var(--space-2);
+  left: var(--space-2);
+  height: var(--drop-indicator-width);
+  border-radius: var(--drop-indicator-width);
+  background: var(--color-drop-indicator);
+  opacity: 0;
+  content: '';
+  pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.tab.is-drop-after::after {
+  top: auto;
+  bottom: 0;
+}
+
+:root[data-orientation='horizontal'] .tab::after {
+  top: var(--space-1);
+  right: auto;
+  bottom: var(--space-1);
+  left: 0;
+  width: var(--drop-indicator-width);
+  height: auto;
+}
+
+:root[data-orientation='horizontal'] .tab.is-drop-after::after {
+  right: 0;
+  left: auto;
+}
+
+.tab.is-drop-before::after,
+.tab.is-drop-after::after {
+  opacity: 1;
 }
 
 /* Icône : favicon du site, icône par défaut ou indicateur de chargement. */

@@ -2,7 +2,8 @@
 // navigation), leur ordre et l'onglet actif sont enregistrés dans le fichier
 // session.json du dossier de données de Plume (%APPDATA%\plume sous Windows),
 // puis rouverts au démarrage suivant, si le réglage « Restaurer la session »
-// est activé (src/main/index.ts).
+// est activé (src/main/index.ts). Les onglets épinglés, eux, sont toujours
+// rouverts : sans restauration, sur leur page d'origine.
 //
 // Le fichier est réécrit peu après chaque changement des onglets, et une
 // dernière fois à la fermeture de la fenêtre : même après un plantage, la
@@ -40,6 +41,8 @@ export interface SavedTab {
   // null pour un onglet vide (aucune page ouverte).
   history: SavedHistory | null
   favicon: string | null
+  // Page d'origine d'un onglet épinglé, null pour un onglet qui ne l'est pas.
+  pinnedUrl: string | null
 }
 
 export interface SavedSession {
@@ -61,6 +64,18 @@ export function loadSession(): SavedSession | null {
   } catch {
     return null
   }
+}
+
+// Ne garde d'une session que ses onglets épinglés, chacun sur sa page
+// d'origine (titre et icône enregistrés en attendant qu'elle se charge) ;
+// null s'il n'y en a pas.
+export function pinnedTabsOnly(session: SavedSession): SavedSession | null {
+  const tabs = session.tabs.flatMap(({ history, favicon, pinnedUrl }) => {
+    if (pinnedUrl === null) return []
+    const title = history?.entries.find(({ url }) => url === pinnedUrl)?.title ?? ''
+    return [{ history: { entries: [{ url: pinnedUrl, title }], index: 0 }, favicon, pinnedUrl }]
+  })
+  return tabs.length > 0 ? { tabs, activeIndex: 0 } : null
 }
 
 // Enregistre la session des onglets d'une fenêtre à chaque changement.
@@ -115,13 +130,16 @@ function parseSession(data: unknown): SavedSession | null {
   return { tabs: savedTabs, activeIndex: Math.min(activeIndex, savedTabs.length - 1) }
 }
 
+// pinnedUrl est absent des sessions enregistrées avant les onglets épinglés :
+// ces onglets ne sont pas épinglés. Seul un onglet avec une page s'épingle.
 function parseTab(data: unknown): SavedTab | null {
   if (!isRecord(data)) return null
-  const { history, favicon } = data
+  const { history, favicon, pinnedUrl = null } = data
   if (favicon !== null && !(typeof favicon === 'string' && isFaviconUrl(favicon))) return null
-  if (history === null) return { history: null, favicon: null }
+  if (pinnedUrl !== null && !(typeof pinnedUrl === 'string' && isWebUrl(pinnedUrl))) return null
+  if (history === null) return { history: null, favicon: null, pinnedUrl: null }
   const savedHistory = parseHistory(history)
-  return savedHistory ? { history: savedHistory, favicon } : null
+  return savedHistory ? { history: savedHistory, favicon, pinnedUrl } : null
 }
 
 function parseHistory(data: unknown): SavedHistory | null {

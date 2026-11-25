@@ -89,10 +89,9 @@
   display: contents;
 }
 
-/* Emplacements des favoris (favorites.css) et des onglets épinglés (T21) :
-   rien ne s'affiche tant qu'ils sont vides. */
-.bar__favorites,
-.bar__pinned {
+/* Emplacements des favoris (favorites.css) et des onglets épinglés
+   (tab-bar.css) : rien ne s'affiche tant qu'ils sont vides. */
+.bar__favorites {
   display: flex;
   flex-shrink: 0;
   flex-wrap: wrap;
@@ -104,9 +103,18 @@
   display: none;
 }
 
+/* Le séparateur glisse quand la zone des épinglés apparaît ou disparaît
+   (tab-bar.ts) ; il se marque quand un onglet peut être déposé dans une zone vide. */
 .bar__separator {
   flex-shrink: 0;
   background: var(--color-separator);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-normal) var(--ease-out);
+}
+
+.bar__separator.is-drop-target {
+  background: var(--color-drop-indicator);
 }
 
 :root[data-orientation='vertical'] .bar__separator {
