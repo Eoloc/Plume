@@ -86,6 +86,11 @@ function isWidth(arg: unknown): arg is number {
   return typeof arg === 'number' && Number.isFinite(arg)
 }
 
+// Une part de largeur entre 0 et 1 ; la vue partagée la ramène ensuite entre ses limites.
+function isRatio(arg: unknown): arg is number {
+  return typeof arg === 'number' && arg >= 0 && arg <= 1
+}
+
 function isAddress(arg: unknown): arg is string {
   return typeof arg === 'string' && arg.length <= MAX_ADDRESS_LENGTH
 }
@@ -266,6 +271,43 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isWebAddress,
     run: ({ tabs }, url) => {
       tabs.create({ url, activate: false, openerId: tabs.getActiveTab()?.id ?? null })
+    }
+  },
+  // Vue partagée : l'onglet à afficher à côté se choisit dans la palette.
+  'split.with': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('splitWith')
+    }
+  },
+  'split.open': {
+    isValidArg: isTabId,
+    run: ({ tabs }, id) => {
+      tabs.openSplit(id)
+    }
+  },
+  'split.close': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      tabs.closeSplit()
+    }
+  },
+  'split.focusLeft': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      tabs.focusSplitSide(0)
+    }
+  },
+  'split.focusRight': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      tabs.focusSplitSide(1)
+    }
+  },
+  'split.resize': {
+    isValidArg: isRatio,
+    run: ({ tabs }, ratio) => {
+      tabs.resizeSplit(ratio)
     }
   },
   'window.newPrivate': {
