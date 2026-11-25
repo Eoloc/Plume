@@ -50,6 +50,11 @@ export interface CommandArgs {
   'find.query': string
   // Ferme la barre de recherche de l'onglet actif et retire le surlignage.
   'find.close': undefined
+  // Zoom de la page de l'onglet actif, par paliers (src/shared/zoom.ts), ou
+  // retour à 100 %. Il est mémorisé pour le site de la page.
+  'zoom.in': undefined
+  'zoom.out': undefined
+  'zoom.reset': undefined
   // Ouvre la palette, ou la ferme si elle est déjà ouverte.
   'palette.open': undefined
   // Ouvre la palette avec l'adresse de la page, prête à être modifiée.
@@ -299,6 +304,26 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['rechercher', 'trouver', 'page'],
     shortcuts: [],
     hiddenInPalette: true
+  },
+  // Ctrl+= est la touche « = + » sans Maj ; Ctrl+Plus, le + du pavé numérique ;
+  // Ctrl+Maj+Plus, la même touche « = + » avec Maj. Ctrl+molette passe aussi
+  // par ces commandes (src/main/commands.ts).
+  'zoom.in': {
+    label: 'Zoom avant',
+    keywords: ['zoomer', 'agrandir', 'grossir', 'plus grand', 'taille', 'texte', 'page'],
+    shortcuts: ['Ctrl+=', 'Ctrl+Plus', 'Ctrl+Shift+Plus'],
+    repeatable: true
+  },
+  'zoom.out': {
+    label: 'Zoom arrière',
+    keywords: ['dézoomer', 'réduire', 'rapetisser', 'plus petit', 'taille', 'texte', 'page'],
+    shortcuts: ['Ctrl+-'],
+    repeatable: true
+  },
+  'zoom.reset': {
+    label: 'Taille réelle',
+    keywords: ['zoom', '100 %', 'normal', 'réinitialiser', 'défaut', 'taille', 'page'],
+    shortcuts: ['Ctrl+0']
   },
   'palette.open': {
     label: 'Palette de commandes',
