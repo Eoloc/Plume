@@ -86,6 +86,8 @@ export interface TabState {
   isLoading: boolean
   canGoBack: boolean
   canGoForward: boolean
+  // Zoom de la page, en pourcentage (100 : taille réelle ; src/shared/zoom.ts).
+  zoom: number
 }
 
 // État complet des onglets d'une fenêtre, renvoyé à chaque changement.

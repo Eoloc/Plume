@@ -1,15 +1,17 @@
 // Actions des commandes du registre (src/shared/commands.ts). Une commande se
 // lance de deux façons, qui aboutissent toutes deux à runCommand :
-// - par son raccourci clavier, intercepté ici avant d'atteindre la page ou l'interface ;
+// - par son raccourci clavier, intercepté ici avant d'atteindre la page ou
+//   l'interface (ou par Ctrl+molette sur une page, pour le zoom) ;
 // - depuis l'interface, par IPC (boutons, palette).
 
-import { ipcMain, Menu } from 'electron'
+import { BrowserWindow, ipcMain, Menu } from 'electron'
 import { MAX_BOOKMARK_TITLE_LENGTH, type BookmarkId } from '../shared/bookmarks'
 import { COMMANDS, isCommandId, type CommandArgs, type CommandId } from '../shared/commands'
 import type { DownloadId } from '../shared/downloads'
 import type { HistoryEntryId } from '../shared/history'
 import { IPC_CHANNELS, MAX_ADDRESS_LENGTH, MAX_FIND_TEXT_LENGTH, type TabId } from '../shared/ipc'
 import { isWebUrl, resolveAddress, searchUrl } from '../shared/address'
+import { DEFAULT_ZOOM, nextZoom } from '../shared/zoom'
 import { getBar, type Bar } from './bar'
 import {
   addBookmark,
@@ -38,6 +40,7 @@ import { matchShortcut } from './shortcuts'
 import { setSpaceColor } from './space-color'
 import { getTabManager, type TabManager } from './tabs'
 import { setTheme, toggleTheme } from './theme'
+import { setSiteZoom } from './zoom'
 
 // Ce sur quoi agissent les commandes dans une fenêtre.
 interface CommandContext {
@@ -152,6 +155,18 @@ function targetBookmark(tabs: TabManager, id: BookmarkId | undefined): BookmarkI
   if (id !== undefined) return getBookmark(id)?.id ?? null
   const url = tabs.getTabState()?.url
   return url ? (findBookmark(url)?.id ?? null) : null
+}
+
+// Zoome la page de l'onglet actif d'un palier (direction 1 ou -1), ou la
+// remet à 100 % (0). Le zoom est mémorisé pour son site : tous les onglets
+// ouverts sur ce site le prennent, dans toutes les fenêtres.
+function zoomActivePage(tabs: TabManager, direction: 1 | -1 | 0): void {
+  const page = tabs.getActiveTab()?.hasPage ? tabs.getActivePage() : null
+  const zoom = tabs.getTabState()?.zoom
+  if (!page || zoom === undefined) return
+  const next = direction === 0 ? DEFAULT_ZOOM : nextZoom(zoom, direction)
+  if (next === zoom || !setSiteZoom(page.getURL(), next)) return
+  for (const window of BrowserWindow.getAllWindows()) getTabManager(window)?.applySiteZoom()
 }
 
 // Rend un argument facultatif : undefined est aussi accepté.
@@ -301,6 +316,24 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isNothing,
     run: ({ findBar }) => {
       findBar.close()
+    }
+  },
+  'zoom.in': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      zoomActivePage(tabs, 1)
+    }
+  },
+  'zoom.out': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      zoomActivePage(tabs, -1)
+    }
+  },
+  'zoom.reset': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      zoomActivePage(tabs, 0)
     }
   },
   'palette.open': {
@@ -746,6 +779,18 @@ export function watchShortcuts(
       runCommand(window, id, undefined)
       getPalette(window)?.refocus()
     })
+  })
+}
+
+// Ctrl+molette sur une page : Chromium ne zoome pas tout seul, il le signale
+// (zoom-changed) et la commande de zoom fait le reste, comme au clavier.
+export function watchZoomWheel(
+  window: Electron.BrowserWindow,
+  webContents: Electron.WebContents
+): void {
+  webContents.on('zoom-changed', (_event, direction) => {
+    if (window.isDestroyed()) return
+    runCommand(window, direction === 'in' ? 'zoom.in' : 'zoom.out', undefined)
   })
 }
 

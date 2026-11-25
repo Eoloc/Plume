@@ -54,11 +54,16 @@
           ></button>
         </div>
       </div>
-      <!-- Domaine de la page : un clic ouvre la palette (Ctrl+L), qui sert de barre d'adresse. -->
-      <button class="address" type="button">
-        <span class="address__icon" aria-hidden="true"></span>
-        <span class="address__text"></span>
-      </button>
+      <!-- Domaine de la page : un clic ouvre la palette (Ctrl+L), qui sert de barre
+           d'adresse. À droite, le zoom de la page, seulement quand il n'est pas à
+           100 % : un clic revient à la taille réelle (Ctrl+0). -->
+      <div class="address">
+        <button class="address__open" type="button">
+          <span class="address__icon" aria-hidden="true"></span>
+          <span class="address__text"></span>
+        </button>
+        <button class="address__zoom" type="button" hidden></button>
+      </div>
       <!-- Favoris, remplis par favorites.ts, et emplacement des onglets épinglés (T21). -->
       <div class="bar__favorites" role="group" aria-label="Favoris"></div>
       <div class="bar__pinned" role="group" aria-label="Onglets épinglés"></div>

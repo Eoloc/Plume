@@ -3,7 +3,8 @@
 // afficher dans les infobulles et la palette.
 
 // Touches utilisables dans un raccourci : valeurs de KeyboardEvent.key, lettres
-// en majuscules. On en ajoute ici au besoin.
+// en majuscules. « + » s'écrit Plus, puisqu'il sépare déjà les touches. On en
+// ajoute ici au besoin.
 type ShortcutKey =
   | 'D'
   | 'F'
@@ -25,6 +26,10 @@ type ShortcutKey =
   | 'F3'
   | 'F5'
   | ','
+  | '0'
+  | '='
+  | '-'
+  | 'Plus'
 
 // Les modificateurs sont toujours écrits dans cet ordre : Ctrl, Shift, Alt.
 // Une faute de frappe (« Ctlr+T ») est donc refusée dès la compilation.
@@ -40,8 +45,9 @@ export interface ParsedShortcut {
 
 export function parseShortcut(shortcut: Shortcut): ParsedShortcut {
   const parts = shortcut.split('+')
+  const key = parts.at(-1) ?? ''
   return {
-    key: parts.at(-1) ?? '',
+    key: key === 'Plus' ? '+' : key,
     ctrl: parts.includes('Ctrl'),
     shift: parts.includes('Shift'),
     alt: parts.includes('Alt')
@@ -54,7 +60,8 @@ const DISPLAY_NAMES: Readonly<Record<string, string>> = {
   PageUp: 'Pg Préc',
   PageDown: 'Pg Suiv',
   ArrowLeft: '←',
-  ArrowRight: '→'
+  ArrowRight: '→',
+  Plus: '+'
 }
 
 // « Ctrl+Shift+Tab » devient « Ctrl+Maj+Tab ».
