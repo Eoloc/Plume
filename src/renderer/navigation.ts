@@ -3,9 +3,11 @@
 // de l'onglet actif ; l'état des onglets revient pour mettre l'interface à jour.
 // L'adresse n'est pas un champ de saisie : elle n'affiche que le domaine de la
 // page, et un clic ouvre la palette (comme Ctrl+L), qui sert de barre d'adresse.
+// Une page zoomée affiche son zoom au bout de l'adresse ; un clic la remet à 100 %.
 
 import { formatDomain } from '../shared/address'
 import type { TabsState } from '../shared/ipc'
+import { DEFAULT_ZOOM, formatZoom } from '../shared/zoom'
 import { commandTitle, labelButton } from './commands'
 
 const EMPTY_ADDRESS = 'Rechercher ou saisir une adresse'
@@ -13,17 +15,28 @@ const EMPTY_ADDRESS = 'Rechercher ou saisir une adresse'
 export function setupNavigation(container: HTMLElement): void {
   const { commands, tabs } = window.plume
 
-  const addressButton = container.querySelector<HTMLButtonElement>('.address')
+  const address = container.querySelector<HTMLElement>('.address')
+  const addressButton = container.querySelector<HTMLButtonElement>('.address__open')
   const addressText = container.querySelector<HTMLElement>('.address__text')
+  const zoomButton = container.querySelector<HTMLButtonElement>('.address__zoom')
   const backButton = container.querySelector<HTMLButtonElement>('[data-navigation="back"]')
   const forwardButton = container.querySelector<HTMLButtonElement>('[data-navigation="forward"]')
   const reloadButton = container.querySelector<HTMLButtonElement>('[data-navigation="reload"]')
-  if (!addressButton || !addressText || !backButton || !forwardButton || !reloadButton) {
+  if (
+    !address ||
+    !addressButton ||
+    !addressText ||
+    !zoomButton ||
+    !backButton ||
+    !forwardButton ||
+    !reloadButton
+  ) {
     throw new Error('Éléments de navigation introuvables')
   }
   labelButton(backButton, 'navigation.back')
   labelButton(forwardButton, 'navigation.forward')
   labelButton(reloadButton, 'navigation.reload')
+  labelButton(zoomButton, 'zoom.reset')
 
   let isLoading = false
 
@@ -32,12 +45,19 @@ export function setupNavigation(container: HTMLElement): void {
     const url = tab?.url ?? ''
 
     addressText.textContent = url === '' ? EMPTY_ADDRESS : formatDomain(url)
-    addressButton.classList.toggle('is-empty', url === '')
+    address.classList.toggle('is-empty', url === '')
     // Page non chiffrée : un cadenas ouvert le signale à côté du domaine.
-    addressButton.classList.toggle('is-insecure', url.startsWith('http:'))
+    address.classList.toggle('is-insecure', url.startsWith('http:'))
     // L'infobulle donne l'adresse complète, puis l'action du clic.
     const action = commandTitle('palette.openAddress')
     addressButton.title = url === '' ? action : `${url}\n${action}`
+
+    // Le zoom n'apparaît que s'il n'est pas à 100 % ; l'infobulle donne
+    // l'action du clic.
+    const zoom = tab?.zoom ?? DEFAULT_ZOOM
+    zoomButton.hidden = zoom === DEFAULT_ZOOM
+    zoomButton.textContent = formatZoom(zoom)
+    zoomButton.title = `Zoom : ${formatZoom(zoom)}\n${commandTitle('zoom.reset')}`
 
     isLoading = tab?.isLoading ?? false
     backButton.disabled = !tab?.canGoBack
@@ -59,6 +79,9 @@ export function setupNavigation(container: HTMLElement): void {
   })
   addressButton.addEventListener('click', () => {
     commands.run('palette.openAddress')
+  })
+  zoomButton.addEventListener('click', () => {
+    commands.run('zoom.reset')
   })
 
   tabs.onStateChange(render)

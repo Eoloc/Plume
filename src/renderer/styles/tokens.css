@@ -124,6 +124,10 @@
   /* Adresse dans la barre horizontale. */
   --address-min-width: 120px;
   --address-max-width: 260px;
+  /* Zoom de la page au bout de l'adresse, et sa taille de départ quand il
+     apparaît (il grandit jusqu'à 1). */
+  --zoom-badge-height: 20px;
+  --zoom-badge-enter-scale: 0.9;
   --separator-length: 16px;
   /* Poignée de redimensionnement : épaisseur du trait affiché au survol. */
   --resize-line-width: 2px;
