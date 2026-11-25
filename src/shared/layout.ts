@@ -56,6 +56,16 @@ export const FIND_BAR_HEIGHT = 40
 export const FIND_BAR_GAP = 8
 export const FIND_BAR_SHADOW_SIZE = 12
 
+// Demande d'autorisation d'un site, posée en haut à gauche de la page
+// (--permission-prompt-width, --permission-prompt-height). Comme la barre de
+// recherche, sa vue l'entoure d'un écart avec les bords de la page, en haut et
+// à gauche (--permission-prompt-gap), et de la place de son ombre, à droite et
+// en bas (--permission-prompt-shadow-size).
+export const PERMISSION_PROMPT_WIDTH = 400
+export const PERMISSION_PROMPT_HEIGHT = 112
+export const PERMISSION_PROMPT_GAP = 8
+export const PERMISSION_PROMPT_SHADOW_SIZE = 24
+
 // Rectangle en pixels, relatif au coin haut gauche de la fenêtre.
 export interface Bounds {
   x: number

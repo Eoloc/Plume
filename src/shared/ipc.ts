@@ -6,6 +6,7 @@ import type { CommandId, CommandRunArgs, PaletteMenu } from './commands'
 import type { Download } from './downloads'
 import type { HistoryEntry, HistoryList, HistoryListQuery } from './history'
 import type { Bounds, TabPosition } from './layout'
+import type { PermissionPromptState, SitePermissions } from './permissions'
 import type { Settings } from './settings'
 import type { SpaceColorId } from './space-colors'
 
@@ -35,7 +36,11 @@ export const IPC_CHANNELS = {
   downloadsGetState: 'downloads:get-state',
   downloadsStateChanged: 'downloads:state-changed',
   findRequest: 'find:request',
-  findHidden: 'find:hidden'
+  findHidden: 'find:hidden',
+  permissionsGetState: 'permissions:get-state',
+  permissionsStateChanged: 'permissions:state-changed',
+  permissionPromptRequest: 'permission-prompt:request',
+  permissionPromptHidden: 'permission-prompt:hidden'
 } as const
 
 // Longueur maximale acceptée pour une adresse à ouvrir (vérifiée côté main).
@@ -91,6 +96,10 @@ export interface TabState {
   // Vrai pour un onglet épinglé : il est rangé en haut de la barre, dans sa
   // propre zone, et n'est jamais fermé.
   isPinned: boolean
+  // Vrai quand la page a obtenu la caméra ou le micro, jusqu'à ce qu'elle
+  // change (src/main/permissions.ts) : la barre le signale.
+  usesCamera: boolean
+  usesMicrophone: boolean
 }
 
 // Onglet fermé que la commande « Rouvrir l'onglet fermé » peut rouvrir.
@@ -193,8 +202,10 @@ export interface SettingsApi {
 }
 
 // Demande du main à un panneau (paramètres, historique, téléchargements), numérotée comme
-// celles de la palette (voir PaletteRequest).
-export type PanelRequest = { type: 'open'; openId: number } | { type: 'close' }
+// celles de la palette (voir PaletteRequest). site : origine dont la page des
+// paramètres montre les autorisations (commande « Autorisations de ce site »),
+// null sinon.
+export type PanelRequest = { type: 'open'; openId: number; site: string | null } | { type: 'close' }
 
 // Panneau de l'interface (paramètres, historique, téléchargements), exposé par
 // le preload. Comme la palette, chaque panneau s'affiche dans sa propre vue,
@@ -270,6 +281,34 @@ export interface FindApi {
   hidden: (openId: number) => void
 }
 
+// Autorisations mémorisées des sites, exposées par le preload (section
+// « Autorisations » des paramètres), triées par site. Pour les modifier,
+// l'interface passe par les commandes (permissions.set, permissions.forgetSite).
+export interface PermissionsApi {
+  getState: () => Promise<SitePermissions[]>
+  // Renvoie une fonction qui annule l'abonnement.
+  onStateChange: (listener: (state: SitePermissions[]) => void) => () => void
+}
+
+// Demande du main à la vue des demandes d'autorisation, numérotée comme
+// celles de la barre de recherche (voir FindRequest). La demande affichée est
+// celle de l'onglet actif : le main l'ouvre aussi, sans animation, en revenant
+// sur un onglet qui en attend une.
+export type PermissionPromptRequest =
+  | { type: 'open'; openId: number; prompt: PermissionPromptState; animate: boolean }
+  // animate : faux quand la demande disparaît avec son onglet (changement d'onglet).
+  | { type: 'close'; animate: boolean }
+
+// Demande d'autorisation, exposée par le preload. Elle s'affiche dans sa propre
+// vue, au-dessus de la page ; pour répondre, elle passe par la commande
+// permissions.answer.
+export interface PermissionPromptApi {
+  // Renvoie une fonction qui annule l'abonnement.
+  onRequest: (listener: (request: PermissionPromptRequest) => void) => () => void
+  // La demande est effacée : le main peut masquer sa vue.
+  hidden: (openId: number) => void
+}
+
 // API complète disponible dans le renderer sous `window.plume`.
 export interface PlumeApi {
   windowControls: WindowControlsApi
@@ -283,4 +322,6 @@ export interface PlumeApi {
   bookmarks: BookmarksApi
   downloads: DownloadsApi
   find: FindApi
+  permissions: PermissionsApi
+  permissionPrompt: PermissionPromptApi
 }

@@ -156,6 +156,25 @@
           </div>
         </section>
 
+        <!-- Autorisations mémorisées de chaque site, remplies par settings.ts. -->
+        <section
+          class="settings__section"
+          aria-labelledby="settings-permissions"
+          data-permissions-section
+        >
+          <h2 class="settings__section-title" id="settings-permissions">Autorisations</h2>
+          <div class="setting">
+            <div class="setting__text">
+              <span class="setting__label">Sites</span>
+              <span class="setting__hint"
+                >Ce que chaque site peut utiliser. Sans choix mémorisé, Plume demande ; tout le
+                reste est refusé.</span
+              >
+            </div>
+          </div>
+          <div class="site-permissions" data-permissions></div>
+        </section>
+
         <section class="settings__section" aria-labelledby="settings-startup">
           <h2 class="settings__section-title" id="settings-startup">Démarrage</h2>
           <div class="setting setting--inline">

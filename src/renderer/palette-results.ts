@@ -150,6 +150,11 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'download.openFolder': '',
   'download.chooseFolder': '',
   'download.toggleAsk': '',
+  // Autorisations : bouclier ; retirer les autorisations d'un site : corbeille.
+  'permissions.site': '',
+  'permissions.answer': '',
+  'permissions.set': '',
+  'permissions.forgetSite': '',
   'bar.toggle': '',
   'bar.resize': '',
   'bar.peek': '',
@@ -263,6 +268,7 @@ function isAvailable(
     case 'tab.togglePin':
       return active !== undefined && (active.isPinned || isWebUrl(active.url))
     case 'bookmark.toggle':
+    case 'permissions.site':
       return active !== undefined && isWebUrl(active.url)
     case 'bookmark.rename':
     case 'bookmark.editUrl':
