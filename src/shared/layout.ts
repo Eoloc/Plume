@@ -35,6 +35,19 @@ export const CONTENT_INSET = 8
 // Rayon des coins de la page web (--content-radius).
 export const CONTENT_RADIUS = 8
 
+// Vue partagée : deux pages côte à côte, séparées par l'écart du cadre
+// (CONTENT_INSET), qu'on tire pour changer leur part. La part de la page de
+// gauche reste entre SPLIT_MIN_RATIO et SPLIT_MAX_RATIO, et chaque page garde
+// au moins SPLIT_MIN_WIDTH pixels si la fenêtre le permet.
+export const SPLIT_DEFAULT_RATIO = 0.5
+export const SPLIT_MIN_RATIO = 0.15
+export const SPLIT_MAX_RATIO = 0.85
+export const SPLIT_MIN_WIDTH = 200
+
+export function clampSplitRatio(ratio: number): number {
+  return Math.min(SPLIT_MAX_RATIO, Math.max(SPLIT_MIN_RATIO, ratio))
+}
+
 // Place ajoutée à la barre quand elle flotte au-dessus de la page, pour que
 // son ombre (--shadow-bar-floating) ne soit pas coupée.
 export const BAR_SHADOW_SIZE = 24
@@ -72,4 +85,14 @@ export interface Bounds {
   y: number
   width: number
   height: number
+}
+
+// Emplacement des pages affichées, envoyé à l'interface de la fenêtre pour
+// qu'elle dessine leur carte dessous (y compris pendant les animations).
+export interface PageLayout {
+  // Une seule page, ou deux côte à côte en vue partagée, de gauche à droite.
+  pages: Bounds[]
+  // Vue partagée : position dans pages de celle de l'onglet actif, qui a le
+  // clavier ; null pour une seule page.
+  activeIndex: number | null
 }

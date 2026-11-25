@@ -15,7 +15,11 @@
   <body>
     <!-- Cadre de la fenêtre, sous la page web et la barre (bar.html, sa propre vue).
          La palette de commandes a aussi sa propre page (palette.html), posée sur toute la fenêtre. -->
+    <!-- Carte de chaque page web : une seule, ou deux en vue partagée, séparées par
+         une poignée qu'on tire pour changer leur part. -->
     <div class="page" aria-hidden="true"></div>
+    <div class="page" aria-hidden="true" hidden></div>
+    <div class="split-handle" role="separator" aria-orientation="vertical" hidden></div>
     <div class="frame__drag" aria-hidden="true"></div>
     <div class="frame__edge" aria-hidden="true" hidden></div>
     <script type="module" src="./main.ts"></script>

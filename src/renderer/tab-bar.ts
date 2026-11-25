@@ -68,9 +68,11 @@ function createTabItem(id: TabId): TabItem {
   return item
 }
 
-function updateTabItem(item: TabItem, tab: TabState, isActive: boolean): void {
+// isBeside : l'onglet s'affiche à côté de l'onglet actif, dans sa vue partagée.
+function updateTabItem(item: TabItem, tab: TabState, isActive: boolean, isBeside: boolean): void {
   const { root } = item
   root.classList.toggle('is-active', isActive)
+  root.classList.toggle('is-beside', isBeside)
   root.classList.toggle('is-loading', tab.isLoading)
   // Caméra ou micro utilisés : un point coloré sur l'icône, même en arrière-plan.
   root.classList.toggle('is-capturing', tab.usesCamera || tab.usesMicrophone)
@@ -289,13 +291,16 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
     // Le main envoie les épinglés en tête : ils vont dans leur zone, les
     // autres dans la liste.
     const pinnedCount = state.tabs.filter(({ isPinned }) => isPinned).length
+    // Vue partagée affichée : l'autre onglet est lui aussi visible, à côté de l'onglet actif.
+    const activeSplit = state.splits.find((split) => split.some((id) => id === state.activeTabId))
     state.tabs.forEach((tab, position) => {
       let item = items.get(tab.id)
       if (!item) {
         item = createTabItem(tab.id)
         items.set(tab.id, item)
       }
-      updateTabItem(item, tab, tab.id === state.activeTabId)
+      const isActive = tab.id === state.activeTabId
+      updateTabItem(item, tab, isActive, !isActive && activeSplit?.includes(tab.id) === true)
       const zone = tab.isPinned ? pinnedZone : list
       const index = tab.isPinned ? position : position - pinnedCount
       // Un élément n'est déplacé que s'il n'est pas déjà à sa place.
