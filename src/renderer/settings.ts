@@ -3,10 +3,23 @@
 // elle-même : chaque bouton lance une commande du registre, et la page suit
 // les réglages que le main lui renvoie.
 // Clavier : Tab pour passer d'un réglage à l'autre, ← → pour choisir, Échap pour fermer.
+// La section « Autorisations » liste les choix mémorisés de chaque site ;
+// ouverte par « Autorisations de ce site », la page montre en tête le site de
+// la page affichée, avec toutes ses autorisations.
 
 import { COMMANDS, isCommandId, type CommandChoice, type CommandId } from '../shared/commands'
 import type { PanelRequest } from '../shared/ipc'
 import type { TabPosition } from '../shared/layout'
+import {
+  formatSite,
+  isPermissionKind,
+  isPermissionSetting,
+  isSiteOrigin,
+  PERMISSION_KINDS,
+  PERMISSION_LABELS,
+  type PermissionSetting,
+  type SitePermissions
+} from '../shared/permissions'
 import { SEARCH_ENGINES, type Settings, type ThemeSetting } from '../shared/settings'
 import { commandTitle } from './commands'
 
@@ -65,6 +78,78 @@ function choiceLabel(choice: SettingsChoice): string {
   }
 }
 
+// Choix d'une autorisation, dans l'ordre d'affichage.
+const PERMISSION_SETTINGS: readonly PermissionSetting[] = ['ask', 'allow', 'deny']
+
+const PERMISSION_SETTING_LABELS: Readonly<Record<PermissionSetting, string>> = {
+  ask: 'Demander',
+  allow: 'Autoriser',
+  deny: 'Bloquer'
+}
+
+const NO_SITES_LABEL =
+  "Aucun site pour l'instant : « Toujours autoriser » et « Refuser » apparaîtront ici."
+
+// Un site et ses autorisations : son nom, « Tout retirer », puis une ligne par
+// autorisation, avec les choix Demander, Autoriser, Bloquer. showAll : toutes
+// les autorisations, même sans choix mémorisé (le site de la page affichée).
+function renderSite(site: SitePermissions, showAll: boolean): HTMLElement {
+  const name = formatSite(site.origin)
+  const card = document.createElement('div')
+  card.className = 'site-permission'
+  card.tabIndex = -1
+
+  const header = document.createElement('div')
+  header.className = 'site-permission__header'
+  const title = document.createElement('span')
+  title.className = 'site-permission__name'
+  // Le nom vient d'un site : jamais interprété comme du HTML.
+  title.textContent = name
+  title.title = site.origin
+  header.append(title)
+  if (Object.keys(site.decisions).length > 0) {
+    const forget = document.createElement('button')
+    forget.type = 'button'
+    forget.className = 'button button--small'
+    forget.dataset['permissionForget'] = site.origin
+    forget.textContent = 'Tout retirer'
+    forget.title = commandTitle('permissions.forgetSite')
+    header.append(forget)
+  }
+  card.append(header)
+
+  for (const kind of PERMISSION_KINDS) {
+    const current = site.decisions[kind] ?? 'ask'
+    if (!showAll && current === 'ask') continue
+    const row = document.createElement('div')
+    row.className = 'site-permission__row'
+    const label = document.createElement('span')
+    label.className = 'site-permission__label'
+    label.textContent = PERMISSION_LABELS[kind]
+    const group = document.createElement('div')
+    group.className = 'segmented segmented--compact'
+    group.setAttribute('role', 'radiogroup')
+    group.setAttribute('aria-label', `${PERMISSION_LABELS[kind]} pour ${name}`)
+    for (const setting of PERMISSION_SETTINGS) {
+      const option = document.createElement('button')
+      option.type = 'button'
+      option.className = 'segmented__option'
+      option.setAttribute('role', 'radio')
+      option.dataset['permissionOrigin'] = site.origin
+      option.dataset['permissionKind'] = kind
+      option.dataset['value'] = setting
+      option.textContent = PERMISSION_SETTING_LABELS[setting]
+      const isChecked = setting === current
+      option.setAttribute('aria-checked', String(isChecked))
+      option.tabIndex = isChecked ? 0 : -1
+      group.append(option)
+    }
+    row.append(label, group)
+    card.append(row)
+  }
+  return card
+}
+
 // Remplit une liste de choix avec les commandes du registre qui en font partie.
 function renderMenu(group: HTMLElement, menu: SettingsMenu): void {
   const buttons = (Object.keys(COMMANDS) as CommandId[]).flatMap((id) => {
@@ -85,7 +170,7 @@ function renderMenu(group: HTMLElement, menu: SettingsMenu): void {
 }
 
 function setupSettings(): void {
-  const { commands, settings, panel: settingsPanel } = window.plume
+  const { commands, settings, permissions, panel: settingsPanel } = window.plume
 
   const root = document.querySelector<HTMLElement>('#settings')
   const panel = document.querySelector<HTMLElement>('.settings__panel')
@@ -94,7 +179,10 @@ function setupSettings(): void {
   const downloadFolder = document.querySelector<HTMLElement>(
     '[data-folder-setting="downloadFolder"]'
   )
-  if (!root || !panel || !downloadFolder) throw new Error('Éléments des paramètres introuvables')
+  const sitesList = document.querySelector<HTMLElement>('[data-permissions]')
+  if (!root || !panel || !downloadFolder || !sitesList) {
+    throw new Error('Éléments des paramètres introuvables')
+  }
 
   for (const group of groups) {
     const menu = group.dataset['menu']
@@ -109,6 +197,50 @@ function setupSettings(): void {
   let isOpen = false
   // Numéro de l'ouverture en cours, rappelé au main à la fermeture.
   let openId = 0
+  let sitesState: SitePermissions[] = []
+  // Site de la page affichée, quand la page a été ouverte pour lui.
+  let focusedSite: string | null = null
+
+  // Liste des sites, le site de la page affichée en tête. Le clavier reste
+  // sur l'autorisation qu'on vient de changer, malgré la liste recréée.
+  const renderSites = (): void => {
+    const active = document.activeElement
+    const focusedOption =
+      active instanceof HTMLElement && sitesList.contains(active)
+        ? { origin: active.dataset['permissionOrigin'], kind: active.dataset['permissionKind'] }
+        : null
+
+    const focused = focusedSite
+    const cards = sitesState
+      .filter(({ origin }) => origin !== focused)
+      .map((site) => renderSite(site, false))
+    if (focused !== null) {
+      const site = sitesState.find(({ origin }) => origin === focused) ?? {
+        origin: focused,
+        decisions: {}
+      }
+      const card = renderSite(site, true)
+      card.classList.add('is-focused')
+      cards.unshift(card)
+    }
+    if (cards.length === 0) {
+      const empty = document.createElement('p')
+      empty.className = 'setting__hint site-permissions__empty'
+      empty.textContent = NO_SITES_LABEL
+      cards.push(empty)
+    }
+    sitesList.replaceChildren(...cards)
+
+    if (focusedOption) {
+      const restored = [...sitesList.querySelectorAll<HTMLElement>('[data-permission-kind]')].find(
+        (option) =>
+          option.dataset['permissionOrigin'] === focusedOption.origin &&
+          option.dataset['permissionKind'] === focusedOption.kind &&
+          option.tabIndex === 0
+      )
+      ;(restored ?? panel).focus()
+    }
+  }
 
   // Le choix en vigueur de chaque liste est coché. Seul lui reçoit le focus
   // avec Tab : les flèches passent ensuite d'un choix à l'autre.
@@ -141,8 +273,18 @@ function setupSettings(): void {
     root.classList.remove('is-open')
     root.getBoundingClientRect()
     root.classList.add('is-open')
-    // Le panneau prend le clavier : Tab mène ensuite au premier réglage.
-    panel.focus()
+    focusedSite = request.site
+    renderSites()
+    const card = sitesList.querySelector<HTMLElement>('.site-permission.is-focused')
+    if (card) {
+      // « Autorisations de ce site » : la page s'ouvre sur le site, qui prend le clavier.
+      card.focus({ preventScroll: true })
+      card.scrollIntoView({ block: 'center' })
+    } else {
+      // Le panneau prend le clavier : Tab mène ensuite au premier réglage.
+      panel.scrollTop = 0
+      panel.focus()
+    }
   }
 
   // Comme la palette : la page s'efface tout de suite, et le main n'est
@@ -152,6 +294,7 @@ function setupSettings(): void {
     if (!isOpen) return
     isOpen = false
     root.classList.remove('is-open')
+    focusedSite = null
     const closingId = openId
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -164,6 +307,21 @@ function setupSettings(): void {
   // Un clic sur un choix ou sur l'interrupteur lance sa commande.
   panel.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return
+    // Autorisation d'un site, ou « Tout retirer ».
+    const option = event.target.closest<HTMLElement>('[data-permission-kind]')
+    if (option) {
+      const { permissionOrigin: origin, permissionKind: kind, value: setting } = option.dataset
+      if (isSiteOrigin(origin) && isPermissionKind(kind) && isPermissionSetting(setting)) {
+        commands.run('permissions.set', { origin, kind, setting })
+      }
+      return
+    }
+    const forget = event.target.closest<HTMLElement>('[data-permission-forget]')
+    const forgottenOrigin = forget?.dataset['permissionForget']
+    if (isSiteOrigin(forgottenOrigin)) {
+      commands.run('permissions.forgetSite', forgottenOrigin)
+      return
+    }
     const id = event.target.closest<HTMLElement>('[data-command]')?.dataset['command']
     if (isCommandId(id)) commands.run(id)
   })
@@ -206,6 +364,13 @@ function setupSettings(): void {
 
   settings.onStateChange(render)
   void settings.getState().then(render)
+
+  const onPermissionsChange = (state: SitePermissions[]): void => {
+    sitesState = state
+    renderSites()
+  }
+  permissions.onStateChange(onPermissionsChange)
+  void permissions.getState().then(onPermissionsChange)
 }
 
 setupSettings()

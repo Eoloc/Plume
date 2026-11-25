@@ -11,6 +11,13 @@ import type { DownloadId } from '../shared/downloads'
 import type { HistoryEntryId } from '../shared/history'
 import { IPC_CHANNELS, MAX_ADDRESS_LENGTH, MAX_FIND_TEXT_LENGTH, type TabId } from '../shared/ipc'
 import { isWebUrl, resolveAddress, searchUrl } from '../shared/address'
+import {
+  isPermissionAnswer,
+  isPermissionKind,
+  isPermissionSetting,
+  isSiteOrigin,
+  siteOrigin
+} from '../shared/permissions'
 import { DEFAULT_ZOOM, nextZoom } from '../shared/zoom'
 import { getBar, type Bar } from './bar'
 import {
@@ -35,6 +42,8 @@ import { clearHistory, deleteHistoryEntry } from './history'
 import { windowFromEvent } from './ipc-guard'
 import { getPalette, type Palette } from './palette'
 import { getPanels, type Panels } from './panels'
+import { getPermissionPrompt, type PermissionPrompt } from './permission-prompt'
+import { forgetSite, setSitePermission } from './permissions'
 import { getSettings, updateSettings } from './settings'
 import { matchShortcut } from './shortcuts'
 import { setSpaceColor } from './space-color'
@@ -50,6 +59,7 @@ interface CommandContext {
   bar: Bar
   panels: Panels
   findBar: FindBar
+  permissionPrompt: PermissionPrompt
 }
 
 interface CommandHandler<Arg> {
@@ -117,6 +127,18 @@ function isPoint(arg: unknown): arg is { x: number; y: number } {
   if (typeof arg !== 'object' || arg === null) return false
   const { x, y } = arg as Record<string, unknown>
   return Number.isSafeInteger(x) && Number.isSafeInteger(y)
+}
+
+function isPermissionAnswerArg(arg: unknown): arg is CommandArgs['permissions.answer'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { id, answer } = arg as Record<string, unknown>
+  return Number.isSafeInteger(id) && (id as number) > 0 && isPermissionAnswer(answer)
+}
+
+function isPermissionSetArg(arg: unknown): arg is CommandArgs['permissions.set'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { origin, kind, setting } = arg as Record<string, unknown>
+  return isSiteOrigin(origin) && isPermissionKind(kind) && isPermissionSetting(setting)
 }
 
 function isTabMove(arg: unknown): arg is CommandArgs['tab.move'] {
@@ -658,6 +680,33 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       updateSettings({ askDownloadLocation: !getSettings().askDownloadLocation })
     }
   },
+  // Les autorisations sont communes à toutes les fenêtres. Sans page web
+  // affichée, la commande ouvre simplement les paramètres.
+  'permissions.site': {
+    isValidArg: isNothing,
+    run: ({ tabs, palette, panels }) => {
+      palette.requestClose()
+      panels.open('settings', siteOrigin(tabs.getTabState()?.url ?? ''))
+    }
+  },
+  'permissions.answer': {
+    isValidArg: isPermissionAnswerArg,
+    run: ({ permissionPrompt }, { id, answer }) => {
+      permissionPrompt.answer(id, answer)
+    }
+  },
+  'permissions.set': {
+    isValidArg: isPermissionSetArg,
+    run: (_context, { origin, kind, setting }) => {
+      setSitePermission(origin, kind, setting)
+    }
+  },
+  'permissions.forgetSite': {
+    isValidArg: isSiteOrigin,
+    run: (_context, origin) => {
+      forgetSite(origin)
+    }
+  },
   'bar.toggle': {
     isValidArg: isNothing,
     run: ({ bar }) => {
@@ -765,9 +814,10 @@ export function runCommand<Id extends CommandId>(
   const bar = getBar(window)
   const panels = getPanels(window)
   const findBar = getFindBar(window)
+  const permissionPrompt = getPermissionPrompt(window)
   const handler: CommandHandler<CommandArgs[Id]> = HANDLERS[id]
-  if (tabs && palette && bar && panels && findBar && handler.isValidArg(arg)) {
-    handler.run({ window, tabs, palette, bar, panels, findBar }, arg)
+  if (tabs && palette && bar && panels && findBar && permissionPrompt && handler.isValidArg(arg)) {
+    handler.run({ window, tabs, palette, bar, panels, findBar, permissionPrompt }, arg)
   }
 }
 

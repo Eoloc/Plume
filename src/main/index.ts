@@ -15,6 +15,8 @@ import { loadSession, pinnedTabsOnly, watchSession } from './session-store'
 import { getSettings, setupSettings } from './settings'
 import { setupHistory } from './history'
 import { attachPanels, registerPanels } from './panels'
+import { attachPermissionPrompt, registerPermissionPrompt } from './permission-prompt'
+import { setupPermissions } from './permissions'
 import { attachTabs, registerTabs } from './tabs'
 import { frameColor, setupSpaceColor } from './space-color'
 import { setupTheme } from './theme'
@@ -75,6 +77,10 @@ function createWindow(): void {
   // pages ; la palette, créée ensuite, reste au-dessus d'elle.
   const findBar = attachFindBar(window, tabs)
   watchShortcuts(window, findBar.webContents)
+  // Les demandes d'autorisation des sites flottent elles aussi au-dessus des
+  // pages, sous la barre.
+  const permissionPrompt = attachPermissionPrompt(window, tabs)
+  watchShortcuts(window, permissionPrompt.webContents)
   const bar = attachBar(window, tabs)
   watchShortcuts(window, bar.webContents)
   const palette = attachPalette(window)
@@ -108,6 +114,7 @@ function createWindow(): void {
     watchDevToolsKey(window.webContents)
     watchDevToolsKey(bar.webContents)
     watchDevToolsKey(findBar.webContents)
+    watchDevToolsKey(permissionPrompt.webContents)
     watchDevToolsKey(palette.webContents)
     for (const webContents of panels.webContents) watchDevToolsKey(webContents)
   }
@@ -120,6 +127,7 @@ void app.whenReady().then(() => {
   setupHistory()
   setupBookmarks()
   setupZoom()
+  setupPermissions()
   setupWebSession()
   setupDownloads()
   setupSpaceColor()
@@ -130,6 +138,7 @@ void app.whenReady().then(() => {
   registerPalette()
   registerPanels()
   registerFindBar()
+  registerPermissionPrompt()
   registerCommands()
   createWindow()
 

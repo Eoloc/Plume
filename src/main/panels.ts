@@ -38,6 +38,8 @@ class Panel {
   // Numéro de la dernière ouverture (voir PanelRequest).
   private openId = 0
   private isOpen = false
+  // Site demandé à l'ouverture, gardé si le panneau n'est pas encore chargé.
+  private pendingSite: string | null = null
 
   constructor(window: BrowserWindow, page: InterfacePage) {
     this.window = window
@@ -74,7 +76,7 @@ class Panel {
 
     this.view.webContents.once('did-finish-load', () => {
       this.isReady = true
-      if (this.isPending) this.open()
+      if (this.isPending) this.open(this.pendingSite)
     })
     loadInterfacePage(this.view.webContents, page)
   }
@@ -88,7 +90,9 @@ class Panel {
     return this.isOpen || this.isPending
   }
 
-  open(): void {
+  // site : origine dont la page des paramètres montre les autorisations.
+  open(site: string | null): void {
+    this.pendingSite = site
     if (!this.isReady) {
       this.isPending = true
       return
@@ -103,7 +107,7 @@ class Panel {
     // web (changement d'onglet, fermeture de la palette…).
     getTabManager(this.window)?.setCover(this.view.webContents)
     this.view.webContents.focus()
-    this.send({ type: 'open', openId: this.openId })
+    this.send({ type: 'open', openId: this.openId, site })
   }
 
   // Demande au panneau de se fermer ; il répond par close().
@@ -158,14 +162,16 @@ export class Panels {
     else this.open(name)
   }
 
-  // Ouvre le panneau (sans effet s'il l'est déjà). Un autre panneau ouvert se ferme.
-  open(name: PanelName): void {
+  // Ouvre le panneau (sans effet s'il l'est déjà, sauf pour y montrer un
+  // site). Un autre panneau ouvert se ferme. site : origine dont la page des
+  // paramètres montre les autorisations (« Autorisations de ce site »).
+  open(name: PanelName, site: string | null = null): void {
     const panel = this.panels[name]
-    if (panel.isShown) return
+    if (panel.isShown && site === null) return
     for (const other of Object.values(this.panels)) {
       if (other !== panel) other.requestClose()
     }
-    panel.open()
+    panel.open(site)
   }
 
   // Ferme tous les panneaux (la palette s'ouvre : elle mène ailleurs).

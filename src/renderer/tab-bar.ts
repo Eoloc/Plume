@@ -8,6 +8,7 @@
 
 import type { TabId, TabState, TabsState } from '../shared/ipc'
 import { labelButton } from './commands'
+import { mediaUsage } from './navigation'
 import { listAxis, setupTabDrag, type Axis, type TabDropTarget } from './tab-drag'
 
 // Éléments d'un onglet, gardés d'un rendu à l'autre : on ne met à jour que ce
@@ -71,9 +72,13 @@ function updateTabItem(item: TabItem, tab: TabState, isActive: boolean): void {
   const { root } = item
   root.classList.toggle('is-active', isActive)
   root.classList.toggle('is-loading', tab.isLoading)
+  // Caméra ou micro utilisés : un point coloré sur l'icône, même en arrière-plan.
+  root.classList.toggle('is-capturing', tab.usesCamera || tab.usesMicrophone)
   root.setAttribute('aria-selected', String(isActive))
   if (item.title.textContent !== tab.title) item.title.textContent = tab.title
-  root.title = tab.url === '' ? tab.title : `${tab.title}\n${tab.url}`
+  const tooltip = tab.url === '' ? tab.title : `${tab.title}\n${tab.url}`
+  const usage = mediaUsage(tab)
+  root.title = usage ? `${tooltip}\n${usage}` : tooltip
 
   if (tab.favicon !== item.faviconUrl) {
     item.faviconUrl = tab.favicon
