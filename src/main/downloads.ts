@@ -13,8 +13,13 @@
 //   { "version": 1, "downloads": [{ "filename": "…", "path": "C:\\…", … }] }
 // Il garde les 100 téléchargements les plus récents, réécrit à chaque
 // changement d'état (début, pause, fin…), jamais pendant la progression.
+//
+// Les téléchargements d'une fenêtre privée (src/main/private-window.ts) ne
+// sont jamais enregistrés ni notifiés par Windows. Ils ne s'affichent que dans
+// leur fenêtre, et quittent la liste à sa fermeture ; les fichiers restent
+// sur le disque. Une fenêtre normale ne montre pas les téléchargements privés.
 
-import { app, BrowserWindow, dialog, ipcMain, Notification, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from 'electron'
 import { copyFileSync, existsSync, readFileSync } from 'node:fs'
 import { basename, isAbsolute, join, parse } from 'node:path'
 import {
@@ -30,6 +35,7 @@ import { IPC_CHANNELS, MAX_ADDRESS_LENGTH } from '../shared/ipc'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { getPalette } from './palette'
 import { getPanels } from './panels'
+import { getPrivateSession } from './private-window'
 import { getSettings, isFolderPath, MAX_FOLDER_PATH_LENGTH, updateSettings } from './settings'
 import { writeSettings } from './settings-file'
 import { getTabManager } from './tabs'
@@ -57,6 +63,8 @@ let downloads: Download[] = []
 // DownloadItem de chaque téléchargement de cette session pas encore terminé :
 // c'est par lui qu'on le met en pause, le reprend ou l'annule.
 const items = new Map<DownloadId, Electron.DownloadItem>()
+// Session privée de chaque téléchargement d'une fenêtre privée.
+const privateSessions = new Map<DownloadId, Electron.Session>()
 // Compteur global : un identifiant n'est jamais réutilisé.
 let nextDownloadId = 1
 let notifyTimer: NodeJS.Timeout | null = null
@@ -141,13 +149,34 @@ function loadDownloads(): Download[] {
   }
 }
 
+// Un téléchargement s'affiche dans la fenêtre privée qui l'a lancé, ou dans
+// les fenêtres normales s'il vient d'une fenêtre normale.
+function isShownIn(download: Download, window: Electron.BrowserWindow): boolean {
+  return (privateSessions.get(download.id) ?? null) === getPrivateSession(window)
+}
+
+// Téléchargements affichés dans une fenêtre, du plus récent au plus ancien.
+function downloadsOf(window: Electron.BrowserWindow): Download[] {
+  return downloads.filter((download) => isShownIn(download, window))
+}
+
+// Remplace la liste ; les téléchargements privés qui en sortent sont oubliés.
+function setDownloads(list: Download[]): void {
+  downloads = list
+  for (const id of privateSessions.keys()) {
+    if (!list.some((download) => download.id === id)) privateSessions.delete(id)
+  }
+}
+
+// Seuls les téléchargements des fenêtres normales sont enregistrés.
 function save(): void {
   writeSettings(
     DOWNLOADS_FILE,
     {
       version: DOWNLOADS_VERSION,
-      downloads: downloads.map(
-        ({ filename, path, url, state, receivedBytes, totalBytes, startTime, endTime }) => ({
+      downloads: downloads
+        .filter(({ id }) => !privateSessions.has(id))
+        .map(({ filename, path, url, state, receivedBytes, totalBytes, startTime, endTime }) => ({
           filename,
           path,
           url,
@@ -156,34 +185,33 @@ function save(): void {
           totalBytes,
           startTime,
           endTime
-        })
-      )
+        }))
     },
     true
   )
 }
 
-// Progression de tous les téléchargements en cours dans la barre des tâches
-// de Windows, sur l'icône de chaque fenêtre : verte pendant le
-// téléchargement, jaune en pause, animée si la taille est inconnue.
+// Progression des téléchargements en cours dans la barre des tâches de
+// Windows, sur l'icône de chaque fenêtre (ceux qu'elle affiche) : verte
+// pendant le téléchargement, jaune en pause, animée si la taille est inconnue.
 function updateTaskbar(): void {
-  const active = downloads.filter(isActiveDownload)
-  const total = active.reduce((sum, download) => sum + download.totalBytes, 0)
-  const received = active.reduce((sum, download) => sum + download.receivedBytes, 0)
-  const isPaused = active.length > 0 && active.every(({ state }) => state === 'paused')
   for (const window of BrowserWindow.getAllWindows()) {
+    const active = downloadsOf(window).filter(isActiveDownload)
+    const total = active.reduce((sum, download) => sum + download.totalBytes, 0)
+    const received = active.reduce((sum, download) => sum + download.receivedBytes, 0)
+    const isPaused = active.length > 0 && active.every(({ state }) => state === 'paused')
     if (active.length === 0) window.setProgressBar(-1)
     else if (total <= 0) window.setProgressBar(1, { mode: 'indeterminate' })
     else window.setProgressBar(received / total, { mode: isPaused ? 'paused' : 'normal' })
   }
 }
 
-// Envoie la liste aux interfaces de toutes les fenêtres, tout de suite.
+// Envoie à chaque fenêtre la liste qu'elle affiche, tout de suite.
 function notify(): void {
   if (notifyTimer) clearTimeout(notifyTimer)
   notifyTimer = null
   for (const window of BrowserWindow.getAllWindows()) {
-    sendToInterfaces(window, IPC_CHANNELS.downloadsStateChanged, downloads)
+    sendToInterfaces(window, IPC_CHANNELS.downloadsStateChanged, downloadsOf(window))
   }
   updateTaskbar()
 }
@@ -250,14 +278,17 @@ function checkFile(download: Download): void {
   notify()
 }
 
-// Fenêtre de Plume à montrer : la dernière utilisée, sinon la première.
-function mainWindow(): Electron.BrowserWindow | null {
-  return BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0] ?? null
+// Fenêtre de Plume où montrer un téléchargement : la dernière utilisée qui
+// l'affiche, sinon la première.
+function windowShowing(download: Download): Electron.BrowserWindow | null {
+  const windows = BrowserWindow.getAllWindows().filter((window) => isShownIn(download, window))
+  const focused = BrowserWindow.getFocusedWindow()
+  return focused && windows.includes(focused) ? focused : (windows[0] ?? null)
 }
 
 // Ramène Plume au premier plan, sur la page des téléchargements.
-function showDownloads(): void {
-  const window = mainWindow()
+function showDownloads(download: Download): void {
+  const window = windowShowing(download)
   if (!window) return
   if (window.isMinimized()) window.restore()
   window.focus()
@@ -277,7 +308,7 @@ function notifyCompleted(download: Download): void {
   notifications.add(notification)
   notification.on('click', () => {
     notifications.delete(notification)
-    showDownloads()
+    showDownloads(download)
   })
   notification.on('close', () => {
     notifications.delete(notification)
@@ -288,9 +319,12 @@ function notifyCompleted(download: Download): void {
 // Un nouveau fichier arrive. L'événement attend une réponse immédiate : soit
 // le chemin où l'enregistrer, soit les options de la fenêtre « Enregistrer
 // sous » (réglage « Toujours demander »), qu'Electron affiche ensuite.
+// privateSession : la session de la fenêtre privée d'où il vient, null pour
+// une fenêtre normale.
 function onWillDownload(
   item: Electron.DownloadItem,
-  webContents: Electron.WebContents | undefined
+  webContents: Electron.WebContents | undefined,
+  privateSession: Electron.Session | null
 ): void {
   // Le nom proposé par le site, sans dossier : le fichier reste dans le dossier choisi.
   const filename = basename(item.getFilename())
@@ -322,7 +356,8 @@ function onWillDownload(
       isMissing: false
     }
     items.set(download.id, item)
-    downloads = trim([download, ...downloads])
+    if (privateSession) privateSessions.set(download.id, privateSession)
+    setDownloads(trim([download, ...downloads]))
     commit()
     return download
   }
@@ -346,7 +381,9 @@ function onWillDownload(
     tracked.canResume = false
     tracked.endTime = Date.now()
     commit()
-    if (state === 'completed') notifyCompleted(tracked)
+    // Pas de notification pour un téléchargement privé : Windows la garderait
+    // dans son centre de notifications.
+    if (state === 'completed' && !privateSessions.has(tracked.id)) notifyCompleted(tracked)
   })
 
   // Un lien vers un fichier ouvert dans un nouvel onglet laisserait un onglet
@@ -370,14 +407,19 @@ export function checkDownloadFiles(): void {
   for (const download of downloads) checkFile(download)
 }
 
-// Lance une action sur un téléchargement ; sans identifiant, sur le plus
-// récent qui s'y prête. Une action impossible (fichier pas encore terminé…)
-// est ignorée.
-export function runDownloadAction(action: DownloadAction, id: DownloadId | undefined): void {
+// Lance une action sur un téléchargement affiché dans la fenêtre ; sans
+// identifiant, sur le plus récent qui s'y prête. Une action impossible
+// (fichier pas encore terminé…) est ignorée.
+export function runDownloadAction(
+  window: Electron.BrowserWindow,
+  action: DownloadAction,
+  id: DownloadId | undefined
+): void {
+  const shown = downloadsOf(window)
   const download =
     id === undefined
-      ? defaultDownload(action, downloads)
-      : (downloads.find((other) => other.id === id) ?? null)
+      ? defaultDownload(action, shown)
+      : (shown.find((other) => other.id === id) ?? null)
   if (download && (action === 'open' || action === 'showInFolder')) checkFile(download)
   if (!download || !canRunDownloadAction(action, download)) return
   const item = items.get(download.id)
@@ -407,19 +449,36 @@ export function runDownloadAction(action: DownloadAction, id: DownloadId | undef
   }
 }
 
-// Retire un téléchargement terminé de la liste ; son fichier reste sur le disque.
-export function removeDownload(id: DownloadId): void {
-  const download = downloads.find((other) => other.id === id)
+// Retire un téléchargement terminé de la liste de la fenêtre ; son fichier
+// reste sur le disque.
+export function removeDownload(window: Electron.BrowserWindow, id: DownloadId): void {
+  const download = downloadsOf(window).find((other) => other.id === id)
   if (!download || isActiveDownload(download)) return
-  downloads = downloads.filter((other) => other !== download)
+  setDownloads(downloads.filter((other) => other !== download))
   commit()
 }
 
-// Retire de la liste tous les téléchargements terminés (les fichiers restent).
-export function clearDownloads(): void {
-  if (downloads.every(isActiveDownload)) return
-  downloads = downloads.filter(isActiveDownload)
+// Retire de la liste de la fenêtre tous les téléchargements terminés (les
+// fichiers restent).
+export function clearDownloads(window: Electron.BrowserWindow): void {
+  const isCleared = (download: Download): boolean =>
+    !isActiveDownload(download) && isShownIn(download, window)
+  if (!downloads.some(isCleared)) return
+  setDownloads(downloads.filter((download) => !isCleared(download)))
   commit()
+}
+
+// Fenêtre privée fermée : ses téléchargements en cours sont annulés (Chromium
+// supprime les fichiers incomplets) et tous quittent la liste. Les fichiers
+// terminés restent sur le disque.
+export function forgetPrivateDownloads(privateSession: Electron.Session): void {
+  const isForgotten = (download: Download): boolean =>
+    privateSessions.get(download.id) === privateSession
+  const forgotten = downloads.filter(isForgotten)
+  if (forgotten.length === 0) return
+  for (const download of forgotten) items.get(download.id)?.cancel()
+  setDownloads(downloads.filter((download) => !isForgotten(download)))
+  notify()
 }
 
 // Ouvre le dossier de téléchargement dans l'Explorateur.
@@ -440,14 +499,20 @@ export async function chooseDownloadFolder(window: Electron.BrowserWindow): Prom
   updateSettings({ downloadFolder: folder === app.getPath('downloads') ? '' : folder })
 }
 
+// Suit les téléchargements d'une session : celle par défaut, au démarrage
+// (src/main/web-session.ts), puis celle de chaque fenêtre privée.
+export function watchDownloads(webSession: Electron.Session, isPrivate: boolean): void {
+  webSession.on('will-download', (_event, item, webContents) => {
+    onWillDownload(item, webContents, isPrivate ? webSession : null)
+  })
+}
+
 // À appeler une seule fois au démarrage, avant de créer la première fenêtre.
 export function setupDownloads(): void {
   downloads = loadDownloads()
   ipcMain.handle(IPC_CHANNELS.downloadsGetState, (event) => {
-    if (!windowFromEvent(event)) throw new Error('Émetteur IPC non autorisé')
-    return downloads
-  })
-  session.defaultSession.on('will-download', (_event, item, webContents) => {
-    onWillDownload(item, webContents)
+    const window = windowFromEvent(event)
+    if (!window) throw new Error('Émetteur IPC non autorisé')
+    return downloadsOf(window)
   })
 }

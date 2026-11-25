@@ -15,7 +15,6 @@
 // l'ouverture de la fenêtre.
 
 import { ipcMain, systemPreferences, WebContentsView, type BrowserWindow } from 'electron'
-import { join } from 'node:path'
 import { IPC_CHANNELS, type FrameState } from '../shared/ipc'
 import {
   BAR_ANIMATION_MS,
@@ -29,8 +28,9 @@ import {
   type Bounds,
   type TabPosition
 } from '../shared/layout'
-import { loadInterfacePage } from './interface-page'
+import { interfacePreferences, loadInterfacePage } from './interface-page'
 import { registerInterface, sendToInterfaces, windowFromEvent } from './ipc-guard'
+import { getPrivateSession, isPrivateWindow } from './private-window'
 import { getSettings, updateSettings } from './settings'
 import { readSettings, writeSettings } from './settings-file'
 import { getSpaceColor, onSpaceColorChange } from './space-color'
@@ -128,10 +128,7 @@ export class Bar {
     // l'API du preload. Elle reste active masquée, pour ressortir sans attendre.
     this.view = new WebContentsView({
       webPreferences: {
-        preload: join(__dirname, '../preload/index.js'),
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
+        ...interfacePreferences(getPrivateSession(window)),
         backgroundThrottling: false
       }
     })
@@ -169,6 +166,7 @@ export class Bar {
     return {
       bar: { ...this.settings, isPeeking: this.isPeeking },
       spaceColor: getSpaceColor(),
+      isPrivate: isPrivateWindow(this.window),
       revision: this.revision
     }
   }

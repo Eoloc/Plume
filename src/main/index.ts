@@ -1,14 +1,12 @@
 import { once } from 'node:events'
-import { join } from 'node:path'
 import { app, BrowserWindow } from 'electron'
-import { APP_NAME } from '../shared/app'
 import { attachBar, registerBar } from './bar'
 import { setupBookmarks } from './bookmarks'
 import { setupDownloads } from './downloads'
 import { registerCommands, watchShortcuts, watchZoomWheel } from './commands'
 import { watchContextMenu } from './context-menu'
 import { attachFindBar, registerFindBar } from './find-bar'
-import { loadInterfacePage } from './interface-page'
+import { interfacePreferences, loadInterfacePage } from './interface-page'
 import { registerInterface } from './ipc-guard'
 import { attachPalette, registerPalette } from './palette'
 import { loadSession, pinnedTabsOnly, watchSession } from './session-store'
@@ -17,10 +15,11 @@ import { setupHistory } from './history'
 import { attachPanels, registerPanels } from './panels'
 import { attachPermissionPrompt, registerPermissionPrompt } from './permission-prompt'
 import { setupPermissions } from './permissions'
-import { attachTabs, registerTabs } from './tabs'
+import { markPrivateWindow } from './private-window'
+import { attachTabs, registerTabs, windowName } from './tabs'
 import { frameColor, setupSpaceColor } from './space-color'
 import { setupTheme } from './theme'
-import { setupWebSession } from './web-session'
+import { createPrivateSession, endPrivateSession, setupWebSession } from './web-session'
 import { registerWindowControls, watchWindowState } from './window-controls'
 import { setupZoom } from './zoom'
 
@@ -37,28 +36,29 @@ function watchDevToolsKey(webContents: Electron.WebContents): void {
   })
 }
 
-function createWindow(): void {
+// Crée une fenêtre de Plume. Une fenêtre privée (Ctrl+Maj+N) reçoit sa propre
+// session, en mémoire seulement, vidée à sa fermeture ; elle ne rouvre ni
+// n'enregistre aucun onglet.
+function createWindow(isPrivate = false): void {
+  const privateSession = isPrivate ? createPrivateSession() : null
   const window = new BrowserWindow({
-    title: APP_NAME,
+    title: windowName(isPrivate),
     width: 1200,
     height: 800,
     minWidth: 480,
     minHeight: 320,
     // Le fond de la fenêtre est le cadre teinté autour de la page (couleur de
-    // l'espace, dans le thème affiché) : il est là dès la première image, sans flash.
-    backgroundColor: frameColor(),
+    // l'espace, ou teinte privée, dans le thème affiché) : il est là dès la
+    // première image, sans flash.
+    backgroundColor: frameColor(isPrivate),
     show: false,
     // Fenêtre sans bordure système : ses boutons sont dessinés dans la barre.
     // Windows garde le redimensionnement par les bords et l'ancrage (glisser
     // vers un bord de l'écran, Win+flèches, Win+Z).
     frame: false,
-    webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true
-    }
+    webPreferences: interfacePreferences(privateSession)
   })
+  if (privateSession) markPrivateWindow(window, privateSession)
 
   registerInterface(window, window.webContents)
   watchWindowState(window)
@@ -72,6 +72,13 @@ function createWindow(): void {
       watchZoomWheel(window, webContents)
     }
   })
+  // Fenêtre privée : une fois ses pages fermées (par le gestionnaire
+  // d'onglets, abonné juste avant), sa session est vidée.
+  if (privateSession) {
+    window.on('closed', () => {
+      endPrivateSession(privateSession)
+    })
+  }
   // La recherche dans la page flotte au-dessus des pages, sous la barre (qui
   // ressort par-dessus la page quand elle est masquée). La barre place les
   // pages ; la palette, créée ensuite, reste au-dessus d'elle.
@@ -92,10 +99,13 @@ function createWindow(): void {
 
   // On rouvre les onglets de la dernière session (si le réglage le permet ;
   // sinon, seulement les épinglés), puis on enregistre chaque changement.
-  const saved = loadSession()
-  const session = saved && (getSettings().restoreSession ? saved : pinnedTabsOnly(saved))
-  if (session) tabs.restore(session)
-  watchSession(window, tabs)
+  // Une fenêtre privée part toujours vide et n'enregistre rien.
+  if (!isPrivate) {
+    const saved = loadSession()
+    const session = saved && (getSettings().restoreSession ? saved : pinnedTabsOnly(saved))
+    if (session) tabs.restore(session)
+    watchSession(window, tabs)
+  }
   // Sans onglet à rouvrir (ou si l'onglet actif est vide), la palette attend
   // la première adresse.
   if (!tabs.getActiveTab()?.hasPage) palette.open('search')
@@ -139,7 +149,9 @@ void app.whenReady().then(() => {
   registerPanels()
   registerFindBar()
   registerPermissionPrompt()
-  registerCommands()
+  registerCommands(() => {
+    createWindow(true)
+  })
   createWindow()
 
   // Comportement macOS (sans effet sous Windows) : recréer une fenêtre au clic sur l'icône du dock.

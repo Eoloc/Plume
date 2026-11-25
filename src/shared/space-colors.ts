@@ -25,6 +25,14 @@ export const SPACE_COLORS: Readonly<Record<SpaceColorId, SpaceColor>> = {
 
 export const DEFAULT_SPACE_COLOR: SpaceColorId = 'gray'
 
+// Cadre d'une fenêtre privée, quelle que soit la couleur de l'espace : un
+// bleu nuit plus soutenu que les autres teintes, qui la distingue d'un coup
+// d'œil sans attirer l'attention.
+export const PRIVATE_FRAME_COLOR: Readonly<Pick<SpaceColor, 'light' | 'dark'>> = {
+  light: '#d9d8e8',
+  dark: '#111026'
+}
+
 export function isSpaceColorId(value: unknown): value is SpaceColorId {
   return typeof value === 'string' && Object.hasOwn(SPACE_COLORS, value)
 }
