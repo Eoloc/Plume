@@ -221,6 +221,74 @@
   transform: translateX(calc(var(--switch-width) - var(--switch-height)));
 }
 
+/* Autorisations : un bloc par site, son nom puis une ligne par autorisation. */
+.site-permissions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0 var(--space-1) var(--space-3);
+}
+
+.site-permissions__empty {
+  margin: 0;
+}
+
+.site-permission {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--color-field-bg);
+}
+
+/* Le site de la page affichée (« Autorisations de ce site ») : liseré discret. */
+.site-permission.is-focused {
+  box-shadow: 0 0 0 var(--border-width) var(--color-focus-ring);
+}
+
+.site-permission__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--segment-height);
+}
+
+.site-permission__name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.site-permission__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.site-permission__label {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+/* Liste de choix plus étroite, à droite de son libellé. */
+.segmented--compact {
+  flex: 0 0 var(--permission-choices-width);
+  padding: var(--space-1) 0;
+  background: transparent;
+}
+
+.button--small {
+  height: var(--zoom-badge-height);
+  padding: 0 var(--space-2);
+  font-size: var(--font-size-small);
+}
+
 .settings__footer {
   position: sticky;
   bottom: 0;

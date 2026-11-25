@@ -4,13 +4,23 @@
 // L'adresse n'est pas un champ de saisie : elle n'affiche que le domaine de la
 // page, et un clic ouvre la palette (comme Ctrl+L), qui sert de barre d'adresse.
 // Une page zoomée affiche son zoom au bout de l'adresse ; un clic la remet à 100 %.
+// Une page qui utilise la caméra ou le micro le signale au même endroit ; un
+// clic ouvre ses autorisations.
 
 import { formatDomain } from '../shared/address'
-import type { TabsState } from '../shared/ipc'
+import type { TabState, TabsState } from '../shared/ipc'
 import { DEFAULT_ZOOM, formatZoom } from '../shared/zoom'
 import { commandTitle, labelButton } from './commands'
 
 const EMPTY_ADDRESS = 'Rechercher ou saisir une adresse'
+
+// « Caméra et micro utilisés par ce site », ou null si la page n'utilise ni l'un ni l'autre.
+export function mediaUsage(tab: TabState | undefined): string | null {
+  if (tab?.usesCamera && tab.usesMicrophone) return 'Caméra et micro utilisés par ce site'
+  if (tab?.usesCamera) return 'Caméra utilisée par ce site'
+  if (tab?.usesMicrophone) return 'Micro utilisé par ce site'
+  return null
+}
 
 export function setupNavigation(container: HTMLElement): void {
   const { commands, tabs } = window.plume
@@ -19,6 +29,7 @@ export function setupNavigation(container: HTMLElement): void {
   const addressButton = container.querySelector<HTMLButtonElement>('.address__open')
   const addressText = container.querySelector<HTMLElement>('.address__text')
   const zoomButton = container.querySelector<HTMLButtonElement>('.address__zoom')
+  const mediaButton = container.querySelector<HTMLButtonElement>('.address__media')
   const backButton = container.querySelector<HTMLButtonElement>('[data-navigation="back"]')
   const forwardButton = container.querySelector<HTMLButtonElement>('[data-navigation="forward"]')
   const reloadButton = container.querySelector<HTMLButtonElement>('[data-navigation="reload"]')
@@ -27,6 +38,7 @@ export function setupNavigation(container: HTMLElement): void {
     !addressButton ||
     !addressText ||
     !zoomButton ||
+    !mediaButton ||
     !backButton ||
     !forwardButton ||
     !reloadButton
@@ -59,6 +71,13 @@ export function setupNavigation(container: HTMLElement): void {
     zoomButton.textContent = formatZoom(zoom)
     zoomButton.title = `Zoom : ${formatZoom(zoom)}\n${commandTitle('zoom.reset')}`
 
+    // L'icône de la caméra si elle est utilisée, sinon celle du micro.
+    const usage = mediaUsage(tab)
+    mediaButton.hidden = usage === null
+    mediaButton.classList.toggle('is-camera', tab?.usesCamera ?? false)
+    mediaButton.setAttribute('aria-label', usage ?? '')
+    mediaButton.title = usage ? `${usage}\n${commandTitle('permissions.site')}` : ''
+
     isLoading = tab?.isLoading ?? false
     backButton.disabled = !tab?.canGoBack
     forwardButton.disabled = !tab?.canGoForward
@@ -79,6 +98,9 @@ export function setupNavigation(container: HTMLElement): void {
   })
   addressButton.addEventListener('click', () => {
     commands.run('palette.openAddress')
+  })
+  mediaButton.addEventListener('click', () => {
+    commands.run('permissions.site')
   })
   zoomButton.addEventListener('click', () => {
     commands.run('zoom.reset')

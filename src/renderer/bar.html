@@ -55,13 +55,15 @@
         </div>
       </div>
       <!-- Domaine de la page : un clic ouvre la palette (Ctrl+L), qui sert de barre
-           d'adresse. À droite, le zoom de la page, seulement quand il n'est pas à
-           100 % : un clic revient à la taille réelle (Ctrl+0). -->
+           d'adresse. À droite, la caméra ou le micro quand la page les utilise (un
+           clic ouvre ses autorisations), puis le zoom de la page, seulement quand il
+           n'est pas à 100 % : un clic revient à la taille réelle (Ctrl+0). -->
       <div class="address">
         <button class="address__open" type="button">
           <span class="address__icon" aria-hidden="true"></span>
           <span class="address__text"></span>
         </button>
+        <button class="address__media" type="button" hidden></button>
         <button class="address__zoom" type="button" hidden></button>
       </div>
       <!-- Favoris, remplis par favorites.ts, et onglets épinglés, remplis par tab-bar.ts. -->

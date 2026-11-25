@@ -9,7 +9,8 @@
 // dans l'historique (src/main/history.ts) ; leur icône sert aussi aux favoris
 // (src/main/bookmarks.ts). Chaque page s'affiche au zoom mémorisé pour son
 // site (src/main/zoom.ts). Les onglets fermés sont gardés, avec leur
-// historique, pour pouvoir les rouvrir (Ctrl+Maj+T).
+// historique, pour pouvoir les rouvrir (Ctrl+Maj+T). Une page qui a obtenu la
+// caméra ou le micro (src/main/permissions.ts) le signale dans son état.
 //
 // Les onglets épinglés restent en tête de la liste, dans leur propre zone de
 // la barre. Ils ne se ferment pas : Ctrl+W les ramène à leur page d'origine.
@@ -57,6 +58,9 @@ interface Tab {
   // Onglet épinglé : l'adresse de la page où il a été épinglé, où Ctrl+W le
   // ramène. null pour un onglet qui n'est pas épinglé.
   pinnedUrl: string | null
+  // La page a obtenu la caméra, le micro.
+  usesCamera: boolean
+  usesMicrophone: boolean
 }
 
 // Onglet fermé, de quoi le rouvrir tel qu'il était.
@@ -226,7 +230,9 @@ export class TabManager {
       favicon: null,
       openerId,
       pendingHistory: null,
-      pinnedUrl: null
+      pinnedUrl: null,
+      usesCamera: false,
+      usesMicrophone: false
     }
     // Un onglet ouvert par un lien se place juste après celui qui l'a ouvert,
     // ou en tête des onglets non épinglés s'il vient d'un onglet épinglé ;
@@ -407,6 +413,20 @@ export class TabManager {
     this.scheduleNotify()
   }
 
+  // Vrai si la page est celle d'un onglet de la fenêtre.
+  ownsPage(webContents: Electron.WebContents): boolean {
+    return this.tabs.some((tab) => tab.view.webContents === webContents)
+  }
+
+  // La page a obtenu (ou n'a plus) la caméra, le micro : l'interface le signale.
+  setMediaAccess(webContents: Electron.WebContents, camera: boolean, microphone: boolean): void {
+    const tab = this.tabs.find((other) => other.view.webContents === webContents)
+    if (!tab || (tab.usesCamera === camera && tab.usesMicrophone === microphone)) return
+    tab.usesCamera = camera
+    tab.usesMicrophone = microphone
+    this.scheduleNotify()
+  }
+
   // Ouvre le texte saisi dans l'onglet actif, ou dans un nouvel onglet s'il n'y en a pas.
   go(input: string): void {
     const url = resolveAddress(input, getSettings().searchEngine)
@@ -559,7 +579,9 @@ function getTabState(tab: Tab): TabState {
       canGoBack: pending.index > 0,
       canGoForward: pending.index < pending.entries.length - 1,
       zoom: siteZoom(entry.url) ?? DEFAULT_ZOOM,
-      isPinned: isPinned(tab)
+      isPinned: isPinned(tab),
+      usesCamera: false,
+      usesMicrophone: false
     }
   }
 
@@ -574,7 +596,9 @@ function getTabState(tab: Tab): TabState {
     canGoBack: webContents.navigationHistory.canGoBack(),
     canGoForward: webContents.navigationHistory.canGoForward(),
     zoom: zoomOf(webContents),
-    isPinned: isPinned(tab)
+    isPinned: isPinned(tab),
+    usesCamera: tab.usesCamera,
+    usesMicrophone: tab.usesMicrophone
   }
 }
 

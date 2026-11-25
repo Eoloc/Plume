@@ -58,6 +58,16 @@
      L'ombre doit tenir dans --find-bar-gap en haut et à droite, dans
      --find-bar-shadow-size à gauche et en bas. */
   --shadow-find-bar: 0 2px 8px rgb(0 0 0 / 40%);
+  /* Demande d'autorisation d'un site. L'ombre doit tenir dans
+     --permission-prompt-gap en haut et à gauche, dans
+     --permission-prompt-shadow-size à droite et en bas. */
+  --shadow-permission-prompt: 0 6px 16px rgb(0 0 0 / 45%);
+  /* Bouton principal (« Toujours autoriser »). */
+  --color-button-primary-bg: #e8e8ec;
+  --color-button-primary-bg-hover: #ffffff;
+  --color-button-primary-text: #222228;
+  /* Caméra ou micro utilisés par une page : adresse et onglet. */
+  --color-media-indicator: #ff8a80;
   /* Paramètres : choix coché d'une liste, interrupteur. */
   --color-segment-selected: rgb(255 255 255 / 12%);
   --shadow-segment-selected: none;
@@ -141,6 +151,8 @@
   --tab-min-width: 96px;
   --tab-max-width: 200px;
   --spinner-stroke: 2px;
+  /* Point « caméra ou micro utilisés » sur l'icône d'un onglet. */
+  --media-dot-size: 6px;
 
   /* Favoris : tuiles de la grille de la barre latérale (au moins
      --favorite-min-width de large, soit quatre par ligne avec la largeur par
@@ -170,12 +182,22 @@
   /* Taille de départ de la barre à l'apparition (elle grandit jusqu'à 1). */
   --find-enter-scale: 0.96;
 
+  /* Demande d'autorisation : doivent rester égales à PERMISSION_PROMPT_WIDTH,
+     PERMISSION_PROMPT_HEIGHT, PERMISSION_PROMPT_GAP et
+     PERMISSION_PROMPT_SHADOW_SIZE (src/shared/layout.ts). */
+  --permission-prompt-width: 400px;
+  --permission-prompt-height: 112px;
+  --permission-prompt-gap: 8px;
+  --permission-prompt-shadow-size: 24px;
+
   /* Paramètres */
   --settings-width: 560px;
   --segment-height: 30px;
   --switch-width: 36px;
   --switch-height: 20px;
   --switch-knob-size: 14px;
+  /* Choix Demander / Autoriser / Bloquer d'une autorisation. */
+  --permission-choices-width: 270px;
 
   /* Historique */
   --history-width: 680px;
@@ -235,6 +257,11 @@
     --color-kbd-bg: rgb(0 0 0 / 6%);
     --shadow-palette: 0 16px 48px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 8%);
     --shadow-find-bar: 0 2px 8px rgb(0 0 0 / 12%);
+    --shadow-permission-prompt: 0 6px 16px rgb(0 0 0 / 16%);
+    --color-button-primary-bg: #1c1c21;
+    --color-button-primary-bg-hover: #36363d;
+    --color-button-primary-text: #ffffff;
+    --color-media-indicator: #c42b1c;
     --color-segment-selected: #ffffff;
     --shadow-segment-selected: 0 1px 2px rgb(0 0 0 / 12%);
     --color-switch-off: rgb(0 0 0 / 14%);

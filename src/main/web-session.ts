@@ -1,11 +1,8 @@
-// Réglages communs à toutes les pages web : identifiant du navigateur et permissions.
+// Réglages communs à toutes les pages web : identifiant du navigateur et
+// autorisations des sites (caméra, micro, position… : src/main/permissions.ts).
 
 import { app, session } from 'electron'
-
-// Permissions accordées aux sites sans rien demander. Toutes les autres (caméra,
-// micro, position, notifications…) sont refusées en attendant une vraie demande
-// d'autorisation dans l'interface.
-const ALLOWED_PERMISSIONS = new Set<string>(['fullscreen', 'clipboard-sanitized-write'])
+import { checkPermission, handlePermissionRequest } from './permissions'
 
 // À appeler une seule fois au démarrage, avant de créer la première fenêtre.
 export function setupWebSession(): void {
@@ -16,7 +13,9 @@ export function setupWebSession(): void {
     .filter((part) => !part.startsWith('Electron/') && !part.startsWith(`${app.getName()}/`))
     .join(' ')
 
-  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
-    callback(ALLOWED_PERMISSIONS.has(permission))
-  })
+  // Une demande d'autorisation attend la réponse de l'utilisateur si aucun
+  // choix n'est mémorisé ; une vérification ne répond oui que pour ce qui est
+  // autorisé. Sans ces deux fonctions, Electron accorderait tout.
+  session.defaultSession.setPermissionRequestHandler(handlePermissionRequest)
+  session.defaultSession.setPermissionCheckHandler(checkPermission)
 }

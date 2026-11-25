@@ -1,0 +1,204 @@
+/* Demande d'autorisation d'un site : petite carte flottante en haut à gauche de la page. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Page transparente : seule la carte est dessinée, la page web reste visible
+   autour. La vue est à peine plus grande que la carte : l'écart avec les bords
+   de la page en haut et à gauche, la place de l'ombre à droite et en bas. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-address);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.permission {
+  height: 100%;
+  padding: var(--permission-prompt-gap) var(--permission-prompt-shadow-size)
+    var(--permission-prompt-shadow-size) var(--permission-prompt-gap);
+}
+
+/* Fermée : rien n'est dessiné. Le main masque la vue juste après. */
+.permission:not(.is-open) {
+  visibility: hidden;
+}
+
+.permission__card {
+  position: relative;
+  display: flex;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: var(--permission-prompt-width);
+  height: var(--permission-prompt-height);
+  padding: var(--space-3);
+  border: var(--border-width) solid var(--color-palette-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-palette-bg);
+  box-shadow: var(--shadow-permission-prompt);
+}
+
+/* Apparition et disparition : seules l'opacité et la transformation changent. */
+.permission.is-entering .permission__card {
+  animation: permission-enter var(--duration-normal) var(--ease-out);
+}
+
+.permission.is-closing .permission__card {
+  animation: permission-exit var(--duration-fast) var(--ease-standard) forwards;
+}
+
+.permission__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--control-size);
+  height: var(--control-size);
+  border-radius: var(--radius-control);
+  background: var(--color-field-bg);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-palette);
+}
+
+.permission__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+/* Le site sur la première ligne (coupé s'il est trop long), ce qu'il demande
+   sur la seconde. Place à droite pour le bouton ignorer. */
+.permission__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding-right: var(--control-size);
+}
+
+.permission__site,
+.permission__action {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.permission__site {
+  font-weight: var(--font-weight-strong);
+}
+
+.permission__action {
+  color: var(--color-text-muted);
+}
+
+.permission__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.permission__button {
+  height: var(--segment-height);
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--color-field-bg);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-address);
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.permission__button:hover {
+  background: var(--color-field-bg-hover);
+}
+
+.permission__button:active {
+  background: var(--color-control-pressed);
+}
+
+.permission__button--primary {
+  background: var(--color-button-primary-bg);
+  color: var(--color-button-primary-text);
+}
+
+.permission__button--primary:hover {
+  background: var(--color-button-primary-bg-hover);
+}
+
+.permission__button--primary:active {
+  background: var(--color-button-primary-bg);
+}
+
+/* Ignorer : petit bouton discret dans le coin. */
+.permission__dismiss {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: grid;
+  place-items: center;
+  width: var(--tab-close-size);
+  height: var(--tab-close-size);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.permission__dismiss::before {
+  content: '\E8BB';
+}
+
+.permission__dismiss:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.permission__button:focus-visible,
+.permission__dismiss:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+@keyframes permission-enter {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--space-2))) scale(var(--find-enter-scale));
+  }
+}
+
+@keyframes permission-exit {
+  to {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--space-1))) scale(var(--find-enter-scale));
+  }
+}
+
+/* Mouvements réduits demandés par le système : la demande apparaît et
+   disparaît sans animation. */
+@media (prefers-reduced-motion: reduce) {
+  .permission.is-entering .permission__card,
+  .permission.is-closing .permission__card {
+    animation: none;
+  }
+}
