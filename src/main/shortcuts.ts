@@ -20,13 +20,24 @@ const BINDINGS: readonly Binding[] = Object.entries(COMMANDS).flatMap(([id, { sh
 // exactement : AltGr (Ctrl+Alt sous Windows) ne déclenche donc pas Ctrl+…
 export function matchShortcut(input: Input): CommandId | null {
   if (input.type !== 'keyDown' || input.meta) return null
-  const key = input.key.toLowerCase()
+  return findBinding(input, input.key) ?? findBinding(input, rowDigit(input.code))
+}
+
+function findBinding(input: Input, key: string | null): CommandId | null {
+  if (key === null) return null
   const binding = BINDINGS.find(
     (candidate) =>
-      candidate.key.toLowerCase() === key &&
+      candidate.key.toLowerCase() === key.toLowerCase() &&
       candidate.ctrl === input.control &&
       candidate.shift === input.shift &&
       candidate.alt === input.alt
   )
   return binding?.commandId ?? null
+}
+
+// Chiffre de la touche pressée sur la rangée du haut (« Digit0 » : 0), null
+// pour une autre touche. Sur un clavier AZERTY, cette rangée donne « à », « & »…
+// sans Maj : Ctrl+à y vaut donc Ctrl+0, comme dans Chrome.
+function rowDigit(code: string): string | null {
+  return /^Digit\d$/.test(code) ? code.slice(-1) : null
 }

@@ -28,6 +28,7 @@ import type { FrameState, PaletteMode, TabId, TabState, TabsState } from '../sha
 import { DEFAULT_SETTINGS, SEARCH_ENGINES, type Settings } from '../shared/settings'
 import { formatShortcut } from '../shared/shortcuts'
 import { SPACE_COLORS } from '../shared/space-colors'
+import { DEFAULT_ZOOM, nextZoom } from '../shared/zoom'
 import { fuzzyMatch } from './fuzzy'
 
 // Ce que fait un résultat quand on le choisit.
@@ -84,6 +85,10 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'find.previous': '',
   'find.query': '',
   'find.close': '',
+  // Zoom : loupe avec +, loupe avec −, loupe.
+  'zoom.in': '',
+  'zoom.out': '',
+  'zoom.reset': '',
   'palette.open': '',
   'palette.openAddress': '',
   'settings.open': '',
@@ -223,6 +228,16 @@ function isAvailable(
       return active?.isLoading ?? false
     case 'find.open':
       return active !== undefined && active.url !== ''
+    // Toute page ouverte se zoome, dans la limite des paliers.
+    case 'zoom.in':
+    case 'zoom.out':
+      return (
+        active !== undefined &&
+        active.url !== '' &&
+        nextZoom(active.zoom, id === 'zoom.in' ? 1 : -1) !== active.zoom
+      )
+    case 'zoom.reset':
+      return active !== undefined && active.url !== '' && active.zoom !== DEFAULT_ZOOM
     case 'bookmark.toggle':
       return active !== undefined && isWebUrl(active.url)
     case 'bookmark.rename':

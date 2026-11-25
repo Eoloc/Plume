@@ -7,18 +7,21 @@
 // chaque changement. Au démarrage, les onglets de la session précédente sont
 // rouverts (src/main/session-store.ts). Les pages visitées sont enregistrées
 // dans l'historique (src/main/history.ts) ; leur icône sert aussi aux favoris
-// (src/main/bookmarks.ts).
+// (src/main/bookmarks.ts). Chaque page s'affiche au zoom mémorisé pour son
+// site (src/main/zoom.ts).
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
 import { APP_NAME } from '../shared/app'
 import { IPC_CHANNELS, type TabId, type TabState, type TabsState } from '../shared/ipc'
 import { CONTENT_RADIUS, type Bounds } from '../shared/layout'
 import { isFaviconUrl, isWebUrl, resolveAddress } from '../shared/address'
+import { DEFAULT_ZOOM } from '../shared/zoom'
 import { recordBookmarkFavicon } from './bookmarks'
 import { recordFavicon, recordTitle, recordVisit } from './history'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { getSettings } from './settings'
 import type { SavedHistory, SavedSession } from './session-store'
+import { siteZoom } from './zoom'
 
 const NEW_TAB_TITLE = 'Nouvel onglet'
 
@@ -304,6 +307,15 @@ export class TabManager {
     this.scheduleNotify()
   }
 
+  // Le zoom d'un site vient de changer : chaque page chargée reprend celui de
+  // son site. Tous les onglets ouverts sur ce site suivent donc, comme dans Chrome.
+  applySiteZoom(): void {
+    for (const tab of this.tabs) {
+      if (!tab.pendingHistory) applyZoom(tab.view.webContents)
+    }
+    this.scheduleNotify()
+  }
+
   // Ouvre le texte saisi dans l'onglet actif, ou dans un nouvel onglet s'il n'y en a pas.
   go(input: string): void {
     const url = resolveAddress(input, getSettings().searchEngine)
@@ -371,10 +383,12 @@ export class TabManager {
       saveTitle()
       onChange()
     })
-    // Nouvelle page : l'ancienne icône disparaît en attendant celle du nouveau site.
+    // Nouvelle page : l'ancienne icône disparaît en attendant celle du nouveau
+    // site, et la page prend le zoom mémorisé pour son site.
     webContents.on('did-navigate', (_event, url) => {
       tab.hasShownPage = true
       tab.favicon = null
+      applyZoom(webContents)
       visit(url)
       onChange()
     })
@@ -439,7 +453,8 @@ function getTabState(tab: Tab): TabState {
       favicon: tab.favicon,
       isLoading: false,
       canGoBack: pending.index > 0,
-      canGoForward: pending.index < pending.entries.length - 1
+      canGoForward: pending.index < pending.entries.length - 1,
+      zoom: siteZoom(entry.url) ?? DEFAULT_ZOOM
     }
   }
 
@@ -452,8 +467,20 @@ function getTabState(tab: Tab): TabState {
     favicon: tab.favicon,
     isLoading: webContents.isLoading(),
     canGoBack: webContents.navigationHistory.canGoBack(),
-    canGoForward: webContents.navigationHistory.canGoForward()
+    canGoForward: webContents.navigationHistory.canGoForward(),
+    zoom: zoomOf(webContents)
   }
+}
+
+// Zoom actuel d'une page, en pourcentage. Chromium le garde en facteur (1,25).
+function zoomOf(webContents: Electron.WebContents): number {
+  return Math.round(webContents.getZoomFactor() * 100)
+}
+
+// Donne à une page le zoom mémorisé pour son site.
+function applyZoom(webContents: Electron.WebContents): void {
+  const zoom = siteZoom(webContents.getURL())
+  if (zoom !== null && zoomOf(webContents) !== zoom) webContents.setZoomFactor(zoom / 100)
 }
 
 // Historique d'un onglet à enregistrer, null pour un onglet vide. Seules les

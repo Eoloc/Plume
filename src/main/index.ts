@@ -5,7 +5,7 @@ import { APP_NAME } from '../shared/app'
 import { attachBar, registerBar } from './bar'
 import { setupBookmarks } from './bookmarks'
 import { setupDownloads } from './downloads'
-import { registerCommands, watchShortcuts } from './commands'
+import { registerCommands, watchShortcuts, watchZoomWheel } from './commands'
 import { watchContextMenu } from './context-menu'
 import { attachFindBar, registerFindBar } from './find-bar'
 import { loadInterfacePage } from './interface-page'
@@ -20,6 +20,7 @@ import { frameColor, setupSpaceColor } from './space-color'
 import { setupTheme } from './theme'
 import { setupWebSession } from './web-session'
 import { registerWindowControls, watchWindowState } from './window-controls'
+import { setupZoom } from './zoom'
 
 // Hors version installée, F12 ouvre les outils de développement de l'interface
 // qui a le clavier (cadre de la fenêtre, barre, palette, recherche…) dans une fenêtre
@@ -60,11 +61,14 @@ function createWindow(): void {
   registerInterface(window, window.webContents)
   watchWindowState(window)
   // Les raccourcis du registre de commandes marchent dans les interfaces
-  // (cadre, barre, palette) comme dans les pages. Le menu du clic droit ne
-  // concerne que les pages web, pas le cadre de la fenêtre.
+  // (cadre, barre, palette) comme dans les pages. Le menu du clic droit et le
+  // zoom à la molette ne concernent que les pages web, pas le cadre de la fenêtre.
   const tabs = attachTabs(window, (webContents) => {
     watchShortcuts(window, webContents)
-    if (webContents !== window.webContents) watchContextMenu(window, webContents)
+    if (webContents !== window.webContents) {
+      watchContextMenu(window, webContents)
+      watchZoomWheel(window, webContents)
+    }
   })
   // La recherche dans la page flotte au-dessus des pages, sous la barre (qui
   // ressort par-dessus la page quand elle est masquée). La barre place les
@@ -114,6 +118,7 @@ void app.whenReady().then(() => {
   setupSettings()
   setupHistory()
   setupBookmarks()
+  setupZoom()
   setupWebSession()
   setupDownloads()
   setupSpaceColor()
