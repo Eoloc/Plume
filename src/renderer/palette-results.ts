@@ -228,16 +228,16 @@ function isAvailable(
       return active?.isLoading ?? false
     case 'find.open':
       return active !== undefined && active.url !== ''
-    // Le zoom ne concerne que les pages web, dans la limite des paliers.
+    // Toute page ouverte se zoome, dans la limite des paliers.
     case 'zoom.in':
     case 'zoom.out':
       return (
         active !== undefined &&
-        isWebUrl(active.url) &&
+        active.url !== '' &&
         nextZoom(active.zoom, id === 'zoom.in' ? 1 : -1) !== active.zoom
       )
     case 'zoom.reset':
-      return active !== undefined && isWebUrl(active.url) && active.zoom !== DEFAULT_ZOOM
+      return active !== undefined && active.url !== '' && active.zoom !== DEFAULT_ZOOM
     case 'bookmark.toggle':
       return active !== undefined && isWebUrl(active.url)
     case 'bookmark.rename':

@@ -6,29 +6,38 @@
 //
 // Stockage : le fichier zoom.json du dossier de données de Plume
 // (%APPDATA%\plume sous Windows). Seuls les sites qui ne sont pas à 100 % y figurent :
-//   { "version": 1, "sites": { "fr.wikipedia.org": 125 } }
+//   { "version": 1, "sites": { "fr.wikipedia.org": 125, "file:///C:/notes.html": 150 } }
 
-import { isWebUrl } from '../shared/address'
+import { MAX_ADDRESS_LENGTH } from '../shared/ipc'
 import { DEFAULT_ZOOM, isZoomLevel } from '../shared/zoom'
 import { readSettings, writeSettings } from './settings-file'
 
 const ZOOM_FILE = 'zoom.json'
 // Version du format du fichier, enregistrée dans le fichier lui-même.
 const ZOOM_VERSION = 1
-// Longueur maximale d'un nom de domaine.
-const MAX_SITE_LENGTH = 253
 const VIEW_SOURCE = 'view-source:'
 
-// Zoom de chaque site, par nom de domaine. Comme dans Chrome, un site est son
-// domaine complet : www.exemple.fr et exemple.fr sont deux sites.
+// Zoom de chaque site. Comme dans Chrome, un site est son domaine complet :
+// www.exemple.fr et exemple.fr sont deux sites. Une page sans domaine (fichier
+// local, page interne comme about:blank) est son propre site, désigné par son
+// adresse complète.
 let sites = new Map<string, number>()
 
-// Site d'une page web, null pour une autre adresse (fichier, page interne…),
-// qui ne se zoome pas. Comme dans Chromium, le code source d'une page
-// (view-source:https://…) partage le zoom de son site.
+// Site d'une page : son domaine, sinon son adresse sans l'ancre (#section).
+// Comme dans Chromium, le code source d'une page (view-source:https://…)
+// partage le zoom de son site. null pour un onglet vide ou une adresse trop
+// longue pour être enregistrée : la page ne se zoome pas.
 function siteOf(url: string): string | null {
   const page = url.startsWith(VIEW_SOURCE) ? url.slice(VIEW_SOURCE.length) : url
-  return isWebUrl(page) ? new URL(page).hostname : null
+  let parsed: URL
+  try {
+    parsed = new URL(page)
+  } catch {
+    return null
+  }
+  if (parsed.hostname !== '') return parsed.hostname
+  parsed.hash = ''
+  return parsed.href.length <= MAX_ADDRESS_LENGTH ? parsed.href : null
 }
 
 // Le fichier vient du disque (et a pu être modifié à la main) : un site ou un
@@ -40,20 +49,20 @@ function loadSites(): Map<string, number> {
   return new Map(
     Object.entries(saved).filter(
       (entry): entry is [string, number] =>
-        entry[0] !== '' && entry[0].length <= MAX_SITE_LENGTH && isZoomLevel(entry[1])
+        entry[0] !== '' && entry[0].length <= MAX_ADDRESS_LENGTH && isZoomLevel(entry[1])
     )
   )
 }
 
 // Zoom auquel afficher une page : celui mémorisé pour son site, sinon 100 %.
-// null si l'adresse n'a pas de site : Plume ne touche pas à son zoom.
+// null si la page n'a pas de site (onglet vide) : Plume ne touche pas à son zoom.
 export function siteZoom(url: string): number | null {
   const site = siteOf(url)
   return site === null ? null : (sites.get(site) ?? DEFAULT_ZOOM)
 }
 
 // Mémorise le zoom du site d'une page ; revenir à 100 % l'oublie. Renvoie
-// faux si l'adresse n'est pas une page web : elle ne se zoome pas.
+// faux si la page n'a pas de site : elle ne se zoome pas.
 export function setSiteZoom(url: string, zoom: number): boolean {
   const site = siteOf(url)
   if (!site || !isZoomLevel(zoom)) return false
