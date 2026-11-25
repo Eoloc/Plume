@@ -288,6 +288,23 @@
   height: var(--tab-icon-size);
 }
 
+/* Caméra ou micro utilisés par la page : un point coloré dans le coin de
+   l'icône, visible même quand l'onglet est en arrière-plan. */
+.tab__icon {
+  position: relative;
+}
+
+.tab.is-capturing .tab__icon::after {
+  position: absolute;
+  top: calc(-1 * var(--media-dot-size) / 3);
+  right: calc(-1 * var(--media-dot-size) / 3);
+  width: var(--media-dot-size);
+  height: var(--media-dot-size);
+  border-radius: 50%;
+  background: var(--color-media-indicator);
+  content: '';
+}
+
 /* Les trois états occupent la même case : un seul est visible à la fois. */
 .tab__icon > *,
 .tab__icon::before {

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Même politique de sécurité que les autres interfaces, sans images : seuls
+         les scripts et styles de l'application. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'"
+    />
+    <title>Demande d'autorisation</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/permission.css" />
+  </head>
+  <body>
+    <!-- Petite page transparente posée en haut à gauche de la page web : seule la
+         demande est dessinée. Elle reste masquée par le main tant qu'aucun site
+         ne demande rien. Le site et ce qu'il demande viennent du main. -->
+    <div class="permission" id="permission">
+      <div class="permission__card" role="alertdialog" aria-labelledby="permission-text">
+        <span class="permission__icon" aria-hidden="true"></span>
+        <div class="permission__body">
+          <p class="permission__text" id="permission-text">
+            <span class="permission__site"></span>
+            <span class="permission__action"></span>
+          </p>
+          <div class="permission__actions">
+            <button class="permission__button" type="button" data-answer="deny">Refuser</button>
+            <button class="permission__button" type="button" data-answer="once">
+              Autoriser une fois
+            </button>
+            <button
+              class="permission__button permission__button--primary"
+              type="button"
+              data-answer="always"
+            >
+              Toujours autoriser
+            </button>
+          </div>
+        </div>
+        <button
+          class="permission__dismiss"
+          type="button"
+          data-answer="dismiss"
+          aria-label="Ignorer"
+          title="Ignorer (refusé cette fois, le site pourra redemander)"
+        ></button>
+      </div>
+    </div>
+    <script type="module" src="./permission.ts"></script>
+  </body>
+</html>

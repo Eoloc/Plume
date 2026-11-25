@@ -9,6 +9,12 @@ import type { DownloadId } from './downloads'
 import type { HistoryClearPeriod, HistoryEntryId } from './history'
 import type { TabId } from './ipc'
 import type { TabPosition } from './layout'
+import type {
+  PermissionAnswer,
+  PermissionKind,
+  PermissionRequestId,
+  PermissionSetting
+} from './permissions'
 import type { SearchEngineId, ThemeSetting } from './settings'
 import type { Shortcut } from './shortcuts'
 import type { SpaceColorId } from './space-colors'
@@ -136,6 +142,14 @@ export interface CommandArgs {
   'download.chooseFolder': undefined
   // Active ou désactive « Toujours demander où enregistrer ».
   'download.toggleAsk': undefined
+  // Ouvre les paramètres sur les autorisations du site de la page affichée.
+  'permissions.site': undefined
+  // Réponse à la demande d'autorisation affichée au-dessus de la page.
+  'permissions.answer': { id: PermissionRequestId; answer: PermissionAnswer }
+  // Change une autorisation d'un site (« ask » : oublier le choix mémorisé).
+  'permissions.set': { origin: string; kind: PermissionKind; setting: PermissionSetting }
+  // Oublie tous les choix mémorisés d'un site.
+  'permissions.forgetSite': string
   // Masque la barre (onglets, navigation, adresse) ou la réaffiche.
   'bar.toggle': undefined
   // Nouvelle largeur de la barre latérale, en pixels (en tirant son bord).
@@ -585,6 +599,41 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     label: 'Activer / désactiver « Toujours demander où enregistrer »',
     keywords: ['téléchargement', 'emplacement', 'dossier', 'enregistrer sous', 'paramètres'],
     shortcuts: []
+  },
+  'permissions.site': {
+    label: 'Autorisations de ce site',
+    keywords: [
+      'permissions',
+      'caméra',
+      'micro',
+      'position',
+      'notifications',
+      'presse-papiers',
+      'bloquer',
+      'site',
+      'paramètres'
+    ],
+    shortcuts: []
+  },
+  // Les trois suivantes agissent sur une demande ou un site précis : elles
+  // partent de la demande affichée et de la page des paramètres.
+  'permissions.answer': {
+    label: "Répondre à la demande d'autorisation",
+    keywords: ['autoriser', 'refuser', 'site'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'permissions.set': {
+    label: "Changer l'autorisation",
+    keywords: ['autoriser', 'bloquer', 'site'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'permissions.forgetSite': {
+    label: 'Retirer les autorisations du site',
+    keywords: ['oublier', 'réinitialiser', 'site'],
+    shortcuts: [],
+    hiddenInPalette: true
   },
   'bar.toggle': {
     label: 'Afficher / masquer la barre',

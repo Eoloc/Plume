@@ -111,6 +111,52 @@
   outline: var(--border-width) solid var(--color-focus-ring);
 }
 
+/* Caméra ou micro utilisés par la page : petite icône colorée au bout de
+   l'adresse, comme le point rouge des autres navigateurs. Un clic ouvre les
+   autorisations du site. */
+.address__media {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--zoom-badge-height);
+  height: var(--zoom-badge-height);
+  margin-right: var(--space-1);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--color-media-indicator);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+  animation: zoom-badge-enter var(--duration-normal) var(--ease-out);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.address__media[hidden] {
+  display: none;
+}
+
+/* Micro, ou caméra si elle est utilisée. */
+.address__media::before {
+  content: '\E720';
+}
+
+.address__media.is-camera::before {
+  content: '\E714';
+}
+
+.address__media:hover {
+  background: var(--color-control-hover);
+}
+
+.address__media:active {
+  background: var(--color-control-pressed);
+}
+
+.address__media:focus-visible {
+  outline: var(--border-width) solid var(--color-focus-ring);
+}
+
 /* Zoom de la page (« 125 % »), discret au bout de l'adresse : il apparaît en
    fondu quand la page quitte les 100 %, et un clic la ramène à la taille réelle. */
 .address__zoom {
