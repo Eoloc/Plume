@@ -2,6 +2,16 @@
    la fenêtre ; on n'y dessine que la carte de la page et deux bandes
    invisibles le long des bords. */
 
+/* Le cadre ne dessine pas de fond : la teinte est celle de la fenêtre. En
+   thème sombre, Chromium peindrait sinon le fond par défaut des pages sombres
+   (#121212) par-dessus, et la teinte de l'espace disparaîtrait. Les couleurs
+   de l'interface suivent toujours le thème (prefers-color-scheme, tokens.css).
+   html:root est plus précis que le :root de tokens.css, que la compilation
+   peut placer après ce fichier. */
+html:root {
+  color-scheme: light;
+}
+
 /* Carte de la page : la WebContentsView du main se pose exactement dessus
    (main.ts la place à chaque déplacement). Elle donne son ombre à la page et
    reste visible tant qu'aucune page n'est ouverte. */

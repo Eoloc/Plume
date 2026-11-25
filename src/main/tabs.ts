@@ -14,8 +14,12 @@
 //
 // Les onglets épinglés restent en tête de la liste, dans leur propre zone de
 // la barre. Ils ne se ferment pas : Ctrl+W les ramène à leur page d'origine.
+//
+// Dans une fenêtre privée (src/main/private-window.ts), les pages utilisent la
+// session privée de la fenêtre, et rien n'est enregistré : ni historique, ni
+// icône de favori, ni onglet fermé à rouvrir.
 
-import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
+import { ipcMain, session, WebContentsView, type BrowserWindow } from 'electron'
 import { APP_NAME } from '../shared/app'
 import {
   IPC_CHANNELS,
@@ -30,6 +34,7 @@ import { DEFAULT_ZOOM } from '../shared/zoom'
 import { recordBookmarkFavicon } from './bookmarks'
 import { recordFavicon, recordTitle, recordVisit } from './history'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
+import { getPrivateSession } from './private-window'
 import { getSettings } from './settings'
 import type { SavedHistory, SavedSession } from './session-store'
 import { siteZoom } from './zoom'
@@ -96,6 +101,9 @@ let nextTabId = 1
 export class TabManager {
   private readonly window: BrowserWindow
   private readonly onWebContents: WebContentsListener
+  // Session des pages : celle de la fenêtre privée, sinon celle par défaut.
+  private readonly webSession: Electron.Session
+  private readonly isPrivate: boolean
   private readonly tabs: Tab[] = []
   private activeTabId: TabId | null = null
   // Onglets fermés, du plus ancien au plus récent.
@@ -113,6 +121,9 @@ export class TabManager {
   constructor(window: BrowserWindow, onWebContents: WebContentsListener) {
     this.window = window
     this.onWebContents = onWebContents
+    const privateSession = getPrivateSession(window)
+    this.webSession = privateSession ?? session.defaultSession
+    this.isPrivate = privateSession !== null
 
     // Interface de la fenêtre (barre de titre, onglets…).
     onWebContents(window.webContents)
@@ -213,7 +224,12 @@ export class TabManager {
   create({ url, activate, openerId }: CreateTabOptions): Tab {
     // Les pages web n'ont aucun accès à Node ni au preload de l'interface.
     const view = new WebContentsView({
-      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        session: this.webSession
+      }
     })
     view.setBorderRadius(CONTENT_RADIUS)
     view.setVisible(false)
@@ -469,10 +485,11 @@ export class TabManager {
 
     // Historique : chaque page visitée, puis son titre et son icône une fois
     // connus. Recharger la page ou passer d'une ancre à l'autre (#section)
-    // n'est pas une nouvelle visite.
+    // n'est pas une nouvelle visite. Rien n'est enregistré en navigation privée.
     let visitedUrl = ''
     let recordedTitle = ''
     const visit = (url: string): void => {
+      if (this.isPrivate) return
       const page = url.split('#')[0] ?? url
       if (page === visitedUrl) return
       visitedUrl = page
@@ -483,6 +500,7 @@ export class TabManager {
     // session garde son titre enregistré, et Chromium ne signale alors aucun
     // changement de titre. getTitle() renvoie l'adresse si la page n'en a pas.
     const saveTitle = (): void => {
+      if (this.isPrivate) return
       const url = webContents.getURL()
       const title = webContents.getTitle()
       if (title === recordedTitle || title === url) return
@@ -514,8 +532,10 @@ export class TabManager {
     })
     webContents.on('page-favicon-updated', (_event, favicons) => {
       tab.favicon = favicons.find(isFaviconUrl) ?? null
-      recordFavicon(webContents.getURL(), tab.favicon)
-      recordBookmarkFavicon(webContents.getURL(), tab.favicon)
+      if (!this.isPrivate) {
+        recordFavicon(webContents.getURL(), tab.favicon)
+        recordBookmarkFavicon(webContents.getURL(), tab.favicon)
+      }
       onChange()
     })
 
@@ -529,16 +549,20 @@ export class TabManager {
     })
   }
 
-  // Le titre de l'onglet actif devient celui de la fenêtre (barre des tâches, Alt+Tab).
+  // Le titre de l'onglet actif devient celui de la fenêtre (barre des tâches,
+  // Alt+Tab), qui se dit privée s'il y a lieu.
   private updateWindowTitle(): void {
     if (this.window.isDestroyed()) return
     const tab = this.getActiveTab()
-    this.window.setTitle(tab?.hasPage ? `${getTabState(tab).title} — ${APP_NAME}` : APP_NAME)
+    const name = windowName(this.isPrivate)
+    this.window.setTitle(tab?.hasPage ? `${getTabState(tab).title} — ${name}` : name)
   }
 
   // Garde un onglet qu'on ferme pour pouvoir le rouvrir. Un onglet vide (ou
-  // qui n'affichait pas une page web) n'a rien à rouvrir.
+  // qui n'affichait pas une page web) n'a rien à rouvrir. En navigation
+  // privée, rien n'est gardé.
   private rememberClosed(tab: Tab, index: number): void {
+    if (this.isPrivate) return
     const history = getHistory(tab)
     if (!history) return
     this.closedTabs.push({ id: tab.id, index, history, favicon: tab.favicon })
@@ -578,7 +602,7 @@ function getTabState(tab: Tab): TabState {
       isLoading: false,
       canGoBack: pending.index > 0,
       canGoForward: pending.index < pending.entries.length - 1,
-      zoom: siteZoom(entry.url) ?? DEFAULT_ZOOM,
+      zoom: siteZoom(entry.url, tab.view.webContents.session) ?? DEFAULT_ZOOM,
       isPinned: isPinned(tab),
       usesCamera: false,
       usesMicrophone: false
@@ -602,6 +626,11 @@ function getTabState(tab: Tab): TabState {
   }
 }
 
+// Nom de la fenêtre, à la suite du titre de la page.
+export function windowName(isPrivate: boolean): string {
+  return isPrivate ? `${APP_NAME} (navigation privée)` : APP_NAME
+}
+
 function isPinned(tab: Tab): boolean {
   return tab.pinnedUrl !== null
 }
@@ -619,7 +648,7 @@ function zoomOf(webContents: Electron.WebContents): number {
 
 // Donne à une page le zoom mémorisé pour son site.
 function applyZoom(webContents: Electron.WebContents): void {
-  const zoom = siteZoom(webContents.getURL())
+  const zoom = siteZoom(webContents.getURL(), webContents.session)
   if (zoom !== null && zoomOf(webContents) !== zoom) webContents.setZoomFactor(zoom / 100)
 }
 

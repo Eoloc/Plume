@@ -86,6 +86,9 @@ export interface PermissionPromptState {
   kinds: PermissionKind[]
   // Application externe : le protocole du lien à ouvrir (« mailto », « zoommtg »).
   externalProtocol: string | null
+  // Page d'une fenêtre privée : rien n'est mémorisé, « Toujours autoriser »
+  // n'est pas proposé et « Refuser » ne vaut que cette fois.
+  isPrivate: boolean
 }
 
 // Origine d'une page web (http ou https), null pour toute autre adresse :

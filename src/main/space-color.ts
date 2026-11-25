@@ -1,6 +1,7 @@
 // Couleur de l'espace : la teinte du cadre de la fenêtre, choisie par la
 // commande « Changer de couleur » et enregistrée dans space.json. Elle est
-// commune à toutes les fenêtres.
+// commune à toutes les fenêtres, sauf les fenêtres privées, qui ont leur
+// propre teinte (src/main/private-window.ts).
 //
 // Le cadre est simplement le fond de la fenêtre : l'interface de la fenêtre
 // est transparente autour de la page. Le fond est donc déjà de la bonne couleur
@@ -11,9 +12,11 @@ import { BrowserWindow, nativeTheme } from 'electron'
 import {
   DEFAULT_SPACE_COLOR,
   isSpaceColorId,
+  PRIVATE_FRAME_COLOR,
   SPACE_COLORS,
   type SpaceColorId
 } from '../shared/space-colors'
+import { isPrivateWindow } from './private-window'
 import { readSettings, writeSettings } from './settings-file'
 
 const SPACE_FILE = 'space.json'
@@ -47,15 +50,15 @@ export function onSpaceColorChange(listener: () => void): () => void {
   }
 }
 
-// Couleur du cadre dans le thème affiché.
-export function frameColor(): string {
-  const color = SPACE_COLORS[spaceColor]
+// Couleur du cadre d'une fenêtre (normale ou privée) dans le thème affiché.
+export function frameColor(isPrivate: boolean): string {
+  const color = isPrivate ? PRIVATE_FRAME_COLOR : SPACE_COLORS[spaceColor]
   return nativeTheme.shouldUseDarkColors ? color.dark : color.light
 }
 
 // Après un changement de couleur ou de thème.
 export function updateWindowBackgrounds(): void {
   for (const window of BrowserWindow.getAllWindows()) {
-    window.setBackgroundColor(frameColor())
+    window.setBackgroundColor(frameColor(isPrivateWindow(window)))
   }
 }
