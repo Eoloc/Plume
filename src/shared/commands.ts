@@ -40,6 +40,9 @@ export interface CommandArgs {
   // Lien à ouvrir dans un nouvel onglet en arrière-plan, juste après l'onglet
   // actif, comme un Ctrl+clic (menu du clic droit).
   'tab.openLink': string
+  // Ouvre une fenêtre privée : rien n'y est enregistré, et ses cookies, son
+  // cache et le stockage des sites sont effacés à sa fermeture.
+  'window.newPrivate': undefined
   // Texte saisi : une adresse ou, à défaut, une recherche.
   'navigation.go': string
   'navigation.back': undefined
@@ -268,6 +271,19 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['lien', 'arrière-plan', 'tab'],
     shortcuts: [],
     hiddenInPalette: true
+  },
+  'window.newPrivate': {
+    label: 'Nouvelle fenêtre privée',
+    keywords: [
+      'navigation privée',
+      'incognito',
+      'inprivate',
+      'anonyme',
+      'confidentialité',
+      'cookies',
+      'historique'
+    ],
+    shortcuts: ['Ctrl+Shift+N']
   },
   'navigation.go': {
     label: 'Ouvrir une adresse ou rechercher',

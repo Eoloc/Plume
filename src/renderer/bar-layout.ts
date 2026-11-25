@@ -1,6 +1,6 @@
 // Disposition de la barre, d'après l'état du cadre envoyé par le main :
 // position (gauche, droite, haut, bas), largeur, barre affichée ou flottante,
-// couleur de l'espace. Le main place et anime la vue de la barre ; ici, on
+// couleur de l'espace, fenêtre privée. Le main place et anime la vue de la barre ; ici, on
 // adapte son contenu. S'y ajoutent deux gestes : tirer le bord de la barre
 // latérale pour la redimensionner, et quitter la barre ressortie au survol
 // pour qu'elle se range.
@@ -12,7 +12,7 @@ import {
   isVertical,
   SIDEBAR_DEFAULT_WIDTH
 } from '../shared/layout'
-import { SPACE_COLORS } from '../shared/space-colors'
+import { PRIVATE_FRAME_COLOR, SPACE_COLORS } from '../shared/space-colors'
 
 interface Resize {
   pointerId: number
@@ -76,8 +76,11 @@ export function setupBarLayout(bar: HTMLElement): void {
     root.toggleAttribute('data-docked', isDocked)
     root.toggleAttribute('data-floating', !isDocked)
     root.style.setProperty('--sidebar-width', `${String(width)}px`)
-    // Teinte du cadre, dans les deux thèmes : light-dark() choisit selon le thème affiché.
-    const color = SPACE_COLORS[next.spaceColor]
+    // Fenêtre privée : le CSS affiche l'icône de la navigation privée au bout de l'adresse.
+    root.toggleAttribute('data-private', next.isPrivate)
+    // Teinte du cadre, dans les deux thèmes : light-dark() choisit selon le
+    // thème affiché. Une fenêtre privée a sa propre teinte.
+    const color = next.isPrivate ? PRIVATE_FRAME_COLOR : SPACE_COLORS[next.spaceColor]
     root.style.setProperty('--color-frame', `light-dark(${color.light}, ${color.dark})`)
 
     if (isPeeking && !wasPeeking) startPeek()

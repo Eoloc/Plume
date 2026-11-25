@@ -10,11 +10,11 @@
 // réapparaît pas, même une fraction de seconde.
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
-import { join } from 'node:path'
 import type { BookmarkId } from '../shared/bookmarks'
 import { IPC_CHANNELS, type PaletteMode, type PaletteRequest } from '../shared/ipc'
-import { loadInterfacePage } from './interface-page'
+import { interfacePreferences, loadInterfacePage } from './interface-page'
 import { registerInterface, windowFromEvent } from './ipc-guard'
+import { getPrivateSession } from './private-window'
 import { getPanels } from './panels'
 import { getTabManager } from './tabs'
 
@@ -42,10 +42,7 @@ export class Palette {
     // l'API du preload. Elle reste active masquée, pour s'afficher sans attendre.
     this.view = new WebContentsView({
       webPreferences: {
-        preload: join(__dirname, '../preload/index.js'),
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
+        ...interfacePreferences(getPrivateSession(window)),
         backgroundThrottling: false
       }
     })

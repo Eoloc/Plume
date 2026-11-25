@@ -13,6 +13,7 @@ type ShortcutKey =
   | 'J'
   | 'K'
   | 'L'
+  | 'N'
   | 'R'
   | 'S'
   | 'T'

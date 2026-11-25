@@ -12,10 +12,10 @@
 // une fois effacé. Un seul panneau est ouvert à la fois.
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
-import { join } from 'node:path'
 import { IPC_CHANNELS, type PanelRequest } from '../shared/ipc'
-import { loadInterfacePage, type InterfacePage } from './interface-page'
+import { interfacePreferences, loadInterfacePage, type InterfacePage } from './interface-page'
 import { registerInterface, windowFromEvent } from './ipc-guard'
+import { getPrivateSession } from './private-window'
 import { getTabManager } from './tabs'
 
 export type PanelName = 'settings' | 'history' | 'downloads'
@@ -46,10 +46,7 @@ class Panel {
     // Même isolation que les autres interfaces : la page n'a accès qu'à l'API du preload.
     this.view = new WebContentsView({
       webPreferences: {
-        preload: join(__dirname, '../preload/index.js'),
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
+        ...interfacePreferences(getPrivateSession(window)),
         backgroundThrottling: false
       }
     })

@@ -11,7 +11,6 @@
 // change d'adresse (lien, rechargement, saisie d'une adresse…).
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
-import { join } from 'node:path'
 import { IPC_CHANNELS, type FindRequest, type FindResult } from '../shared/ipc'
 import {
   FIND_BAR_GAP,
@@ -20,8 +19,9 @@ import {
   FIND_BAR_WIDTH,
   type Bounds
 } from '../shared/layout'
-import { loadInterfacePage } from './interface-page'
+import { interfacePreferences, loadInterfacePage } from './interface-page'
 import { registerInterface, windowFromEvent } from './ipc-guard'
+import { getPrivateSession } from './private-window'
 import type { TabManager } from './tabs'
 
 // Couleur de fond transparente (#RRGGBBAA) : seule la barre est dessinée.
@@ -69,10 +69,7 @@ export class FindBar {
     // l'API du preload. Elle reste active masquée, pour s'afficher sans attendre.
     this.view = new WebContentsView({
       webPreferences: {
-        preload: join(__dirname, '../preload/index.js'),
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: true,
+        ...interfacePreferences(getPrivateSession(window)),
         backgroundThrottling: false
       }
     })

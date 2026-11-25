@@ -195,6 +195,30 @@
   outline: var(--border-width) solid var(--color-focus-ring);
 }
 
+/* Fenêtre privée (bar-layout.ts pose data-private sur <html>) : l'icône de
+   la navigation privée, discrète, au bout de l'adresse. Il n'existe pas dans
+   une fenêtre normale. */
+.address__private {
+  display: none;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--zoom-badge-height);
+  height: var(--zoom-badge-height);
+  margin-right: var(--space-1);
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+}
+
+:root[data-private] .address__private {
+  display: grid;
+}
+
+/* Œil barré de Segoe Fluent Icons, comme dans la palette. */
+.address__private::before {
+  content: '\ED1A';
+}
+
 @keyframes zoom-badge-enter {
   from {
     opacity: 0;

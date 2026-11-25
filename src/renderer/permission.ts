@@ -46,7 +46,9 @@ function setupPermissionPrompt(): void {
   const icon = document.querySelector<HTMLElement>('.permission__icon')
   const site = document.querySelector<HTMLElement>('.permission__site')
   const action = document.querySelector<HTMLElement>('.permission__action')
-  if (!root || !card || !icon || !site || !action) {
+  const onceButton = document.querySelector<HTMLElement>('[data-answer="once"]')
+  const alwaysButton = document.querySelector<HTMLElement>('[data-answer="always"]')
+  if (!root || !card || !icon || !site || !action || !onceButton || !alwaysButton) {
     throw new Error('Éléments de la demande introuvables')
   }
 
@@ -66,6 +68,10 @@ function setupPermissionPrompt(): void {
     site.textContent = prompt.site
     site.title = prompt.site
     action.textContent = describe(prompt)
+    // Fenêtre privée : rien n'est mémorisé, « Autoriser une fois » devient le
+    // bouton principal.
+    alwaysButton.hidden = prompt.isPrivate
+    onceButton.classList.toggle('permission__button--primary', prompt.isPrivate)
     // Une demande qui revient avec son onglet a déjà été vue : pas de délai.
     armedAt = request.animate ? performance.now() + ARM_DELAY_MS : 0
     root.classList.remove('is-closing')

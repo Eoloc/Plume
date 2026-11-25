@@ -174,6 +174,9 @@ export interface BarState {
 export interface FrameState {
   bar: BarState
   spaceColor: SpaceColorId
+  // Fenêtre privée : le cadre prend sa propre teinte (PRIVATE_FRAME_COLOR) et
+  // l'adresse affiche l'icône de la navigation privée.
+  isPrivate: boolean
   // Numéro de l'état, augmenté à chaque changement (voir FrameApi.applied).
   revision: number
 }
