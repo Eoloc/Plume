@@ -121,8 +121,8 @@ function isPoint(arg: unknown): arg is { x: number; y: number } {
 
 function isTabMove(arg: unknown): arg is CommandArgs['tab.move'] {
   if (typeof arg !== 'object' || arg === null) return false
-  const { id, index } = arg as Record<string, unknown>
-  return isTabId(id) && isIndex(index)
+  const { id, index, pinned } = arg as Record<string, unknown>
+  return isTabId(id) && isIndex(index) && isBoolean(pinned)
 }
 
 function isBookmarkAdd(arg: unknown): arg is CommandArgs['bookmark.add'] {
@@ -220,8 +220,15 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   },
   'tab.move': {
     isValidArg: isTabMove,
-    run: ({ tabs }, { id, index }) => {
-      tabs.move(id, index)
+    run: ({ tabs }, { id, index, pinned }) => {
+      tabs.move(id, index, pinned)
+    }
+  },
+  'tab.togglePin': {
+    isValidArg: optional(isTabId),
+    run: ({ tabs }, id) => {
+      const target = id ?? tabs.getActiveTab()?.id
+      if (target !== undefined) tabs.togglePin(target)
     }
   },
   'tab.openLink': {

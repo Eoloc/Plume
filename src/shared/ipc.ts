@@ -88,6 +88,9 @@ export interface TabState {
   canGoForward: boolean
   // Zoom de la page, en pourcentage (100 : taille réelle ; src/shared/zoom.ts).
   zoom: number
+  // Vrai pour un onglet épinglé : il est rangé en haut de la barre, dans sa
+  // propre zone, et n'est jamais fermé.
+  isPinned: boolean
 }
 
 // Onglet fermé que la commande « Rouvrir l'onglet fermé » peut rouvrir.
@@ -103,7 +106,7 @@ export interface ClosedTabState {
 
 // État complet des onglets d'une fenêtre, renvoyé à chaque changement.
 export interface TabsState {
-  // Onglets dans l'ordre d'affichage.
+  // Onglets dans l'ordre d'affichage : les épinglés d'abord, puis les autres.
   tabs: TabState[]
   // Onglet affiché, null quand aucun onglet n'est ouvert.
   activeTabId: TabId | null

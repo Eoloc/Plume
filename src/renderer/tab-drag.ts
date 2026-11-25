@@ -7,9 +7,10 @@
 // qu'à la réception du nouvel état, comme pour tout autre changement.
 //
 // Un onglet peut aussi être glissé hors de la liste, sur une cible (la grille
-// des favoris). La liste, qui défile, couperait l'onglet qui en sort : une
-// copie flottante, posée sur la barre, suit alors la souris, pendant que
-// l'onglet attend estompé à sa place. Le dépôt est confié à la cible.
+// des favoris, l'autre zone d'onglets : épinglés ou non). La liste, qui
+// défile, couperait l'onglet qui en sort : une copie flottante, posée sur la
+// barre, suit alors la souris, pendant que l'onglet attend estompé à sa place.
+// Le dépôt est confié à la cible.
 
 import type { TabId } from '../shared/ipc'
 
@@ -25,12 +26,17 @@ const MAX_SCROLL_STEP = 0.25
 
 // Cible où déposer un onglet en dehors de la liste.
 export interface TabDropTarget {
+  // Forme de la copie flottante au-dessus de la cible : celle de ce que
+  // l'onglet va devenir (classe CSS, tab-bar.css).
+  ghostClass: string
   // Vrai si la souris (coordonnées dans la page) est au-dessus de la cible ;
   // la cible montre alors où l'onglet serait déposé.
   hover: (x: number, y: number) => boolean
   // La souris a quitté la cible, ou le glissement est abandonné.
   leave: () => void
-  drop: (id: TabId) => void
+  // Renvoie vrai si la cible garde la copie flottante : l'onglet va la
+  // rejoindre, et la cible la retirera à son arrivée. Sinon la copie s'efface.
+  drop: (id: TabId, ghost: HTMLElement) => boolean
 }
 
 interface Drag {
@@ -50,7 +56,8 @@ interface Drag {
   pointer: number
   // Position de la souris dans la page.
   client: { x: number; y: number }
-  // Copie flottante de l'onglet, tant que la souris est au-dessus de la cible.
+  // Cible survolée, et copie flottante de l'onglet tant qu'il y en a une.
+  target: TabDropTarget | null
   ghost: HTMLElement | null
   // Faux tant que la souris n'a pas dépassé DRAG_THRESHOLD.
   isStarted: boolean
@@ -86,11 +93,12 @@ function scrollOf(list: HTMLElement, axis: Axis): number {
   return axis === 'x' ? list.scrollLeft : list.scrollTop
 }
 
-// Copie flottante d'un onglet, posée sur la barre. Elle prend la forme d'une
-// tuile de favori (son icône seule, tab-bar.css) : on voit ce qu'il va devenir.
-function createGhost(item: HTMLElement, container: HTMLElement): HTMLElement {
+// Copie flottante d'un onglet, posée sur la barre, dans la forme que lui
+// donne la cible (une tuile de favori, un onglet épinglé…) : on voit ce
+// qu'il va devenir.
+function createGhost(item: HTMLElement, container: HTMLElement, className: string): HTMLElement {
   const ghost = item.cloneNode(true) as HTMLElement
-  ghost.classList.add('tab-ghost')
+  ghost.classList.add('tab-ghost', className)
   ghost.removeAttribute('role')
   ghost.setAttribute('aria-hidden', 'true')
   ghost.style.transform = ''
@@ -109,26 +117,30 @@ function fadeOut(ghost: HTMLElement): void {
   }
 }
 
+// targets : les cibles hors de la liste, par ordre de priorité.
 export function setupTabDrag(
   list: HTMLElement,
   onDrop: (id: TabId, index: number) => void,
-  target: TabDropTarget
+  targets: readonly TabDropTarget[]
 ): TabDrag {
   let drag: Drag | null = null
 
-  // Au-dessus de la cible, la copie flottante suit la souris, et les onglets
+  // Au-dessus d'une cible, la copie flottante suit la souris, et les onglets
   // reprennent leur place dans la liste. Renvoie faux ailleurs.
   const updateOverTarget = (current: Drag): boolean => {
-    const isOver = target.hover(current.client.x, current.client.y)
-    if (isOver && !current.ghost) {
-      current.ghost = createGhost(current.item, list.parentElement ?? list)
-      current.item.classList.add('is-over-target')
+    const { client } = current
+    // La première cible survolée l'emporte ; les autres retirent leur marque.
+    const target = targets.find((candidate) => candidate.hover(client.x, client.y)) ?? null
+    for (const other of targets) if (other !== target) other.leave()
+    if (target !== current.target) {
+      current.ghost?.remove()
+      current.target = target
+      current.ghost = target
+        ? createGhost(current.item, list.parentElement ?? list, target.ghostClass)
+        : null
+      current.item.classList.toggle('is-over-target', target !== null)
       for (const item of current.items) translate(item, 0, current.axis)
       current.to = current.from
-    } else if (!isOver && current.ghost) {
-      current.ghost.remove()
-      current.ghost = null
-      current.item.classList.remove('is-over-target')
     }
     if (!current.ghost) return false
     // La copie est centrée sous la souris.
@@ -205,17 +217,19 @@ export function setupTabDrag(
       current.item.releasePointerCapture(current.pointerId)
     }
     list.classList.remove('is-dragging')
-    current.item.classList.remove('is-dragging', 'is-over-target')
+    current.item.classList.remove('is-dragging')
 
-    const { ghost } = current
-    if (ghost) {
-      // Déposé sur la cible : l'onglet, lui, est resté à sa place.
-      if (isDropped) {
-        target.drop(current.id)
-        fadeOut(ghost)
-      } else {
+    const { ghost, target } = current
+    if (ghost && target) {
+      // Déposé sur une cible : l'onglet, lui, est resté à sa place. Si la
+      // cible garde la copie, il y attend estompé que le nouvel état le range.
+      if (!isDropped) {
         target.leave()
         ghost.remove()
+        current.item.classList.remove('is-over-target')
+      } else if (!target.drop(current.id, ghost)) {
+        fadeOut(ghost)
+        current.item.classList.remove('is-over-target')
       }
     } else if (isDropped && current.to !== current.from) {
       onDrop(current.id, current.to)
@@ -255,6 +269,7 @@ export function setupTabDrag(
       startScroll: scrollOf(list, axis),
       pointer: pointerOf(event, axis),
       client: { x: event.clientX, y: event.clientY },
+      target: null,
       ghost: null,
       isStarted: false,
       frame: null
