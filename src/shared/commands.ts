@@ -21,6 +21,8 @@ export interface CommandArgs {
   'tab.new': string | undefined
   // Onglet à fermer ; par défaut, l'onglet actif.
   'tab.close': TabId | undefined
+  // Onglet fermé à rouvrir ; par défaut, le dernier fermé.
+  'tab.reopenClosed': TabId | undefined
   'tab.activate': TabId
   'tab.next': undefined
   'tab.previous': undefined
@@ -205,6 +207,13 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     label: "Fermer l'onglet",
     keywords: ['supprimer', 'quitter', 'tab'],
     shortcuts: ['Ctrl+W']
+  },
+  // Chaque Ctrl+Maj+T rouvre l'onglet fermé juste avant : on remonte ainsi
+  // les fermetures une à une. Maintenir la touche n'en rouvre qu'un.
+  'tab.reopenClosed': {
+    label: "Rouvrir l'onglet fermé",
+    keywords: ['fermé', 'récent', 'restaurer', 'annuler', 'dernier', 'tab'],
+    shortcuts: ['Ctrl+Shift+T']
   },
   'tab.activate': {
     label: "Aller à l'onglet",

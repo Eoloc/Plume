@@ -194,6 +194,12 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       if (target !== undefined) tabs.close(target)
     }
   },
+  'tab.reopenClosed': {
+    isValidArg: optional(isTabId),
+    run: ({ tabs }, id) => {
+      tabs.reopenClosed(id)
+    }
+  },
   'tab.activate': {
     isValidArg: isTabId,
     run: ({ tabs }, id) => {

@@ -8,11 +8,18 @@
 // rouverts (src/main/session-store.ts). Les pages visitées sont enregistrées
 // dans l'historique (src/main/history.ts) ; leur icône sert aussi aux favoris
 // (src/main/bookmarks.ts). Chaque page s'affiche au zoom mémorisé pour son
-// site (src/main/zoom.ts).
+// site (src/main/zoom.ts). Les onglets fermés sont gardés, avec leur
+// historique, pour pouvoir les rouvrir (Ctrl+Maj+T).
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
 import { APP_NAME } from '../shared/app'
-import { IPC_CHANNELS, type TabId, type TabState, type TabsState } from '../shared/ipc'
+import {
+  IPC_CHANNELS,
+  type ClosedTabState,
+  type TabId,
+  type TabState,
+  type TabsState
+} from '../shared/ipc'
 import { CONTENT_RADIUS, type Bounds } from '../shared/layout'
 import { isFaviconUrl, isWebUrl, resolveAddress } from '../shared/address'
 import { DEFAULT_ZOOM } from '../shared/zoom'
@@ -24,6 +31,9 @@ import type { SavedHistory, SavedSession } from './session-store'
 import { siteZoom } from './zoom'
 
 const NEW_TAB_TITLE = 'Nouvel onglet'
+// Nombre d'onglets fermés qu'on peut rouvrir, comme dans Chrome. Ils ne sont
+// gardés qu'en mémoire, le temps que la fenêtre reste ouverte.
+const MAX_CLOSED_TABS = 25
 
 interface Tab {
   id: TabId
@@ -41,6 +51,16 @@ interface Tab {
   // Historique rouvert depuis la session précédente, en attente : la page n'est
   // chargée qu'au premier affichage de l'onglet. null ensuite.
   pendingHistory: SavedHistory | null
+}
+
+// Onglet fermé, de quoi le rouvrir tel qu'il était.
+interface ClosedTab {
+  // Identifiant qu'avait l'onglet ; l'onglet rouvert en reçoit un nouveau.
+  id: TabId
+  // Position de l'onglet dans la liste au moment de sa fermeture.
+  index: number
+  history: SavedHistory
+  favicon: string | null
 }
 
 interface CreateTabOptions {
@@ -68,6 +88,8 @@ export class TabManager {
   private readonly onWebContents: WebContentsListener
   private readonly tabs: Tab[] = []
   private activeTabId: TabId | null = null
+  // Onglets fermés, du plus ancien au plus récent.
+  private readonly closedTabs: ClosedTab[] = []
   private isNotifyScheduled = false
   private readonly stateListeners: (() => void)[] = []
   // Emplacement des pages dans la fenêtre, fixé par la barre.
@@ -115,7 +137,11 @@ export class TabManager {
   }
 
   getState(): TabsState {
-    return { tabs: this.tabs.map(getTabState), activeTabId: this.activeTabId }
+    return {
+      tabs: this.tabs.map(getTabState),
+      activeTabId: this.activeTabId,
+      closedTabs: this.closedTabs.map(getClosedTabState).reverse()
+    }
   }
 
   // Appelée après chaque changement des onglets (au plus une fois par série
@@ -201,10 +227,12 @@ export class TabManager {
     return tab
   }
 
-  close(id: TabId): void {
+  // remember : faux pour un onglet qu'il n'y aurait pas de sens à rouvrir.
+  close(id: TabId, remember = true): void {
     const index = this.tabs.findIndex((tab) => tab.id === id)
     const tab = this.tabs[index]
     if (!tab) return
+    if (remember) this.rememberClosed(tab, index)
 
     if (tab.id === this.activeTabId) {
       // On revient à l'onglet d'origine s'il existe encore, sinon à l'onglet
@@ -249,7 +277,29 @@ export class TabManager {
   // affiché une page reste ouvert.
   closeIfDownloadOnly(webContents: Electron.WebContents): void {
     const tab = this.tabs.find((other) => other.view.webContents === webContents)
-    if (tab?.hasPage && !tab.hasShownPage && !tab.pendingHistory) this.close(tab.id)
+    if (tab?.hasPage && !tab.hasShownPage && !tab.pendingHistory) this.close(tab.id, false)
+  }
+
+  // Rouvre un onglet fermé (par défaut, le dernier) à la place qu'il occupait,
+  // avec son historique : précédent et suivant retrouvent ses pages. Comme
+  // au démarrage, la page est rechargée depuis son adresse.
+  reopenClosed(id?: TabId): void {
+    const position =
+      id === undefined
+        ? this.closedTabs.length - 1
+        : this.closedTabs.findIndex((closed) => closed.id === id)
+    const closed = this.closedTabs[position]
+    if (!closed) return
+    this.closedTabs.splice(position, 1)
+
+    const tab = this.create({ url: null, activate: false, openerId: null })
+    tab.hasPage = true
+    tab.pendingHistory = closed.history
+    tab.favicon = closed.favicon
+    // Les onglets fermés après lui ne sont pas encore revenus : sa position
+    // d'origine est la bonne, sauf si la liste a raccourci depuis.
+    this.move(tab.id, closed.index)
+    this.activate(tab.id)
   }
 
   setCover(cover: Electron.WebContents): void {
@@ -425,6 +475,15 @@ export class TabManager {
     this.window.setTitle(tab?.hasPage ? `${getTabState(tab).title} — ${APP_NAME}` : APP_NAME)
   }
 
+  // Garde un onglet qu'on ferme pour pouvoir le rouvrir. Un onglet vide (ou
+  // qui n'affichait pas une page web) n'a rien à rouvrir.
+  private rememberClosed(tab: Tab, index: number): void {
+    const history = getHistory(tab)
+    if (!history) return
+    this.closedTabs.push({ id: tab.id, index, history, favicon: tab.favicon })
+    if (this.closedTabs.length > MAX_CLOSED_TABS) this.closedTabs.shift()
+  }
+
   // Envoie l'état aux interfaces. Une page déclenche souvent plusieurs événements
   // d'affilée (début de chargement, navigation, titre…) : on les regroupe en un
   // seul message, envoyé juste après.
@@ -470,6 +529,12 @@ function getTabState(tab: Tab): TabState {
     canGoForward: webContents.navigationHistory.canGoForward(),
     zoom: zoomOf(webContents)
   }
+}
+
+function getClosedTabState(closed: ClosedTab): ClosedTabState {
+  const entry = closed.history.entries[closed.history.index]
+  const url = entry?.url ?? ''
+  return { id: closed.id, title: entry?.title || url, url, favicon: closed.favicon }
 }
 
 // Zoom actuel d'une page, en pourcentage. Chromium le garde en facteur (1,25).

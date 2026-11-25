@@ -1,6 +1,7 @@
 // Résultats de la palette pour un texte saisi : l'adresse à ouvrir, la
-// recherche web, les favoris (en priorité), les onglets ouverts, les pages de
-// l'historique et les commandes du registre, classés par pertinence ; ou, pour
+// recherche web, les favoris (en priorité), les onglets ouverts, les onglets
+// fermés récemment, les pages de l'historique et les commandes du registre,
+// classés par pertinence ; ou, pour
 // une liste de choix (position des onglets, couleur de l'espace, thème, moteur
 // de recherche, période à effacer de l'historique), ses seules commandes ;
 // pour « Afficher les favoris », les seuls favoris ; pour renommer un favori
@@ -24,7 +25,14 @@ import {
 } from '../shared/downloads'
 import { fold } from '../shared/fold'
 import type { HistoryEntry } from '../shared/history'
-import type { FrameState, PaletteMode, TabId, TabState, TabsState } from '../shared/ipc'
+import type {
+  ClosedTabState,
+  FrameState,
+  PaletteMode,
+  TabId,
+  TabState,
+  TabsState
+} from '../shared/ipc'
 import { DEFAULT_SETTINGS, SEARCH_ENGINES, type Settings } from '../shared/settings'
 import { formatShortcut } from '../shared/shortcuts'
 import { SPACE_COLORS } from '../shared/space-colors'
@@ -35,6 +43,8 @@ import { fuzzyMatch } from './fuzzy'
 export type PaletteAction =
   | { type: 'command'; id: CommandId }
   | { type: 'tab'; tabId: TabId }
+  // Onglet fermé, rouvert à sa place avec son historique.
+  | { type: 'closedTab'; tabId: TabId }
   // Adresse ou recherche : ouverte dans l'onglet actif, ou dans un nouvel onglet (Alt+Entrée).
   | { type: 'url'; url: string }
   // Favori : son onglet, ou son adresse dans un nouvel onglet (Alt+Entrée).
@@ -66,6 +76,8 @@ export interface PaletteResult {
 const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'tab.new': '',
   'tab.close': '',
+  // Annuler : on revient sur la fermeture.
+  'tab.reopenClosed': '',
   'tab.activate': '',
   'tab.next': '',
   'tab.previous': '',
@@ -180,6 +192,11 @@ const SCORE_BOOKMARK = 1
 const SCORE_BOOKMARK_MATCH_WEIGHT = 0.5
 const SCORE_BOOKMARK_MIN_MATCH = 0.75
 
+// Mots qui font apparaître les onglets fermés : on les cherche avec le titre
+// et l'adresse de chacun. « fermé » les propose tous, « fermé wiki » ceux de
+// Wikipédia.
+const CLOSED_TAB_KEYWORDS = 'fermé récent'
+
 // Nombre maximal de résultats : la liste reste courte et rapide à afficher.
 const MAX_RESULTS = 50
 
@@ -215,6 +232,8 @@ function isAvailable(
   switch (id) {
     case 'tab.close':
       return active !== undefined
+    case 'tab.reopenClosed':
+      return state.closedTabs.length > 0
     case 'tab.next':
     case 'tab.previous':
       return state.tabs.length > 1
@@ -328,6 +347,21 @@ function tabResult(tab: TabState, matches: readonly number[] = []): PaletteResul
     detail: formatAddress(tab.url),
     shortcut: [],
     badge: 'Onglet',
+    isCurrent: false
+  }
+}
+
+function closedTabResult(tab: ClosedTabState, matches: readonly number[]): PaletteResult {
+  return {
+    action: { type: 'closedTab', tabId: tab.id },
+    icon: ICON_GLOBE,
+    iconColor: null,
+    favicon: tab.favicon,
+    title: tab.title,
+    matches,
+    detail: formatAddress(tab.url),
+    shortcut: [],
+    badge: 'Fermé',
     isCurrent: false
   }
 }
@@ -573,9 +607,32 @@ export function buildResults(
     }
   }
 
+  // Les onglets fermés, du plus récent au plus ancien, derrière « Rouvrir
+  // l'onglet fermé » à score égal. Un seul par adresse : le plus récent.
+  const closedUrls = new Set<string>()
+  for (const tab of state.closedTabs) {
+    if (closedUrls.has(tab.url)) continue
+    const match = fuzzyMatch(
+      folded,
+      `${tab.title} ${formatAddress(tab.url)} ${CLOSED_TAB_KEYWORDS}`
+    )
+    if (match) {
+      closedUrls.add(tab.url)
+      scored.push({
+        score: match.score,
+        result: closedTabResult(tab, titleMatches(match.positions, tab.title))
+      })
+    }
+  }
+
   // Les pages de l'historique qui contiennent le texte, sauf celles déjà
-  // proposées (onglet ouvert, adresse saisie, favori).
-  const proposed = new Set([address, ...state.tabs.map((tab) => tab.url), ...bookmarkUrls])
+  // proposées (onglet ouvert ou fermé, adresse saisie, favori).
+  const proposed = new Set([
+    address,
+    ...state.tabs.map((tab) => tab.url),
+    ...closedUrls,
+    ...bookmarkUrls
+  ])
   const pages = history.flatMap((entry) => {
     const title = entry.title || formatAddress(entry.url)
     const match = fuzzyMatch(folded, `${title} ${formatAddress(entry.url)}`)

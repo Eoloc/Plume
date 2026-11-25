@@ -90,12 +90,25 @@ export interface TabState {
   zoom: number
 }
 
+// Onglet fermé que la commande « Rouvrir l'onglet fermé » peut rouvrir.
+export interface ClosedTabState {
+  // Identifiant qu'avait l'onglet ouvert (jamais réutilisé) : il désigne
+  // l'onglet fermé à rouvrir (tab.reopenClosed).
+  id: TabId
+  // Titre et adresse de la page affichée au moment de la fermeture.
+  title: string
+  url: string
+  favicon: string | null
+}
+
 // État complet des onglets d'une fenêtre, renvoyé à chaque changement.
 export interface TabsState {
   // Onglets dans l'ordre d'affichage.
   tabs: TabState[]
   // Onglet affiché, null quand aucun onglet n'est ouvert.
   activeTabId: TabId | null
+  // Onglets fermés qu'on peut rouvrir, du plus récemment fermé au plus ancien.
+  closedTabs: ClosedTabState[]
 }
 
 // État des onglets, exposé au renderer par le preload. Pour les modifier,
