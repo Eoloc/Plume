@@ -195,7 +195,7 @@
 }
 
 /* Fenêtre en arrière-plan : la navigation s'efface légèrement ; les contrôles
-   de la fenêtre passent en gris (plus bas). */
+   de la fenêtre sont atténués selon leur style (plus bas). */
 .is-window-inactive .navigation {
   opacity: var(--opacity-inactive);
 }
@@ -237,10 +237,12 @@
   outline: var(--border-width) solid var(--color-focus-ring);
 }
 
-/* Contrôles de la fenêtre frameless, façon feux tricolores de macOS en plus
-   doux : une pastille rouge (Fermer), jaune (Réduire) et verte (Agrandir).
-   Au survol d'un bouton, sa couleur se renforce et son icône apparaît ; fenêtre
-   en arrière-plan, les pastilles passent en gris tant qu'on ne les survole pas. */
+/* Contrôles de la fenêtre frameless : Fermer, Réduire, Agrandir, dans le
+   style du système (data-platform sur <html>, posé par window-controls.ts) :
+   boutons plats de Windows 11, boutons ronds gris de GNOME (Linux) ou
+   pastilles de macOS. Partout, le même code couleur pastel : rouge pour
+   Fermer, jaune pour Réduire, vert pour Agrandir. Le glyphe est dans ::after,
+   la pastille de macOS dans ::before. */
 .window-controls {
   display: flex;
   flex-shrink: 0;
@@ -251,20 +253,20 @@
   margin-right: var(--space-2);
 }
 
-/* Le bouton garde la hauteur des autres pour une cible facile à viser ; seule
-   la pastille est dessinée (::before), l'icône (::after) se pose dessus. */
 .window-controls__button {
   display: grid;
   place-items: center;
-  width: var(--window-control-width);
   height: var(--control-size);
   padding: 0;
   border: none;
   border-radius: var(--radius-control);
   background: transparent;
+  color: var(--color-text);
   font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-window-control);
   -webkit-app-region: no-drag;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
 }
 
 .window-controls__button:focus-visible {
@@ -276,56 +278,103 @@
   grid-area: 1 / 1;
 }
 
-.window-controls__button::before {
+.window-controls__button[data-action='close'] {
+  --window-control-color: var(--color-window-close);
+  --window-control-color-strong: var(--color-window-close-strong);
+}
+
+.window-controls__button[data-action='minimize'] {
+  --window-control-color: var(--color-window-minimize);
+  --window-control-color-strong: var(--color-window-minimize-strong);
+}
+
+.window-controls__button[data-action='toggle-maximize'] {
+  --window-control-color: var(--color-window-maximize);
+  --window-control-color-strong: var(--color-window-maximize-strong);
+}
+
+/* Windows 11 : boutons rectangulaires plats, sans fond au repos, glyphes fins. */
+:root[data-platform='windows'] .window-controls__button {
+  width: var(--window-control-windows-width);
+  font-size: var(--font-size-icon-window-windows);
+}
+
+/* Linux, style GNOME (Adwaita) : petits boutons ronds sur fond gris. */
+:root[data-platform='linux'] .window-controls {
+  gap: var(--window-control-linux-gap);
+}
+
+:root[data-platform='linux'] .window-controls__button {
+  width: var(--window-control-linux-size);
+  height: var(--window-control-linux-size);
+  border-radius: 50%;
+  background: var(--color-window-control-linux-bg);
+  font-size: var(--font-size-icon-window-linux);
+}
+
+/* Windows et Linux : au survol, fond pastel et glyphe foncé ; fond plus
+   soutenu quand on appuie. Fenêtre en arrière-plan : glyphes grisés. */
+:root:is([data-platform='windows'], [data-platform='linux']) .window-controls__button:hover {
+  background: var(--window-control-color);
+  color: var(--color-window-control-icon);
+}
+
+:root:is([data-platform='windows'], [data-platform='linux']) .window-controls__button:active {
+  background: var(--window-control-color-strong);
+}
+
+:root:is([data-platform='windows'], [data-platform='linux'])
+  .is-window-inactive
+  .window-controls__button:not(:hover) {
+  color: var(--color-text-muted);
+}
+
+/* macOS : pastilles pastel façon feux tricolores, en attendant les feux
+   natifs (PLU-35). Au survol, la pastille se renforce et son glyphe apparaît ;
+   fenêtre en arrière-plan, les pastilles passent en gris. */
+:root[data-platform='macos'] .window-controls__button {
+  --window-control-dot: var(--window-control-color);
+
+  width: var(--window-control-macos-width);
+  font-size: var(--font-size-icon-window-macos);
+}
+
+:root[data-platform='macos'] .window-controls__button::before {
   width: var(--window-control-dot-size);
   height: var(--window-control-dot-size);
   border-radius: 50%;
-  background: var(--window-control-color);
+  background: var(--window-control-dot);
   content: '';
   transition:
     background-color var(--duration-fast) var(--ease-standard),
     transform var(--duration-fast) var(--ease-standard);
 }
 
-.window-controls__button::after {
+:root[data-platform='macos'] .window-controls__button::after {
   color: var(--color-window-control-icon);
   opacity: 0;
   transition: opacity var(--duration-fast) var(--ease-standard);
 }
 
-.window-controls__button:hover::before {
-  background: var(--window-control-color-hover);
+:root[data-platform='macos'] .window-controls__button:hover {
+  --window-control-dot: var(--window-control-color-strong);
 }
 
-.window-controls__button:active::before {
+:root[data-platform='macos'] .window-controls__button:active::before {
   transform: scale(var(--window-control-pressed-scale));
 }
 
-.window-controls__button:hover::after,
-.window-controls__button:focus-visible::after {
+:root[data-platform='macos'] .window-controls__button:hover::after,
+:root[data-platform='macos'] .window-controls__button:focus-visible::after {
   opacity: 1;
 }
 
-.window-controls__button[data-action='close'] {
-  --window-control-color: var(--color-window-close);
-  --window-control-color-hover: var(--color-window-close-hover);
+:root[data-platform='macos'] .is-window-inactive .window-controls__button:not(:hover) {
+  --window-control-dot: var(--color-window-control-inactive);
 }
 
-.window-controls__button[data-action='minimize'] {
-  --window-control-color: var(--color-window-minimize);
-  --window-control-color-hover: var(--color-window-minimize-hover);
-}
-
-.window-controls__button[data-action='toggle-maximize'] {
-  --window-control-color: var(--color-window-maximize);
-  --window-control-color-hover: var(--color-window-maximize-hover);
-}
-
-.is-window-inactive .window-controls__button:not(:hover) {
-  --window-control-color: var(--color-window-control-inactive);
-}
-
-/* Icônes Segoe Fluent Icons : celles des boutons natifs de Windows 11. */
+/* Glyphes Segoe Fluent Icons : ceux des boutons natifs de Windows 11 (trait,
+   carré, carré double pour Restaurer, croix). */
 [data-action='close']::after {
   content: '\E8BB';
 }

@@ -32,6 +32,23 @@ export function isThemeSetting(value: unknown): value is ThemeSetting {
   return value === 'system' || value === 'light' || value === 'dark'
 }
 
+// Style des contrôles de la fenêtre (Fermer, Réduire, Agrandir), dessinés par
+// Plume : boutons plats de Windows 11, pastilles de macOS ou boutons ronds de
+// GNOME sous Linux. « auto » : celui du système.
+export type WindowControlsStyle = 'windows' | 'macos' | 'linux'
+export type WindowControlsSetting = 'auto' | WindowControlsStyle
+
+export function isWindowControlsSetting(value: unknown): value is WindowControlsSetting {
+  return value === 'auto' || value === 'windows' || value === 'macos' || value === 'linux'
+}
+
+// Style du système, d'après process.platform.
+export function systemWindowControlsStyle(platform: string): WindowControlsStyle {
+  if (platform === 'darwin') return 'macos'
+  if (platform === 'win32') return 'windows'
+  return 'linux'
+}
+
 // Délai au-delà duquel un onglet non épinglé qu'on n'a pas regardé est
 // archivé (comme dans Arc) ; « never » : jamais.
 export type ArchiveDelay = '12h' | '24h' | '7d' | 'never'
@@ -44,6 +61,7 @@ export interface Settings {
   // Moteur utilisé quand le texte saisi dans la palette n'est pas une adresse.
   searchEngine: SearchEngineId
   theme: ThemeSetting
+  windowControlsStyle: WindowControlsSetting
   // Bord de la fenêtre où se trouvent les onglets.
   tabPosition: TabPosition
   // Vrai : les onglets de la dernière session sont rouverts au démarrage.
@@ -62,6 +80,7 @@ export interface Settings {
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   searchEngine: 'google',
   theme: 'system',
+  windowControlsStyle: 'auto',
   tabPosition: DEFAULT_TAB_POSITION,
   restoreSession: true,
   recordHistory: true,
