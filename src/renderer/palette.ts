@@ -9,6 +9,9 @@
 // ouverte pour renommer un favori ou changer son adresse, elle part de son nom
 // ou de son adresse, et Entrée enregistre le texte saisi. Ouverte sur les
 // onglets archivés, elle n'affiche qu'eux : Entrée ou un clic en rouvre un.
+// Ouverte sur les espaces, elle les affiche avec leur raccourci ; ouverte
+// pour renommer l'espace, elle part de son nom ; ouverte sur les profils, le
+// texte saisi crée un nouveau profil s'il n'existe pas encore.
 // Les pages de l'historique qui contiennent le texte saisi sont demandées au
 // main à chaque frappe ; elles s'ajoutent à la liste dès sa réponse.
 
@@ -34,7 +37,10 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   bookmarkUrl: 'Adresse du favori',
   splitWith: 'Diviser la vue avec…',
   archivedTabs: 'Onglets archivés',
-  archiveDelay: 'Archiver les onglets inactifs après…'
+  archiveDelay: 'Archiver les onglets inactifs après…',
+  spaces: "Aller à l'espace…",
+  spaceName: "Nom de l'espace",
+  spaceProfile: 'Profil : choisir ou saisir un nouveau nom'
 }
 
 // « Afficher les favoris » sans aucun favori : la palette dit comment en ajouter.
@@ -142,7 +148,13 @@ function setupPalette(): void {
   const list = document.querySelector<HTMLElement>('.palette__results')
   if (!root || !panel || !input || !list) throw new Error('Éléments de la palette introuvables')
 
-  let tabsState: TabsState = { tabs: [], activeTabId: null, closedTabs: [], splits: [] }
+  let tabsState: TabsState = {
+    tabs: [],
+    activeTabId: null,
+    closedTabs: [],
+    splits: [],
+    spaceId: null
+  }
   let frameState: FrameState | null = null
   let settingsState: Settings | null = null
   let mode: PaletteMode = 'search'
@@ -223,6 +235,7 @@ function setupPalette(): void {
     editedId = request.bookmarkId
     const active = tabsState.tabs.find(({ id }) => id === tabsState.activeTabId)
     const edited = bookmarksState.find(({ id }) => id === editedId)
+    const space = frameState?.spaces.find(({ id }) => id === frameState?.activeSpaceId)
     input.value =
       mode === 'address'
         ? (active?.url ?? '')
@@ -230,7 +243,9 @@ function setupPalette(): void {
           ? (edited?.title ?? '')
           : mode === 'bookmarkUrl'
             ? (edited?.url ?? '')
-            : ''
+            : mode === 'spaceName'
+              ? (space?.name ?? '')
+              : ''
     input.placeholder =
       mode === 'bookmarks' && bookmarksState.length === 0
         ? NO_BOOKMARKS_PLACEHOLDER
@@ -309,6 +324,15 @@ function setupPalette(): void {
         break
       case 'bookmarkUpdate':
         commands.run('bookmark.update', action.update)
+        break
+      case 'space':
+        commands.run('space.activate', action.id)
+        break
+      case 'spaceName':
+        commands.run('space.setName', action.name)
+        break
+      case 'spaceProfile':
+        commands.run('space.setProfile', action.profile)
         break
     }
   }

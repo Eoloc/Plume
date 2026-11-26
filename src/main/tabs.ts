@@ -39,8 +39,18 @@
 // sur laquelle agissent la navigation, le zoom et les outils de
 // développement. Gardé en onglet, il devient un onglet comme les autres, sa
 // page telle quelle.
+//
+// Espaces (src/main/spaces.ts, comme dans Arc) : chaque espace a ses propres
+// onglets (épinglés compris), son onglet actif, ses onglets fermés et ses
+// vues partagées. La fenêtre affiche un espace à la fois ; en changer masque
+// les pages de l'un et affiche celles de l'autre, sans rien recharger. Les
+// pages d'un espace utilisent la session de son profil
+// (src/main/web-session.ts) ; un espace qui change de profil rouvre donc ses
+// pages dans la nouvelle session. Un espace supprimé range ses onglets dans
+// les onglets archivés. Une fenêtre privée n'a pas d'espaces : un seul groupe
+// d'onglets, dans sa session privée.
 
-import { ipcMain, session, WebContentsView, type BrowserWindow } from 'electron'
+import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
 import { APP_NAME } from '../shared/app'
 import {
   IPC_CHANNELS,
@@ -60,6 +70,7 @@ import {
   type PageLayout
 } from '../shared/layout'
 import { isFaviconUrl, isSameSite, isWebUrl, resolveAddress } from '../shared/address'
+import { isSameProfile, type SpaceId, type SpaceState } from '../shared/spaces'
 import { DEFAULT_ZOOM } from '../shared/zoom'
 import { archiveDelayMs, archiveTabs } from './archive'
 import { recordBookmarkFavicon } from './bookmarks'
@@ -67,7 +78,9 @@ import { recordFavicon, recordTitle, recordVisit } from './history'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { getPrivateSession } from './private-window'
 import { getSettings } from './settings'
-import type { SavedHistory, SavedSession } from './session-store'
+import type { SavedHistory, SavedSession, SavedTabs } from './session-store'
+import { getSpace, getSpaces, onSpacesChange } from './spaces'
+import { profileSession } from './web-session'
 import { siteZoom } from './zoom'
 
 const NEW_TAB_TITLE = 'Nouvel onglet'
@@ -128,6 +141,20 @@ interface Split {
   ratio: number
 }
 
+// Onglets d'un espace dans la fenêtre. Une fenêtre privée n'en a qu'un, sans
+// espace (spaceId null), dans sa session privée.
+interface SpaceTabs {
+  spaceId: SpaceId | null
+  // Profil de l'espace (null : profil commun) et session de ses pages.
+  profile: string | null
+  webSession: Electron.Session
+  tabs: Tab[]
+  activeTabId: TabId | null
+  // Onglets fermés, du plus ancien au plus récent.
+  closedTabs: ClosedTab[]
+  splits: Split[]
+}
+
 // Aperçu d'un lien ouvert au-dessus des pages (src/main/preview.ts).
 export interface PagePreview {
   page: Electron.WebContents
@@ -159,16 +186,13 @@ let nextTabId = 1
 export class TabManager {
   private readonly window: BrowserWindow
   private readonly onWebContents: WebContentsListener
-  // Session des pages : celle de la fenêtre privée, sinon celle par défaut.
-  private readonly webSession: Electron.Session
   private readonly isPrivate: boolean
-  private readonly tabs: Tab[] = []
-  private activeTabId: TabId | null = null
-  // Onglets fermés, du plus ancien au plus récent.
-  private readonly closedTabs: ClosedTab[] = []
-  private readonly splits: Split[] = []
+  // Onglets de chaque espace ouvert dans la fenêtre, et ceux de l'espace affiché.
+  private readonly groups: SpaceTabs[] = []
+  private current: SpaceTabs
   private isNotifyScheduled = false
   private readonly stateListeners: (() => void)[] = []
+  private readonly spaceListeners: (() => void)[] = []
   // Emplacement des pages dans la fenêtre, fixé par la barre. Les deux pages
   // d'une vue partagée se le partagent.
   private pageBounds: Bounds = { x: 0, y: 0, width: 0, height: 0 }
@@ -185,8 +209,21 @@ export class TabManager {
     this.window = window
     this.onWebContents = onWebContents
     const privateSession = getPrivateSession(window)
-    this.webSession = privateSession ?? session.defaultSession
     this.isPrivate = privateSession !== null
+    // La fenêtre s'ouvre sur le premier espace ; restore() affiche ensuite
+    // celui de la session précédente.
+    const [firstSpace] = getSpaces()
+    if (privateSession || !firstSpace) {
+      this.current = createGroup(null, null, privateSession ?? profileSession(null))
+      this.groups.push(this.current)
+    } else {
+      this.current = this.groupFor(firstSpace)
+    }
+    const stopWatchingSpaces = privateSession
+      ? null
+      : onSpacesChange(() => {
+          this.syncSpaces()
+        })
 
     // Interface de la fenêtre (barre de titre, onglets…).
     onWebContents(window.webContents)
@@ -205,9 +242,53 @@ export class TabManager {
     // Les pages ne sont pas détruites avec la fenêtre : on les ferme explicitement.
     window.on('closed', () => {
       if (archiveTimer) clearInterval(archiveTimer)
-      for (const tab of this.tabs) tab.view.webContents.close()
-      this.tabs.length = 0
+      stopWatchingSpaces?.()
+      for (const group of this.groups) {
+        for (const tab of group.tabs) tab.view.webContents.close()
+        group.tabs.length = 0
+      }
     })
+  }
+
+  // Ce qui suit agit sur les onglets de l'espace affiché, sauf mention contraire.
+  private get tabs(): Tab[] {
+    return this.current.tabs
+  }
+
+  private get activeTabId(): TabId | null {
+    return this.current.activeTabId
+  }
+
+  private set activeTabId(id: TabId | null) {
+    this.current.activeTabId = id
+  }
+
+  private get closedTabs(): ClosedTab[] {
+    return this.current.closedTabs
+  }
+
+  private get splits(): Split[] {
+    return this.current.splits
+  }
+
+  // Espace affiché, null dans une fenêtre privée.
+  getSpace(): SpaceState | null {
+    return this.current.spaceId === null ? null : getSpace(this.current.spaceId)
+  }
+
+  // Appelée quand la fenêtre affiche un autre espace, ou que celui-ci change
+  // (nom, couleur).
+  onSpaceChange(listener: () => void): void {
+    this.spaceListeners.push(listener)
+  }
+
+  // Affiche un autre espace : ses pages remplacent tout de suite celles de
+  // l'espace affiché, qui restent ouvertes, masquées. Son onglet actif
+  // reprend le clavier.
+  switchSpace(id: SpaceId): void {
+    const space = getSpace(id)
+    if (this.isPrivate || !space || space.id === this.current.spaceId) return
+    this.showGroup(this.groupFor(space))
   }
 
   // Place les pages. Pendant une animation de la barre (isFinal faux), seules
@@ -238,7 +319,8 @@ export class TabManager {
       tabs: this.tabs.map(getTabState),
       activeTabId: this.activeTabId,
       closedTabs: this.closedTabs.map(getClosedTabState).reverse(),
-      splits: this.splits.map(({ tabIds: [left, right] }) => [left, right])
+      splits: this.splits.map(({ tabIds: [left, right] }) => [left, right]),
+      spaceId: this.current.spaceId
     }
   }
 
@@ -258,60 +340,87 @@ export class TabManager {
     this.stateListeners.push(listener)
   }
 
-  // Onglets à enregistrer pour les rouvrir au prochain démarrage. Les onglets
-  // affichés le sont encore à l'instant de l'enregistrement.
+  // Onglets de chaque espace, à enregistrer pour les rouvrir au prochain
+  // démarrage, et l'espace affiché. Les onglets affichés le sont encore à
+  // l'instant de l'enregistrement.
   getSession(): SavedSession {
-    const indexOf = (id: TabId | null): number => this.tabs.findIndex((tab) => tab.id === id)
     const shown = this.shownTabs()
     const now = Date.now()
     return {
-      tabs: this.tabs.map((tab) => ({
-        history: getHistory(tab),
-        favicon: tab.favicon,
-        pinnedUrl: tab.pinnedUrl,
-        lastActiveAt: shown.includes(tab) ? now : tab.lastActiveAt
-      })),
-      activeIndex: Math.max(0, indexOf(this.activeTabId)),
-      // Chaque vue partagée désigne ses onglets par leur position dans la liste.
-      splits: this.splits.map(({ tabIds: [left, right], ratio }) => ({
-        tabs: [indexOf(left), indexOf(right)],
-        ratio
-      }))
+      spaces: this.groups.flatMap(({ spaceId, tabs, activeTabId, splits }) => {
+        if (spaceId === null || tabs.length === 0) return []
+        const indexOf = (id: TabId | null): number => tabs.findIndex((tab) => tab.id === id)
+        return [
+          {
+            spaceId,
+            tabs: tabs.map((tab) => ({
+              history: getHistory(tab),
+              favicon: tab.favicon,
+              pinnedUrl: tab.pinnedUrl,
+              lastActiveAt: shown.includes(tab) ? now : tab.lastActiveAt
+            })),
+            activeIndex: Math.max(0, indexOf(activeTabId)),
+            // Chaque vue partagée désigne ses onglets par leur position dans la liste.
+            splits: splits.map(({ tabIds: [left, right], ratio }) => ({
+              tabs: [indexOf(left), indexOf(right)],
+              ratio
+            }))
+          }
+        ]
+      }),
+      activeSpaceId: this.current.spaceId ?? getSpaces()[0]?.id ?? 0
     }
   }
 
-  // Rouvre les onglets de la session précédente. Seul l'onglet actif charge sa
-  // page tout de suite ; les autres affichent le titre et l'icône enregistrés
-  // et ne chargent la leur qu'une fois affichés : le démarrage reste rapide,
-  // quel que soit le nombre d'onglets. Ceux qu'on n'a pas affichés depuis le
-  // délai d'archivage (Plume fermé compris) sont archivés aussitôt.
+  // Rouvre les onglets de chaque espace de la session précédente, puis
+  // affiche l'espace qui l'était. Seul son onglet actif charge sa page tout de
+  // suite ; les autres affichent le titre et l'icône enregistrés et ne
+  // chargent la leur qu'une fois affichés : le démarrage reste rapide, quel
+  // que soit le nombre d'onglets. Ceux qu'on n'a pas affichés depuis le délai
+  // d'archivage (Plume fermé compris) sont archivés aussitôt.
   restore(session: SavedSession): void {
-    const restored = session.tabs.map((saved) => {
-      const tab = this.create({ url: null, activate: false, openerId: null })
-      tab.hasPage = saved.history !== null
-      tab.pendingHistory = saved.history
-      tab.favicon = saved.favicon
-      tab.pinnedUrl = saved.pinnedUrl
-      tab.lastActiveAt = saved.lastActiveAt
+    if (this.isPrivate) return
+    for (const saved of session.spaces) {
+      const space = getSpace(saved.spaceId)
+      if (space) this.restoreTabs(this.groupFor(space), saved)
+    }
+    const activeSpace = getSpace(session.activeSpaceId)
+    const isSpaceChanged = activeSpace !== null && activeSpace.id !== this.current.spaceId
+    if (activeSpace) this.current = this.groupFor(activeSpace)
+    // L'onglet actif s'affiche, avec l'autre onglet de sa vue partagée s'il en a une.
+    const active = this.activeTabId
+    this.activeTabId = null
+    if (active !== null) this.activate(active)
+    this.archiveInactive()
+    this.scheduleNotify()
+    if (isSpaceChanged) for (const listener of this.spaceListeners) listener()
+  }
+
+  // Rouvre les onglets d'un espace, sans les afficher.
+  private restoreTabs(group: SpaceTabs, saved: SavedTabs): void {
+    const restored = saved.tabs.map((savedTab) => {
+      const tab = this.addTab(this.createPage(group), null, group)
+      tab.hasPage = savedTab.history !== null
+      tab.pendingHistory = savedTab.history
+      tab.favicon = savedTab.favicon
+      tab.pinnedUrl = savedTab.pinnedUrl
+      tab.lastActiveAt = savedTab.lastActiveAt
       return tab
     })
     // Les épinglés passent en tête, dans leur ordre (le tri garde l'ordre des égaux).
-    this.tabs.sort((a, b) => Number(isPinned(b)) - Number(isPinned(a)))
+    group.tabs.sort((a, b) => Number(isPinned(b)) - Number(isPinned(a)))
     // Les vues partagées désignent leurs onglets par leur position dans la session.
     for (const {
       tabs: [left, right],
       ratio
-    } of session.splits) {
+    } of saved.splits) {
       const leftTab = restored[left]
       const rightTab = restored[right]
       if (leftTab?.hasPage && rightTab?.hasPage) {
-        this.splits.push({ tabIds: [leftTab.id, rightTab.id], ratio })
+        group.splits.push({ tabIds: [leftTab.id, rightTab.id], ratio })
       }
     }
-    // L'onglet actif s'affiche, avec l'autre onglet de sa vue partagée s'il en a une.
-    const active = restored[session.activeIndex] ?? restored[0]
-    if (active) this.activate(active.id)
-    this.archiveInactive()
+    group.activeTabId = (restored[saved.activeIndex] ?? restored[0])?.id ?? null
   }
 
   // État d'un onglet (adresse, titre, icône) ; par défaut, de l'onglet actif.
@@ -333,15 +442,16 @@ export class TabManager {
   // Crée la vue d'une page web de la fenêtre, masquée et pas encore posée
   // dans la fenêtre : celle d'un onglet, ou celle d'un aperçu, qui pourra
   // devenir un onglet (adopt). Sa page reçoit les raccourcis, le menu du clic
-  // droit, le zoom de son site, et ses visites sont enregistrées dans l'historique.
-  createPage(): WebContentsView {
+  // droit, le zoom de son site, et ses visites sont enregistrées dans
+  // l'historique. Elle prend la session de son espace (par défaut, l'espace affiché).
+  createPage(group = this.current): WebContentsView {
     // Les pages web n'ont aucun accès à Node ni au preload de l'interface.
     const view = new WebContentsView({
       webPreferences: {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
-        session: this.webSession
+        session: group.webSession
       }
     })
     view.setVisible(false)
@@ -355,10 +465,13 @@ export class TabManager {
     return view
   }
 
+  // Un onglet ouvert par une page rejoint l'espace de celle-ci, même s'il
+  // n'est pas affiché : il ne devient alors pas actif.
   create({ url, activate, openerId }: CreateTabOptions): Tab {
-    const tab = this.addTab(this.createPage(), openerId)
+    const group = this.groupOfTab(openerId) ?? this.current
+    const tab = this.addTab(this.createPage(group), openerId, group)
     if (url) this.load(tab, url)
-    if (activate) this.activate(tab.id)
+    if (activate && group === this.current) this.activate(tab.id)
     else this.scheduleNotify()
     return tab
   }
@@ -367,7 +480,7 @@ export class TabManager {
   // duquel il s'affichait, et actif. Sa page est gardée telle quelle : ni
   // rechargée, ni ramenée en haut, et son historique suit.
   adopt(view: WebContentsView, openerId: TabId | null, favicon: string | null): void {
-    const tab = this.addTab(view, openerId)
+    const tab = this.addTab(view, openerId, this.current)
     tab.hasPage = true
     tab.hasShownPage = view.webContents.getURL() !== ''
     tab.favicon = favicon
@@ -402,40 +515,45 @@ export class TabManager {
   // remember : faux pour un onglet qu'il n'y aurait pas de sens à rouvrir.
   // Un onglet épinglé n'est pas fermé : il revient à sa page d'origine,
   // comme dans Arc. Pour le fermer, on le désépingle d'abord.
+  // L'onglet peut appartenir à un espace qui n'est pas affiché (archivage).
   close(id: TabId, remember = true): void {
-    const index = this.tabs.findIndex((tab) => tab.id === id)
-    const tab = this.tabs[index]
+    const group = this.groupOfTab(id)
+    if (!group) return
+    const { tabs, splits } = group
+    const index = tabs.findIndex((tab) => tab.id === id)
+    const tab = tabs[index]
     if (!tab) return
     if (tab.pinnedUrl !== null) {
       if (getTabState(tab).url !== tab.pinnedUrl) this.load(tab, tab.pinnedUrl)
       return
     }
-    if (remember) this.rememberClosed(tab, index - this.pinnedCount())
+    if (remember) this.rememberClosed(group, tab, index - this.pinnedCount(group))
 
     // Un onglet fermé quitte sa vue partagée : l'autre onglet reprend toute la place.
+    const isShown = group === this.current
     const shownBefore = this.shownTabs()
-    const split = this.splitOf(tab.id)
-    if (split) this.splits.splice(this.splits.indexOf(split), 1)
+    const split = splits.find(({ tabIds }) => tabIds.includes(tab.id))
+    if (split) splits.splice(splits.indexOf(split), 1)
     const partnerId = split?.tabIds.find((id) => id !== tab.id)
 
-    if (tab.id === this.activeTabId) {
+    if (tab.id === group.activeTabId) {
       // On revient à l'autre onglet de la vue partagée, sinon à l'onglet
       // d'origine s'il existe encore, sinon à l'onglet qui prend la place de
-      // celui qu'on ferme, sinon au précédent.
+      // celui qu'on ferme, sinon au précédent. Dans un espace qui n'est pas
+      // affiché, il devient seulement son onglet actif.
       const next =
-        this.tabs.find((other) => other.id === partnerId) ??
-        this.tabs.find((other) => other.id === tab.openerId) ??
-        this.tabs[index + 1] ??
-        this.tabs[index - 1]
-      this.activeTabId = null
-      if (next) this.activate(next.id)
-    } else if (split) {
+        tabs.find((other) => other.id === partnerId) ??
+        tabs.find((other) => other.id === tab.openerId) ??
+        tabs[index + 1] ??
+        tabs[index - 1]
+      group.activeTabId = isShown ? null : (next?.id ?? null)
+      if (next && isShown) this.activate(next.id)
+    } else if (split && isShown) {
       this.show(shownBefore)
     }
 
-    this.tabs.splice(index, 1)
-    this.window.contentView.removeChildView(tab.view)
-    tab.view.webContents.close()
+    tabs.splice(index, 1)
+    this.destroyPage(tab.view)
     this.updateWindowTitle()
     this.scheduleNotify()
   }
@@ -495,7 +613,7 @@ export class TabManager {
   // téléchargement parti : on le ferme, comme Chrome. Un onglet qui a déjà
   // affiché une page reste ouvert.
   closeIfDownloadOnly(webContents: Electron.WebContents): void {
-    const tab = this.tabs.find((other) => other.view.webContents === webContents)
+    const tab = this.allTabs().find((other) => other.view.webContents === webContents)
     if (tab?.hasPage && !tab.hasShownPage && !tab.pendingHistory && !isPinned(tab)) {
       this.close(tab.id, false)
     }
@@ -613,21 +731,21 @@ export class TabManager {
   // Le zoom d'un site vient de changer : chaque page chargée reprend celui de
   // son site. Tous les onglets ouverts sur ce site suivent donc, comme dans Chrome.
   applySiteZoom(): void {
-    for (const tab of this.tabs) {
+    for (const tab of this.allTabs()) {
       if (!tab.pendingHistory) applyZoom(tab.view.webContents)
     }
     if (this.preview) applyZoom(this.preview.page)
     this.scheduleNotify()
   }
 
-  // Vrai si la page est celle d'un onglet de la fenêtre.
+  // Vrai si la page est celle d'un onglet de la fenêtre, quel que soit son espace.
   ownsPage(webContents: Electron.WebContents): boolean {
-    return this.tabs.some((tab) => tab.view.webContents === webContents)
+    return this.allTabs().some((tab) => tab.view.webContents === webContents)
   }
 
   // La page a obtenu (ou n'a plus) la caméra, le micro : l'interface le signale.
   setMediaAccess(webContents: Electron.WebContents, camera: boolean, microphone: boolean): void {
-    const tab = this.tabs.find((other) => other.view.webContents === webContents)
+    const tab = this.allTabs().find((other) => other.view.webContents === webContents)
     if (!tab || (tab.usesCamera === camera && tab.usesMicrophone === microphone)) return
     tab.usesCamera = camera
     tab.usesMicrophone = microphone
@@ -646,15 +764,16 @@ export class TabManager {
   }
 
   // Archive les onglets non épinglés qu'on n'a pas affichés depuis le délai
-  // choisi dans les paramètres. Un onglet affiché, ou dont la page utilise la
-  // caméra, le micro ou joue du son (un appel, de la musique), est épargné.
+  // choisi dans les paramètres, dans tous les espaces. Un onglet affiché, ou
+  // dont la page utilise la caméra, le micro ou joue du son (un appel, de la
+  // musique), est épargné.
   private archiveInactive(): void {
     const delay = archiveDelayMs()
     if (this.isPrivate || delay === null) return
     const limit = Date.now() - delay
     const shown = this.shownTabs()
     this.archive(
-      this.tabs.filter(
+      this.allTabs().filter(
         (tab) =>
           !isPinned(tab) &&
           !shown.includes(tab) &&
@@ -690,8 +809,8 @@ export class TabManager {
     return tab
   }
 
-  // Ajoute un onglet pour une page créée par createPage().
-  private addTab(view: WebContentsView, openerId: TabId | null): Tab {
+  // Ajoute un onglet à un espace, pour une page créée par createPage().
+  private addTab(view: WebContentsView, openerId: TabId | null, group: SpaceTabs): Tab {
     view.setBorderRadius(CONTENT_RADIUS)
     view.setVisible(false)
     view.setBounds(this.pageBounds)
@@ -715,10 +834,11 @@ export class TabManager {
     // Un onglet ouvert par un lien se place juste après celui qui l'a ouvert,
     // ou en tête des onglets non épinglés s'il vient d'un onglet épinglé ;
     // les autres à la fin.
-    const opener = this.tabs.find((other) => other.id === openerId)
-    if (!opener) this.tabs.push(tab)
-    else if (isPinned(opener)) this.tabs.splice(this.pinnedCount(), 0, tab)
-    else this.tabs.splice(this.tabs.indexOf(opener) + 1, 0, tab)
+    const { tabs } = group
+    const opener = tabs.find((other) => other.id === openerId)
+    if (!opener) tabs.push(tab)
+    else if (isPinned(opener)) tabs.splice(this.pinnedCount(group), 0, tab)
+    else tabs.splice(tabs.indexOf(opener) + 1, 0, tab)
 
     this.watch(tab)
     return tab
@@ -922,16 +1042,117 @@ export class TabManager {
   // Garde un onglet qu'on ferme pour pouvoir le rouvrir. Un onglet vide (ou
   // qui n'affichait pas une page web) n'a rien à rouvrir. En navigation
   // privée, rien n'est gardé.
-  private rememberClosed(tab: Tab, index: number): void {
+  private rememberClosed(group: SpaceTabs, tab: Tab, index: number): void {
     if (this.isPrivate) return
     const history = getHistory(tab)
     if (!history) return
-    this.closedTabs.push({ id: tab.id, index, history, favicon: tab.favicon })
-    if (this.closedTabs.length > MAX_CLOSED_TABS) this.closedTabs.shift()
+    group.closedTabs.push({ id: tab.id, index, history, favicon: tab.favicon })
+    if (group.closedTabs.length > MAX_CLOSED_TABS) group.closedTabs.shift()
   }
 
-  private pinnedCount(): number {
-    return this.tabs.filter(isPinned).length
+  private pinnedCount(group = this.current): number {
+    return group.tabs.filter(isPinned).length
+  }
+
+  // Onglets de tous les espaces.
+  private allTabs(): Tab[] {
+    return this.groups.flatMap((group) => group.tabs)
+  }
+
+  // Espace d'un onglet, quel qu'il soit.
+  private groupOfTab(id: TabId | null): SpaceTabs | undefined {
+    return this.groups.find((group) => group.tabs.some((tab) => tab.id === id))
+  }
+
+  // Onglets d'un espace dans la fenêtre, créés à leur première utilisation.
+  private groupFor(space: SpaceState): SpaceTabs {
+    let group = this.groups.find(({ spaceId }) => spaceId === space.id)
+    if (!group) {
+      group = createGroup(space.id, space.profile, profileSession(space.profile))
+      this.groups.push(group)
+    }
+    return group
+  }
+
+  // Affiche les onglets d'un autre espace, puis prévient la barre (couleur du cadre).
+  private showGroup(group: SpaceTabs): void {
+    const shownBefore = this.shownTabs()
+    this.current = group
+    this.show(shownBefore)
+    this.focusActive()
+    this.updateWindowTitle()
+    this.scheduleNotify()
+    for (const listener of this.spaceListeners) listener()
+  }
+
+  // La liste des espaces a changé. Un espace supprimé range ses onglets dans
+  // les onglets archivés (s'il était affiché, la fenêtre passe au premier
+  // espace) ; un espace qui change de profil rouvre ses pages dans la session
+  // du nouveau profil.
+  private syncSpaces(): void {
+    const spaces = getSpaces()
+    for (const group of [...this.groups]) {
+      const space = spaces.find(({ id }) => id === group.spaceId)
+      if (!space) {
+        this.removeGroup(group)
+      } else if (!isSameProfile(space.profile, group.profile)) {
+        this.changeProfile(group, space.profile)
+      } else {
+        group.profile = space.profile
+      }
+    }
+    // Le nom ou la couleur de l'espace affiché a pu changer.
+    for (const listener of this.spaceListeners) listener()
+  }
+
+  private removeGroup(group: SpaceTabs): void {
+    const [firstSpace] = getSpaces()
+    if (group === this.current) {
+      if (!firstSpace) return
+      this.showGroup(this.groupFor(firstSpace))
+    }
+    archiveTabs(
+      group.tabs.flatMap((tab) => {
+        const history = getHistory(tab)
+        return history ? [{ history, favicon: tab.favicon }] : []
+      })
+    )
+    for (const tab of group.tabs) this.destroyPage(tab.view)
+    this.groups.splice(this.groups.indexOf(group), 1)
+  }
+
+  // Nouveau profil d'un espace : une page ne peut pas changer de session, on
+  // lui en crée donc une nouvelle, qui rouvre son historique (comme au
+  // démarrage, seules les pages affichées se chargent tout de suite).
+  private changeProfile(group: SpaceTabs, profile: string | null): void {
+    group.profile = profile
+    group.webSession = profileSession(profile)
+    const isShown = group === this.current
+    for (const tab of group.tabs) {
+      const history = getHistory(tab)
+      const old = tab.view
+      tab.view = this.createPage(group)
+      tab.view.setBorderRadius(CONTENT_RADIUS)
+      tab.view.setBounds(old.getBounds())
+      this.window.contentView.addChildView(tab.view, 0)
+      tab.hasPage = history !== null
+      tab.hasShownPage = false
+      tab.pendingHistory = history
+      tab.usesCamera = false
+      tab.usesMicrophone = false
+      this.watch(tab)
+      this.destroyPage(old)
+    }
+    if (isShown) {
+      this.show([])
+      this.focusActive()
+    }
+    this.scheduleNotify()
+  }
+
+  private destroyPage(view: WebContentsView): void {
+    this.window.contentView.removeChildView(view)
+    view.webContents.close()
   }
 
   // Envoie l'état aux interfaces. Une page déclenche souvent plusieurs événements
@@ -947,6 +1168,14 @@ export class TabManager {
       for (const listener of this.stateListeners) listener()
     })
   }
+}
+
+function createGroup(
+  spaceId: SpaceId | null,
+  profile: string | null,
+  webSession: Electron.Session
+): SpaceTabs {
+  return { spaceId, profile, webSession, tabs: [], activeTabId: null, closedTabs: [], splits: [] }
 }
 
 function getTabState(tab: Tab): TabState {

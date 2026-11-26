@@ -3,16 +3,20 @@
 //
 // Une session Chromium regroupe tout ce qu'un site laisse derrière lui :
 // cookies (et donc les connexions aux sites), cache, stockage local. Les
-// fenêtres normales partagent la session par défaut, enregistrée sur le
-// disque ; chaque fenêtre privée a la sienne, en mémoire seulement
-// (src/main/private-window.ts).
+// espaces du profil commun partagent la session par défaut, enregistrée sur
+// le disque ; chaque profil nommé a la sienne, enregistrée à part
+// (src/main/spaces.ts) ; chaque fenêtre privée a la sienne, en mémoire
+// seulement (src/main/private-window.ts).
 
 import { app, session } from 'electron'
+import { profileKey } from '../shared/spaces'
 import { forgetPrivateDownloads, watchDownloads } from './downloads'
 import { checkPermission, handlePermissionRequest } from './permissions'
 import { forgetPrivateZoom } from './zoom'
 
 let nextPrivateSessionId = 1
+// Session de chaque profil nommé, par clé, préparée à sa première utilisation.
+const profileSessions = new Map<string, Electron.Session>()
 
 // Une demande d'autorisation attend la réponse de l'utilisateur si aucun
 // choix n'est mémorisé ; une vérification ne répond oui que pour ce qui est
@@ -34,6 +38,25 @@ export function setupWebSession(): void {
 
   watchPermissions(session.defaultSession)
   watchDownloads(session.defaultSession, false)
+}
+
+// Session des pages d'un espace, selon son profil : la session par défaut
+// pour le profil commun (null), sinon celle du profil. Le préfixe
+// « persist: » l'enregistre sur le disque, dans son propre dossier : les
+// cookies, le cache et le stockage des sites d'un profil ne sont vus que par
+// les espaces de ce profil. Autorisations et téléchargements sont suivis
+// comme dans la session par défaut.
+export function profileSession(profile: string | null): Electron.Session {
+  if (profile === null) return session.defaultSession
+  const key = profileKey(profile)
+  let webSession = profileSessions.get(key)
+  if (!webSession) {
+    webSession = session.fromPartition(`persist:${key}`)
+    watchPermissions(webSession)
+    watchDownloads(webSession, false)
+    profileSessions.set(key, webSession)
+  }
+  return webSession
 }
 
 // Session d'une nouvelle fenêtre privée. Sans le préfixe « persist: », la

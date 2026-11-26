@@ -10,6 +10,7 @@ import type { Bounds, PageLayout, TabPosition } from './layout'
 import type { PermissionPromptState, SitePermissions } from './permissions'
 import type { Settings } from './settings'
 import type { SpaceColorId } from './space-colors'
+import type { SpaceId, SpaceState } from './spaces'
 
 export const IPC_CHANNELS = {
   windowMinimize: 'window:minimize',
@@ -130,6 +131,9 @@ export interface TabsState {
   // Vues partagées : chacune affiche deux onglets côte à côte, celui de gauche
   // puis celui de droite. Un onglet fait partie d'une seule vue partagée au plus.
   splits: SplitState[]
+  // Espace dont ce sont les onglets (src/shared/spaces.ts) ; null dans une
+  // fenêtre privée, qui n'a pas d'espaces.
+  spaceId: SpaceId | null
 }
 
 // Deux onglets affichés côte à côte (vue partagée), de gauche à droite. Ils
@@ -152,7 +156,9 @@ export interface TabsApi {
 // que les favoris ; « bookmarkTitle » et « bookmarkUrl » partent du nom ou de
 // l'adresse d'un favori, à modifier. « splitWith » n'affiche que les onglets
 // qu'on peut afficher à côté de l'onglet actif (vue partagée). « archivedTabs »
-// n'affiche que les onglets archivés.
+// n'affiche que les onglets archivés. « spaces » n'affiche que les espaces ;
+// « spaceName » part du nom de l'espace affiché, à modifier ; « spaceProfile »
+// propose les profils de l'espace affiché, ou d'en créer un.
 export type PaletteMode =
   | 'search'
   | 'address'
@@ -162,6 +168,9 @@ export type PaletteMode =
   | 'bookmarkUrl'
   | 'splitWith'
   | 'archivedTabs'
+  | 'spaces'
+  | 'spaceName'
+  | 'spaceProfile'
   | PaletteMenu
 
 // Demande du main à la palette. Chaque ouverture porte un numéro, que la palette
@@ -193,9 +202,14 @@ export interface BarState {
   isPeeking: boolean
 }
 
-// État du cadre de la fenêtre : la barre et la couleur de l'espace.
+// État du cadre de la fenêtre : la barre, les espaces et la couleur de
+// l'espace affiché.
 export interface FrameState {
   bar: BarState
+  // Espaces dans l'ordre de la barre ; aucun dans une fenêtre privée.
+  spaces: SpaceState[]
+  // Espace affiché, null dans une fenêtre privée.
+  activeSpaceId: SpaceId | null
   spaceColor: SpaceColorId
   // Fenêtre privée : le cadre prend sa propre teinte (PRIVATE_FRAME_COLOR) et
   // l'adresse affiche l'icône de la navigation privée.

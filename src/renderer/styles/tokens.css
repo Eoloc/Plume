@@ -171,6 +171,13 @@
   /* Taille de départ d'un nouveau favori (il grandit jusqu'à 1). */
   --favorite-enter-scale: 0.6;
 
+  /* Espaces : pastilles de la barre (celles des autres espaces, plus petites
+     et effacées), et décalage d'où arrivent les onglets d'un autre espace. */
+  --space-dot-size: 8px;
+  --space-dot-inactive-scale: 0.75;
+  --opacity-space-inactive: 0.45;
+  --space-enter-offset: 24px;
+
   /* Palette de commandes */
   --palette-width: 640px;
   --palette-offset-top: 14vh;
@@ -234,6 +241,8 @@
      main (BAR_ANIMATION_MS, src/shared/layout.ts). */
   --duration-fast: 120ms;
   --duration-normal: 180ms;
+  /* Passage d'un espace à l'autre : onglets qui glissent, teinte du cadre en fondu. */
+  --duration-space: 240ms;
   /* Apparition de l'aperçu d'un lien, un peu plus ample que celle de la palette. */
   --duration-preview: 240ms;
   /* Un tour de l'indicateur de chargement. */
