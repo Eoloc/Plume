@@ -50,6 +50,7 @@ Plume doit rester aussi simple qu'Arc et Dia. Pour chaque nouvel élément d'int
 - **Pas de page blanche.** Ctrl+T ouvre la palette ; l'onglet n'est créé qu'une fois l'adresse ou la recherche choisie.
 - **Beaucoup d'air, typographie soignée, animations courtes.** Côté interface, on n'anime que `transform` et `opacity` ; côté main, les vues sont déplacées image par image.
 - **Les réglages d'apparence sont des commandes** (position des onglets, couleur, thème) : mémorisés et appliqués dès le démarrage, sans flash.
+- **Espaces, comme dans Arc.** Chaque espace a ses onglets (épinglés compris), sa couleur de cadre et, au besoin, son profil (session `persist:<profil>` : cookies et connexions séparés). Ctrl+1 à Ctrl+9 passent de l'un à l'autre ; la barre n'affiche leurs pastilles qu'à partir de deux espaces. Un nouvel élément lié aux onglets doit tenir compte de l'espace affiché.
 
 ## Règles de travail
 - Une pull request par ticket, ciblant `main`.
@@ -62,4 +63,6 @@ Plume doit rester aussi simple qu'Arc et Dia. Pour chaque nouvel élément d'int
 - Si une demande d'un ticket va à l'encontre des principes ci-dessus, le signaler en commentaire du ticket et proposer une alternative plutôt que de l'appliquer telle quelle.
 
 ## Hors périmètre V1
-Onglets flottants, intégration IA, extensions Chrome, synchronisation, gestionnaire de mots de passe, espaces de travail.
+Onglets flottants, intégration IA, extensions Chrome, synchronisation, gestionnaire de mots de passe.
+
+Les espaces de travail, d'abord hors périmètre, ont été livrés après la V1 (PLU-27, label v2).

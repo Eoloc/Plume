@@ -417,6 +417,19 @@
   }
 }
 
+/* Changement d'espace (tab-bar.ts) : les onglets du nouvel espace arrivent
+   en glissant depuis le côté de son espace dans la barre (gauche ou droite). */
+.is-space-entering {
+  animation: space-enter var(--duration-space) var(--ease-out);
+}
+
+@keyframes space-enter {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--space-enter-direction, 1) * var(--space-enter-offset)));
+  }
+}
+
 @keyframes tab-spin {
   to {
     transform: rotate(360deg);
@@ -430,6 +443,10 @@
     transition:
       background-color var(--duration-fast) var(--ease-standard),
       box-shadow var(--duration-fast) var(--ease-standard);
+    animation: none;
+  }
+
+  .is-space-entering {
     animation: none;
   }
 }

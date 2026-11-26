@@ -7,8 +7,10 @@
 // seules commandes ; pour « Afficher les favoris », les seuls favoris ; pour
 // « Onglets archivés », les seuls onglets archivés ; pour renommer un favori
 // ou changer son adresse, le nouveau nom ou la nouvelle adresse ; pour
-// « Diviser la vue avec… », les onglets à afficher à côté. Ce module ne
-// fait que calculer la liste ; palette.ts l'affiche.
+// « Diviser la vue avec… », les onglets à afficher à côté ; pour « Aller à
+// l'espace… », les espaces ; pour renommer l'espace, son nouveau nom ; pour
+// « Profil de l'espace… », les profils. Ce module ne fait que calculer la
+// liste ; palette.ts l'affiche.
 
 import { formatAddress, isWebUrl, resolveAddress, searchUrl } from '../shared/address'
 import type { ArchivedTab } from '../shared/archive'
@@ -40,6 +42,15 @@ import type {
 import { DEFAULT_SETTINGS, SEARCH_ENGINES, type Settings } from '../shared/settings'
 import { formatShortcut } from '../shared/shortcuts'
 import { SPACE_COLORS } from '../shared/space-colors'
+import {
+  isSameProfile,
+  MAX_PROFILE_NAME_LENGTH,
+  MAX_SPACE_NAME_LENGTH,
+  profileKey,
+  SPACE_SHORTCUT_COUNT,
+  type SpaceId,
+  type SpaceState
+} from '../shared/spaces'
 import { DEFAULT_ZOOM, nextZoom } from '../shared/zoom'
 import { fuzzyMatch } from './fuzzy'
 
@@ -57,6 +68,11 @@ export type PaletteAction =
   | { type: 'bookmark'; id: Bookmark['id']; url: string }
   // Nouveau nom ou nouvelle adresse d'un favori.
   | { type: 'bookmarkUpdate'; update: CommandArgs['bookmark.update'] }
+  // Espace à afficher, nouveau nom ou nouveau profil de l'espace affiché
+  // (null : le profil commun).
+  | { type: 'space'; id: SpaceId }
+  | { type: 'spaceName'; name: string }
+  | { type: 'spaceProfile'; profile: string | null }
 
 export interface PaletteResult {
   action: PaletteAction
@@ -76,6 +92,11 @@ export interface PaletteResult {
   // Choix actuel d'une liste (position des onglets, thème…).
   isCurrent: boolean
 }
+
+// Changer d'espace, profil d'un espace, nouveau nom (d'un favori ou d'un espace).
+const ICON_SPACE_SWITCH = ''
+const ICON_PROFILE = ''
+const ICON_RENAME = ''
 
 // Icônes Segoe Fluent Icons des commandes. TypeScript exige une icône par
 // commande du registre.
@@ -191,6 +212,24 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'bar.positionRight': '',
   'bar.positionTop': '',
   'bar.positionBottom': '',
+  // Espaces : nouveau dossier, changer, renommer, profil (une personne), supprimer.
+  'space.new': '',
+  'space.list': ICON_SPACE_SWITCH,
+  'space.activate': ICON_SPACE_SWITCH,
+  'space.go1': ICON_SPACE_SWITCH,
+  'space.go2': ICON_SPACE_SWITCH,
+  'space.go3': ICON_SPACE_SWITCH,
+  'space.go4': ICON_SPACE_SWITCH,
+  'space.go5': ICON_SPACE_SWITCH,
+  'space.go6': ICON_SPACE_SWITCH,
+  'space.go7': ICON_SPACE_SWITCH,
+  'space.go8': ICON_SPACE_SWITCH,
+  'space.go9': ICON_SPACE_SWITCH,
+  'space.rename': ICON_RENAME,
+  'space.setName': ICON_RENAME,
+  'space.profile': ICON_PROFILE,
+  'space.setProfile': ICON_PROFILE,
+  'space.delete': '',
   'space.color': '',
   'space.colorGray': '',
   'space.colorBlue': '',
@@ -201,9 +240,8 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
 }
 const ICON_GLOBE = ''
 const ICON_SEARCH = ''
-// Favori, nouveau nom, nouvelle adresse.
+// Favori, nouvelle adresse.
 const ICON_STAR = ''
-const ICON_RENAME = ''
 const ICON_LINK = ''
 const ICON_ARCHIVE = ''
 
@@ -234,6 +272,9 @@ const SCORE_BOOKMARK_MIN_MATCH = 0.75
 const CLOSED_TAB_KEYWORDS = 'fermé récent'
 // De même pour les onglets archivés : « archivé » les propose tous.
 const ARCHIVED_TAB_KEYWORDS = 'archivé rangé'
+
+// Nom du profil des espaces qui n'en ont pas choisi : la session par défaut de Plume.
+const COMMON_PROFILE_NAME = 'Profil commun'
 
 // Nombre maximal de résultats : la liste reste courte et rapide à afficher.
 const MAX_RESULTS = 50
@@ -271,7 +312,13 @@ function isAvailable(
   if (DOWNLOAD_ACTIONS[id]) return downloadTarget(id, downloads) !== null
   const activeSplit = active === undefined ? undefined : splitOf(state, active.id)
   const isSplit = activeSplit !== undefined
+  // Une fenêtre privée n'a pas d'espaces, ni donc de couleur ou de profil à changer.
+  if (id.startsWith('space.') && current.frame?.isPrivate !== false) return false
   switch (id) {
+    // Changer d'espace ou en supprimer un : il en faut au moins deux.
+    case 'space.list':
+    case 'space.delete':
+      return (current.frame?.spaces.length ?? 0) > 1
     // Nettoyer : un onglet non épinglé et non affiché à archiver, hors
     // navigation privée (rien n'y est archivé).
     case 'archive.cleanTabs':
@@ -363,6 +410,168 @@ function buildSplitResults(text: string, state: TabsState): PaletteResult[] {
     })
     .sort((a, b) => b.score - a.score)
     .map(({ result }) => result)
+}
+
+function spaceResult(
+  space: SpaceState,
+  position: number,
+  frame: FrameState,
+  matches: readonly number[] = []
+): PaletteResult {
+  const isCurrent = space.id === frame.activeSpaceId
+  return {
+    action: { type: 'space', id: space.id },
+    // La pastille de sa couleur, comme dans la liste des couleurs.
+    icon: COMMAND_ICONS['space.colorGray'],
+    iconColor: SPACE_COLORS[space.color].swatch,
+    favicon: null,
+    title: space.name,
+    matches,
+    detail: space.profile === null ? '' : `Profil ${space.profile}`,
+    // Ctrl+1 à Ctrl+9 pour les neuf premiers.
+    shortcut: position < SPACE_SHORTCUT_COUNT ? ['Ctrl', String(position + 1)] : [],
+    badge: isCurrent ? 'Actuel' : 'Espace',
+    isCurrent
+  }
+}
+
+// Espaces où le texte se retrouve dans le nom, avec leur score.
+function matchSpaces(
+  folded: string,
+  frame: FrameState
+): { result: PaletteResult; score: number }[] {
+  return frame.spaces.flatMap((space, position) => {
+    const match = fuzzyMatch(folded, `${space.name} espace`)
+    if (!match) return []
+    return [
+      {
+        score: match.score,
+        result: spaceResult(space, position, frame, titleMatches(match.positions, space.name))
+      }
+    ]
+  })
+}
+
+// « Aller à l'espace… » : les espaces dans l'ordre de la barre, ou ceux dont
+// le nom contient le texte saisi, puis « Nouvel espace ».
+function buildSpaceResults(text: string, current: CurrentState): PaletteResult[] {
+  const { frame } = current
+  if (!frame) return []
+  const newSpace = commandResult('space.new', current)
+  if (text === '') {
+    return [...frame.spaces.map((space, position) => spaceResult(space, position, frame)), newSpace]
+  }
+  const folded = fold(text)
+  const scored = matchSpaces(folded, frame)
+  const { label, keywords } = COMMANDS['space.new']
+  const match = fuzzyMatch(folded, [label, ...keywords].join(' '))
+  if (match) {
+    scored.push({
+      score: match.score,
+      result: commandResult('space.new', current, titleMatches(match.positions, label))
+    })
+  }
+  return scored.sort((a, b) => b.score - a.score).map(({ result }) => result)
+}
+
+// « Renommer l'espace » : un seul résultat, le nouveau nom.
+function buildSpaceNameResults(text: string): PaletteResult[] {
+  if (text === '' || text.length > MAX_SPACE_NAME_LENGTH) return []
+  return [
+    {
+      action: { type: 'spaceName', name: text },
+      icon: ICON_RENAME,
+      iconColor: null,
+      favicon: null,
+      title: text,
+      matches: [],
+      detail: "Nommer l'espace",
+      shortcut: [],
+      badge: '',
+      isCurrent: false
+    }
+  ]
+}
+
+function profileResult(
+  profile: string | null,
+  detail: string,
+  frame: FrameState,
+  matches: readonly number[] = []
+): PaletteResult {
+  const active = frame.spaces.find(({ id }) => id === frame.activeSpaceId)
+  const isCurrent = active !== undefined && isSameProfile(active.profile, profile)
+  return {
+    action: { type: 'spaceProfile', profile },
+    icon: ICON_PROFILE,
+    iconColor: null,
+    favicon: null,
+    title: profile ?? COMMON_PROFILE_NAME,
+    matches,
+    detail,
+    shortcut: [],
+    badge: isCurrent ? 'Actuel' : '',
+    isCurrent
+  }
+}
+
+// « Profil de l'espace… » : le profil commun, puis les profils des autres
+// espaces, avec les espaces qui s'en servent ; le texte saisi les filtre, ou
+// propose un nouveau profil de ce nom.
+function buildProfileResults(text: string, frame: FrameState | null): PaletteResult[] {
+  if (!frame) return []
+  // Un profil par clé (« Travail » et « travail » sont le même), avec ses espaces.
+  const profiles = new Map<string, { name: string; spaces: string[] }>()
+  for (const { name, profile } of frame.spaces) {
+    if (profile === null) continue
+    const key = profileKey(profile)
+    const entry = profiles.get(key) ?? { name: profile, spaces: [] }
+    entry.spaces.push(name)
+    profiles.set(key, entry)
+  }
+  const commonSpaces = frame.spaces
+    .filter(({ profile }) => profile === null)
+    .map(({ name }) => name)
+  const options = [
+    {
+      profile: null,
+      detail:
+        commonSpaces.length > 0
+          ? `Espaces : ${commonSpaces.join(', ')}`
+          : 'Les cookies et connexions habituels de Plume'
+    },
+    ...Array.from(profiles.values(), ({ name, spaces }) => ({
+      profile: name,
+      detail: `Espaces : ${spaces.join(', ')}`
+    }))
+  ]
+  if (text === '')
+    return options.map(({ profile, detail }) => profileResult(profile, detail, frame))
+
+  const folded = fold(text)
+  const results = options
+    .flatMap(({ profile, detail }) => {
+      const title = profile ?? COMMON_PROFILE_NAME
+      const match = fuzzyMatch(folded, `${title} profil`)
+      if (!match) return []
+      return [
+        {
+          score: match.score,
+          result: profileResult(profile, detail, frame, titleMatches(match.positions, title))
+        }
+      ]
+    })
+    .sort((a, b) => b.score - a.score)
+    .map(({ result }) => result)
+  // Un nom qui n'est pas encore un profil en crée un.
+  const key = profileKey(text)
+  if (key !== '' && text.length <= MAX_PROFILE_NAME_LENGTH && !profiles.has(key)) {
+    results.push({
+      ...profileResult(text, 'Nouveau profil : cookies et connexions séparés', frame),
+      title: `Nouveau profil « ${text} »`
+    })
+  }
+  return results
 }
 
 export function isMenu(mode: PaletteMode): mode is PaletteMenu {
@@ -644,6 +853,9 @@ export function buildResults(
   if (mode === 'bookmarks') return buildBookmarkResults(text, bookmarks)
   if (mode === 'archivedTabs') return buildArchivedResults(text, archived)
   if (mode === 'splitWith') return buildSplitResults(text, state)
+  if (mode === 'spaces') return buildSpaceResults(text, current)
+  if (mode === 'spaceName') return buildSpaceNameResults(text)
+  if (mode === 'spaceProfile') return buildProfileResults(text, current.frame)
   if (!suggestsPages(mode)) return edited ? buildEditResults(text, mode, edited, current) : []
 
   const active = state.tabs.find(({ id }) => id === state.activeTabId)
@@ -742,6 +954,13 @@ export function buildResults(
         score: match.score,
         result: commandResult(id, current, titleMatches(match.positions, label))
       })
+    }
+  }
+
+  // Les autres espaces, par leur nom : « travail » mène à l'espace Travail.
+  if (current.frame) {
+    for (const { result, score } of matchSpaces(folded, current.frame)) {
+      if (!result.isCurrent) scored.push({ score, result })
     }
   }
 
