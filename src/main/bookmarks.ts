@@ -136,6 +136,33 @@ export function addBookmark(page: TabState, index = bookmarks.length): void {
   commit(next)
 }
 
+// Favori lu dans un autre navigateur (src/main/browser-import.ts).
+export interface ImportedBookmark {
+  url: string
+  title: string
+  favicon: string | null
+}
+
+// Vrai si l'adresse peut devenir un favori qui n'existe pas encore.
+export function isNewBookmarkUrl(url: unknown): url is string {
+  return isBookmarkUrl(url) && !findBookmark(url)
+}
+
+// Ajoute à la fin de la grille les favoris d'un autre navigateur, en un seul
+// enregistrement. Une adresse déjà présente n'est pas ajoutée une seconde fois.
+// Renvoie le nombre de favoris ajoutés.
+export function importBookmarks(imported: readonly ImportedBookmark[]): number {
+  const urls = new Set(bookmarks.map(({ url }) => url))
+  const added: Bookmark[] = []
+  for (const { url, title, favicon } of imported) {
+    if (!isBookmarkUrl(url) || urls.has(url)) continue
+    urls.add(url)
+    added.push(createBookmark(url, title, favicon))
+  }
+  if (added.length > 0) commit([...bookmarks, ...added])
+  return added.length
+}
+
 export function removeBookmark(id: BookmarkId): void {
   if (getBookmark(id)) commit(bookmarks.filter((bookmark) => bookmark.id !== id))
 }

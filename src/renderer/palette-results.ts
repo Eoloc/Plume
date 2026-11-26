@@ -9,12 +9,14 @@
 // ou changer son adresse, le nouveau nom ou la nouvelle adresse ; pour
 // « Diviser la vue avec… », les onglets à afficher à côté ; pour « Aller à
 // l'espace… », les espaces ; pour renommer l'espace, son nouveau nom ; pour
-// « Profil de l'espace… », les profils. Ce module ne fait que calculer la
-// liste ; palette.ts l'affiche.
+// « Profil de l'espace… », les profils ; pour « Importer depuis un autre
+// navigateur », les profils trouvés et ce qu'on peut en importer. Ce module
+// ne fait que calculer la liste ; palette.ts l'affiche.
 
 import { formatAddress, isWebUrl, resolveAddress, searchUrl } from '../shared/address'
 import type { ArchivedTab } from '../shared/archive'
 import { bookmarkName, type Bookmark } from '../shared/bookmarks'
+import type { ImportContent, ImportSource } from '../shared/browser-import'
 import {
   COMMANDS,
   type CommandArgs,
@@ -73,6 +75,8 @@ export type PaletteAction =
   | { type: 'space'; id: SpaceId }
   | { type: 'spaceName'; name: string }
   | { type: 'spaceProfile'; profile: string | null }
+  // Profil d'un autre navigateur à importer, et ce qu'on en importe.
+  | { type: 'import'; run: CommandArgs['import.run'] }
 
 export interface PaletteResult {
   action: PaletteAction
@@ -97,6 +101,7 @@ export interface PaletteResult {
 const ICON_SPACE_SWITCH = ''
 const ICON_PROFILE = ''
 const ICON_RENAME = ''
+const ICON_IMPORT = ''
 
 // Icônes Segoe Fluent Icons des commandes. TypeScript exige une icône par
 // commande du registre.
@@ -186,6 +191,9 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'bookmark.editUrl': '',
   'bookmark.update': '',
   'bookmark.menu': '',
+  // Import : une flèche qui entre dans un plateau.
+  'import.browser': ICON_IMPORT,
+  'import.run': ICON_IMPORT,
   // Téléchargements : flèche, fichier, dossier, pause, lecture, annuler,
   // effacer, dossier, enregistrer sous.
   'download.list': '',
@@ -574,6 +582,68 @@ function buildProfileResults(text: string, frame: FrameState | null): PaletteRes
   return results
 }
 
+// Ce qu'on importe d'un profil : la fin du titre et l'icône.
+const IMPORT_CONTENTS: Readonly<Record<ImportContent, { label: string; icon: string }>> = {
+  all: { label: 'favoris et historique', icon: ICON_IMPORT },
+  bookmarks: { label: 'favoris', icon: ICON_STAR },
+  history: { label: 'historique', icon: COMMAND_ICONS['history.open'] }
+}
+
+function importTitle(source: ImportSource, content: ImportContent): string {
+  return `${source.browserName} : ${IMPORT_CONTENTS[content].label}`
+}
+
+function importResult(
+  source: ImportSource,
+  content: ImportContent,
+  matches: readonly number[] = []
+): PaletteResult {
+  const count = source.newBookmarkCount
+  const bookmarks = `${String(count)} ${count > 1 ? 'nouveaux favoris' : 'nouveau favori'}`
+  return {
+    action: { type: 'import', run: { sourceId: source.id, content } },
+    icon: IMPORT_CONTENTS[content].icon,
+    iconColor: null,
+    favicon: null,
+    title: importTitle(source, content),
+    matches,
+    detail: content === 'history' ? source.profileName : `${source.profileName} · ${bookmarks}`,
+    shortcut: [],
+    badge: '',
+    isCurrent: false
+  }
+}
+
+// « Importer depuis un autre navigateur » : pour chaque profil trouvé, tout
+// importer, ses favoris seulement ou son historique seulement, selon ce qu'il
+// a (un profil dont les favoris sont déjà tous dans Plume ne propose que son
+// historique). Le texte saisi filtre par navigateur, profil ou contenu.
+function buildImportResults(text: string, sources: readonly ImportSource[]): PaletteResult[] {
+  const options = sources.flatMap((source) => {
+    const contents: ImportContent[] = []
+    if (source.newBookmarkCount > 0 && source.hasHistory) contents.push('all')
+    if (source.newBookmarkCount > 0) contents.push('bookmarks')
+    if (source.hasHistory) contents.push('history')
+    return contents.map((content) => ({ source, content }))
+  })
+  if (text === '') return options.map(({ source, content }) => importResult(source, content))
+  const folded = fold(text)
+  return options
+    .flatMap(({ source, content }) => {
+      const title = importTitle(source, content)
+      const match = fuzzyMatch(folded, `${title} ${source.profileName}`)
+      if (!match) return []
+      return [
+        {
+          score: match.score,
+          result: importResult(source, content, titleMatches(match.positions, title))
+        }
+      ]
+    })
+    .sort((a, b) => b.score - a.score)
+    .map(({ result }) => result)
+}
+
 export function isMenu(mode: PaletteMode): mode is PaletteMenu {
   return (
     mode === 'tabPosition' ||
@@ -838,6 +908,7 @@ function buildEditResults(
 // history : pages de l'historique qui contiennent le texte saisi, classées
 // par le main. archived : onglets archivés, du plus récent au plus ancien.
 // edited : le favori à renommer ou dont l'adresse change (bookmarkTitle, bookmarkUrl).
+// importSources : les profils des autres navigateurs (importSources).
 export function buildResults(
   query: string,
   mode: PaletteMode,
@@ -846,7 +917,8 @@ export function buildResults(
   history: readonly HistoryEntry[],
   bookmarks: readonly Bookmark[],
   archived: readonly ArchivedTab[],
-  edited: Bookmark | null
+  edited: Bookmark | null,
+  importSources: readonly ImportSource[]
 ): PaletteResult[] {
   const text = query.trim()
   if (isMenu(mode)) return buildMenuResults(text, mode, current)
@@ -856,6 +928,7 @@ export function buildResults(
   if (mode === 'spaces') return buildSpaceResults(text, current)
   if (mode === 'spaceName') return buildSpaceNameResults(text)
   if (mode === 'spaceProfile') return buildProfileResults(text, current.frame)
+  if (mode === 'importSources') return buildImportResults(text, importSources)
   if (!suggestsPages(mode)) return edited ? buildEditResults(text, mode, edited, current) : []
 
   const active = state.tabs.find(({ id }) => id === state.activeTabId)

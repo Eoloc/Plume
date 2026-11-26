@@ -3,6 +3,7 @@
 
 import type { ArchivedTab } from './archive'
 import type { Bookmark, BookmarkId } from './bookmarks'
+import type { ImportSource } from './browser-import'
 import type { CommandId, CommandRunArgs, PaletteMenu } from './commands'
 import type { Download } from './downloads'
 import type { HistoryEntry, HistoryList, HistoryListQuery } from './history'
@@ -47,7 +48,8 @@ export const IPC_CHANNELS = {
   permissionPromptHidden: 'permission-prompt:hidden',
   previewRequest: 'preview:request',
   previewRevealed: 'preview:revealed',
-  previewHidden: 'preview:hidden'
+  previewHidden: 'preview:hidden',
+  browserImportSources: 'browser-import:sources'
 } as const
 
 // Longueur maximale acceptée pour une adresse à ouvrir (vérifiée côté main).
@@ -158,7 +160,8 @@ export interface TabsApi {
 // qu'on peut afficher à côté de l'onglet actif (vue partagée). « archivedTabs »
 // n'affiche que les onglets archivés. « spaces » n'affiche que les espaces ;
 // « spaceName » part du nom de l'espace affiché, à modifier ; « spaceProfile »
-// propose les profils de l'espace affiché, ou d'en créer un.
+// propose les profils de l'espace affiché, ou d'en créer un. « importSources »
+// propose les profils des autres navigateurs du PC et ce qu'on peut en importer.
 export type PaletteMode =
   | 'search'
   | 'address'
@@ -171,6 +174,7 @@ export type PaletteMode =
   | 'spaces'
   | 'spaceName'
   | 'spaceProfile'
+  | 'importSources'
   | PaletteMenu
 
 // Demande du main à la palette. Chaque ouverture porte un numéro, que la palette
@@ -381,6 +385,14 @@ export interface PreviewApi {
   hidden: (openId: number) => void
 }
 
+// Import depuis un autre navigateur, exposé par le preload. Pour importer un
+// profil, l'interface passe par la commande import.run.
+export interface BrowserImportApi {
+  // Profils de Chrome, Edge, Brave et Arc trouvés sur le PC, avec ce qu'ils
+  // ont à importer.
+  getSources: () => Promise<ImportSource[]>
+}
+
 // API complète disponible dans le renderer sous `window.plume`.
 export interface PlumeApi {
   windowControls: WindowControlsApi
@@ -398,4 +410,5 @@ export interface PlumeApi {
   permissions: PermissionsApi
   permissionPrompt: PermissionPromptApi
   preview: PreviewApi
+  browserImport: BrowserImportApi
 }
