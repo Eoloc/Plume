@@ -33,7 +33,9 @@ import { registerInterface, sendToInterfaces, windowFromEvent } from './ipc-guar
 import { getPrivateSession, isPrivateWindow } from './private-window'
 import { getSettings, updateSettings } from './settings'
 import { readSettings, writeSettings } from './settings-file'
-import { getSpaceColor, onSpaceColorChange } from './space-color'
+import { DEFAULT_SPACE_COLOR } from '../shared/space-colors'
+import { updateWindowBackground } from './space-color'
+import { getSpaces } from './spaces'
 import type { TabManager } from './tabs'
 
 const BAR_FILE = 'bar.json'
@@ -139,12 +141,14 @@ export class Bar {
     window.on('resize', () => {
       this.layout(true)
     })
-    const stopWatchingColor = onSpaceColorChange(() => {
+    // Autre espace affiché, ou liste des espaces modifiée : la barre et la
+    // couleur du cadre suivent.
+    tabs.onSpaceChange(() => {
+      updateWindowBackground(window)
       this.notify()
     })
     // Comme les pages, la vue n'est pas détruite avec la fenêtre.
     window.on('closed', () => {
-      stopWatchingColor()
       this.animation?.finish(false)
       if (this.saveTimer) this.save()
       this.view.webContents.close()
@@ -158,10 +162,14 @@ export class Bar {
   }
 
   getState(): FrameState {
+    const isPrivate = isPrivateWindow(this.window)
+    const space = this.tabs.getSpace()
     return {
       bar: { ...this.settings, isPeeking: this.isPeeking },
-      spaceColor: getSpaceColor(),
-      isPrivate: isPrivateWindow(this.window),
+      spaces: isPrivate ? [] : [...getSpaces()],
+      activeSpaceId: space?.id ?? null,
+      spaceColor: space?.color ?? DEFAULT_SPACE_COLOR,
+      isPrivate,
       revision: this.revision
     }
   }

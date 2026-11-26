@@ -12,6 +12,40 @@ html:root {
   color-scheme: light;
 }
 
+/* Teinte du cadre, peinte par-dessus le fond de la fenêtre, de la même
+   couleur : au changement d'espace, la teinte de l'ancien espace s'efface en
+   fondu sur celle du nouveau (main.ts). Le thème choisit entre les deux
+   variantes, comme le main pour le fond de la fenêtre. */
+.frame__tint {
+  position: fixed;
+  inset: 0;
+  background: var(--tint-light);
+}
+
+@media (prefers-color-scheme: dark) {
+  .frame__tint {
+    background: var(--tint-dark);
+  }
+}
+
+.frame__tint.is-fading {
+  animation: tint-fade var(--duration-space) var(--ease-standard) forwards;
+}
+
+@keyframes tint-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Mouvements réduits : la teinte change d'un coup (l'animation, quasi
+   instantanée, prévient quand même de sa fin). */
+@media (prefers-reduced-motion: reduce) {
+  .frame__tint.is-fading {
+    animation-duration: 1ms;
+  }
+}
+
 /* Carte de la page : la WebContentsView du main se pose exactement dessus
    (main.ts la place à chaque déplacement). Elle donne son ombre à la page et
    reste visible tant qu'aucune page n'est ouverte. */

@@ -127,6 +127,63 @@
   height: var(--separator-length);
 }
 
+/* Espaces (space-switcher.ts) : une rangée de pastilles, en bas de la barre
+   latérale, juste avant les contrôles de la fenêtre dans la barre horizontale.
+   Invisible avec un seul espace. */
+.bar__spaces {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: center;
+  -webkit-app-region: no-drag;
+}
+
+.bar__spaces[hidden] {
+  display: none;
+}
+
+.space-dot {
+  display: grid;
+  place-items: center;
+  width: var(--control-size);
+  height: var(--control-size);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-control);
+  background: transparent;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.space-dot::before {
+  width: var(--space-dot-size);
+  height: var(--space-dot-size);
+  border-radius: 50%;
+  background: var(--space-swatch);
+  opacity: var(--opacity-space-inactive);
+  content: '';
+  transform: scale(var(--space-dot-inactive-scale));
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    transform var(--duration-normal) var(--ease-out);
+}
+
+.space-dot:hover {
+  background: var(--color-control-hover);
+}
+
+.space-dot:hover::before,
+.space-dot.is-active::before {
+  opacity: 1;
+}
+
+.space-dot.is-active::before {
+  transform: none;
+}
+
+.space-dot:focus-visible {
+  outline: var(--border-width) solid var(--color-focus-ring);
+}
+
 /* Fenêtre en arrière-plan : les boutons s'effacent légèrement, comme sous Windows. */
 .is-window-inactive .navigation,
 .is-window-inactive .window-controls {

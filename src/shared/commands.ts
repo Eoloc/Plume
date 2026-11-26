@@ -19,6 +19,7 @@ import type {
 import type { ArchiveDelay, SearchEngineId, ThemeSetting } from './settings'
 import type { Shortcut } from './shortcuts'
 import type { SpaceColorId } from './space-colors'
+import type { SpaceId } from './spaces'
 
 // Argument attendu par chaque commande ; undefined : aucun ou facultatif.
 // Ce sont aussi les identifiants des commandes.
@@ -199,6 +200,32 @@ export interface CommandArgs {
   'bar.positionRight': undefined
   'bar.positionTop': undefined
   'bar.positionBottom': undefined
+  // Crée un espace, l'affiche et ouvre la palette pour le nommer.
+  'space.new': undefined
+  // Ouvre la palette sur les espaces.
+  'space.list': undefined
+  // Espace à afficher.
+  'space.activate': SpaceId
+  // Affiche le premier espace, le deuxième… (Ctrl+1 à Ctrl+9).
+  'space.go1': undefined
+  'space.go2': undefined
+  'space.go3': undefined
+  'space.go4': undefined
+  'space.go5': undefined
+  'space.go6': undefined
+  'space.go7': undefined
+  'space.go8': undefined
+  'space.go9': undefined
+  // Ouvre la palette pour renommer l'espace affiché, qui envoie ensuite space.setName.
+  'space.rename': undefined
+  // Nouveau nom de l'espace affiché.
+  'space.setName': string
+  // Ouvre la palette sur les profils de l'espace affiché.
+  'space.profile': undefined
+  // Nouveau profil de l'espace affiché ; null : le profil commun.
+  'space.setProfile': string | null
+  // Supprime l'espace affiché ; ses onglets rejoignent les onglets archivés.
+  'space.delete': undefined
   // Ouvre la palette sur les couleurs de l'espace.
   'space.color': undefined
   'space.colorGray': undefined
@@ -838,6 +865,106 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['position', 'barre', 'horizontale', 'disposition', 'dessous'],
     shortcuts: [],
     choice: { menu: 'tabPosition', value: 'bottom' }
+  },
+  // Espaces, comme dans Arc : des groupes d'onglets séparés, chacun avec ses
+  // épinglés, sa couleur et son profil. Ctrl+1 à Ctrl+9 passent de l'un à
+  // l'autre ; « Aller à l'espace… » les affiche avec leur raccourci.
+  'space.new': {
+    label: 'Nouvel espace',
+    keywords: ['créer', 'ajouter', 'groupe', 'onglets', 'workspace', 'space'],
+    shortcuts: []
+  },
+  'space.list': {
+    label: "Aller à l'espace…",
+    keywords: ['changer', 'basculer', 'espaces', 'groupe', 'workspace', 'space'],
+    shortcuts: []
+  },
+  'space.activate': {
+    label: "Aller à l'espace",
+    keywords: ['espace', 'changer'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'space.go1': {
+    label: "Aller à l'espace 1",
+    keywords: ['espace', 'changer', 'basculer'],
+    shortcuts: ['Ctrl+1'],
+    hiddenInPalette: true
+  },
+  'space.go2': {
+    label: "Aller à l'espace 2",
+    keywords: ['espace', 'changer', 'basculer'],
+    shortcuts: ['Ctrl+2'],
+    hiddenInPalette: true
+  },
+  'space.go3': {
+    label: "Aller à l'espace 3",
+    keywords: ['espace', 'changer', 'basculer'],
+    shortcuts: ['Ctrl+3'],
+    hiddenInPalette: true
+  },
+  'space.go4': {
+    label: "Aller à l'espace 4",
+    keywords: ['espace', 'changer', 'basculer'],
+    shortcuts: ['Ctrl+4'],
+    hiddenInPalette: true
+  },
+  'space.go5': {
+    label: "Aller à l'espace 5",
+    keywords: ['espace', 'changer', 'basculer'],
+    shortcuts: ['Ctrl+5'],
+    hiddenInPalette: true
+  },
+  'space.go6': {
+    label: "Aller à l'espace 6",
+    keywords: ['espace', 'changer', 'basculer'],
+    shortcuts: ['Ctrl+6'],
+    hiddenInPalette: true
+  },
+  'space.go7': {
+    label: "Aller à l'espace 7",
+    keywords: ['espace', 'changer', 'basculer'],
+    shortcuts: ['Ctrl+7'],
+    hiddenInPalette: true
+  },
+  'space.go8': {
+    label: "Aller à l'espace 8",
+    keywords: ['espace', 'changer', 'basculer'],
+    shortcuts: ['Ctrl+8'],
+    hiddenInPalette: true
+  },
+  'space.go9': {
+    label: "Aller à l'espace 9",
+    keywords: ['espace', 'changer', 'basculer'],
+    shortcuts: ['Ctrl+9'],
+    hiddenInPalette: true
+  },
+  'space.rename': {
+    label: "Renommer l'espace",
+    keywords: ['nom', 'modifier', 'espace', 'space'],
+    shortcuts: []
+  },
+  'space.setName': {
+    label: "Nommer l'espace",
+    keywords: ['espace', 'nom'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'space.profile': {
+    label: "Profil de l'espace…",
+    keywords: ['session', 'cookies', 'connexions', 'comptes', 'séparer', 'espace', 'profile'],
+    shortcuts: []
+  },
+  'space.setProfile': {
+    label: "Changer le profil de l'espace",
+    keywords: ['espace', 'profil'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'space.delete': {
+    label: "Supprimer l'espace",
+    keywords: ['retirer', 'fermer', 'espace', 'space'],
+    shortcuts: []
   },
   'space.color': {
     label: 'Changer de couleur',

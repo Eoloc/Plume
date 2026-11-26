@@ -19,7 +19,8 @@ import { setupPermissions } from './permissions'
 import { attachPreview, registerPreview } from './preview'
 import { markPrivateWindow } from './private-window'
 import { attachTabs, registerTabs, windowName } from './tabs'
-import { frameColor, setupSpaceColor } from './space-color'
+import { updateWindowBackground } from './space-color'
+import { setupSpaces } from './spaces'
 import { setupTheme } from './theme'
 import { createPrivateSession, endPrivateSession, setupWebSession } from './web-session'
 import { registerWindowControls, watchWindowState } from './window-controls'
@@ -50,9 +51,8 @@ function createWindow(isPrivate = false): void {
     minWidth: 480,
     minHeight: 320,
     // Le fond de la fenêtre est le cadre teinté autour de la page (couleur de
-    // l'espace, ou teinte privée, dans le thème affiché) : il est là dès la
-    // première image, sans flash.
-    backgroundColor: frameColor(isPrivate),
+    // l'espace, ou teinte privée, dans le thème affiché) : il est posé avant
+    // que la fenêtre ne s'affiche, sans flash.
     show: false,
     // Fenêtre sans bordure système : ses boutons sont dessinés dans la barre.
     // Windows garde le redimensionnement par les bords et l'ancrage (glisser
@@ -103,15 +103,17 @@ function createWindow(isPrivate = false): void {
   const panels = attachPanels(window)
   for (const webContents of panels.webContents) watchShortcuts(window, webContents)
 
-  // On rouvre les onglets de la dernière session (si le réglage le permet ;
-  // sinon, seulement les épinglés), puis on enregistre chaque changement.
-  // Une fenêtre privée part toujours vide et n'enregistre rien.
+  // On rouvre les onglets de chaque espace de la dernière session (si le
+  // réglage le permet ; sinon, seulement les épinglés) sur l'espace affiché
+  // la dernière fois, puis on enregistre chaque changement. Une fenêtre
+  // privée part toujours vide et n'enregistre rien.
   if (!isPrivate) {
     const saved = loadSession()
     const session = saved && (getSettings().restoreSession ? saved : pinnedTabsOnly(saved))
     if (session) tabs.restore(session)
     watchSession(window, tabs)
   }
+  updateWindowBackground(window)
   // Sans onglet à rouvrir (ou si l'onglet actif est vide), la palette attend
   // la première adresse.
   if (!tabs.getActiveTab()?.hasPage) palette.open('search')
@@ -148,7 +150,7 @@ void app.whenReady().then(() => {
   setupPermissions()
   setupWebSession()
   setupDownloads()
-  setupSpaceColor()
+  setupSpaces()
   setupTheme()
   registerWindowControls()
   registerTabs()

@@ -5,8 +5,11 @@
 // du séparateur, comme dans Arc : glisser un onglet d'une zone à l'autre
 // l'épingle ou le désépingle. Le main reste la seule source de vérité :
 // l'interface ne modifie jamais la liste elle-même, elle attend le nouvel état.
+// Au changement d'espace, les onglets du nouvel espace arrivent en glissant
+// depuis le côté où il se trouve dans la barre.
 
-import type { TabId, TabState, TabsState } from '../shared/ipc'
+import type { FrameState, TabId, TabState, TabsState } from '../shared/ipc'
+import type { SpaceId } from '../shared/spaces'
 import { labelButton } from './commands'
 import { mediaUsage } from './navigation'
 import { listAxis, setupTabDrag, type Axis, type TabDropTarget } from './tab-drag'
@@ -87,6 +90,8 @@ function updateTabItem(item: TabItem, tab: TabState, isActive: boolean, isBeside
     root.classList.remove('has-favicon')
     if (tab.favicon) item.favicon.src = tab.favicon
     else item.favicon.removeAttribute('src')
+    // Déjà en cache (en revenant sur un espace) : tout de suite, sans clignotement.
+    if (item.favicon.complete && item.favicon.naturalWidth > 0) root.classList.add('has-favicon')
   }
 }
 
@@ -140,6 +145,28 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
   let layout: string[] = []
   let activeTabId: TabId | null = null
   let landing: Landing | null = null
+  // Espace dont les onglets sont affichés (undefined avant le premier rendu),
+  // et ordre des espaces dans la barre.
+  let spaceId: SpaceId | null | undefined
+  let spaceOrder: SpaceId[] = []
+
+  // Les onglets d'un autre espace arrivent du côté de celui-ci : de la droite
+  // s'il est après l'espace quitté dans la barre, de la gauche sinon.
+  const enterSpace = (from: SpaceId | null, to: SpaceId | null): void => {
+    const isBefore = spaceOrder.indexOf(to ?? 0) < spaceOrder.indexOf(from ?? 0)
+    for (const zone of [pinnedZone, list]) {
+      zone.style.setProperty('--space-enter-direction', isBefore ? '-1' : '1')
+      zone.classList.remove('is-space-entering')
+    }
+    // Lire une dimension relance l'animation, même déjà en cours.
+    bar.getBoundingClientRect()
+    for (const zone of [pinnedZone, list]) zone.classList.add('is-space-entering')
+  }
+  for (const zone of [pinnedZone, list]) {
+    zone.addEventListener('animationend', (event) => {
+      if (event.target === zone) zone.classList.remove('is-space-entering')
+    })
+  }
 
   // Cible où déposer un onglet venu de l'autre zone. Un trait, avant ou après
   // l'onglet le plus proche, montre où il sera placé ; une zone vide le
@@ -258,13 +285,17 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
       ({ id, isPinned }) => `${isPinned ? 'pinned' : 'tab'}:${String(id)}`
     )
     const isReordered = !isSameOrder(layout, nextLayout)
+    // Autre espace : ses onglets arrivent ensemble, sans glisser chacun à sa place.
+    const previousSpaceId = spaceId
+    const isSpaceSwitch = previousSpaceId !== undefined && state.spaceId !== previousSpaceId
+    spaceId = state.spaceId
     // Un onglet ouvert, fermé ou déplacé pendant un glissement l'interrompt :
     // les positions calculées au départ ne correspondent plus.
     if (isReordered) {
       pinnedDrag.cancel()
       listDrag.cancel()
     }
-    const before = isReordered ? measure() : null
+    const before = isReordered && !isSpaceSwitch ? measure() : null
     layout = nextLayout
 
     // Onglet déposé dans l'autre zone : il part de l'endroit où la copie
@@ -297,6 +328,8 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
       let item = items.get(tab.id)
       if (!item) {
         item = createTabItem(tab.id)
+        // Ceux d'un autre espace n'ont pas leur propre animation d'apparition.
+        if (isSpaceSwitch) item.root.classList.add('is-entered')
         items.set(tab.id, item)
       }
       const isActive = tab.id === state.activeTabId
@@ -308,6 +341,11 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
       if (current !== item.root) zone.insertBefore(item.root, current)
     })
     if (before) slideFrom(before)
+    if (isSpaceSwitch) {
+      list.scrollTop = 0
+      list.scrollLeft = 0
+      enterSpace(previousSpaceId, state.spaceId)
+    }
 
     // Avec beaucoup d'onglets, l'onglet qui devient actif (Ctrl+Tab…) reste visible.
     if (state.activeTabId !== activeTabId) {
@@ -384,6 +422,12 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
   }
   frame.onStateChange(orient)
   void frame.getState().then(orient)
+
+  const onFrameChange = ({ spaces }: FrameState): void => {
+    spaceOrder = spaces.map(({ id }) => id)
+  }
+  frame.onStateChange(onFrameChange)
+  void frame.getState().then(onFrameChange)
 
   tabs.onStateChange(render)
   void tabs.getState().then(render)

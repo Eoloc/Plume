@@ -23,6 +23,8 @@ import {
   isSiteOrigin,
   siteOrigin
 } from '../shared/permissions'
+import type { SpaceColorId } from '../shared/space-colors'
+import type { SpaceId } from '../shared/spaces'
 import { DEFAULT_ZOOM, nextZoom } from '../shared/zoom'
 import { takeArchivedTab } from './archive'
 import { getBar, type Bar } from './bar'
@@ -53,7 +55,16 @@ import { forgetSite, setSitePermission } from './permissions'
 import { getPreview, type Preview } from './preview'
 import { getSettings, updateSettings } from './settings'
 import { matchShortcut } from './shortcuts'
-import { setSpaceColor } from './space-color'
+import {
+  createSpace,
+  deleteSpace,
+  getSpace,
+  getSpaces,
+  isProfileName,
+  isSpaceId,
+  isSpaceName,
+  updateSpace
+} from './spaces'
 import { getTabManager, type TabManager } from './tabs'
 import { setTheme, toggleTheme } from './theme'
 import { setSiteZoom } from './zoom'
@@ -208,6 +219,39 @@ function zoomActivePage(tabs: TabManager, direction: 1 | -1 | 0): void {
   const next = direction === 0 ? DEFAULT_ZOOM : nextZoom(zoom, direction)
   if (next === zoom || !setSiteZoom(page.getURL(), next, page.session)) return
   for (const window of BrowserWindow.getAllWindows()) getTabManager(window)?.applySiteZoom()
+}
+
+// Affiche un autre espace de la fenêtre (pas dans une fenêtre privée, qui
+// n'en a pas). Un aperçu ouvert se ferme : il appartient à l'espace qu'on
+// quitte. Comme au démarrage, un espace sans page ouvre la palette.
+function showSpace({ tabs, palette, preview }: CommandContext, id: SpaceId): void {
+  const current = tabs.getSpace()
+  if (!current || current.id === id || !getSpace(id)) return
+  preview.close()
+  tabs.switchSpace(id)
+  if (!tabs.getActiveTab()?.hasPage) palette.open('search')
+}
+
+// Ctrl+1 à Ctrl+9 : l'espace à cette place dans la barre, s'il existe.
+function goToSpace(position: number): CommandHandler<undefined> {
+  return {
+    isValidArg: isNothing,
+    run: (context) => {
+      const space = getSpaces()[position - 1]
+      if (space) showSpace(context, space.id)
+    }
+  }
+}
+
+// Nouvelle couleur de l'espace affiché.
+function colorSpace(tabs: TabManager, color: SpaceColorId): void {
+  const space = tabs.getSpace()
+  if (space) updateSpace(space.id, { color })
+}
+
+// Un profil : null (le profil commun) ou un nom qui en est un.
+function isProfileArg(arg: unknown): arg is string | null {
+  return arg === null || isProfileName(arg)
 }
 
 // Ouvre une nouvelle fenêtre privée : fournie au démarrage par
@@ -903,7 +947,78 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       void bar.setPosition('bottom')
     }
   },
-  // La couleur de l'espace est commune à toutes les fenêtres.
+  // Les espaces sont communs à toutes les fenêtres ; chacune affiche le sien.
+  // Le nouvel espace s'affiche tout de suite, et la palette demande son nom.
+  'space.new': {
+    isValidArg: isNothing,
+    run: ({ tabs, palette, preview }) => {
+      if (!tabs.getSpace()) return
+      const space = createSpace()
+      preview.close()
+      tabs.switchSpace(space.id)
+      palette.open('spaceName')
+    }
+  },
+  'space.list': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('spaces')
+    }
+  },
+  'space.activate': {
+    isValidArg: isSpaceId,
+    run: (context, id) => {
+      showSpace(context, id)
+    }
+  },
+  'space.go1': goToSpace(1),
+  'space.go2': goToSpace(2),
+  'space.go3': goToSpace(3),
+  'space.go4': goToSpace(4),
+  'space.go5': goToSpace(5),
+  'space.go6': goToSpace(6),
+  'space.go7': goToSpace(7),
+  'space.go8': goToSpace(8),
+  'space.go9': goToSpace(9),
+  'space.rename': {
+    isValidArg: isNothing,
+    run: ({ tabs, palette }) => {
+      if (tabs.getSpace()) palette.toggle('spaceName')
+    }
+  },
+  // Un espace qu'on vient de nommer et qui n'a encore aucune page ouvre la
+  // palette, pour y saisir la première adresse.
+  'space.setName': {
+    isValidArg: isSpaceName,
+    run: ({ tabs, palette }, name) => {
+      const space = tabs.getSpace()
+      if (!space) return
+      updateSpace(space.id, { name: name.trim() })
+      if (!tabs.getActiveTab()?.hasPage) palette.open('search')
+    }
+  },
+  'space.profile': {
+    isValidArg: isNothing,
+    run: ({ tabs, palette }) => {
+      if (tabs.getSpace()) palette.toggle('spaceProfile')
+    }
+  },
+  // Les pages de l'espace se rouvrent dans la session du nouveau profil (src/main/tabs.ts).
+  'space.setProfile': {
+    isValidArg: isProfileArg,
+    run: ({ tabs }, profile) => {
+      const space = tabs.getSpace()
+      if (space) updateSpace(space.id, { profile: profile?.trim() ?? null })
+    }
+  },
+  'space.delete': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      const space = tabs.getSpace()
+      if (space) deleteSpace(space.id)
+    }
+  },
+  // La couleur est celle de l'espace affiché.
   'space.color': {
     isValidArg: isNothing,
     run: ({ palette }) => {
@@ -912,38 +1027,38 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   },
   'space.colorGray': {
     isValidArg: isNothing,
-    run: () => {
-      setSpaceColor('gray')
+    run: ({ tabs }) => {
+      colorSpace(tabs, 'gray')
     }
   },
   'space.colorBlue': {
     isValidArg: isNothing,
-    run: () => {
-      setSpaceColor('blue')
+    run: ({ tabs }) => {
+      colorSpace(tabs, 'blue')
     }
   },
   'space.colorGreen': {
     isValidArg: isNothing,
-    run: () => {
-      setSpaceColor('green')
+    run: ({ tabs }) => {
+      colorSpace(tabs, 'green')
     }
   },
   'space.colorViolet': {
     isValidArg: isNothing,
-    run: () => {
-      setSpaceColor('violet')
+    run: ({ tabs }) => {
+      colorSpace(tabs, 'violet')
     }
   },
   'space.colorRose': {
     isValidArg: isNothing,
-    run: () => {
-      setSpaceColor('rose')
+    run: ({ tabs }) => {
+      colorSpace(tabs, 'rose')
     }
   },
   'space.colorAmber': {
     isValidArg: isNothing,
-    run: () => {
-      setSpaceColor('amber')
+    run: ({ tabs }) => {
+      colorSpace(tabs, 'amber')
     }
   }
 }
