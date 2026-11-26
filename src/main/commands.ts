@@ -9,6 +9,7 @@
 // fenêtre (src/main/private-window.ts).
 
 import { BrowserWindow, ipcMain, Menu } from 'electron'
+import type { ArchivedTabId } from '../shared/archive'
 import { MAX_BOOKMARK_TITLE_LENGTH, type BookmarkId } from '../shared/bookmarks'
 import { COMMANDS, isCommandId, type CommandArgs, type CommandId } from '../shared/commands'
 import type { DownloadId } from '../shared/downloads'
@@ -23,6 +24,7 @@ import {
   siteOrigin
 } from '../shared/permissions'
 import { DEFAULT_ZOOM, nextZoom } from '../shared/zoom'
+import { takeArchivedTab } from './archive'
 import { getBar, type Bar } from './bar'
 import {
   addBookmark,
@@ -100,6 +102,11 @@ function isAddress(arg: unknown): arg is string {
 // Un identifiant d'onglet valide est un entier positif ; le gestionnaire
 // vérifie ensuite qu'il désigne bien un onglet de la fenêtre.
 function isTabId(arg: unknown): arg is TabId {
+  return Number.isSafeInteger(arg) && (arg as number) > 0
+}
+
+// De même pour un onglet archivé.
+function isArchivedTabId(arg: unknown): arg is ArchivedTabId {
   return Number.isSafeInteger(arg) && (arg as number) > 0
 }
 
@@ -272,6 +279,58 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     run: ({ tabs }, id) => {
       const target = id ?? tabs.getActiveTab()?.id
       if (target !== undefined) tabs.togglePin(target)
+    }
+  },
+  'archive.list': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('archivedTabs')
+    }
+  },
+  // Les onglets archivés sont communs à toutes les fenêtres : celui-ci se
+  // rouvre dans la fenêtre d'où part la commande, et quitte la liste.
+  'archive.open': {
+    isValidArg: isArchivedTabId,
+    run: ({ tabs }, id) => {
+      const archived = takeArchivedTab(id)
+      if (archived) tabs.openArchived(archived.history, archived.favicon)
+    }
+  },
+  'archive.cleanTabs': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      tabs.archiveAll()
+    }
+  },
+  // Le délai d'archivage est commun à toutes les fenêtres.
+  'archive.delay': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('archiveDelay')
+    }
+  },
+  'archive.delay12h': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ archiveDelay: '12h' })
+    }
+  },
+  'archive.delay24h': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ archiveDelay: '24h' })
+    }
+  },
+  'archive.delay7d': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ archiveDelay: '7d' })
+    }
+  },
+  'archive.delayNever': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ archiveDelay: 'never' })
     }
   },
   'tab.openLink': {

@@ -1,6 +1,6 @@
 // Réglages de Plume (src/shared/settings.ts) : moteur de recherche, thème,
 // position des onglets, restauration de la session, historique,
-// téléchargements. Ils sont enregistrés dans le fichier settings.json du
+// téléchargements, archivage des onglets. Ils sont enregistrés dans le fichier settings.json du
 // dossier de données de Plume (%APPDATA%\plume sous Windows), communs à toutes
 // les fenêtres, et envoyés à toutes les interfaces à chaque changement. Les
 // interfaces ne les modifient que par les commandes du registre, dont le main
@@ -12,6 +12,7 @@ import { IPC_CHANNELS } from '../shared/ipc'
 import { isTabPosition } from '../shared/layout'
 import {
   DEFAULT_SETTINGS,
+  isArchiveDelay,
   isSearchEngineId,
   isThemeSetting,
   type Settings
@@ -41,7 +42,8 @@ function loadSettings(): Settings {
     restoreSession,
     recordHistory,
     downloadFolder,
-    askDownloadLocation
+    askDownloadLocation,
+    archiveDelay
   } = data
   return {
     searchEngine: isSearchEngineId(searchEngine) ? searchEngine : DEFAULT_SETTINGS.searchEngine,
@@ -55,7 +57,8 @@ function loadSettings(): Settings {
     askDownloadLocation:
       typeof askDownloadLocation === 'boolean'
         ? askDownloadLocation
-        : DEFAULT_SETTINGS.askDownloadLocation
+        : DEFAULT_SETTINGS.askDownloadLocation,
+    archiveDelay: isArchiveDelay(archiveDelay) ? archiveDelay : DEFAULT_SETTINGS.archiveDelay
   }
 }
 

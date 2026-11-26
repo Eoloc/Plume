@@ -1,15 +1,17 @@
 // Résultats de la palette pour un texte saisi : l'adresse à ouvrir, la
 // recherche web, les favoris (en priorité), les onglets ouverts, les onglets
-// fermés récemment, les pages de l'historique et les commandes du registre,
-// classés par pertinence ; ou, pour
+// fermés récemment, les onglets archivés, les pages de l'historique et les
+// commandes du registre, classés par pertinence ; ou, pour
 // une liste de choix (position des onglets, couleur de l'espace, thème, moteur
-// de recherche, période à effacer de l'historique), ses seules commandes ;
-// pour « Afficher les favoris », les seuls favoris ; pour renommer un favori
+// de recherche, période à effacer de l'historique, délai d'archivage), ses
+// seules commandes ; pour « Afficher les favoris », les seuls favoris ; pour
+// « Onglets archivés », les seuls onglets archivés ; pour renommer un favori
 // ou changer son adresse, le nouveau nom ou la nouvelle adresse ; pour
 // « Diviser la vue avec… », les onglets à afficher à côté. Ce module ne
 // fait que calculer la liste ; palette.ts l'affiche.
 
 import { formatAddress, isWebUrl, resolveAddress, searchUrl } from '../shared/address'
+import type { ArchivedTab } from '../shared/archive'
 import { bookmarkName, type Bookmark } from '../shared/bookmarks'
 import {
   COMMANDS,
@@ -47,6 +49,8 @@ export type PaletteAction =
   | { type: 'tab'; tabId: TabId }
   // Onglet fermé, rouvert à sa place avec son historique.
   | { type: 'closedTab'; tabId: TabId }
+  // Onglet archivé, rouvert avec son historique.
+  | { type: 'archivedTab'; id: ArchivedTab['id'] }
   // Adresse ou recherche : ouverte dans l'onglet actif, ou dans un nouvel onglet (Alt+Entrée).
   | { type: 'url'; url: string }
   // Favori : son onglet, ou son adresse dans un nouvel onglet (Alt+Entrée).
@@ -86,6 +90,15 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'tab.move': '',
   // Punaise.
   'tab.togglePin': '',
+  // Archivage : une boîte de rangement, un balai, une horloge pour le délai.
+  'archive.list': '',
+  'archive.open': '',
+  'archive.cleanTabs': '',
+  'archive.delay': '',
+  'archive.delay12h': '',
+  'archive.delay24h': '',
+  'archive.delay7d': '',
+  'archive.delayNever': '',
   'tab.openLink': '',
   // Aperçu d'un lien : un œil ; le garder en onglet, le fermer.
   'preview.open': '',
@@ -192,6 +205,7 @@ const ICON_SEARCH = ''
 const ICON_STAR = ''
 const ICON_RENAME = ''
 const ICON_LINK = ''
+const ICON_ARCHIVE = ''
 
 // Classement : l'adresse saisie passe en tête ; un onglet ou une commande
 // passe devant la recherche web si le texte s'y retrouve d'un seul tenant
@@ -218,6 +232,8 @@ const SCORE_BOOKMARK_MIN_MATCH = 0.75
 // et l'adresse de chacun. « fermé » les propose tous, « fermé wiki » ceux de
 // Wikipédia.
 const CLOSED_TAB_KEYWORDS = 'fermé récent'
+// De même pour les onglets archivés : « archivé » les propose tous.
+const ARCHIVED_TAB_KEYWORDS = 'archivé rangé'
 
 // Nombre maximal de résultats : la liste reste courte et rapide à afficher.
 const MAX_RESULTS = 50
@@ -242,17 +258,29 @@ function downloadTarget(id: CommandId, downloads: readonly Download[]): Download
 // Une commande n'est proposée que si elle peut agir maintenant : pas de « Page
 // précédente » sans historique, ni de « Fermer l'onglet » sans onglet, ni de
 // « Renommer le favori » si la page n'est pas un favori, ni de « Mettre en
-// pause le téléchargement » sans téléchargement en cours.
+// pause le téléchargement » sans téléchargement en cours, ni de « Nettoyer les
+// onglets » sans onglet à archiver.
 function isAvailable(
   id: CommandId,
   state: TabsState,
   active: TabState | undefined,
   bookmarks: readonly Bookmark[],
-  downloads: readonly Download[]
+  current: CurrentState
 ): boolean {
+  const { downloads } = current
   if (DOWNLOAD_ACTIONS[id]) return downloadTarget(id, downloads) !== null
-  const isSplit = active !== undefined && splitOf(state, active.id) !== undefined
+  const activeSplit = active === undefined ? undefined : splitOf(state, active.id)
+  const isSplit = activeSplit !== undefined
   switch (id) {
+    // Nettoyer : un onglet non épinglé et non affiché à archiver, hors
+    // navigation privée (rien n'y est archivé).
+    case 'archive.cleanTabs':
+      return (
+        current.frame?.isPrivate === false &&
+        state.tabs.some(
+          (tab) => !tab.isPinned && tab !== active && !(activeSplit?.includes(tab.id) ?? false)
+        )
+      )
     // Diviser la vue : l'onglet actif affiche une page, hors d'une vue
     // partagée, et un autre onglet peut s'afficher à côté.
     case 'split.with':
@@ -343,7 +371,8 @@ export function isMenu(mode: PaletteMode): mode is PaletteMenu {
     mode === 'spaceColor' ||
     mode === 'theme' ||
     mode === 'searchEngine' ||
-    mode === 'historyClear'
+    mode === 'historyClear' ||
+    mode === 'archiveDelay'
   )
 }
 
@@ -375,6 +404,8 @@ function isCurrentChoice(choice: CommandChoice | undefined, current: CurrentStat
       return choice.value === settings?.theme
     case 'searchEngine':
       return choice.value === settings?.searchEngine
+    case 'archiveDelay':
+      return choice.value === settings?.archiveDelay
     default:
       return false
   }
@@ -430,6 +461,21 @@ function closedTabResult(tab: ClosedTabState, matches: readonly number[]): Palet
     detail: formatAddress(tab.url),
     shortcut: [],
     badge: 'Fermé',
+    isCurrent: false
+  }
+}
+
+function archivedTabResult(tab: ArchivedTab, matches: readonly number[] = []): PaletteResult {
+  return {
+    action: { type: 'archivedTab', id: tab.id },
+    icon: ICON_ARCHIVE,
+    iconColor: null,
+    favicon: tab.favicon,
+    title: tab.title,
+    matches,
+    detail: formatAddress(tab.url),
+    shortcut: [],
+    badge: 'Archivé',
     isCurrent: false
   }
 }
@@ -515,6 +561,27 @@ function buildBookmarkResults(text: string, bookmarks: readonly Bookmark[]): Pal
     .map(({ result }) => result)
 }
 
+// « Onglets archivés » : du plus récemment archivé au plus ancien, ou ceux dont
+// le titre ou l'adresse contient le texte saisi.
+function buildArchivedResults(text: string, archived: readonly ArchivedTab[]): PaletteResult[] {
+  if (text === '') return archived.slice(0, MAX_RESULTS).map((tab) => archivedTabResult(tab))
+  const folded = fold(text)
+  return archived
+    .flatMap((tab) => {
+      const match = fuzzyMatch(folded, `${tab.title} ${formatAddress(tab.url)}`)
+      if (!match) return []
+      return [
+        {
+          score: match.score,
+          result: archivedTabResult(tab, titleMatches(match.positions, tab.title))
+        }
+      ]
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, MAX_RESULTS)
+    .map(({ result }) => result)
+}
+
 // Renommer un favori ou changer son adresse : un seul résultat, le nouveau nom
 // ou la nouvelle adresse. Un nom vide rend au favori le nom du site ; une
 // adresse doit en être une (pas de recherche).
@@ -560,8 +627,8 @@ function buildEditResults(
 }
 
 // history : pages de l'historique qui contiennent le texte saisi, classées
-// par le main. edited : le favori à renommer ou dont l'adresse change
-// (bookmarkTitle, bookmarkUrl).
+// par le main. archived : onglets archivés, du plus récent au plus ancien.
+// edited : le favori à renommer ou dont l'adresse change (bookmarkTitle, bookmarkUrl).
 export function buildResults(
   query: string,
   mode: PaletteMode,
@@ -569,11 +636,13 @@ export function buildResults(
   current: CurrentState,
   history: readonly HistoryEntry[],
   bookmarks: readonly Bookmark[],
+  archived: readonly ArchivedTab[],
   edited: Bookmark | null
 ): PaletteResult[] {
   const text = query.trim()
   if (isMenu(mode)) return buildMenuResults(text, mode, current)
   if (mode === 'bookmarks') return buildBookmarkResults(text, bookmarks)
+  if (mode === 'archivedTabs') return buildArchivedResults(text, archived)
   if (mode === 'splitWith') return buildSplitResults(text, state)
   if (!suggestsPages(mode)) return edited ? buildEditResults(text, mode, edited, current) : []
 
@@ -583,7 +652,7 @@ export function buildResults(
   const commandIds = (Object.keys(COMMANDS) as CommandId[]).filter(
     (id) =>
       !COMMANDS[id].hiddenInPalette &&
-      isAvailable(id, state, active, bookmarks, current.downloads) &&
+      isAvailable(id, state, active, bookmarks, current) &&
       // Ouverte par « Nouvel onglet », la palette ne le propose pas une seconde fois.
       !(mode === 'newTab' && id === 'tab.new')
   )
@@ -694,14 +763,28 @@ export function buildResults(
     }
   }
 
+  // Les onglets archivés, du plus récent au plus ancien, sauf ceux dont la
+  // page est ouverte ou déjà proposée parmi les onglets fermés.
+  const openUrls = new Set(state.tabs.map((tab) => tab.url))
+  const archivedUrls = new Set<string>()
+  for (const tab of archived) {
+    if (openUrls.has(tab.url) || closedUrls.has(tab.url) || archivedUrls.has(tab.url)) continue
+    const match = fuzzyMatch(
+      folded,
+      `${tab.title} ${formatAddress(tab.url)} ${ARCHIVED_TAB_KEYWORDS}`
+    )
+    if (match) {
+      archivedUrls.add(tab.url)
+      scored.push({
+        score: match.score,
+        result: archivedTabResult(tab, titleMatches(match.positions, tab.title))
+      })
+    }
+  }
+
   // Les pages de l'historique qui contiennent le texte, sauf celles déjà
-  // proposées (onglet ouvert ou fermé, adresse saisie, favori).
-  const proposed = new Set([
-    address,
-    ...state.tabs.map((tab) => tab.url),
-    ...closedUrls,
-    ...bookmarkUrls
-  ])
+  // proposées (onglet ouvert, fermé ou archivé, adresse saisie, favori).
+  const proposed = new Set([address, ...openUrls, ...closedUrls, ...archivedUrls, ...bookmarkUrls])
   const pages = history.flatMap((entry) => {
     const title = entry.title || formatAddress(entry.url)
     const match = fuzzyMatch(folded, `${title} ${formatAddress(entry.url)}`)

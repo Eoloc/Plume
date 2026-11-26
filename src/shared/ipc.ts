@@ -1,6 +1,7 @@
 // Contrats IPC partagés entre le main, le preload et le renderer.
 // Chaque canal est déclaré ici une seule fois pour éviter les fautes de frappe.
 
+import type { ArchivedTab } from './archive'
 import type { Bookmark, BookmarkId } from './bookmarks'
 import type { CommandId, CommandRunArgs, PaletteMenu } from './commands'
 import type { Download } from './downloads'
@@ -31,6 +32,8 @@ export const IPC_CHANNELS = {
   panelClose: 'panel:close',
   historySearch: 'history:search',
   historyList: 'history:list',
+  archiveGetState: 'archive:get-state',
+  archiveStateChanged: 'archive:state-changed',
   bookmarksGetState: 'bookmarks:get-state',
   bookmarksStateChanged: 'bookmarks:state-changed',
   downloadsGetState: 'downloads:get-state',
@@ -148,7 +151,8 @@ export interface TabsApi {
 // de choix (PaletteMenu) n'affiche que ses commandes. « bookmarks » n'affiche
 // que les favoris ; « bookmarkTitle » et « bookmarkUrl » partent du nom ou de
 // l'adresse d'un favori, à modifier. « splitWith » n'affiche que les onglets
-// qu'on peut afficher à côté de l'onglet actif (vue partagée).
+// qu'on peut afficher à côté de l'onglet actif (vue partagée). « archivedTabs »
+// n'affiche que les onglets archivés.
 export type PaletteMode =
   | 'search'
   | 'address'
@@ -157,6 +161,7 @@ export type PaletteMode =
   | 'bookmarkTitle'
   | 'bookmarkUrl'
   | 'splitWith'
+  | 'archivedTabs'
   | PaletteMenu
 
 // Demande du main à la palette. Chaque ouverture porte un numéro, que la palette
@@ -247,6 +252,14 @@ export interface HistoryApi {
   search: (text: string) => Promise<HistoryEntry[]>
   // Portion de la liste de la page historique, de la plus récente à la plus ancienne.
   list: (query: HistoryListQuery) => Promise<HistoryList>
+}
+
+// Onglets archivés, exposés par le preload, du plus récemment archivé au plus
+// ancien. Pour en rouvrir un, l'interface passe par la commande archive.open.
+export interface ArchiveApi {
+  getState: () => Promise<ArchivedTab[]>
+  // Renvoie une fonction qui annule l'abonnement.
+  onStateChange: (listener: (state: ArchivedTab[]) => void) => () => void
 }
 
 // Favoris, exposés par le preload, dans l'ordre de la grille. Pour les
@@ -364,6 +377,7 @@ export interface PlumeApi {
   settings: SettingsApi
   panel: PanelApi
   history: HistoryApi
+  archive: ArchiveApi
   bookmarks: BookmarksApi
   downloads: DownloadsApi
   find: FindApi

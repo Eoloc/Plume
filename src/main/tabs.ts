@@ -15,6 +15,13 @@
 // Les onglets épinglés restent en tête de la liste, dans leur propre zone de
 // la barre. Ils ne se ferment pas : Ctrl+W les ramène à leur page d'origine.
 //
+// Archivage (src/main/archive.ts, comme dans Arc) : un onglet non épinglé
+// qu'on n'a pas affiché depuis le délai choisi dans les paramètres est fermé
+// et rangé dans les onglets archivés, d'où la palette le rouvre. Le temps
+// compte aussi Plume fermé : la date du dernier affichage est enregistrée
+// avec la session. Un onglet affiché, ou qui utilise la caméra, le micro ou
+// joue du son, n'est jamais archivé automatiquement.
+//
 // Dans une fenêtre privée (src/main/private-window.ts), les pages utilisent la
 // session privée de la fenêtre, et rien n'est enregistré : ni historique, ni
 // icône de favori, ni onglet fermé à rouvrir.
@@ -54,6 +61,7 @@ import {
 } from '../shared/layout'
 import { isFaviconUrl, isSameSite, isWebUrl, resolveAddress } from '../shared/address'
 import { DEFAULT_ZOOM } from '../shared/zoom'
+import { archiveDelayMs, archiveTabs } from './archive'
 import { recordBookmarkFavicon } from './bookmarks'
 import { recordFavicon, recordTitle, recordVisit } from './history'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
@@ -71,6 +79,9 @@ const MAX_CLOSED_TABS = 25
 // page. Une redirection automatique (connexion à un compte, par exemple)
 // reste dans l'onglet.
 const GESTURE_DELAY_MS = 1000
+// Intervalle entre deux recherches d'onglets à archiver : le délai le plus
+// court se compte en heures, une minute de précision suffit.
+const ARCHIVE_CHECK_INTERVAL_MS = 60 * 1000
 
 interface Tab {
   id: TabId
@@ -94,6 +105,9 @@ interface Tab {
   // La page a obtenu la caméra, le micro.
   usesCamera: boolean
   usesMicrophone: boolean
+  // Dernière fois que l'onglet a été affiché, ou qu'il a cessé de l'être
+  // (Date.now()) : de là part le délai d'archivage.
+  lastActiveAt: number
 }
 
 // Onglet fermé, de quoi le rouvrir tel qu'il était.
@@ -181,8 +195,16 @@ export class TabManager {
       this.sendPageLayout()
     })
 
+    // Les onglets inactifs sont archivés au fil du temps (sauf en navigation privée).
+    const archiveTimer = this.isPrivate
+      ? null
+      : setInterval(() => {
+          this.archiveInactive()
+        }, ARCHIVE_CHECK_INTERVAL_MS)
+
     // Les pages ne sont pas détruites avec la fenêtre : on les ferme explicitement.
     window.on('closed', () => {
+      if (archiveTimer) clearInterval(archiveTimer)
       for (const tab of this.tabs) tab.view.webContents.close()
       this.tabs.length = 0
     })
@@ -236,14 +258,18 @@ export class TabManager {
     this.stateListeners.push(listener)
   }
 
-  // Onglets à enregistrer pour les rouvrir au prochain démarrage.
+  // Onglets à enregistrer pour les rouvrir au prochain démarrage. Les onglets
+  // affichés le sont encore à l'instant de l'enregistrement.
   getSession(): SavedSession {
     const indexOf = (id: TabId | null): number => this.tabs.findIndex((tab) => tab.id === id)
+    const shown = this.shownTabs()
+    const now = Date.now()
     return {
       tabs: this.tabs.map((tab) => ({
         history: getHistory(tab),
         favicon: tab.favicon,
-        pinnedUrl: tab.pinnedUrl
+        pinnedUrl: tab.pinnedUrl,
+        lastActiveAt: shown.includes(tab) ? now : tab.lastActiveAt
       })),
       activeIndex: Math.max(0, indexOf(this.activeTabId)),
       // Chaque vue partagée désigne ses onglets par leur position dans la liste.
@@ -257,7 +283,8 @@ export class TabManager {
   // Rouvre les onglets de la session précédente. Seul l'onglet actif charge sa
   // page tout de suite ; les autres affichent le titre et l'icône enregistrés
   // et ne chargent la leur qu'une fois affichés : le démarrage reste rapide,
-  // quel que soit le nombre d'onglets.
+  // quel que soit le nombre d'onglets. Ceux qu'on n'a pas affichés depuis le
+  // délai d'archivage (Plume fermé compris) sont archivés aussitôt.
   restore(session: SavedSession): void {
     const restored = session.tabs.map((saved) => {
       const tab = this.create({ url: null, activate: false, openerId: null })
@@ -265,6 +292,7 @@ export class TabManager {
       tab.pendingHistory = saved.history
       tab.favicon = saved.favicon
       tab.pinnedUrl = saved.pinnedUrl
+      tab.lastActiveAt = saved.lastActiveAt
       return tab
     })
     // Les épinglés passent en tête, dans leur ordre (le tri garde l'ordre des égaux).
@@ -283,6 +311,7 @@ export class TabManager {
     // L'onglet actif s'affiche, avec l'autre onglet de sa vue partagée s'il en a une.
     const active = restored[session.activeIndex] ?? restored[0]
     if (active) this.activate(active.id)
+    this.archiveInactive()
   }
 
   // État d'un onglet (adresse, titre, icône) ; par défaut, de l'onglet actif.
@@ -484,14 +513,25 @@ export class TabManager {
     if (!closed) return
     this.closedTabs.splice(position, 1)
 
-    const tab = this.create({ url: null, activate: false, openerId: null })
-    tab.hasPage = true
-    tab.pendingHistory = closed.history
-    tab.favicon = closed.favicon
+    const tab = this.reopen(closed.history, closed.favicon)
     // Les onglets fermés après lui ne sont pas encore revenus : sa position
     // d'origine est la bonne, sauf si la liste a raccourci depuis.
     this.move(tab.id, closed.index, false)
     this.activate(tab.id)
+  }
+
+  // Rouvre un onglet archivé, en dernier de la liste, avec son historique.
+  openArchived(history: SavedHistory, favicon: string | null): void {
+    this.activate(this.reopen(history, favicon).id)
+  }
+
+  // « Nettoyer les onglets » : archive tout de suite les onglets non
+  // épinglés, sauf ceux affichés (l'onglet actif et l'autre onglet de sa vue
+  // partagée). En navigation privée, rien n'est archivé.
+  archiveAll(): void {
+    if (this.isPrivate) return
+    const shown = this.shownTabs()
+    this.archive(this.tabs.filter((tab) => !isPinned(tab) && !shown.includes(tab)))
   }
 
   setCover(cover: Electron.WebContents): void {
@@ -605,6 +645,51 @@ export class TabManager {
     this.getActiveTab()?.view.webContents.focus()
   }
 
+  // Archive les onglets non épinglés qu'on n'a pas affichés depuis le délai
+  // choisi dans les paramètres. Un onglet affiché, ou dont la page utilise la
+  // caméra, le micro ou joue du son (un appel, de la musique), est épargné.
+  private archiveInactive(): void {
+    const delay = archiveDelayMs()
+    if (this.isPrivate || delay === null) return
+    const limit = Date.now() - delay
+    const shown = this.shownTabs()
+    this.archive(
+      this.tabs.filter(
+        (tab) =>
+          !isPinned(tab) &&
+          !shown.includes(tab) &&
+          tab.lastActiveAt < limit &&
+          !tab.usesCamera &&
+          !tab.usesMicrophone &&
+          !tab.view.webContents.isCurrentlyAudible()
+      )
+    )
+  }
+
+  // Range des onglets dans les onglets archivés, puis les ferme. Un onglet
+  // vide n'a rien à garder : il est simplement fermé. Les onglets archivés ne
+  // s'ajoutent pas aux onglets fermés (Ctrl+Maj+T) : on les retrouve dans la palette.
+  private archive(tabs: readonly Tab[]): void {
+    if (tabs.length === 0) return
+    archiveTabs(
+      tabs.flatMap((tab) => {
+        const history = getHistory(tab)
+        return history ? [{ history, favicon: tab.favicon }] : []
+      })
+    )
+    for (const tab of tabs) this.close(tab.id, false)
+  }
+
+  // Nouvel onglet, pas encore actif, qui rouvre un historique enregistré : la
+  // page n'est chargée qu'au premier affichage.
+  private reopen(history: SavedHistory, favicon: string | null): Tab {
+    const tab = this.create({ url: null, activate: false, openerId: null })
+    tab.hasPage = true
+    tab.pendingHistory = history
+    tab.favicon = favicon
+    return tab
+  }
+
   // Ajoute un onglet pour une page créée par createPage().
   private addTab(view: WebContentsView, openerId: TabId | null): Tab {
     view.setBorderRadius(CONTENT_RADIUS)
@@ -624,7 +709,8 @@ export class TabManager {
       pendingHistory: null,
       pinnedUrl: null,
       usesCamera: false,
-      usesMicrophone: false
+      usesMicrophone: false,
+      lastActiveAt: Date.now()
     }
     // Un onglet ouvert par un lien se place juste après celui qui l'a ouvert,
     // ou en tête des onglets non épinglés s'il vient d'un onglet épinglé ;
@@ -657,6 +743,10 @@ export class TabManager {
   // changer pendant une animation de la barre ou dans une vue partagée.
   private show(before: readonly Tab[]): void {
     const shown = this.shownTabs()
+    // Les onglets qui s'affichent, comme ceux qui cessent de l'être, viennent
+    // d'être vus : le délai d'archivage repart de maintenant.
+    const now = Date.now()
+    for (const tab of [...before, ...shown]) tab.lastActiveAt = now
     for (const tab of shown) {
       this.loadPendingHistory(tab)
       tab.view.setBounds(this.boundsOf(tab))

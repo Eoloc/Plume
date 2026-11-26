@@ -20,6 +20,7 @@ import {
   type TabsState,
   type WindowState
 } from '../shared/ipc'
+import type { ArchivedTab } from '../shared/archive'
 import type { Bookmark } from '../shared/bookmarks'
 import type { Download } from '../shared/downloads'
 import type { HistoryEntry, HistoryList } from '../shared/history'
@@ -35,6 +36,7 @@ interface MainEvents {
   [IPC_CHANNELS.framePageLayout]: PageLayout
   [IPC_CHANNELS.settingsStateChanged]: Settings
   [IPC_CHANNELS.panelRequest]: PanelRequest
+  [IPC_CHANNELS.archiveStateChanged]: ArchivedTab[]
   [IPC_CHANNELS.bookmarksStateChanged]: Bookmark[]
   [IPC_CHANNELS.downloadsStateChanged]: Download[]
   [IPC_CHANNELS.findRequest]: FindRequest
@@ -111,6 +113,10 @@ const api: PlumeApi = {
     search: (text) =>
       ipcRenderer.invoke(IPC_CHANNELS.historySearch, text) as Promise<HistoryEntry[]>,
     list: (query) => ipcRenderer.invoke(IPC_CHANNELS.historyList, query) as Promise<HistoryList>
+  },
+  archive: {
+    getState: () => ipcRenderer.invoke(IPC_CHANNELS.archiveGetState) as Promise<ArchivedTab[]>,
+    onStateChange: (listener) => subscribe(IPC_CHANNELS.archiveStateChanged, listener)
   },
   bookmarks: {
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.bookmarksGetState) as Promise<Bookmark[]>,
