@@ -6,6 +6,7 @@
 
 import type { ArchivedTabId } from './archive'
 import type { BookmarkId } from './bookmarks'
+import type { ImportContent } from './browser-import'
 import type { DownloadId } from './downloads'
 import type { HistoryClearPeriod, HistoryEntryId } from './history'
 import type { TabId } from './ipc'
@@ -160,6 +161,11 @@ export interface CommandArgs {
   'bookmark.update': { id: BookmarkId; title: string } | { id: BookmarkId; url: string }
   // Menu du clic droit sur un favori.
   'bookmark.menu': BookmarkId
+  // Ouvre la palette sur les profils des autres navigateurs du PC (Chrome,
+  // Edge, Brave, Arc) et ce qu'on peut en importer.
+  'import.browser': undefined
+  // Profil à importer (identifiant donné par le main) et ce qu'on en importe.
+  'import.run': { sourceId: string; content: ImportContent }
   // Ouvre la page des téléchargements, ou la ferme si elle est déjà ouverte.
   'download.list': undefined
   // Téléchargement visé ; par défaut (depuis la palette), le plus récent sur
@@ -726,6 +732,28 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'bookmark.menu': {
     label: 'Menu du favori',
     keywords: ['favori', 'clic droit'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'import.browser': {
+    label: 'Importer depuis un autre navigateur',
+    keywords: [
+      'importer',
+      'favoris',
+      'historique',
+      'chrome',
+      'edge',
+      'brave',
+      'arc',
+      'migrer',
+      'récupérer',
+      'marque-pages'
+    ],
+    shortcuts: []
+  },
+  'import.run': {
+    label: 'Importer le profil',
+    keywords: ['importer', 'navigateur'],
     shortcuts: [],
     hiddenInPalette: true
   },

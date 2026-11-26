@@ -22,6 +22,7 @@ import {
 } from '../shared/ipc'
 import type { ArchivedTab } from '../shared/archive'
 import type { Bookmark } from '../shared/bookmarks'
+import type { ImportSource } from '../shared/browser-import'
 import type { Download } from '../shared/downloads'
 import type { HistoryEntry, HistoryList } from '../shared/history'
 import type { SitePermissions } from '../shared/permissions'
@@ -151,6 +152,10 @@ const api: PlumeApi = {
     hidden: (openId) => {
       ipcRenderer.send(IPC_CHANNELS.previewHidden, openId)
     }
+  },
+  browserImport: {
+    getSources: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.browserImportSources) as Promise<ImportSource[]>
   }
 }
 
