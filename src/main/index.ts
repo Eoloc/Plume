@@ -1,5 +1,6 @@
 import { once } from 'node:events'
 import { app, BrowserWindow } from 'electron'
+import { setupArchive } from './archive'
 import { attachBar, registerBar } from './bar'
 import { setupBookmarks } from './bookmarks'
 import { setupDownloads } from './downloads'
@@ -142,6 +143,7 @@ void app.whenReady().then(() => {
   setupSettings()
   setupHistory()
   setupBookmarks()
+  setupArchive()
   setupZoom()
   setupPermissions()
   setupWebSession()

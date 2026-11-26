@@ -20,16 +20,22 @@ import {
   type PermissionSetting,
   type SitePermissions
 } from '../shared/permissions'
-import { SEARCH_ENGINES, type Settings, type ThemeSetting } from '../shared/settings'
+import {
+  SEARCH_ENGINES,
+  type ArchiveDelay,
+  type Settings,
+  type ThemeSetting
+} from '../shared/settings'
 import { commandTitle } from './commands'
 
 // Listes de choix affichées dans la page, et le réglage dont chacune dépend.
-type SettingsMenu = 'theme' | 'tabPosition' | 'searchEngine'
+type SettingsMenu = 'theme' | 'tabPosition' | 'searchEngine' | 'archiveDelay'
 
 const MENU_SETTINGS = {
   theme: 'theme',
   tabPosition: 'tabPosition',
-  searchEngine: 'searchEngine'
+  searchEngine: 'searchEngine',
+  archiveDelay: 'archiveDelay'
 } as const satisfies Record<SettingsMenu, keyof Settings>
 
 function isSettingsMenu(value: unknown): value is SettingsMenu {
@@ -67,6 +73,13 @@ const TAB_POSITION_LABELS: Readonly<Record<TabPosition, string>> = {
   bottom: 'Bas'
 }
 
+const ARCHIVE_DELAY_LABELS: Readonly<Record<ArchiveDelay, string>> = {
+  '12h': '12 h',
+  '24h': '24 h',
+  '7d': '7 jours',
+  never: 'Jamais'
+}
+
 function choiceLabel(choice: SettingsChoice): string {
   switch (choice.menu) {
     case 'theme':
@@ -75,6 +88,8 @@ function choiceLabel(choice: SettingsChoice): string {
       return TAB_POSITION_LABELS[choice.value]
     case 'searchEngine':
       return SEARCH_ENGINES[choice.value].name
+    case 'archiveDelay':
+      return ARCHIVE_DELAY_LABELS[choice.value]
   }
 }
 
