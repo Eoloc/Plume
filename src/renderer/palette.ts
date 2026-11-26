@@ -11,12 +11,15 @@
 // onglets archivés, elle n'affiche qu'eux : Entrée ou un clic en rouvre un.
 // Ouverte sur les espaces, elle les affiche avec leur raccourci ; ouverte
 // pour renommer l'espace, elle part de son nom ; ouverte sur les profils, le
-// texte saisi crée un nouveau profil s'il n'existe pas encore.
+// texte saisi crée un nouveau profil s'il n'existe pas encore. Ouverte sur
+// l'import depuis un autre navigateur, elle demande au main les profils
+// trouvés sur le PC et les affiche dès sa réponse.
 // Les pages de l'historique qui contiennent le texte saisi sont demandées au
 // main à chaque frappe ; elles s'ajoutent à la liste dès sa réponse.
 
 import type { ArchivedTab } from '../shared/archive'
 import type { Bookmark, BookmarkId } from '../shared/bookmarks'
+import type { ImportSource } from '../shared/browser-import'
 import type { Download } from '../shared/downloads'
 import type { HistoryEntry } from '../shared/history'
 import type { FrameState, PaletteMode, PaletteRequest, TabsState } from '../shared/ipc'
@@ -40,7 +43,8 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   archiveDelay: 'Archiver les onglets inactifs après…',
   spaces: "Aller à l'espace…",
   spaceName: "Nom de l'espace",
-  spaceProfile: 'Profil : choisir ou saisir un nouveau nom'
+  spaceProfile: 'Profil : choisir ou saisir un nouveau nom',
+  importSources: 'Importer depuis un autre navigateur'
 }
 
 // « Afficher les favoris » sans aucun favori : la palette dit comment en ajouter.
@@ -49,6 +53,12 @@ const NO_BOOKMARKS_PLACEHOLDER = 'Aucun favori : Ctrl+D ajoute la page affichée
 // « Onglets archivés » sans aucun onglet archivé.
 const NO_ARCHIVED_TABS_PLACEHOLDER =
   'Aucun onglet archivé : « Nettoyer les onglets » range ceux qui ne servent plus'
+
+// Import depuis un autre navigateur, le temps que le main cherche les profils,
+// puis s'il n'en a trouvé aucun.
+const IMPORT_SEARCHING_PLACEHOLDER = 'Recherche des navigateurs installés…'
+const NO_IMPORT_SOURCES_PLACEHOLDER =
+  'Aucun navigateur à importer : Chrome, Edge, Brave et Arc sont cherchés'
 
 // « Diviser la vue avec… » sans autre onglet à afficher à côté.
 const NO_SPLIT_TABS_PLACEHOLDER = 'Aucun autre onglet à afficher à côté'
@@ -139,8 +149,18 @@ function renderResult(result: PaletteResult, index: number): HTMLElement {
 }
 
 function setupPalette(): void {
-  const { commands, frame, tabs, palette, settings, history, bookmarks, archive, downloads } =
-    window.plume
+  const {
+    commands,
+    frame,
+    tabs,
+    palette,
+    settings,
+    history,
+    bookmarks,
+    archive,
+    downloads,
+    browserImport
+  } = window.plume
 
   const root = document.querySelector<HTMLElement>('#palette')
   const panel = document.querySelector<HTMLElement>('.palette__panel')
@@ -163,6 +183,8 @@ function setupPalette(): void {
   let downloadsState: Download[] = []
   // Favori à renommer ou dont l'adresse change (bookmarkTitle, bookmarkUrl).
   let editedId: BookmarkId | null = null
+  // Profils des autres navigateurs (importSources), demandés à chaque ouverture.
+  let importSources: ImportSource[] = []
   // Pages de l'historique trouvées pour le texte saisi.
   let historyEntries: readonly HistoryEntry[] = []
   // Numéro de la dernière demande à l'historique : une réponse plus ancienne,
@@ -197,7 +219,8 @@ function setupPalette(): void {
       historyEntries,
       bookmarksState,
       archivedState,
-      bookmarksState.find(({ id }) => id === editedId) ?? null
+      bookmarksState.find(({ id }) => id === editedId) ?? null,
+      importSources
     )
     list.replaceChildren(...results.map(renderResult))
     list.classList.toggle('is-empty', results.length === 0)
@@ -253,12 +276,16 @@ function setupPalette(): void {
           ? NO_SPLIT_TABS_PLACEHOLDER
           : mode === 'archivedTabs' && archivedState.length === 0
             ? NO_ARCHIVED_TABS_PLACEHOLDER
-            : PLACEHOLDERS[mode]
+            : mode === 'importSources'
+              ? IMPORT_SEARCHING_PLACEHOLDER
+              : PLACEHOLDERS[mode]
     // L'adresse de la page (Ctrl+L) n'est qu'un point de départ : la liste
     // s'affiche sans attendre l'historique, qui ne sert qu'une fois le texte modifié.
     historyRequest++
     historyEntries = []
+    importSources = []
     update(false)
+    if (mode === 'importSources') loadImportSources()
     // Une liste de choix s'ouvre sur le choix actuel.
     const current = results.findIndex((result) => result.isCurrent)
     if (current > 0) select(current)
@@ -269,6 +296,22 @@ function setupPalette(): void {
     root.classList.add('is-open')
     input.focus()
     input.select()
+  }
+
+  // Profils des autres navigateurs : le main lit leurs fichiers, la liste
+  // s'affiche dès sa réponse (si la palette n'a pas été rouverte entre-temps).
+  const loadImportSources = (): void => {
+    const request = openId
+    void browserImport
+      .getSources()
+      .catch(() => [])
+      .then((sources) => {
+        if (!isOpen || openId !== request) return
+        importSources = sources
+        input.placeholder =
+          sources.length > 0 ? PLACEHOLDERS.importSources : NO_IMPORT_SOURCES_PLACEHOLDER
+        update(false)
+      })
   }
 
   // La palette s'efface tout de suite. Le main n'est prévenu (et ne la masque)
@@ -333,6 +376,9 @@ function setupPalette(): void {
         break
       case 'spaceProfile':
         commands.run('space.setProfile', action.profile)
+        break
+      case 'import':
+        commands.run('import.run', action.run)
         break
     }
   }

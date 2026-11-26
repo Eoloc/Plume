@@ -3,6 +3,7 @@ import { app, BrowserWindow } from 'electron'
 import { setupArchive } from './archive'
 import { attachBar, registerBar } from './bar'
 import { setupBookmarks } from './bookmarks'
+import { setupBrowserImport } from './browser-import'
 import { setupDownloads } from './downloads'
 import { registerCommands, watchShortcuts, watchZoomWheel } from './commands'
 import { watchContextMenu } from './context-menu'
@@ -145,6 +146,7 @@ void app.whenReady().then(() => {
   setupSettings()
   setupHistory()
   setupBookmarks()
+  setupBrowserImport()
   setupArchive()
   setupZoom()
   setupPermissions()
