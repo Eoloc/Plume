@@ -21,15 +21,20 @@
     <!-- Barre de la fenêtre, affichée par le main dans sa propre vue, sur le bord choisi.
          Libellés et infobulles des boutons : tirés du registre de commandes. -->
     <div class="bar" id="bar">
+      <!-- En-tête : contrôles de la fenêtre à gauche, comme sous macOS et dans Arc
+           (Fermer, Réduire, Agrandir, en partant du bord), navigation à droite. -->
       <div class="bar__header">
-        <nav class="navigation" aria-label="Navigation">
-          <button class="icon-button" type="button" data-navigation="back" disabled></button>
-          <button class="icon-button" type="button" data-navigation="forward" disabled></button>
-          <button class="icon-button" type="button" data-navigation="reload" disabled></button>
-        </nav>
         <div class="window-controls">
           <button
-            class="icon-button"
+            class="window-controls__button"
+            type="button"
+            tabindex="-1"
+            data-action="close"
+            aria-label="Fermer"
+            title="Fermer"
+          ></button>
+          <button
+            class="window-controls__button"
             type="button"
             tabindex="-1"
             data-action="minimize"
@@ -37,22 +42,19 @@
             title="Réduire"
           ></button>
           <button
-            class="icon-button"
+            class="window-controls__button"
             type="button"
             tabindex="-1"
             data-action="toggle-maximize"
             aria-label="Agrandir"
             title="Agrandir"
           ></button>
-          <button
-            class="icon-button window-controls__close"
-            type="button"
-            tabindex="-1"
-            data-action="close"
-            aria-label="Fermer"
-            title="Fermer"
-          ></button>
         </div>
+        <nav class="navigation" aria-label="Navigation">
+          <button class="icon-button" type="button" data-navigation="back" disabled></button>
+          <button class="icon-button" type="button" data-navigation="forward" disabled></button>
+          <button class="icon-button" type="button" data-navigation="reload" disabled></button>
+        </nav>
       </div>
       <!-- Domaine de la page : un clic ouvre la palette (Ctrl+L), qui sert de barre
            d'adresse. À droite, la caméra ou le micro quand la page les utilise (un
