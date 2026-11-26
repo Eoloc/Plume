@@ -28,8 +28,8 @@ export function setupWindowControls(container: HTMLElement): void {
   })
 
   const render = (state: WindowState): void => {
-    // Le CSS choisit l'icône agrandir/restaurer et atténue les boutons quand
-    // la fenêtre n'est pas au premier plan.
+    // Le CSS choisit l'icône agrandir/restaurer et passe les pastilles en gris
+    // quand la fenêtre n'est pas au premier plan.
     document.body.classList.toggle('is-window-maximized', state.isMaximized)
     document.body.classList.toggle('is-window-inactive', !state.isFocused)
     const label = state.isMaximized ? 'Restaurer' : 'Agrandir'
