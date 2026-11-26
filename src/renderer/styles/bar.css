@@ -74,10 +74,11 @@
   -webkit-app-region: no-drag;
 }
 
-/* En-tête de la barre latérale : contrôles de la fenêtre à gauche (en haut à
-   gauche, comme sous macOS et dans Arc), navigation à droite, quel que soit le
-   côté de la barre. Dans la barre horizontale, ses éléments prennent place
-   directement dans la barre, contrôles en tête. */
+/* En-tête de la barre latérale : contrôles de la fenêtre côté bord de la
+   fenêtre, navigation côté page. Barre à gauche : contrôles en haut à gauche
+   (comme sous macOS et dans Arc), navigation à droite ; barre à droite :
+   disposition en miroir (voir plus bas). Dans la barre horizontale, ses
+   éléments prennent place directement dans la barre, contrôles en tête. */
 .bar__header {
   display: flex;
   flex-shrink: 0;
@@ -88,6 +89,15 @@
 
 :root[data-orientation='horizontal'] .bar__header {
   display: contents;
+}
+
+/* Barre à droite : miroir de la barre à gauche. La navigation passe à gauche
+   (ses flèches gardent leur sens) et les contrôles à droite, Fermer contre le
+   bord de la fenêtre. Seule la navigation est accessible au clavier, l'ordre
+   de tabulation suit donc toujours l'ordre visuel. */
+:root[data-position='right'] .bar__header,
+:root[data-position='right'] .window-controls {
+  flex-direction: row-reverse;
 }
 
 /* Emplacements des favoris (favorites.css) et des onglets épinglés
