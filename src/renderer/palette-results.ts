@@ -165,6 +165,13 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'theme.light': '',
   'theme.dark': '',
   'theme.system': '',
+  // Contrôles de la fenêtre : une fenêtre ; l'ordinateur pour le style du
+  // système, le carré de Windows, une pastille pleine (macOS), un cercle (GNOME).
+  'windowControls.style': '',
+  'windowControls.styleAuto': '',
+  'windowControls.styleWindows': '',
+  'windowControls.styleMacos': '',
+  'windowControls.styleLinux': '',
   'search.engine': '',
   'search.engineGoogle': '',
   'search.engineDuckDuckGo': '',
@@ -649,6 +656,7 @@ export function isMenu(mode: PaletteMode): mode is PaletteMenu {
     mode === 'tabPosition' ||
     mode === 'spaceColor' ||
     mode === 'theme' ||
+    mode === 'windowControlsStyle' ||
     mode === 'searchEngine' ||
     mode === 'historyClear' ||
     mode === 'archiveDelay'
@@ -681,6 +689,8 @@ function isCurrentChoice(choice: CommandChoice | undefined, current: CurrentStat
       return choice.value === frame?.spaceColor
     case 'theme':
       return choice.value === settings?.theme
+    case 'windowControlsStyle':
+      return choice.value === settings?.windowControlsStyle
     case 'searchEngine':
       return choice.value === settings?.searchEngine
     case 'archiveDelay':
