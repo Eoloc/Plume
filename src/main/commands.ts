@@ -11,6 +11,7 @@
 import { BrowserWindow, ipcMain, Menu } from 'electron'
 import type { ArchivedTabId } from '../shared/archive'
 import { MAX_BOOKMARK_TITLE_LENGTH, type BookmarkId } from '../shared/bookmarks'
+import { isImportContent, MAX_IMPORT_SOURCE_ID_LENGTH } from '../shared/browser-import'
 import { COMMANDS, isCommandId, type CommandArgs, type CommandId } from '../shared/commands'
 import type { DownloadId } from '../shared/downloads'
 import type { HistoryEntryId } from '../shared/history'
@@ -37,6 +38,7 @@ import {
   removeBookmark,
   updateBookmark
 } from './bookmarks'
+import { importFromBrowser } from './browser-import'
 import {
   checkDownloadFiles,
   chooseDownloadFolder,
@@ -199,6 +201,17 @@ function isBookmarkUpdate(arg: unknown): arg is CommandArgs['bookmark.update'] {
     )
   }
   return isAddress(url) && isWebUrl(url)
+}
+
+// Un profil d'un autre navigateur : le main vérifie ensuite qu'il l'a bien trouvé.
+function isImportRun(arg: unknown): arg is CommandArgs['import.run'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { sourceId, content } = arg as Record<string, unknown>
+  return (
+    typeof sourceId === 'string' &&
+    sourceId.length <= MAX_IMPORT_SOURCE_ID_LENGTH &&
+    isImportContent(content)
+  )
 }
 
 // Favori visé par une commande : celui donné, sinon celui de la page affichée.
@@ -799,6 +812,23 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
         { type: 'separator' },
         entry('bookmark.remove')
       ]).popup({ window })
+    }
+  },
+  'import.browser': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('importSources')
+    }
+  },
+  // Les favoris importés apparaissent dans la grille au fil de l'import ;
+  // l'historique, lui, ne se voit pas : la page historique s'ouvre une fois
+  // qu'il est importé, avec les pages de l'autre navigateur.
+  'import.run': {
+    isValidArg: isImportRun,
+    run: ({ window }, { sourceId, content }) => {
+      void importFromBrowser(sourceId, content).then((hasHistory) => {
+        if (hasHistory && !window.isDestroyed()) getPanels(window)?.open('history')
+      })
     }
   },
   // Les téléchargements sont communs aux fenêtres normales ; une fenêtre

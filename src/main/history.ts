@@ -296,6 +296,58 @@ function listHistory(db: DatabaseSync, { text, after }: HistoryListQuery): Histo
   }
 }
 
+// Page lue dans l'historique d'un autre navigateur (src/main/browser-import.ts) :
+// son adresse, son titre et la date de chacune de ses visites.
+export interface ImportedPage {
+  url: string
+  title: string
+  visits: readonly number[]
+}
+
+// Ajoute à l'historique des pages d'un autre navigateur, en une transaction.
+// Une page déjà connue garde son titre (s'il n'est pas vide) et reçoit les
+// visites importées ; une visite déjà présente (même page, même date) n'est
+// pas ajoutée une seconde fois : importer deux fois ne double rien. Le nombre
+// de visites et la dernière visite sont ensuite recomptés, comme après un effacement.
+export function importHistory(pages: readonly ImportedPage[]): void {
+  const db = database
+  if (!db || pages.length === 0) return
+  flush()
+  const upsertPage = db.prepare(
+    `INSERT INTO pages (url, title, search, visit_count, last_visit)
+     VALUES (?, ?, ?, 0, 0)
+     ON CONFLICT (url) DO UPDATE SET
+       title = CASE WHEN title = '' THEN excluded.title ELSE title END,
+       search = CASE WHEN title = '' THEN excluded.search ELSE search END
+     RETURNING id`
+  )
+  const insertVisit = db.prepare(
+    `INSERT INTO visits (page_id, time)
+     SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM visits WHERE page_id = ?1 AND time = ?2)`
+  )
+  const recount = db.prepare(
+    `UPDATE pages SET
+       visit_count = (SELECT count(*) FROM visits WHERE page_id = pages.id),
+       last_visit = coalesce((SELECT max(time) FROM visits WHERE page_id = pages.id), 0)
+     WHERE id = ?`
+  )
+  try {
+    transaction(db, () => {
+      for (const { url, title, visits } of pages) {
+        if (!isWebUrl(url) || visits.length === 0) continue
+        const kept = title.slice(0, MAX_TITLE_LENGTH)
+        const page = upsertPage.get(url, kept, searchText(url, kept))
+        const id = page?.['id']
+        if (typeof id !== 'number') continue
+        for (const time of visits) insertVisit.run(id, time)
+        recount.run(id)
+      }
+    })
+  } catch (error) {
+    console.error("Plume : impossible d'importer l'historique", error)
+  }
+}
+
 // Retire une page de l'historique, avec toutes ses visites.
 export function deleteHistoryEntry(id: HistoryEntryId): void {
   const db = database
