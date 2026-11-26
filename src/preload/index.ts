@@ -26,7 +26,7 @@ import type { ImportSource } from '../shared/browser-import'
 import type { Download } from '../shared/downloads'
 import type { HistoryEntry, HistoryList } from '../shared/history'
 import type { SitePermissions } from '../shared/permissions'
-import type { Settings } from '../shared/settings'
+import { systemWindowControlsStyle, type Settings } from '../shared/settings'
 
 // Donnée transportée par chaque message envoyé du main vers l'interface.
 interface MainEvents {
@@ -63,6 +63,9 @@ function subscribe<C extends keyof MainEvents>(
 
 const api: PlumeApi = {
   windowControls: {
+    // Le preload, même sandboxé, connaît le système (process.platform) : la
+    // barre en déduit le style des contrôles sans attendre le main.
+    systemStyle: systemWindowControlsStyle(process.platform),
     minimize: () => {
       ipcRenderer.send(IPC_CHANNELS.windowMinimize)
     },

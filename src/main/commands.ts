@@ -625,6 +625,37 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       setTheme('system')
     }
   },
+  // Le style des contrôles de la fenêtre est commun à toutes les fenêtres.
+  'windowControls.style': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('windowControlsStyle')
+    }
+  },
+  'windowControls.styleAuto': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ windowControlsStyle: 'auto' })
+    }
+  },
+  'windowControls.styleWindows': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ windowControlsStyle: 'windows' })
+    }
+  },
+  'windowControls.styleMacos': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ windowControlsStyle: 'macos' })
+    }
+  },
+  'windowControls.styleLinux': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ windowControlsStyle: 'linux' })
+    }
+  },
   // Le moteur de recherche est commun à toutes les fenêtres.
   'search.engine': {
     isValidArg: isNothing,
