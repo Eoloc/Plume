@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Même politique de sécurité que les autres interfaces, sans images : seuls
+         les scripts et styles de l'application. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'"
+    />
+    <title>Aperçu du lien</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/preview.css" />
+  </head>
+  <body>
+    <!-- Page transparente posée sur la zone des pages : un voile qui les assombrit,
+         la carte de l'aperçu et ses boutons. La page du lien est une autre vue,
+         que le main pose sur la carte une fois celle-ci apparue. Le voile reste
+         masqué par le main tant qu'aucun aperçu n'est ouvert. -->
+    <div class="preview" id="preview">
+      <div class="preview__actions">
+        <button class="preview__button" type="button" data-preview="open-in-tab"></button>
+        <button class="preview__button" type="button" data-preview="close"></button>
+      </div>
+      <!-- Affichée le temps que la page du lien se charge. -->
+      <div class="preview__card" role="dialog" aria-label="Aperçu du lien">
+        <span class="preview__spinner" aria-hidden="true"></span>
+        <span class="preview__domain"></span>
+      </div>
+    </div>
+    <script type="module" src="./preview.ts"></script>
+  </body>
+</html>

@@ -97,6 +97,7 @@ function buildMenu(
   const link: MenuItem[] = hasLink
     ? [
         command('tab.openLink', { enabled: isWebUrl(linkURL) }, linkURL),
+        command('preview.open', { enabled: isWebUrl(linkURL) }, linkURL),
         action("Copier l'adresse du lien", () => {
           void clipboard.writeText(linkURL)
         })

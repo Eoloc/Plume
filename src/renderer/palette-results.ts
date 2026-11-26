@@ -87,6 +87,10 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   // Punaise.
   'tab.togglePin': '',
   'tab.openLink': '',
+  // Aperçu d'un lien : un œil ; le garder en onglet, le fermer.
+  'preview.open': '',
+  'preview.openInTab': '',
+  'preview.close': '',
   // Vue partagée : deux pages, une seule page (la quitter), flèches gauche et droite.
   'split.with': '',
   'split.open': '',

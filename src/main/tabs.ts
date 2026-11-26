@@ -24,6 +24,14 @@
 // deux devient l'onglet actif ; l'onglet actif est celui dont la page a le
 // clavier (un clic dans l'autre page la lui donne). Les vues partagées sont
 // enregistrées avec la session.
+//
+// Aperçu d'un lien (src/main/preview.ts, comme « Peek » dans Arc) : un
+// Maj+clic sur un lien, ou un lien vers un autre site ouvert depuis un
+// onglet épinglé, s'ouvre dans une carte flottante au-dessus des pages, sans
+// créer d'onglet. Tant qu'il est ouvert, c'est sa page qui a le clavier et
+// sur laquelle agissent la navigation, le zoom et les outils de
+// développement. Gardé en onglet, il devient un onglet comme les autres, sa
+// page telle quelle.
 
 import { ipcMain, session, WebContentsView, type BrowserWindow } from 'electron'
 import { APP_NAME } from '../shared/app'
@@ -44,7 +52,7 @@ import {
   type Bounds,
   type PageLayout
 } from '../shared/layout'
-import { isFaviconUrl, isWebUrl, resolveAddress } from '../shared/address'
+import { isFaviconUrl, isSameSite, isWebUrl, resolveAddress } from '../shared/address'
 import { DEFAULT_ZOOM } from '../shared/zoom'
 import { recordBookmarkFavicon } from './bookmarks'
 import { recordFavicon, recordTitle, recordVisit } from './history'
@@ -58,6 +66,11 @@ const NEW_TAB_TITLE = 'Nouvel onglet'
 // Nombre d'onglets fermés qu'on peut rouvrir, comme dans Chrome. Ils ne sont
 // gardés qu'en mémoire, le temps que la fenêtre reste ouverte.
 const MAX_CLOSED_TABS = 25
+// Onglet épinglé : un lien vers un autre site ne s'ouvre en aperçu que si la
+// navigation suit de près un clic ou une touche (Entrée, Espace) dans la
+// page. Une redirection automatique (connexion à un compte, par exemple)
+// reste dans l'onglet.
+const GESTURE_DELAY_MS = 1000
 
 interface Tab {
   id: TabId
@@ -101,6 +114,14 @@ interface Split {
   ratio: number
 }
 
+// Aperçu d'un lien ouvert au-dessus des pages (src/main/preview.ts).
+export interface PagePreview {
+  page: Electron.WebContents
+  // Donne le clavier à l'aperçu : à sa page, ou à son voile tant que la page
+  // n'est pas encore affichée.
+  focus: () => void
+}
+
 interface CreateTabOptions {
   // Adresse à charger tout de suite ; null pour un onglet vide.
   url: string | null
@@ -142,6 +163,9 @@ export class TabManager {
   // Interface posée par-dessus les pages (la page des paramètres) : tant
   // qu'elle est ouverte, elle reçoit le clavier à la place de la page web.
   private cover: Electron.WebContents | null = null
+  // Aperçu d'un lien ouvert au-dessus des pages, et de quoi en ouvrir un.
+  private preview: PagePreview | null = null
+  private previewOpener: ((url: string) => void) | null = null
 
   constructor(window: BrowserWindow, onWebContents: WebContentsListener) {
     this.window = window
@@ -277,7 +301,11 @@ export class TabManager {
     return this.getActiveTab()?.view.webContents ?? null
   }
 
-  create({ url, activate, openerId }: CreateTabOptions): Tab {
+  // Crée la vue d'une page web de la fenêtre, masquée et pas encore posée
+  // dans la fenêtre : celle d'un onglet, ou celle d'un aperçu, qui pourra
+  // devenir un onglet (adopt). Sa page reçoit les raccourcis, le menu du clic
+  // droit, le zoom de son site, et ses visites sont enregistrées dans l'historique.
+  createPage(): WebContentsView {
     // Les pages web n'ont aucun accès à Node ni au preload de l'interface.
     const view = new WebContentsView({
       webPreferences: {
@@ -287,38 +315,59 @@ export class TabManager {
         session: this.webSession
       }
     })
-    view.setBorderRadius(CONTENT_RADIUS)
     view.setVisible(false)
-    view.setBounds(this.pageBounds)
-    // Les pages passent sous les autres vues (barre, palette) : la barre peut
-    // ainsi flotter au-dessus d'elles.
-    this.window.contentView.addChildView(view, 0)
+    const { webContents } = view
+    this.onWebContents(webContents)
+    // Nouvelle page : elle prend le zoom mémorisé pour son site.
+    webContents.on('did-navigate', () => {
+      applyZoom(webContents)
+    })
+    if (!this.isPrivate) watchHistory(webContents)
+    return view
+  }
 
-    const tab: Tab = {
-      id: nextTabId++,
-      view,
-      hasPage: false,
-      hasShownPage: false,
-      favicon: null,
-      openerId,
-      pendingHistory: null,
-      pinnedUrl: null,
-      usesCamera: false,
-      usesMicrophone: false
-    }
-    // Un onglet ouvert par un lien se place juste après celui qui l'a ouvert,
-    // ou en tête des onglets non épinglés s'il vient d'un onglet épinglé ;
-    // les autres à la fin.
-    const opener = this.tabs.find((other) => other.id === openerId)
-    if (!opener) this.tabs.push(tab)
-    else if (isPinned(opener)) this.tabs.splice(this.pinnedCount(), 0, tab)
-    else this.tabs.splice(this.tabs.indexOf(opener) + 1, 0, tab)
-
-    this.watch(tab)
+  create({ url, activate, openerId }: CreateTabOptions): Tab {
+    const tab = this.addTab(this.createPage(), openerId)
     if (url) this.load(tab, url)
     if (activate) this.activate(tab.id)
     else this.scheduleNotify()
     return tab
+  }
+
+  // L'aperçu d'un lien devient un onglet, ouvert juste après celui au-dessus
+  // duquel il s'affichait, et actif. Sa page est gardée telle quelle : ni
+  // rechargée, ni ramenée en haut, et son historique suit.
+  adopt(view: WebContentsView, openerId: TabId | null, favicon: string | null): void {
+    const tab = this.addTab(view, openerId)
+    tab.hasPage = true
+    tab.hasShownPage = view.webContents.getURL() !== ''
+    tab.favicon = favicon
+    this.activate(tab.id)
+  }
+
+  // Fournie par l'aperçu (src/main/preview.ts) : ouvre un lien en aperçu.
+  setPreviewOpener(open: (url: string) => void): void {
+    this.previewOpener = open
+  }
+
+  // L'aperçu s'ouvre (preview) ou se ferme (null).
+  setPreview(preview: PagePreview | null): void {
+    this.preview = preview
+  }
+
+  // Page que l'on regarde : celle de l'aperçu s'il est ouvert, sinon celle de
+  // l'onglet actif ; null pour un onglet vide. La navigation, le zoom et les
+  // outils de développement agissent sur elle.
+  getShownPage(): Electron.WebContents | null {
+    if (this.preview) return this.preview.page
+    const tab = this.getActiveTab()
+    return tab?.hasPage ? tab.view.webContents : null
+  }
+
+  // Zone des pages dans la fenêtre, fixée par la barre : en vue partagée,
+  // celle des deux pages ensemble.
+  getPageArea(): Bounds {
+    return this.pageBounds
   }
 
   // remember : faux pour un onglet qu'il n'y aurait pas de sens à rouvrir.
@@ -458,10 +507,14 @@ export class TabManager {
   // Donne le clavier à la page de l'onglet actif (ou à sa barre de recherche,
   // si c'est là qu'il était) ; pour un onglet vide ou sans onglet, à
   // l'interface de la fenêtre. Si une interface recouvre les pages, c'est
-  // elle qui le reçoit.
+  // elle qui le reçoit ; sinon, si un aperçu est ouvert, c'est lui.
   focusActive(): void {
     if (this.cover) {
       this.cover.focus()
+      return
+    }
+    if (this.preview) {
+      this.preview.focus()
       return
     }
     const tab = this.getActiveTab()
@@ -523,6 +576,7 @@ export class TabManager {
     for (const tab of this.tabs) {
       if (!tab.pendingHistory) applyZoom(tab.view.webContents)
     }
+    if (this.preview) applyZoom(this.preview.page)
     this.scheduleNotify()
   }
 
@@ -549,6 +603,39 @@ export class TabManager {
     else this.create({ url, activate: true, openerId: null })
     // Le clavier passe à la page, comme dans tout navigateur.
     this.getActiveTab()?.view.webContents.focus()
+  }
+
+  // Ajoute un onglet pour une page créée par createPage().
+  private addTab(view: WebContentsView, openerId: TabId | null): Tab {
+    view.setBorderRadius(CONTENT_RADIUS)
+    view.setVisible(false)
+    view.setBounds(this.pageBounds)
+    // Les pages passent sous les autres vues (barre, palette) : la barre peut
+    // ainsi flotter au-dessus d'elles. Une vue déjà posée (un aperçu) passe dessous.
+    this.window.contentView.addChildView(view, 0)
+
+    const tab: Tab = {
+      id: nextTabId++,
+      view,
+      hasPage: false,
+      hasShownPage: false,
+      favicon: null,
+      openerId,
+      pendingHistory: null,
+      pinnedUrl: null,
+      usesCamera: false,
+      usesMicrophone: false
+    }
+    // Un onglet ouvert par un lien se place juste après celui qui l'a ouvert,
+    // ou en tête des onglets non épinglés s'il vient d'un onglet épinglé ;
+    // les autres à la fin.
+    const opener = this.tabs.find((other) => other.id === openerId)
+    if (!opener) this.tabs.push(tab)
+    else if (isPinned(opener)) this.tabs.splice(this.pinnedCount(), 0, tab)
+    else this.tabs.splice(this.tabs.indexOf(opener) + 1, 0, tab)
+
+    this.watch(tab)
+    return tab
   }
 
   // Rend un onglet actif. focus : faux quand sa page vient de prendre le
@@ -659,7 +746,6 @@ export class TabManager {
   // Suit les événements de la page qui modifient l'état de l'onglet.
   private watch(tab: Tab): void {
     const { webContents } = tab.view
-    this.onWebContents(webContents)
     const onChange = (): void => {
       if (tab.id === this.activeTabId) this.updateWindowTitle()
       this.scheduleNotify()
@@ -669,71 +755,65 @@ export class TabManager {
     // Un clic dans l'autre page d'une vue partagée lui donne le clavier : son
     // onglet devient l'onglet actif, sans lui reprendre le clavier. On suit le
     // clic et non le focus, qu'une page peut recevoir en se chargeant.
+    // Moment du dernier clic, ou de la dernière touche Entrée ou Espace, dans
+    // la page (voir GESTURE_DELAY_MS).
+    let lastGestureAt = 0
     webContents.on('before-mouse-event', (_event, mouse) => {
-      if (mouse.type !== 'mouseDown' || tab.id === this.activeTabId) return
+      if (mouse.type !== 'mouseDown') return
+      lastGestureAt = Date.now()
+      if (tab.id === this.activeTabId) return
       if (this.shownTabs().includes(tab)) this.select(tab.id, false)
     })
-
-    // Historique : chaque page visitée, puis son titre et son icône une fois
-    // connus. Recharger la page ou passer d'une ancre à l'autre (#section)
-    // n'est pas une nouvelle visite. Rien n'est enregistré en navigation privée.
-    let visitedUrl = ''
-    let recordedTitle = ''
-    const visit = (url: string): void => {
-      if (this.isPrivate) return
-      const page = url.split('#')[0] ?? url
-      if (page === visitedUrl) return
-      visitedUrl = page
-      recordedTitle = ''
-      recordVisit(url)
-    }
-    // Le titre est relu à la fin du chargement : une page rouverte depuis la
-    // session garde son titre enregistré, et Chromium ne signale alors aucun
-    // changement de titre. getTitle() renvoie l'adresse si la page n'en a pas.
-    const saveTitle = (): void => {
-      if (this.isPrivate) return
-      const url = webContents.getURL()
-      const title = webContents.getTitle()
-      if (title === recordedTitle || title === url) return
-      recordedTitle = title
-      recordTitle(url, title)
-    }
-
-    webContents.on('did-stop-loading', () => {
-      saveTitle()
-      onChange()
+    webContents.on('before-input-event', (_event, input) => {
+      if (input.type === 'keyDown' && (input.key === 'Enter' || input.key === ' ')) {
+        lastGestureAt = Date.now()
+      }
     })
-    // Nouvelle page : l'ancienne icône disparaît en attendant celle du nouveau
-    // site, et la page prend le zoom mémorisé pour son site.
-    webContents.on('did-navigate', (_event, url) => {
+    // Lien d'un onglet épinglé vers un autre site, suivi juste après un geste
+    // dans la page : il s'ouvre en aperçu, comme dans Arc, et l'onglet garde sa page.
+    const opensPreviewFromPin = (url: string): boolean =>
+      isPinned(tab) &&
+      Date.now() - lastGestureAt < GESTURE_DELAY_MS &&
+      !isSameSite(url, webContents.getURL())
+
+    webContents.on('did-stop-loading', onChange)
+    // Nouvelle page : l'ancienne icône disparaît en attendant celle du nouveau site.
+    webContents.on('did-navigate', () => {
       tab.hasShownPage = true
       tab.favicon = null
-      applyZoom(webContents)
-      visit(url)
       onChange()
     })
     // Navigation sans rechargement (sites qui changent d'adresse en JavaScript).
-    webContents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
-      if (isMainFrame) visit(url)
-      onChange()
-    })
-    webContents.on('page-title-updated', () => {
-      saveTitle()
-      onChange()
-    })
+    webContents.on('did-navigate-in-page', onChange)
+    webContents.on('page-title-updated', onChange)
     webContents.on('page-favicon-updated', (_event, favicons) => {
       tab.favicon = favicons.find(isFaviconUrl) ?? null
-      if (!this.isPrivate) {
-        recordFavicon(webContents.getURL(), tab.favicon)
-        recordBookmarkFavicon(webContents.getURL(), tab.favicon)
-      }
       onChange()
     })
 
+    // Lien suivi dans la page même : seul celui d'un onglet épinglé vers un
+    // autre site part dans un aperçu.
+    webContents.on('will-navigate', (event) => {
+      const open = this.previewOpener
+      if (!open || event.isSameDocument || !isWebUrl(event.url)) return
+      if (!opensPreviewFromPin(event.url)) return
+      event.preventDefault()
+      open(event.url)
+    })
+
     // Liens « nouvel onglet » et window.open : pas de nouvelle fenêtre, un
-    // nouvel onglet à la place, en arrière-plan pour un Ctrl+clic.
-    webContents.setWindowOpenHandler(({ url, disposition }) => {
-      if (isWebUrl(url)) {
+    // nouvel onglet à la place, en arrière-plan pour un Ctrl+clic. Un
+    // Maj+clic, que Chromium demande dans une nouvelle fenêtre (sans les
+    // dimensions d'une fenêtre surgissante, qui reste un onglet), ouvre un
+    // aperçu ; de même pour un lien « nouvel onglet » d'un onglet épinglé vers
+    // un autre site.
+    webContents.setWindowOpenHandler(({ url, disposition, features }) => {
+      if (!isWebUrl(url)) return { action: 'deny' }
+      const isShiftClick = disposition === 'new-window' && features === ''
+      const isPinnedLink = disposition === 'foreground-tab' && opensPreviewFromPin(url)
+      if (this.previewOpener && (isShiftClick || isPinnedLink)) {
+        this.previewOpener(url)
+      } else {
         this.create({ url, activate: disposition !== 'background-tab', openerId: tab.id })
       }
       return { action: 'deny' }
@@ -815,6 +895,47 @@ function getTabState(tab: Tab): TabState {
     usesCamera: tab.usesCamera,
     usesMicrophone: tab.usesMicrophone
   }
+}
+
+// Historique : chaque page visitée, puis son titre et son icône une fois
+// connus (l'icône sert aussi aux favoris). Recharger la page ou passer d'une
+// ancre à l'autre (#section) n'est pas une nouvelle visite. Appelée une fois
+// par page, hors navigation privée : le suivi continue quand un aperçu
+// devient un onglet.
+function watchHistory(webContents: Electron.WebContents): void {
+  let visitedUrl = ''
+  let recordedTitle = ''
+  const visit = (url: string): void => {
+    const page = url.split('#')[0] ?? url
+    if (page === visitedUrl) return
+    visitedUrl = page
+    recordedTitle = ''
+    recordVisit(url)
+  }
+  // Le titre est relu à la fin du chargement : une page rouverte depuis la
+  // session garde son titre enregistré, et Chromium ne signale alors aucun
+  // changement de titre. getTitle() renvoie l'adresse si la page n'en a pas.
+  const saveTitle = (): void => {
+    const url = webContents.getURL()
+    const title = webContents.getTitle()
+    if (title === recordedTitle || title === url) return
+    recordedTitle = title
+    recordTitle(url, title)
+  }
+
+  webContents.on('did-stop-loading', saveTitle)
+  webContents.on('did-navigate', (_event, url) => {
+    visit(url)
+  })
+  webContents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
+    if (isMainFrame) visit(url)
+  })
+  webContents.on('page-title-updated', saveTitle)
+  webContents.on('page-favicon-updated', (_event, favicons) => {
+    const favicon = favicons.find(isFaviconUrl) ?? null
+    recordFavicon(webContents.getURL(), favicon)
+    recordBookmarkFavicon(webContents.getURL(), favicon)
+  })
 }
 
 // Nom de la fenêtre, à la suite du titre de la page.
