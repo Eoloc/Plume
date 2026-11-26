@@ -86,3 +86,22 @@ export function formatDomain(url: string): string {
   }
   return parsed.hostname.replace(/^www\./, '')
 }
+
+// Site d'une adresse : son domaine sans les sous-domaines (« google.com » pour
+// « mail.google.com »). Faute de connaître la liste des suffixes publics
+// (« co.uk »…), on garde les deux derniers éléments du nom : deux sites en
+// « .co.uk » passent donc pour le même, ce qui ne fait que limiter l'aperçu.
+// Une adresse IP ou « localhost » reste entière. null si ce n'est pas une page web.
+function siteOf(address: string): string | null {
+  const url = parseUrl(address)
+  if (!url || !ALLOWED_PROTOCOLS.has(url.protocol)) return null
+  const { hostname } = url
+  if (isIpAddress(hostname)) return hostname
+  return hostname.split('.').slice(-2).join('.')
+}
+
+// Vrai si les deux adresses sont des pages web du même site.
+export function isSameSite(first: string, second: string): boolean {
+  const site = siteOf(first)
+  return site !== null && site === siteOf(second)
+}

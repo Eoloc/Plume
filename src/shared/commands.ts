@@ -40,6 +40,13 @@ export interface CommandArgs {
   // Lien à ouvrir dans un nouvel onglet en arrière-plan, juste après l'onglet
   // actif, comme un Ctrl+clic (menu du clic droit).
   'tab.openLink': string
+  // Lien à ouvrir en aperçu, dans une carte flottante au-dessus de la page,
+  // sans créer d'onglet (comme « Peek » dans Arc) : Maj+clic, menu du clic droit.
+  'preview.open': string
+  // L'aperçu devient un onglet normal, sans recharger sa page.
+  'preview.openInTab': undefined
+  // Ferme l'aperçu (Échap, clic à côté).
+  'preview.close': undefined
   // Ouvre la palette sur les onglets à afficher à côté de l'onglet actif.
   'split.with': undefined
   // Onglet à afficher à droite de l'onglet actif (vue partagée).
@@ -281,6 +288,26 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'tab.openLink': {
     label: 'Ouvrir le lien dans un nouvel onglet',
     keywords: ['lien', 'arrière-plan', 'tab'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  // Aperçu d'un lien, comme « Peek » dans Arc. Échap le ferme : cette touche
+  // n'est pas un raccourci du registre, que toute interface intercepterait
+  // (la palette, la recherche s'en servent déjà) ; seul l'aperçu y réagit.
+  'preview.open': {
+    label: 'Aperçu du lien',
+    keywords: ['peek', 'lien', 'flottant', "coup d'œil"],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'preview.openInTab': {
+    label: "Ouvrir l'aperçu dans un onglet",
+    keywords: ['peek', 'aperçu', 'lien', 'garder', 'agrandir', 'tab'],
+    shortcuts: []
+  },
+  'preview.close': {
+    label: "Fermer l'aperçu",
+    keywords: ['peek', 'aperçu', 'lien'],
     shortcuts: [],
     hiddenInPalette: true
   },

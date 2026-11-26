@@ -1,0 +1,343 @@
+// Aperçu d'un lien, comme « Peek » dans Arc : le lien s'ouvre dans une carte
+// flottante au-dessus de la page de l'onglet, sans créer d'onglet. Il s'ouvre
+// par Maj+clic sur un lien, par « Aperçu du lien » dans le menu du clic droit,
+// et pour les liens vers un autre site suivis depuis un onglet épinglé
+// (src/main/tabs.ts). Échap, un clic à côté ou un changement d'onglet le
+// ferment ; « Ouvrir l'aperçu dans un onglet » en fait un onglet normal, sans
+// recharger sa page.
+//
+// Deux vues le composent :
+// - le voile (preview.html), une interface transparente posée sur la zone des
+//   pages : il les assombrit, dessine la carte pendant son apparition (animée
+//   en CSS) et porte les boutons au-dessus d'elle. Comme la barre de
+//   recherche, il est créé et chargé dès l'ouverture de la fenêtre, puis
+//   simplement affiché ou masqué ;
+// - la page de l'aperçu, une page web comme celle d'un onglet (créée par le
+//   gestionnaire d'onglets, isolée et sandboxée), posée sur la carte une fois
+//   celle-ci apparue et le document de la page prêt : ni page blanche, ni
+//   vue qui grandit image par image.
+//
+// Les deux vues passent sous la barre (qui ressort par-dessus la page quand
+// elle est masquée) et sous la palette, qui peut s'ouvrir par-dessus l'aperçu.
+
+import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
+import { formatDomain, isFaviconUrl, isWebUrl } from '../shared/address'
+import { IPC_CHANNELS, type PreviewRequest, type TabId } from '../shared/ipc'
+import { PREVIEW_RADIUS, previewCard } from '../shared/layout'
+import { interfacePreferences, loadInterfacePage } from './interface-page'
+import { registerInterface, windowFromEvent } from './ipc-guard'
+import { getPrivateSession } from './private-window'
+import type { TabManager } from './tabs'
+
+// Couleur de fond transparente (#RRGGBBAA) : seuls le voile, la carte et ses
+// boutons sont dessinés.
+const TRANSPARENT = '#00000000'
+
+// Aperçu ouvert.
+interface OpenPreview {
+  view: WebContentsView
+  // Onglet au-dessus duquel il s'affiche : changer d'onglet ferme l'aperçu.
+  tabId: TabId
+  // Icône du site, reprise par l'onglet si l'aperçu en devient un.
+  favicon: string | null
+  // La carte a fini d'apparaître.
+  isRevealed: boolean
+  // Le document de la page est prêt (ou son chargement a échoué) : la page
+  // peut s'afficher sans montrer une page blanche.
+  isPageReady: boolean
+  // Vrai dès qu'une page s'est affichée. Un lien qui ne mène qu'à un fichier
+  // à télécharger n'affiche rien : l'aperçu se referme.
+  hasShownPage: boolean
+  // Retire les écouteurs posés sur la page par l'aperçu.
+  unwatch: () => void
+}
+
+export class Preview {
+  private readonly window: BrowserWindow
+  private readonly tabs: TabManager
+  private readonly backdrop: WebContentsView
+  private isReady = false
+  private current: OpenPreview | null = null
+  // Numéro de la dernière ouverture (voir PreviewRequest).
+  private openId = 0
+
+  constructor(window: BrowserWindow, tabs: TabManager) {
+    this.window = window
+    this.tabs = tabs
+    // Même isolation que les autres interfaces : le voile n'a accès qu'à
+    // l'API du preload. Il reste actif masqué, pour s'afficher sans attendre.
+    this.backdrop = new WebContentsView({
+      webPreferences: {
+        ...interfacePreferences(getPrivateSession(window)),
+        backgroundThrottling: false
+      }
+    })
+    this.backdrop.setBackgroundColor(TRANSPARENT)
+    this.backdrop.setVisible(false)
+    window.contentView.addChildView(this.backdrop)
+    registerInterface(window, this.backdrop.webContents)
+
+    // Le voile ne doit jamais quitter son fichier : aucun site ne peut
+    // s'afficher dans une vue qui a accès au preload.
+    this.backdrop.webContents.on('will-navigate', (event) => {
+      event.preventDefault()
+    })
+    this.backdrop.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+
+    tabs.setPreviewOpener((url) => {
+      this.open(url)
+    })
+    // Le voile et la carte suivent la zone des pages, même pendant les
+    // animations de la barre.
+    tabs.onPageBoundsChange(() => {
+      this.layout()
+    })
+    // Changement d'onglet, onglet fermé : l'aperçu se ferme.
+    tabs.onStateChange(() => {
+      if (this.current && tabs.getActiveTab()?.id !== this.current.tabId) this.close()
+    })
+
+    // Comme les pages, les vues ne sont pas détruites avec la fenêtre.
+    window.on('closed', () => {
+      this.backdrop.webContents.close()
+      this.current?.view.webContents.close()
+    })
+
+    this.backdrop.webContents.once('did-finish-load', () => {
+      this.isReady = true
+    })
+    loadInterfacePage(this.backdrop.webContents, 'preview.html')
+    this.layout()
+  }
+
+  get webContents(): Electron.WebContents {
+    return this.backdrop.webContents
+  }
+
+  get isOpen(): boolean {
+    return this.current !== null
+  }
+
+  // Ouvre le lien en aperçu au-dessus de l'onglet actif. Si un aperçu est
+  // déjà ouvert, le lien s'y charge.
+  open(url: string): void {
+    if (!isWebUrl(url)) return
+    if (this.current) {
+      this.current.view.webContents.loadURL(url).catch(() => undefined)
+      return
+    }
+    const tab = this.tabs.getActiveTab()
+    if (!tab) return
+
+    const view = this.tabs.createPage()
+    view.setBorderRadius(PREVIEW_RADIUS)
+    // Juste au-dessus du voile, et donc sous la barre et la palette.
+    const { contentView } = this.window
+    contentView.addChildView(view, contentView.children.indexOf(this.backdrop) + 1)
+    const current: OpenPreview = {
+      view,
+      tabId: tab.id,
+      favicon: null,
+      // Voile pas encore chargé (au démarrage) : rien à attendre.
+      isRevealed: !this.isReady,
+      isPageReady: false,
+      hasShownPage: false,
+      unwatch: () => undefined
+    }
+    this.current = current
+    current.unwatch = this.watch(current)
+    this.layout()
+    this.tabs.setPreview({
+      page: view.webContents,
+      focus: () => {
+        this.focus()
+      }
+    })
+    // Comme pour un onglet, un échec laisse la page sur l'erreur.
+    view.webContents.loadURL(url).catch(() => undefined)
+
+    this.openId += 1
+    this.backdrop.setVisible(true)
+    this.backdrop.webContents.focus()
+    const area = this.tabs.getPageArea()
+    this.send({
+      type: 'open',
+      openId: this.openId,
+      domain: formatDomain(url),
+      card: previewCard(area)
+    })
+  }
+
+  // Ferme l'aperçu : sa page disparaît aussitôt, le voile s'efface en fondu.
+  close(): void {
+    const current = this.current
+    if (!current) return
+    const { webContents } = current.view
+    const hadKeyboard = webContents.isFocused() || this.backdrop.webContents.isFocused()
+    this.release(current)
+    this.window.contentView.removeChildView(current.view)
+    webContents.close()
+    if (hadKeyboard) this.tabs.focusActive()
+  }
+
+  // L'aperçu devient un onglet, juste après celui au-dessus duquel il
+  // s'affichait. Sa page passe telle quelle dans l'onglet : rien n'est rechargé.
+  openInTab(): void {
+    const current = this.current
+    if (!current) return
+    this.release(current)
+    this.tabs.adopt(current.view, current.tabId, current.favicon)
+  }
+
+  // Un téléchargement vient de partir de cette page : si c'est l'aperçu et
+  // qu'il n'a rien affiché, il se referme (comme l'onglet vide d'un
+  // téléchargement, src/main/tabs.ts).
+  closeIfDownloadOnly(webContents: Electron.WebContents): void {
+    if (this.current?.view.webContents === webContents && !this.current.hasShownPage) this.close()
+  }
+
+  // La carte a fini d'apparaître.
+  revealed(openId: number): void {
+    if (!this.current || openId !== this.openId) return
+    this.current.isRevealed = true
+    this.showPage()
+  }
+
+  // Le voile est effacé : on masque sa vue, sauf s'il a été rouvert entre-temps.
+  hidden(openId: number): void {
+    if (this.current === null && openId === this.openId) this.backdrop.setVisible(false)
+  }
+
+  // Pose la page sur la carte, une fois celle-ci apparue et la page prête.
+  // Le clavier passe à la page s'il était sur le voile.
+  private showPage(): void {
+    const current = this.current
+    if (!current?.isRevealed || !current.isPageReady || current.view.getVisible()) return
+    current.view.setVisible(true)
+    if (this.backdrop.webContents.isFocused()) current.view.webContents.focus()
+  }
+
+  private focus(): void {
+    const view = this.current?.view
+    if (view?.getVisible()) view.webContents.focus()
+    else this.backdrop.webContents.focus()
+  }
+
+  // L'aperçu n'est plus affiché (fermé, ou devenu un onglet) : le voile
+  // s'efface et sa page n'est plus suivie.
+  private release(current: OpenPreview): void {
+    current.unwatch()
+    this.current = null
+    this.tabs.setPreview(null)
+    this.send({ type: 'close' })
+  }
+
+  // Suit la page de l'aperçu, et renvoie de quoi arrêter.
+  private watch(current: OpenPreview): () => void {
+    const { webContents } = current.view
+    const onReady = (): void => {
+      current.isPageReady = true
+      this.showPage()
+    }
+    const onNavigate = (): void => {
+      current.hasShownPage = true
+      current.favicon = null
+    }
+    const onFavicon = (_event: Electron.Event, favicons: string[]): void => {
+      current.favicon = favicons.find(isFaviconUrl) ?? null
+    }
+    // Échap ferme l'aperçu, même quand sa page a le clavier.
+    const onInput = (event: Electron.Event, input: Electron.Input): void => {
+      if (input.type !== 'keyDown' || input.key !== 'Escape') return
+      if (input.control || input.shift || input.alt || input.meta) return
+      event.preventDefault()
+      // Juste après l'événement, pour ne pas détruire la page pendant qu'elle le traite.
+      setImmediate(() => {
+        if (this.current === current) this.close()
+      })
+    }
+    webContents.on('dom-ready', onReady)
+    // Une page en erreur, ou très lente, s'affiche quand même une fois le chargement arrêté.
+    webContents.on('did-stop-loading', onReady)
+    webContents.on('did-navigate', onNavigate)
+    webContents.on('page-favicon-updated', onFavicon)
+    webContents.on('before-input-event', onInput)
+
+    // Liens de l'aperçu qui demandent un nouvel onglet : un Ctrl+clic ouvre
+    // un onglet en arrière-plan, une fenêtre surgissante (connexion à un
+    // compte…) un onglet ; les autres liens restent dans l'aperçu. Un aperçu
+    // devenu onglet prend le comportement des onglets (src/main/tabs.ts).
+    webContents.setWindowOpenHandler(({ url, disposition, features }) => {
+      if (!isWebUrl(url)) return { action: 'deny' }
+      const isPopup = disposition === 'new-window' && features !== ''
+      if (disposition === 'background-tab' || isPopup) {
+        this.tabs.create({ url, activate: isPopup, openerId: current.tabId })
+      } else {
+        webContents.loadURL(url).catch(() => undefined)
+      }
+      return { action: 'deny' }
+    })
+
+    return () => {
+      webContents.off('dom-ready', onReady)
+      webContents.off('did-stop-loading', onReady)
+      webContents.off('did-navigate', onNavigate)
+      webContents.off('page-favicon-updated', onFavicon)
+      webContents.off('before-input-event', onInput)
+    }
+  }
+
+  // Le voile couvre la zone des pages ; la page de l'aperçu, sa carte.
+  private layout(): void {
+    const area = this.tabs.getPageArea()
+    this.backdrop.setBounds(area)
+    if (!this.current) return
+    const card = previewCard(area)
+    this.current.view.setBounds({
+      x: area.x + card.x,
+      y: area.y + card.y,
+      width: card.width,
+      height: card.height
+    })
+    this.send({ type: 'layout', card })
+  }
+
+  private send(request: PreviewRequest): void {
+    if (this.isReady && !this.window.isDestroyed()) {
+      this.backdrop.webContents.send(IPC_CHANNELS.previewRequest, request)
+    }
+  }
+}
+
+const previews = new WeakMap<Electron.BrowserWindow, Preview>()
+
+// Aperçu d'une fenêtre, null si la fenêtre n'en a pas.
+export function getPreview(window: Electron.BrowserWindow): Preview | null {
+  return previews.get(window) ?? null
+}
+
+// À appeler une seule fois au démarrage : les canaux sont communs à toutes les fenêtres.
+export function registerPreview(): void {
+  // Seul le voile lui-même peut dire où en est son affichage.
+  const fromBackdrop = (event: Electron.IpcMainEvent, openId: unknown): Preview | null => {
+    const window = windowFromEvent(event)
+    const preview = window ? getPreview(window) : null
+    return preview && event.sender === preview.webContents && Number.isSafeInteger(openId)
+      ? preview
+      : null
+  }
+  ipcMain.on(IPC_CHANNELS.previewRevealed, (event, openId: unknown) => {
+    fromBackdrop(event, openId)?.revealed(openId as number)
+  })
+  ipcMain.on(IPC_CHANNELS.previewHidden, (event, openId: unknown) => {
+    fromBackdrop(event, openId)?.hidden(openId as number)
+  })
+}
+
+// Crée l'aperçu d'une fenêtre, masqué. À créer avant la barre : celle-ci
+// passe au-dessus quand elle ressort par-dessus la page.
+export function attachPreview(window: BrowserWindow, tabs: TabManager): Preview {
+  const preview = new Preview(window, tabs)
+  previews.set(window, preview)
+  return preview
+}

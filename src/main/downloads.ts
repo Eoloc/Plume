@@ -35,6 +35,7 @@ import { IPC_CHANNELS, MAX_ADDRESS_LENGTH } from '../shared/ipc'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { getPalette } from './palette'
 import { getPanels } from './panels'
+import { getPreview } from './preview'
 import { getPrivateSession } from './private-window'
 import { getSettings, isFolderPath, MAX_FOLDER_PATH_LENGTH, updateSettings } from './settings'
 import { writeSettings } from './settings-file'
@@ -386,13 +387,14 @@ function onWillDownload(
     if (state === 'completed' && !privateSessions.has(tracked.id)) notifyCompleted(tracked)
   })
 
-  // Un lien vers un fichier ouvert dans un nouvel onglet laisserait un onglet
-  // vide : on le ferme, comme Chrome (juste après l'événement, pour ne pas
+  // Un lien vers un fichier ouvert dans un nouvel onglet (ou en aperçu)
+  // laisserait un onglet vide : on le ferme, comme Chrome (juste après l'événement, pour ne pas
   // détruire la page pendant qu'elle le traite).
   if (webContents) {
     setImmediate(() => {
       for (const window of BrowserWindow.getAllWindows()) {
         getTabManager(window)?.closeIfDownloadOnly(webContents)
+        getPreview(window)?.closeIfDownloadOnly(webContents)
       }
     })
   }

@@ -5,7 +5,7 @@ import type { Bookmark, BookmarkId } from './bookmarks'
 import type { CommandId, CommandRunArgs, PaletteMenu } from './commands'
 import type { Download } from './downloads'
 import type { HistoryEntry, HistoryList, HistoryListQuery } from './history'
-import type { PageLayout, TabPosition } from './layout'
+import type { Bounds, PageLayout, TabPosition } from './layout'
 import type { PermissionPromptState, SitePermissions } from './permissions'
 import type { Settings } from './settings'
 import type { SpaceColorId } from './space-colors'
@@ -40,7 +40,10 @@ export const IPC_CHANNELS = {
   permissionsGetState: 'permissions:get-state',
   permissionsStateChanged: 'permissions:state-changed',
   permissionPromptRequest: 'permission-prompt:request',
-  permissionPromptHidden: 'permission-prompt:hidden'
+  permissionPromptHidden: 'permission-prompt:hidden',
+  previewRequest: 'preview:request',
+  previewRevealed: 'preview:revealed',
+  previewHidden: 'preview:hidden'
 } as const
 
 // Longueur maximale acceptée pour une adresse à ouvrir (vérifiée côté main).
@@ -327,6 +330,30 @@ export interface PermissionPromptApi {
   hidden: (openId: number) => void
 }
 
+// Demande du main au voile de l'aperçu d'un lien, numérotée comme celles de
+// la barre de recherche (voir FindRequest). card : emplacement de la carte de
+// l'aperçu dans le voile ; domain : site du lien, affiché le temps que la page
+// se charge. Le main envoie le nouvel emplacement de la carte quand la zone
+// des pages change (barre animée, fenêtre redimensionnée).
+export type PreviewRequest =
+  | { type: 'open'; openId: number; domain: string; card: Bounds }
+  | { type: 'layout'; card: Bounds }
+  | { type: 'close' }
+
+// Voile de l'aperçu d'un lien, exposé par le preload. Il s'affiche dans sa
+// propre vue, sur la zone des pages ; la page de l'aperçu est une autre vue,
+// posée par le main sur la carte une fois celle-ci apparue. Pour fermer
+// l'aperçu ou le garder en onglet, le voile passe par les commandes
+// (preview.close, preview.openInTab).
+export interface PreviewApi {
+  // Renvoie une fonction qui annule l'abonnement.
+  onRequest: (listener: (request: PreviewRequest) => void) => () => void
+  // La carte a fini d'apparaître : le main peut y poser la page.
+  revealed: (openId: number) => void
+  // Le voile est effacé : le main peut masquer sa vue.
+  hidden: (openId: number) => void
+}
+
 // API complète disponible dans le renderer sous `window.plume`.
 export interface PlumeApi {
   windowControls: WindowControlsApi
@@ -342,4 +369,5 @@ export interface PlumeApi {
   find: FindApi
   permissions: PermissionsApi
   permissionPrompt: PermissionPromptApi
+  preview: PreviewApi
 }
