@@ -1,6 +1,7 @@
 // Chargement des pages de l'interface (src/renderer) : la fenêtre, la barre,
-// la palette, la recherche dans la page, les demandes d'autorisation et les
-// panneaux (paramètres, historique, téléchargements).
+// la palette, la recherche dans la page, les demandes d'autorisation, le
+// voile de l'aperçu d'un lien et les panneaux (paramètres, historique,
+// téléchargements).
 
 import { join } from 'node:path'
 import { app, session } from 'electron'
@@ -11,6 +12,7 @@ export type InterfacePage =
   | 'palette.html'
   | 'find.html'
   | 'permission.html'
+  | 'preview.html'
   | 'settings.html'
   | 'history.html'
   | 'downloads.html'

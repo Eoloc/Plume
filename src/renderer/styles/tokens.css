@@ -198,6 +198,12 @@
   --permission-prompt-gap: 8px;
   --permission-prompt-shadow-size: 24px;
 
+  /* Aperçu d'un lien : la carte part un peu plus bas et un peu plus petite,
+     puis monte et grandit jusqu'à sa place. Son rayon est --radius-panel
+     (PREVIEW_RADIUS, src/shared/layout.ts). */
+  --preview-enter-offset: 16px;
+  --preview-enter-scale: 0.96;
+
   /* Paramètres */
   --settings-width: 560px;
   --segment-height: 30px;
@@ -228,6 +234,8 @@
      main (BAR_ANIMATION_MS, src/shared/layout.ts). */
   --duration-fast: 120ms;
   --duration-normal: 180ms;
+  /* Apparition de l'aperçu d'un lien, un peu plus ample que celle de la palette. */
+  --duration-preview: 240ms;
   /* Un tour de l'indicateur de chargement. */
   --duration-spin: 800ms;
   /* Courbe des changements d'état (survol, apparition d'un bouton…). */

@@ -1,6 +1,7 @@
 // Preload : seul pont entre le renderer (le cadre de la fenêtre, la barre, la
-// palette, la recherche dans la page, les demandes d'autorisation et les
-// panneaux : paramètres, historique, téléchargements) et le main. Il s'exécute isolé (contextIsolation) et
+// palette, la recherche dans la page, les demandes d'autorisation, le voile
+// de l'aperçu d'un lien et les panneaux : paramètres, historique,
+// téléchargements) et le main. Il s'exécute isolé (contextIsolation) et
 // sandboxé, et n'expose via contextBridge que le strict nécessaire : jamais
 // ipcRenderer lui-même. Il n'est chargé que dans ces interfaces : les pages
 // web n'y ont jamais accès.
@@ -15,6 +16,7 @@ import {
   type PanelRequest,
   type PermissionPromptRequest,
   type PlumeApi,
+  type PreviewRequest,
   type TabsState,
   type WindowState
 } from '../shared/ipc'
@@ -38,6 +40,7 @@ interface MainEvents {
   [IPC_CHANNELS.findRequest]: FindRequest
   [IPC_CHANNELS.permissionsStateChanged]: SitePermissions[]
   [IPC_CHANNELS.permissionPromptRequest]: PermissionPromptRequest
+  [IPC_CHANNELS.previewRequest]: PreviewRequest
 }
 
 // Abonne l'interface à un message du main et renvoie la fonction de désabonnement.
@@ -132,6 +135,15 @@ const api: PlumeApi = {
     onRequest: (listener) => subscribe(IPC_CHANNELS.permissionPromptRequest, listener),
     hidden: (openId) => {
       ipcRenderer.send(IPC_CHANNELS.permissionPromptHidden, openId)
+    }
+  },
+  preview: {
+    onRequest: (listener) => subscribe(IPC_CHANNELS.previewRequest, listener),
+    revealed: (openId) => {
+      ipcRenderer.send(IPC_CHANNELS.previewRevealed, openId)
+    },
+    hidden: (openId) => {
+      ipcRenderer.send(IPC_CHANNELS.previewHidden, openId)
     }
   }
 }

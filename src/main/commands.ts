@@ -48,6 +48,7 @@ import { getPalette, type Palette } from './palette'
 import { getPanels, type Panels } from './panels'
 import { getPermissionPrompt, type PermissionPrompt } from './permission-prompt'
 import { forgetSite, setSitePermission } from './permissions'
+import { getPreview, type Preview } from './preview'
 import { getSettings, updateSettings } from './settings'
 import { matchShortcut } from './shortcuts'
 import { setSpaceColor } from './space-color'
@@ -64,6 +65,7 @@ interface CommandContext {
   panels: Panels
   findBar: FindBar
   permissionPrompt: PermissionPrompt
+  preview: Preview
 }
 
 interface CommandHandler<Arg> {
@@ -188,14 +190,14 @@ function targetBookmark(tabs: TabManager, id: BookmarkId | undefined): BookmarkI
   return url ? (findBookmark(url)?.id ?? null) : null
 }
 
-// Zoome la page de l'onglet actif d'un palier (direction 1 ou -1), ou la
-// remet à 100 % (0). Le zoom est mémorisé pour son site : tous les onglets
-// ouverts sur ce site le prennent, dans toutes les fenêtres (dans une fenêtre
-// privée, seulement dans celle-ci).
+// Zoome la page affichée (celle de l'onglet actif, ou de l'aperçu ouvert)
+// d'un palier (direction 1 ou -1), ou la remet à 100 % (0). Le zoom est
+// mémorisé pour son site : tous les onglets ouverts sur ce site le prennent,
+// dans toutes les fenêtres (dans une fenêtre privée, seulement dans celle-ci).
 function zoomActivePage(tabs: TabManager, direction: 1 | -1 | 0): void {
-  const page = tabs.getActiveTab()?.hasPage ? tabs.getActivePage() : null
-  const zoom = tabs.getTabState()?.zoom
-  if (!page || zoom === undefined) return
+  const page = tabs.getShownPage()
+  if (!page) return
+  const zoom = Math.round(page.getZoomFactor() * 100)
   const next = direction === 0 ? DEFAULT_ZOOM : nextZoom(zoom, direction)
   if (next === zoom || !setSiteZoom(page.getURL(), next, page.session)) return
   for (const window of BrowserWindow.getAllWindows()) getTabManager(window)?.applySiteZoom()
@@ -223,9 +225,14 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       else tabs.create({ url, activate: true, openerId: null })
     }
   },
+  // Sans onglet précisé (Ctrl+W), un aperçu ouvert se ferme avant l'onglet.
   'tab.close': {
     isValidArg: optional(isTabId),
-    run: ({ tabs }, id) => {
+    run: ({ tabs, preview }, id) => {
+      if (id === undefined && preview.isOpen) {
+        preview.close()
+        return
+      }
       const target = id ?? tabs.getActiveTab()?.id
       if (target !== undefined) tabs.close(target)
     }
@@ -273,6 +280,24 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       tabs.create({ url, activate: false, openerId: tabs.getActiveTab()?.id ?? null })
     }
   },
+  'preview.open': {
+    isValidArg: isWebAddress,
+    run: ({ preview }, url) => {
+      preview.open(url)
+    }
+  },
+  'preview.openInTab': {
+    isValidArg: isNothing,
+    run: ({ preview }) => {
+      preview.openInTab()
+    }
+  },
+  'preview.close': {
+    isValidArg: isNothing,
+    run: ({ preview }) => {
+      preview.close()
+    }
+  },
   // Vue partagée : l'onglet à afficher à côté se choisit dans la palette.
   'split.with': {
     isValidArg: isNothing,
@@ -316,44 +341,47 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       openPrivateWindow()
     }
   },
+  // L'adresse saisie s'ouvre dans l'onglet actif : un aperçu ouvert se ferme.
   'navigation.go': {
     isValidArg: isAddress,
-    run: ({ tabs }, input) => {
+    run: ({ tabs, preview }, input) => {
+      preview.close()
       tabs.go(input)
     }
   },
-  // La navigation agit toujours sur la page de l'onglet actif.
+  // La navigation agit sur la page affichée : celle de l'onglet actif, ou
+  // celle de l'aperçu s'il est ouvert.
   'navigation.back': {
     isValidArg: isNothing,
     run: ({ tabs }) => {
-      tabs.getActivePage()?.navigationHistory.goBack()
+      tabs.getShownPage()?.navigationHistory.goBack()
     }
   },
   'navigation.forward': {
     isValidArg: isNothing,
     run: ({ tabs }) => {
-      tabs.getActivePage()?.navigationHistory.goForward()
+      tabs.getShownPage()?.navigationHistory.goForward()
     }
   },
   'navigation.reload': {
     isValidArg: isNothing,
     run: ({ tabs }) => {
-      tabs.getActivePage()?.reload()
+      tabs.getShownPage()?.reload()
     }
   },
   'navigation.stop': {
     isValidArg: isNothing,
     run: ({ tabs }) => {
-      tabs.getActivePage()?.stop()
+      tabs.getShownPage()?.stop()
     }
   },
-  // Le code source s'affiche dans un onglet à part (adresse « view-source: »),
-  // ouvert juste après la page, qu'on retrouve en le fermant.
+  // Le code source de la page affichée s'ouvre dans un onglet à part
+  // (adresse « view-source: »), juste après l'onglet actif, qu'on retrouve en le fermant.
   'page.viewSource': {
     isValidArg: isNothing,
     run: ({ tabs }) => {
       const tab = tabs.getActiveTab()
-      const url = tab?.view.webContents.getURL() ?? ''
+      const url = tabs.getShownPage()?.getURL() ?? ''
       if (tab && isWebUrl(url)) {
         tabs.create({ url: `view-source:${url}`, activate: true, openerId: tab.id })
       }
@@ -364,7 +392,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   'page.inspect': {
     isValidArg: optional(isPoint),
     run: ({ tabs }, point) => {
-      const page = tabs.getActiveTab()?.hasPage ? tabs.getActivePage() : null
+      const page = tabs.getShownPage()
       if (!page) return
       if (point) {
         if (!page.isDevToolsOpened()) page.openDevTools({ mode: 'detach' })
@@ -377,10 +405,13 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     }
   },
   // La recherche agit sur la page de l'onglet actif. La barre ne passe pas
-  // au-dessus de la palette ni des panneaux : ceux-ci se ferment pour la laisser voir.
+  // au-dessus de la palette ni des panneaux : ceux-ci se ferment pour la
+  // laisser voir. Elle ne cherche pas dans un aperçu, qui la recouvrirait :
+  // il faut d'abord l'ouvrir dans un onglet.
   'find.open': {
     isValidArg: isNothing,
-    run: ({ palette, panels, findBar }) => {
+    run: ({ palette, panels, findBar, preview }) => {
+      if (preview.isOpen) return
       palette.requestClose()
       panels.requestClose()
       findBar.open()
@@ -873,9 +904,19 @@ export function runCommand<Id extends CommandId>(
   const panels = getPanels(window)
   const findBar = getFindBar(window)
   const permissionPrompt = getPermissionPrompt(window)
+  const preview = getPreview(window)
   const handler: CommandHandler<CommandArgs[Id]> = HANDLERS[id]
-  if (tabs && palette && bar && panels && findBar && permissionPrompt && handler.isValidArg(arg)) {
-    handler.run({ window, tabs, palette, bar, panels, findBar, permissionPrompt }, arg)
+  if (
+    tabs &&
+    palette &&
+    bar &&
+    panels &&
+    findBar &&
+    permissionPrompt &&
+    preview &&
+    handler.isValidArg(arg)
+  ) {
+    handler.run({ window, tabs, palette, bar, panels, findBar, permissionPrompt, preview }, arg)
   }
 }
 
