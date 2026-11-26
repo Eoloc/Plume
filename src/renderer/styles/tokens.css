@@ -22,6 +22,8 @@
   /* Carte de la page, visible tant qu'aucune page n'est ouverte. */
   --color-surface: #1e1e23;
   --shadow-page: 0 1px 3px rgb(0 0 0 / 35%);
+  /* Vue partagée : contour de la page qui a le clavier. */
+  --color-split-focus: rgb(255 255 255 / 40%);
   /* Adresse de la page, dans la barre */
   --color-field-bg: rgb(255 255 255 / 6%);
   --color-field-bg-hover: rgb(255 255 255 / 9%);
@@ -35,6 +37,8 @@
   --color-close-text: #ffffff;
   /* Onglet actif de la barre */
   --color-tab-active: rgb(255 255 255 / 10%);
+  /* Onglet affiché à côté de l'onglet actif (vue partagée). */
+  --color-tab-beside: rgb(255 255 255 / 5%);
   --shadow-tab-active: none;
   /* Onglet saisi pendant un glisser-déposer */
   --shadow-tab-dragging: 0 2px 8px rgb(0 0 0 / 40%);
@@ -141,6 +145,10 @@
   --separator-length: 16px;
   /* Poignée de redimensionnement : épaisseur du trait affiché au survol. */
   --resize-line-width: 2px;
+  /* Vue partagée : épaisseur du contour de la page qui a le clavier (il doit
+     tenir dans --content-inset) et longueur du trait de la poignée entre les pages. */
+  --split-focus-width: 2px;
+  --split-handle-length: 32px;
 
   /* Onglets */
   --tab-height: 32px;
@@ -237,12 +245,14 @@
     --color-control-pressed: rgb(0 0 0 / 4%);
     --color-surface: #ffffff;
     --shadow-page: 0 1px 3px rgb(0 0 0 / 10%);
+    --color-split-focus: rgb(0 0 0 / 28%);
     --color-field-bg: rgb(0 0 0 / 5%);
     --color-field-bg-hover: rgb(0 0 0 / 7%);
     --color-focus-ring: rgb(0 0 0 / 18%);
     --color-separator: rgb(0 0 0 / 8%);
     --color-resize-handle: rgb(0 0 0 / 16%);
     --color-tab-active: #ffffff;
+    --color-tab-beside: rgb(255 255 255 / 55%);
     --shadow-tab-active: 0 1px 2px rgb(0 0 0 / 8%);
     --shadow-tab-dragging: 0 2px 8px rgb(0 0 0 / 14%);
     --color-favorite-bg: rgb(0 0 0 / 5%);

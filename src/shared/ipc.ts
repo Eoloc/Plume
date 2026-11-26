@@ -5,7 +5,7 @@ import type { Bookmark, BookmarkId } from './bookmarks'
 import type { CommandId, CommandRunArgs, PaletteMenu } from './commands'
 import type { Download } from './downloads'
 import type { HistoryEntry, HistoryList, HistoryListQuery } from './history'
-import type { Bounds, TabPosition } from './layout'
+import type { PageLayout, TabPosition } from './layout'
 import type { PermissionPromptState, SitePermissions } from './permissions'
 import type { Settings } from './settings'
 import type { SpaceColorId } from './space-colors'
@@ -24,7 +24,7 @@ export const IPC_CHANNELS = {
   frameGetState: 'frame:get-state',
   frameStateChanged: 'frame:state-changed',
   frameApplied: 'frame:applied',
-  framePageBounds: 'frame:page-bounds',
+  framePageLayout: 'frame:page-layout',
   settingsGetState: 'settings:get-state',
   settingsStateChanged: 'settings:state-changed',
   panelRequest: 'panel:request',
@@ -121,7 +121,14 @@ export interface TabsState {
   activeTabId: TabId | null
   // Onglets fermés qu'on peut rouvrir, du plus récemment fermé au plus ancien.
   closedTabs: ClosedTabState[]
+  // Vues partagées : chacune affiche deux onglets côte à côte, celui de gauche
+  // puis celui de droite. Un onglet fait partie d'une seule vue partagée au plus.
+  splits: SplitState[]
 }
+
+// Deux onglets affichés côte à côte (vue partagée), de gauche à droite. Ils
+// s'affichent ensemble dès que l'un d'eux devient l'onglet actif.
+export type SplitState = [TabId, TabId]
 
 // État des onglets, exposé au renderer par le preload. Pour les modifier,
 // l'interface passe par les commandes (tab.new, tab.close…).
@@ -137,9 +144,17 @@ export interface TabsApi {
 // « newTab » (Ctrl+T) ouvre l'adresse saisie dans un nouvel onglet. Une liste
 // de choix (PaletteMenu) n'affiche que ses commandes. « bookmarks » n'affiche
 // que les favoris ; « bookmarkTitle » et « bookmarkUrl » partent du nom ou de
-// l'adresse d'un favori, à modifier.
+// l'adresse d'un favori, à modifier. « splitWith » n'affiche que les onglets
+// qu'on peut afficher à côté de l'onglet actif (vue partagée).
 export type PaletteMode =
-  'search' | 'address' | 'newTab' | 'bookmarks' | 'bookmarkTitle' | 'bookmarkUrl' | PaletteMenu
+  | 'search'
+  | 'address'
+  | 'newTab'
+  | 'bookmarks'
+  | 'bookmarkTitle'
+  | 'bookmarkUrl'
+  | 'splitWith'
+  | PaletteMenu
 
 // Demande du main à la palette. Chaque ouverture porte un numéro, que la palette
 // rappelle en se fermant : le main ignore ainsi une fermeture qui arriverait
@@ -191,9 +206,9 @@ export interface FrameApi {
   // prête) : il attend ce signal avant de la faire apparaître, au démarrage et
   // après un changement de position.
   applied: (revision: number) => void
-  // Emplacement de la page web, envoyé à l'interface de la fenêtre pour
-  // qu'elle dessine la carte de la page dessous (y compris pendant les animations).
-  onPageBounds: (listener: (bounds: Bounds) => void) => () => void
+  // Emplacement des pages web, envoyé à l'interface de la fenêtre pour
+  // qu'elle dessine leur carte dessous (y compris pendant les animations).
+  onPageLayout: (listener: (layout: PageLayout) => void) => () => void
 }
 
 // Réglages, exposés par le preload. Pour les modifier, l'interface passe par

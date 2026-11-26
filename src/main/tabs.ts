@@ -18,17 +18,32 @@
 // Dans une fenêtre privée (src/main/private-window.ts), les pages utilisent la
 // session privée de la fenêtre, et rien n'est enregistré : ni historique, ni
 // icône de favori, ni onglet fermé à rouvrir.
+//
+// Vue partagée (comme dans Arc) : deux onglets s'affichent côte à côte, chacun
+// sa part de la place des pages. Ils s'affichent ensemble dès que l'un des
+// deux devient l'onglet actif ; l'onglet actif est celui dont la page a le
+// clavier (un clic dans l'autre page la lui donne). Les vues partagées sont
+// enregistrées avec la session.
 
 import { ipcMain, session, WebContentsView, type BrowserWindow } from 'electron'
 import { APP_NAME } from '../shared/app'
 import {
   IPC_CHANNELS,
   type ClosedTabState,
+  type SplitState,
   type TabId,
   type TabState,
   type TabsState
 } from '../shared/ipc'
-import { CONTENT_RADIUS, type Bounds } from '../shared/layout'
+import {
+  clampSplitRatio,
+  CONTENT_INSET,
+  CONTENT_RADIUS,
+  SPLIT_DEFAULT_RATIO,
+  SPLIT_MIN_WIDTH,
+  type Bounds,
+  type PageLayout
+} from '../shared/layout'
 import { isFaviconUrl, isWebUrl, resolveAddress } from '../shared/address'
 import { DEFAULT_ZOOM } from '../shared/zoom'
 import { recordBookmarkFavicon } from './bookmarks'
@@ -78,6 +93,14 @@ interface ClosedTab {
   favicon: string | null
 }
 
+// Vue partagée : deux onglets affichés côte à côte.
+interface Split {
+  // Onglet de gauche, puis celui de droite.
+  tabIds: SplitState
+  // Part de la largeur donnée à la page de gauche (src/shared/layout.ts).
+  ratio: number
+}
+
 interface CreateTabOptions {
   // Adresse à charger tout de suite ; null pour un onglet vide.
   url: string | null
@@ -108,9 +131,11 @@ export class TabManager {
   private activeTabId: TabId | null = null
   // Onglets fermés, du plus ancien au plus récent.
   private readonly closedTabs: ClosedTab[] = []
+  private readonly splits: Split[] = []
   private isNotifyScheduled = false
   private readonly stateListeners: (() => void)[] = []
-  // Emplacement des pages dans la fenêtre, fixé par la barre.
+  // Emplacement des pages dans la fenêtre, fixé par la barre. Les deux pages
+  // d'une vue partagée se le partagent.
   private pageBounds: Bounds = { x: 0, y: 0, width: 0, height: 0 }
   private readonly pageBoundsListeners: ((bounds: Bounds) => void)[] = []
   private pageFocusTarget: PageFocusTarget | null = null
@@ -127,6 +152,10 @@ export class TabManager {
 
     // Interface de la fenêtre (barre de titre, onglets…).
     onWebContents(window.webContents)
+    // Elle dessine la carte des pages dès son chargement.
+    window.webContents.on('did-finish-load', () => {
+      this.sendPageLayout()
+    })
 
     // Les pages ne sont pas détruites avec la fenêtre : on les ferme explicitement.
     window.on('closed', () => {
@@ -135,20 +164,21 @@ export class TabManager {
     })
   }
 
-  // Place les pages. Pendant une animation de la barre (isFinal faux), seule
-  // la page affichée suit, image par image : redimensionner aussi les pages
-  // masquées ralentirait l'animation. Elles sont replacées à la dernière image.
+  // Place les pages. Pendant une animation de la barre (isFinal faux), seules
+  // les pages affichées suivent, image par image : redimensionner aussi les
+  // pages masquées ralentirait l'animation. Elles sont replacées à la dernière image.
   setPageBounds(bounds: Bounds, isFinal: boolean): void {
     this.pageBounds = bounds
-    const active = this.getActiveTab()
+    const shown = this.shownTabs()
     for (const tab of this.tabs) {
-      if (isFinal || tab === active) tab.view.setBounds(bounds)
+      if (isFinal || shown.includes(tab)) tab.view.setBounds(this.boundsOf(tab))
     }
-    for (const listener of this.pageBoundsListeners) listener(bounds)
+    this.notifyLayout()
   }
 
-  // Appelée à chaque déplacement des pages, image par image pendant une
-  // animation de la barre : de quoi y garder accrochée une interface flottante.
+  // Appelée à chaque déplacement de la page de l'onglet actif, image par image
+  // pendant une animation de la barre : de quoi y garder accrochée une
+  // interface flottante. En vue partagée, c'est la part de l'onglet actif.
   onPageBoundsChange(listener: (bounds: Bounds) => void): void {
     this.pageBoundsListeners.push(listener)
   }
@@ -161,7 +191,18 @@ export class TabManager {
     return {
       tabs: this.tabs.map(getTabState),
       activeTabId: this.activeTabId,
-      closedTabs: this.closedTabs.map(getClosedTabState).reverse()
+      closedTabs: this.closedTabs.map(getClosedTabState).reverse(),
+      splits: this.splits.map(({ tabIds: [left, right] }) => [left, right])
+    }
+  }
+
+  // Emplacement des pages affichées, pour la carte que le cadre dessine dessous.
+  getPageLayout(): PageLayout {
+    const shown = this.shownTabs()
+    if (shown.length < 2) return { pages: [this.pageBounds], activeIndex: null }
+    return {
+      pages: shown.map((tab) => this.boundsOf(tab)),
+      activeIndex: shown.findIndex((tab) => tab.id === this.activeTabId)
     }
   }
 
@@ -173,16 +214,19 @@ export class TabManager {
 
   // Onglets à enregistrer pour les rouvrir au prochain démarrage.
   getSession(): SavedSession {
+    const indexOf = (id: TabId | null): number => this.tabs.findIndex((tab) => tab.id === id)
     return {
       tabs: this.tabs.map((tab) => ({
         history: getHistory(tab),
         favicon: tab.favicon,
         pinnedUrl: tab.pinnedUrl
       })),
-      activeIndex: Math.max(
-        0,
-        this.tabs.findIndex((tab) => tab.id === this.activeTabId)
-      )
+      activeIndex: Math.max(0, indexOf(this.activeTabId)),
+      // Chaque vue partagée désigne ses onglets par leur position dans la liste.
+      splits: this.splits.map(({ tabIds: [left, right], ratio }) => ({
+        tabs: [indexOf(left), indexOf(right)],
+        ratio
+      }))
     }
   }
 
@@ -201,6 +245,18 @@ export class TabManager {
     })
     // Les épinglés passent en tête, dans leur ordre (le tri garde l'ordre des égaux).
     this.tabs.sort((a, b) => Number(isPinned(b)) - Number(isPinned(a)))
+    // Les vues partagées désignent leurs onglets par leur position dans la session.
+    for (const {
+      tabs: [left, right],
+      ratio
+    } of session.splits) {
+      const leftTab = restored[left]
+      const rightTab = restored[right]
+      if (leftTab?.hasPage && rightTab?.hasPage) {
+        this.splits.push({ tabIds: [leftTab.id, rightTab.id], ratio })
+      }
+    }
+    // L'onglet actif s'affiche, avec l'autre onglet de sa vue partagée s'il en a une.
     const active = restored[session.activeIndex] ?? restored[0]
     if (active) this.activate(active.id)
   }
@@ -278,15 +334,25 @@ export class TabManager {
     }
     if (remember) this.rememberClosed(tab, index - this.pinnedCount())
 
+    // Un onglet fermé quitte sa vue partagée : l'autre onglet reprend toute la place.
+    const shownBefore = this.shownTabs()
+    const split = this.splitOf(tab.id)
+    if (split) this.splits.splice(this.splits.indexOf(split), 1)
+    const partnerId = split?.tabIds.find((id) => id !== tab.id)
+
     if (tab.id === this.activeTabId) {
-      // On revient à l'onglet d'origine s'il existe encore, sinon à l'onglet
-      // qui prend la place de celui qu'on ferme, sinon au précédent.
+      // On revient à l'autre onglet de la vue partagée, sinon à l'onglet
+      // d'origine s'il existe encore, sinon à l'onglet qui prend la place de
+      // celui qu'on ferme, sinon au précédent.
       const next =
+        this.tabs.find((other) => other.id === partnerId) ??
         this.tabs.find((other) => other.id === tab.openerId) ??
         this.tabs[index + 1] ??
         this.tabs[index - 1]
       this.activeTabId = null
       if (next) this.activate(next.id)
+    } else if (split) {
+      this.show(shownBefore)
     }
 
     this.tabs.splice(index, 1)
@@ -297,22 +363,53 @@ export class TabManager {
   }
 
   activate(id: TabId): void {
-    const tab = this.tabs.find((other) => other.id === id)
-    if (!tab) return
-    const previous = this.getActiveTab()
-    this.activeTabId = tab.id
-    this.loadPendingHistory(tab)
+    this.select(id, true)
+  }
 
-    // La nouvelle page est affichée avant de masquer l'ancienne : aucune image
-    // intermédiaire vide entre les deux. Elle prend d'abord l'emplacement
-    // actuel, qui a pu changer pendant une animation de la barre.
-    tab.view.setBounds(this.pageBounds)
-    tab.view.setVisible(tab.hasPage)
-    if (previous && previous !== tab) previous.view.setVisible(false)
-
-    this.focusActive()
-    this.updateWindowTitle()
+  // Affiche l'onglet à droite de l'onglet actif, dans une vue partagée. Les
+  // deux onglets doivent afficher une page et ne faire partie d'aucune autre
+  // vue partagée. L'onglet actif garde le clavier.
+  openSplit(id: TabId): void {
+    const active = this.getActiveTab()
+    const other = this.tabs.find((tab) => tab.id === id)
+    if (!active || !other || other === active) return
+    if (!this.canSplit(active) || !this.canSplit(other)) return
+    const shownBefore = this.shownTabs()
+    this.splits.push({ tabIds: [active.id, other.id], ratio: SPLIT_DEFAULT_RATIO })
+    this.show(shownBefore)
     this.scheduleNotify()
+  }
+
+  // Quitte la vue partagée de l'onglet actif : il reprend toute la place,
+  // l'autre onglet reste ouvert.
+  closeSplit(): void {
+    const split = this.activeSplit()
+    if (!split) return
+    const shownBefore = this.shownTabs()
+    this.splits.splice(this.splits.indexOf(split), 1)
+    this.show(shownBefore)
+    this.scheduleNotify()
+  }
+
+  // Donne le clavier à la page de gauche (0) ou de droite (1) de la vue
+  // partagée affichée.
+  focusSplitSide(side: 0 | 1): void {
+    const id = this.activeSplit()?.tabIds[side]
+    if (id !== undefined) this.activate(id)
+  }
+
+  // Nouvelle part de la page de gauche de la vue partagée affichée, en tirant
+  // l'écart entre les deux pages : seules ces deux pages bougent.
+  resizeSplit(ratio: number): void {
+    const split = this.activeSplit()
+    if (!split) return
+    const clamped = clampSplitRatio(ratio)
+    if (clamped === split.ratio) return
+    split.ratio = clamped
+    for (const tab of this.shownTabs()) tab.view.setBounds(this.boundsOf(tab))
+    this.notifyLayout()
+    // L'état envoyé aux interfaces ne change pas ; la session, si.
+    for (const listener of this.stateListeners) listener()
   }
 
   // Un lien vers un fichier ouvert dans un nouvel onglet (ou une adresse de
@@ -454,10 +551,96 @@ export class TabManager {
     this.getActiveTab()?.view.webContents.focus()
   }
 
+  // Rend un onglet actif. focus : faux quand sa page vient de prendre le
+  // clavier elle-même (clic dans l'autre page d'une vue partagée).
+  private select(id: TabId, focus: boolean): void {
+    const tab = this.tabs.find((other) => other.id === id)
+    if (!tab) return
+    const shownBefore = this.shownTabs()
+    this.activeTabId = tab.id
+    this.show(shownBefore)
+    if (focus) this.focusActive()
+    this.updateWindowTitle()
+    this.scheduleNotify()
+  }
+
+  // Affiche les pages à montrer maintenant, puis masque celles affichées
+  // jusque-là (before) qui ne le sont plus : aucune image intermédiaire vide
+  // entre les deux. Chaque page prend d'abord son emplacement actuel, qui a pu
+  // changer pendant une animation de la barre ou dans une vue partagée.
+  private show(before: readonly Tab[]): void {
+    const shown = this.shownTabs()
+    for (const tab of shown) {
+      this.loadPendingHistory(tab)
+      tab.view.setBounds(this.boundsOf(tab))
+      tab.view.setVisible(tab.hasPage)
+    }
+    for (const tab of before) {
+      if (!shown.includes(tab)) tab.view.setVisible(false)
+    }
+    this.notifyLayout()
+  }
+
+  // Onglets affichés : l'onglet actif et, s'il fait partie d'une vue
+  // partagée, l'autre onglet de celle-ci, de gauche à droite.
+  private shownTabs(): Tab[] {
+    const active = this.getActiveTab()
+    if (!active) return []
+    const split = this.splitOf(active.id)
+    if (!split) return [active]
+    return this.tabs
+      .filter((tab) => split.tabIds.includes(tab.id))
+      .sort((a, b) => split.tabIds.indexOf(a.id) - split.tabIds.indexOf(b.id))
+  }
+
+  private splitOf(id: TabId): Split | undefined {
+    return this.splits.find((split) => split.tabIds.includes(id))
+  }
+
+  private activeSplit(): Split | undefined {
+    return this.activeTabId === null ? undefined : this.splitOf(this.activeTabId)
+  }
+
+  // Seul un onglet qui affiche une page, hors de toute vue partagée, peut
+  // entrer dans une vue partagée.
+  private canSplit(tab: Tab): boolean {
+    return tab.hasPage && !this.splitOf(tab.id)
+  }
+
+  // Emplacement de la page d'un onglet : toute la place, ou sa part de la vue
+  // partagée. L'écart entre les deux pages est celui du cadre autour d'elles.
+  private boundsOf(tab: Tab): Bounds {
+    const split = this.splitOf(tab.id)
+    if (!split) return this.pageBounds
+    const { x, y, width, height } = this.pageBounds
+    const available = Math.max(0, width - CONTENT_INSET)
+    // Chaque page garde au moins SPLIT_MIN_WIDTH pixels, si la fenêtre le permet.
+    const min = Math.min(SPLIT_MIN_WIDTH, available / 2)
+    const left = Math.round(Math.min(available - min, Math.max(min, available * split.ratio)))
+    return split.tabIds[0] === tab.id
+      ? { x, y, width: left, height }
+      : { x: x + left + CONTENT_INSET, y, width: available - left, height }
+  }
+
+  // Les pages affichées ont bougé, ou l'onglet actif a changé : les
+  // interfaces flottantes suivent la page de l'onglet actif, et le cadre
+  // redessine la carte des pages.
+  private notifyLayout(): void {
+    const active = this.getActiveTab()
+    const bounds = active ? this.boundsOf(active) : this.pageBounds
+    for (const listener of this.pageBoundsListeners) listener(bounds)
+    this.sendPageLayout()
+  }
+
+  private sendPageLayout(): void {
+    if (this.window.isDestroyed()) return
+    this.window.webContents.send(IPC_CHANNELS.framePageLayout, this.getPageLayout())
+  }
+
   private load(tab: Tab, url: string): void {
     tab.hasPage = true
     tab.pendingHistory = null
-    if (tab.id === this.activeTabId) tab.view.setVisible(true)
+    if (this.shownTabs().includes(tab)) tab.view.setVisible(true)
     // Un échec (site injoignable, navigation annulée…) rejette la promesse ;
     // la page reste alors sur l'erreur, sans faire planter le main.
     tab.view.webContents.loadURL(url).catch(() => undefined)
@@ -482,6 +665,14 @@ export class TabManager {
       this.scheduleNotify()
     }
     webContents.on('did-start-loading', onChange)
+
+    // Un clic dans l'autre page d'une vue partagée lui donne le clavier : son
+    // onglet devient l'onglet actif, sans lui reprendre le clavier. On suit le
+    // clic et non le focus, qu'une page peut recevoir en se chargeant.
+    webContents.on('before-mouse-event', (_event, mouse) => {
+      if (mouse.type !== 'mouseDown' || tab.id === this.activeTabId) return
+      if (this.shownTabs().includes(tab)) this.select(tab.id, false)
+    })
 
     // Historique : chaque page visitée, puis son titre et son icône une fois
     // connus. Recharger la page ou passer d'une ancre à l'autre (#section)

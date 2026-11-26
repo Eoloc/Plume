@@ -16,7 +16,7 @@ import type { Download } from '../shared/downloads'
 import type { HistoryEntry } from '../shared/history'
 import type { FrameState, PaletteMode, PaletteRequest, TabsState } from '../shared/ipc'
 import type { Settings } from '../shared/settings'
-import { buildResults, suggestsPages, type PaletteResult } from './palette-results'
+import { buildResults, splitCandidates, suggestsPages, type PaletteResult } from './palette-results'
 
 const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   search: 'Rechercher, saisir une adresse ou une commande',
@@ -29,11 +29,15 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   historyClear: "Effacer l'historique : choisir la période",
   bookmarks: 'Favoris',
   bookmarkTitle: 'Nom du favori (vide : nom du site)',
-  bookmarkUrl: 'Adresse du favori'
+  bookmarkUrl: 'Adresse du favori',
+  splitWith: 'Diviser la vue avec…'
 }
 
 // « Afficher les favoris » sans aucun favori : la palette dit comment en ajouter.
 const NO_BOOKMARKS_PLACEHOLDER = 'Aucun favori : Ctrl+D ajoute la page affichée'
+
+// « Diviser la vue avec… » sans autre onglet à afficher à côté.
+const NO_SPLIT_TABS_PLACEHOLDER = 'Aucun autre onglet à afficher à côté'
 
 // Titre avec les lettres trouvées surlignées. Le titre d'un onglet vient de la
 // page web : il n'est jamais interprété comme du HTML (textContent seulement).
@@ -129,7 +133,7 @@ function setupPalette(): void {
   const list = document.querySelector<HTMLElement>('.palette__results')
   if (!root || !panel || !input || !list) throw new Error('Éléments de la palette introuvables')
 
-  let tabsState: TabsState = { tabs: [], activeTabId: null, closedTabs: [] }
+  let tabsState: TabsState = { tabs: [], activeTabId: null, closedTabs: [], splits: [] }
   let frameState: FrameState | null = null
   let settingsState: Settings | null = null
   let mode: PaletteMode = 'search'
@@ -219,7 +223,9 @@ function setupPalette(): void {
     input.placeholder =
       mode === 'bookmarks' && bookmarksState.length === 0
         ? NO_BOOKMARKS_PLACEHOLDER
-        : PLACEHOLDERS[mode]
+        : mode === 'splitWith' && splitCandidates(tabsState).length === 0
+          ? NO_SPLIT_TABS_PLACEHOLDER
+          : PLACEHOLDERS[mode]
     // L'adresse de la page (Ctrl+L) n'est qu'un point de départ : la liste
     // s'affiche sans attendre l'historique, qui ne sert qu'une fois le texte modifié.
     historyRequest++
@@ -268,8 +274,10 @@ function setupPalette(): void {
       case 'command':
         commands.run(action.id)
         break
+      // « Diviser la vue avec… » : l'onglet choisi s'affiche à côté de l'onglet actif.
       case 'tab':
-        commands.run('tab.activate', action.tabId)
+        if (mode === 'splitWith') commands.run('split.open', action.tabId)
+        else commands.run('tab.activate', action.tabId)
         break
       // Un onglet fermé revient toujours dans un onglet à lui.
       case 'closedTab':
