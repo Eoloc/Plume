@@ -6,10 +6,12 @@
 // la page web, et prépare les bandes le long des bords (déplacement de la
 // fenêtre, bord qui fait ressortir la barre masquée). En vue partagée, il
 // entoure la page qui a le clavier d'un contour, et l'écart entre les deux
-// pages devient une poignée : la tirer change la part de chacune.
+// pages devient une poignée : la tirer change la part de chacune. Au
+// changement d'espace, la teinte du cadre passe en fondu à celle du nouvel espace.
 
 import type { FrameState } from '../shared/ipc'
 import { SPLIT_DEFAULT_RATIO, type Bounds, type PageLayout } from '../shared/layout'
+import { PRIVATE_FRAME_COLOR, SPACE_COLORS } from '../shared/space-colors'
 import { labelButton } from './commands'
 
 function px(value: number): string {
@@ -30,7 +32,8 @@ function setupFrame(): void {
   const handle = document.querySelector<HTMLElement>('.split-handle')
   const drag = document.querySelector<HTMLElement>('.frame__drag')
   const edge = document.querySelector<HTMLElement>('.frame__edge')
-  if (pages.length !== 2 || !handle || !drag || !edge) {
+  const tint = document.querySelector<HTMLElement>('.frame__tint')
+  if (pages.length !== 2 || !handle || !drag || !edge || !tint) {
     throw new Error('Éléments du cadre introuvables')
   }
   labelButton(handle, 'split.resize')
@@ -110,7 +113,30 @@ function setupFrame(): void {
     commands.run('split.resize', SPLIT_DEFAULT_RATIO)
   })
 
-  const render = ({ bar }: FrameState): void => {
+  // Teinte du cadre : la nouvelle couleur prend place dessous, et une copie
+  // de l'ancienne s'efface par-dessus (seule l'opacité est animée). La toute
+  // première teinte apparaît sans fondu : c'est celle du fond de la fenêtre.
+  let tintColor: string | null = null
+  const paintTint = ({ isPrivate, spaceColor }: FrameState): void => {
+    const color = isPrivate ? PRIVATE_FRAME_COLOR : SPACE_COLORS[spaceColor]
+    const key = `${color.light} ${color.dark}`
+    if (key === tintColor) return
+    if (tintColor !== null) {
+      const previous = tint.cloneNode() as HTMLElement
+      previous.classList.add('is-fading')
+      previous.addEventListener('animationend', () => {
+        previous.remove()
+      })
+      tint.after(previous)
+    }
+    tintColor = key
+    tint.style.setProperty('--tint-light', color.light)
+    tint.style.setProperty('--tint-dark', color.dark)
+  }
+
+  const render = (state: FrameState): void => {
+    const { bar } = state
+    paintTint(state)
     // Barre en haut : c'est elle qui sert à déplacer la fenêtre, et le bord du
     // haut fait ressortir la barre masquée.
     drag.hidden = bar.position === 'top'

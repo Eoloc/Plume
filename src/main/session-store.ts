@@ -1,5 +1,6 @@
-// Restauration de session : les onglets ouverts (avec leur historique de
-// navigation), leur ordre, l'onglet actif et les vues partagées sont enregistrés dans le fichier
+// Restauration de session : les onglets ouverts de chaque espace (avec leur
+// historique de navigation), leur ordre, l'onglet actif, les vues partagées
+// et l'espace affiché sont enregistrés dans le fichier
 // session.json du dossier de données de Plume (%APPDATA%\plume sous Windows),
 // puis rouverts au démarrage suivant, si le réglage « Restaurer la session »
 // est activé (src/main/index.ts). Les onglets épinglés, eux, sont toujours
@@ -14,10 +15,14 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isFaviconUrl, isWebUrl } from '../shared/address'
 import { clampSplitRatio } from '../shared/layout'
+import type { SpaceId } from '../shared/spaces'
+import { getSpace, getSpaces, isSpaceId } from './spaces'
 import type { TabManager } from './tabs'
 
-// Version du format du fichier : un fichier d'un autre format est ignoré.
-const SESSION_VERSION = 1
+// Version du format du fichier. La version 1, d'avant les espaces, n'avait
+// que les onglets d'une fenêtre : ils reviennent dans le premier espace. Un
+// fichier d'un autre format est ignoré.
+const SESSION_VERSION = 2
 // Délai entre un changement et son enregistrement. Une page déclenche souvent
 // plusieurs changements d'affilée (navigation, titre, icône) : ils sont
 // enregistrés en une seule écriture.
@@ -56,7 +61,8 @@ export interface SavedSplit {
   ratio: number
 }
 
-export interface SavedSession {
+// Onglets d'un espace.
+export interface SavedTabs {
   // Onglets dans l'ordre d'affichage.
   tabs: SavedTab[]
   // Position de l'onglet actif dans la liste.
@@ -64,12 +70,22 @@ export interface SavedSession {
   splits: SavedSplit[]
 }
 
+export interface SavedSpaceTabs extends SavedTabs {
+  spaceId: SpaceId
+}
+
+export interface SavedSession {
+  // Onglets de chaque espace qui en a.
+  spaces: SavedSpaceTabs[]
+  // Espace affiché dans la fenêtre.
+  activeSpaceId: SpaceId
+}
+
 function sessionPath(): string {
   return join(app.getPath('userData'), 'session.json')
 }
 
-// Lit la session enregistrée ; null s'il n'y en a pas, si elle n'a aucun
-// onglet ou si le fichier est illisible.
+// Lit la session enregistrée ; null s'il n'y en a pas ou si le fichier est illisible.
 export function loadSession(): SavedSession | null {
   try {
     return parseSession(JSON.parse(readFileSync(sessionPath(), 'utf8')))
@@ -78,17 +94,20 @@ export function loadSession(): SavedSession | null {
   }
 }
 
-// Ne garde d'une session que ses onglets épinglés, chacun sur sa page
-// d'origine (titre et icône enregistrés en attendant qu'elle se charge), sans
-// vue partagée ; null s'il n'y en a pas.
-export function pinnedTabsOnly(session: SavedSession): SavedSession | null {
-  const tabs = session.tabs.flatMap(({ history, favicon, pinnedUrl, lastActiveAt }) => {
-    if (pinnedUrl === null) return []
-    const title = history?.entries.find(({ url }) => url === pinnedUrl)?.title ?? ''
-    const pinnedHistory = { entries: [{ url: pinnedUrl, title }], index: 0 }
-    return [{ history: pinnedHistory, favicon, pinnedUrl, lastActiveAt }]
+// Ne garde d'une session que les onglets épinglés de chaque espace, chacun
+// sur sa page d'origine (titre et icône enregistrés en attendant qu'elle se
+// charge), sans vue partagée. L'espace affiché reste le même.
+export function pinnedTabsOnly(session: SavedSession): SavedSession {
+  const spaces = session.spaces.flatMap(({ spaceId, tabs }) => {
+    const pinned = tabs.flatMap(({ history, favicon, pinnedUrl, lastActiveAt }) => {
+      if (pinnedUrl === null) return []
+      const title = history?.entries.find(({ url }) => url === pinnedUrl)?.title ?? ''
+      const pinnedHistory = { entries: [{ url: pinnedUrl, title }], index: 0 }
+      return [{ history: pinnedHistory, favicon, pinnedUrl, lastActiveAt }]
+    })
+    return pinned.length > 0 ? [{ spaceId, tabs: pinned, activeIndex: 0, splits: [] }] : []
   })
-  return tabs.length > 0 ? { tabs, activeIndex: 0, splits: [] } : null
+  return { spaces, activeSpaceId: session.activeSpaceId }
 }
 
 // Enregistre la session des onglets d'une fenêtre à chaque changement.
@@ -133,9 +152,40 @@ function writeSession(content: string): void {
 }
 
 // Le fichier vient du disque : on vérifie chaque valeur avant de s'en servir.
-// Un onglet invalide est ignoré, les autres sont rouverts.
+// Les onglets d'un espace qui n'existe plus sont ignorés ; l'espace affiché,
+// s'il n'existe plus, est remplacé par le premier.
 function parseSession(data: unknown): SavedSession | null {
-  if (!isRecord(data) || data['version'] !== SESSION_VERSION) return null
+  if (!isRecord(data)) return null
+  const firstSpaceId = getSpaces()[0]?.id ?? 1
+  if (data['version'] === 1) {
+    const tabs = parseTabs(data)
+    return {
+      spaces: tabs ? [{ spaceId: firstSpaceId, ...tabs }] : [],
+      activeSpaceId: firstSpaceId
+    }
+  }
+  if (data['version'] !== SESSION_VERSION || !Array.isArray(data['spaces'])) return null
+  const ids = new Set<SpaceId>()
+  const spaces = data['spaces'].flatMap((saved: unknown) => {
+    if (!isRecord(saved)) return []
+    const { spaceId } = saved
+    if (!isSpaceId(spaceId) || ids.has(spaceId) || !getSpace(spaceId)) return []
+    const tabs = parseTabs(saved)
+    if (!tabs) return []
+    ids.add(spaceId)
+    return [{ spaceId, ...tabs }]
+  })
+  const { activeSpaceId } = data
+  return {
+    spaces,
+    activeSpaceId:
+      isSpaceId(activeSpaceId) && getSpace(activeSpaceId) ? activeSpaceId : firstSpaceId
+  }
+}
+
+// Onglets d'un espace ; null s'il n'a aucun onglet valide. Un onglet invalide
+// est ignoré, les autres sont rouverts.
+function parseTabs(data: Record<string, unknown>): SavedTabs | null {
   const { tabs, activeIndex } = data
   if (!Array.isArray(tabs) || !isIndex(activeIndex)) return null
   const parsedTabs = tabs.map(parseTab)
