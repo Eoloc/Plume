@@ -40,6 +40,18 @@ export interface CommandArgs {
   // Lien à ouvrir dans un nouvel onglet en arrière-plan, juste après l'onglet
   // actif, comme un Ctrl+clic (menu du clic droit).
   'tab.openLink': string
+  // Ouvre la palette sur les onglets à afficher à côté de l'onglet actif.
+  'split.with': undefined
+  // Onglet à afficher à droite de l'onglet actif (vue partagée).
+  'split.open': TabId
+  // Quitte la vue partagée de l'onglet actif : il reprend toute la place.
+  'split.close': undefined
+  // Donne le clavier à la page de gauche ou de droite de la vue partagée.
+  'split.focusLeft': undefined
+  'split.focusRight': undefined
+  // Nouvelle part de la page de gauche, entre 0 et 1 (en tirant l'écart
+  // entre les deux pages) ; le main la ramène entre ses limites.
+  'split.resize': number
   // Ouvre une fenêtre privée : rien n'y est enregistré, et ses cookies, son
   // cache et le stockage des sites sont effacés à sa fermeture.
   'window.newPrivate': undefined
@@ -269,6 +281,47 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'tab.openLink': {
     label: 'Ouvrir le lien dans un nouvel onglet',
     keywords: ['lien', 'arrière-plan', 'tab'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  // Vue partagée, comme dans Arc : deux onglets côte à côte dans la fenêtre.
+  'split.with': {
+    label: 'Diviser la vue avec…',
+    keywords: [
+      'vue partagée',
+      'split',
+      'côte à côte',
+      'écran partagé',
+      'deux onglets',
+      'panneau',
+      'tab'
+    ],
+    shortcuts: []
+  },
+  'split.open': {
+    label: "Diviser la vue avec l'onglet",
+    keywords: ['vue partagée', 'split', 'tab'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'split.close': {
+    label: 'Quitter la vue partagée',
+    keywords: ['fermer', 'split', 'côte à côte', 'écran partagé', 'panneau', 'tab'],
+    shortcuts: []
+  },
+  'split.focusLeft': {
+    label: 'Panneau de gauche',
+    keywords: ['vue partagée', 'split', 'aller', 'changer', 'basculer', 'page'],
+    shortcuts: ['Ctrl+Alt+ArrowLeft']
+  },
+  'split.focusRight': {
+    label: 'Panneau de droite',
+    keywords: ['vue partagée', 'split', 'aller', 'changer', 'basculer', 'page'],
+    shortcuts: ['Ctrl+Alt+ArrowRight']
+  },
+  'split.resize': {
+    label: 'Redimensionner la vue partagée',
+    keywords: ['largeur', 'taille', 'séparateur'],
     shortcuts: [],
     hiddenInPalette: true
   },

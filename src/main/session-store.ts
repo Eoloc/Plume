@@ -1,5 +1,5 @@
 // Restauration de session : les onglets ouverts (avec leur historique de
-// navigation), leur ordre et l'onglet actif sont enregistrés dans le fichier
+// navigation), leur ordre, l'onglet actif et les vues partagées sont enregistrés dans le fichier
 // session.json du dossier de données de Plume (%APPDATA%\plume sous Windows),
 // puis rouverts au démarrage suivant, si le réglage « Restaurer la session »
 // est activé (src/main/index.ts). Les onglets épinglés, eux, sont toujours
@@ -13,6 +13,7 @@ import { app, type BrowserWindow } from 'electron'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isFaviconUrl, isWebUrl } from '../shared/address'
+import { clampSplitRatio } from '../shared/layout'
 import type { TabManager } from './tabs'
 
 // Version du format du fichier : un fichier d'un autre format est ignoré.
@@ -45,11 +46,19 @@ export interface SavedTab {
   pinnedUrl: string | null
 }
 
+// Vue partagée : la position de ses deux onglets dans la liste (gauche, puis
+// droite) et la part de la largeur donnée à celui de gauche.
+export interface SavedSplit {
+  tabs: [number, number]
+  ratio: number
+}
+
 export interface SavedSession {
   // Onglets dans l'ordre d'affichage.
   tabs: SavedTab[]
   // Position de l'onglet actif dans la liste.
   activeIndex: number
+  splits: SavedSplit[]
 }
 
 function sessionPath(): string {
@@ -67,15 +76,15 @@ export function loadSession(): SavedSession | null {
 }
 
 // Ne garde d'une session que ses onglets épinglés, chacun sur sa page
-// d'origine (titre et icône enregistrés en attendant qu'elle se charge) ;
-// null s'il n'y en a pas.
+// d'origine (titre et icône enregistrés en attendant qu'elle se charge), sans
+// vue partagée ; null s'il n'y en a pas.
 export function pinnedTabsOnly(session: SavedSession): SavedSession | null {
   const tabs = session.tabs.flatMap(({ history, favicon, pinnedUrl }) => {
     if (pinnedUrl === null) return []
     const title = history?.entries.find(({ url }) => url === pinnedUrl)?.title ?? ''
     return [{ history: { entries: [{ url: pinnedUrl, title }], index: 0 }, favicon, pinnedUrl }]
   })
-  return tabs.length > 0 ? { tabs, activeIndex: 0 } : null
+  return tabs.length > 0 ? { tabs, activeIndex: 0, splits: [] } : null
 }
 
 // Enregistre la session des onglets d'une fenêtre à chaque changement.
@@ -125,9 +134,47 @@ function parseSession(data: unknown): SavedSession | null {
   if (!isRecord(data) || data['version'] !== SESSION_VERSION) return null
   const { tabs, activeIndex } = data
   if (!Array.isArray(tabs) || !isIndex(activeIndex)) return null
-  const savedTabs = tabs.map(parseTab).filter((tab) => tab !== null)
+  const parsedTabs = tabs.map(parseTab)
+  const savedTabs = parsedTabs.filter((tab) => tab !== null)
   if (savedTabs.length === 0) return null
-  return { tabs: savedTabs, activeIndex: Math.min(activeIndex, savedTabs.length - 1) }
+  // Position de chaque onglet du fichier dans la liste gardée ; null pour un
+  // onglet ignoré.
+  let kept = 0
+  const positions = parsedTabs.map((tab) => (tab === null ? null : kept++))
+  return {
+    tabs: savedTabs,
+    activeIndex: Math.min(activeIndex, savedTabs.length - 1),
+    splits: parseSplits(data['splits'], positions, savedTabs)
+  }
+}
+
+// splits est absent des sessions enregistrées avant la vue partagée. Une vue
+// partagée est ignorée si l'un de ses onglets l'est, est vide ou fait déjà
+// partie d'une autre vue partagée.
+function parseSplits(
+  data: unknown,
+  positions: readonly (number | null)[],
+  tabs: readonly SavedTab[]
+): SavedSplit[] {
+  if (!Array.isArray(data)) return []
+  const used = new Set<number>()
+  // Position dans la liste gardée d'un onglet qui affiche une page, sinon null.
+  const position = (index: unknown): number | null => {
+    const kept = isIndex(index) ? (positions[index] ?? null) : null
+    return kept !== null && tabs[kept]?.history && !used.has(kept) ? kept : null
+  }
+  return data.flatMap((split: unknown) => {
+    if (!isRecord(split)) return []
+    const { tabs: pair, ratio } = split
+    if (!Array.isArray(pair) || pair.length !== 2) return []
+    if (typeof ratio !== 'number' || !Number.isFinite(ratio)) return []
+    const left = position(pair[0])
+    const right = position(pair[1])
+    if (left === null || right === null || left === right) return []
+    used.add(left)
+    used.add(right)
+    return [{ tabs: [left, right], ratio: clampSplitRatio(ratio) }]
+  })
 }
 
 // pinnedUrl est absent des sessions enregistrées avant les onglets épinglés :

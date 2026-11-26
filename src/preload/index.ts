@@ -6,7 +6,7 @@
 // web n'y ont jamais accès.
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { Bounds } from '../shared/layout'
+import type { PageLayout } from '../shared/layout'
 import {
   IPC_CHANNELS,
   type FindRequest,
@@ -30,7 +30,7 @@ interface MainEvents {
   [IPC_CHANNELS.tabsStateChanged]: TabsState
   [IPC_CHANNELS.paletteRequest]: PaletteRequest
   [IPC_CHANNELS.frameStateChanged]: FrameState
-  [IPC_CHANNELS.framePageBounds]: Bounds
+  [IPC_CHANNELS.framePageLayout]: PageLayout
   [IPC_CHANNELS.settingsStateChanged]: Settings
   [IPC_CHANNELS.panelRequest]: PanelRequest
   [IPC_CHANNELS.bookmarksStateChanged]: Bookmark[]
@@ -91,7 +91,7 @@ const api: PlumeApi = {
     applied: (revision) => {
       ipcRenderer.send(IPC_CHANNELS.frameApplied, revision)
     },
-    onPageBounds: (listener) => subscribe(IPC_CHANNELS.framePageBounds, listener)
+    onPageLayout: (listener) => subscribe(IPC_CHANNELS.framePageLayout, listener)
   },
   settings: {
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.settingsGetState) as Promise<Settings>,

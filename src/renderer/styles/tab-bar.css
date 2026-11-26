@@ -159,6 +159,11 @@
   box-shadow: var(--shadow-tab-active);
 }
 
+/* Vue partagée : l'onglet affiché à côté de l'onglet actif est légèrement marqué. */
+.tab.is-beside {
+  background: var(--color-tab-beside);
+}
+
 /* Glisser-déposer : l'onglet saisi suit la souris sans délai, au-dessus des
    autres, légèrement soulevé. */
 .tab.is-dragging {

@@ -26,6 +26,55 @@ html:root {
   visibility: hidden;
 }
 
+/* Vue partagée : un contour entoure la page qui a le clavier. Il est dessiné
+   dans l'écart autour de la carte, que la page web ne recouvre pas, et
+   n'apparaît qu'en vue partagée. */
+.page::after {
+  position: absolute;
+  inset: calc(-1 * var(--split-focus-width));
+  border: var(--split-focus-width) solid var(--color-split-focus);
+  border-radius: calc(var(--content-radius) + var(--split-focus-width));
+  opacity: 0;
+  content: '';
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.page.is-active::after {
+  opacity: 1;
+}
+
+/* Écart entre les deux pages d'une vue partagée : on le tire pour changer
+   leur part. Au survol, un trait discret montre qu'on peut le tirer. */
+.split-handle {
+  position: fixed;
+  cursor: col-resize;
+}
+
+.split-handle::after {
+  position: absolute;
+  top: 50%;
+  left: calc(50% - var(--resize-line-width) / 2);
+  width: var(--resize-line-width);
+  height: var(--split-handle-length);
+  border-radius: var(--resize-line-width);
+  background: var(--color-resize-handle);
+  opacity: 0;
+  content: '';
+  transform: translateY(-50%);
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.split-handle:hover::after,
+.is-resizing .split-handle::after {
+  opacity: 1;
+}
+
+/* Pendant qu'on tire la poignée, le curseur reste le même partout. */
+.is-resizing,
+.is-resizing * {
+  cursor: col-resize;
+}
+
 /* Bande au-dessus de la page : elle sert de poignée pour déplacer la fenêtre
    (double-clic : agrandir) quand la barre n'est pas en haut. */
 .frame__drag {

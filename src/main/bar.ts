@@ -114,7 +114,6 @@ export class Bar {
   private revision = 1
   private appliedRevision = 0
   private applyWaiters: { revision: number; resolve: () => void }[] = []
-  private pageBounds: Bounds = { x: 0, y: 0, width: 0, height: 0 }
   private saveTimer: NodeJS.Timeout | null = null
 
   constructor(window: BrowserWindow, tabs: TabManager) {
@@ -139,10 +138,6 @@ export class Bar {
 
     window.on('resize', () => {
       this.layout(true)
-    })
-    // L'interface de la fenêtre dessine la carte de la page dès son chargement.
-    window.webContents.on('did-finish-load', () => {
-      this.sendPageBounds()
     })
     const stopWatchingColor = onSpaceColorChange(() => {
       this.notify()
@@ -314,14 +309,9 @@ export class Bar {
     // à jour et ressort sans délai.
     this.view.setBounds(bar[position])
 
-    this.pageBounds = page
+    // Le gestionnaire d'onglets y place les pages (deux en vue partagée) et
+    // en prévient l'interface de la fenêtre, qui dessine leur carte.
     this.tabs.setPageBounds(page, isFinal)
-    this.sendPageBounds()
-  }
-
-  private sendPageBounds(): void {
-    if (this.window.isDestroyed()) return
-    this.window.webContents.send(IPC_CHANNELS.framePageBounds, this.pageBounds)
   }
 
   // Envoie le nouvel état aux interfaces de la fenêtre.

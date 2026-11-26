@@ -5,7 +5,8 @@
 // une liste de choix (position des onglets, couleur de l'espace, thème, moteur
 // de recherche, période à effacer de l'historique), ses seules commandes ;
 // pour « Afficher les favoris », les seuls favoris ; pour renommer un favori
-// ou changer son adresse, le nouveau nom ou la nouvelle adresse. Ce module ne
+// ou changer son adresse, le nouveau nom ou la nouvelle adresse ; pour
+// « Diviser la vue avec… », les onglets à afficher à côté. Ce module ne
 // fait que calculer la liste ; palette.ts l'affiche.
 
 import { formatAddress, isWebUrl, resolveAddress, searchUrl } from '../shared/address'
@@ -29,6 +30,7 @@ import type {
   ClosedTabState,
   FrameState,
   PaletteMode,
+  SplitState,
   TabId,
   TabState,
   TabsState
@@ -85,6 +87,13 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   // Punaise.
   'tab.togglePin': '',
   'tab.openLink': '',
+  // Vue partagée : deux pages, une seule page (la quitter), flèches gauche et droite.
+  'split.with': '',
+  'split.open': '',
+  'split.close': '',
+  'split.focusLeft': '',
+  'split.focusRight': '',
+  'split.resize': '',
   // Œil barré : la navigation privée.
   'window.newPrivate': '',
   'navigation.go': '',
@@ -238,7 +247,18 @@ function isAvailable(
   downloads: readonly Download[]
 ): boolean {
   if (DOWNLOAD_ACTIONS[id]) return downloadTarget(id, downloads) !== null
+  const isSplit = active !== undefined && splitOf(state, active.id) !== undefined
   switch (id) {
+    // Diviser la vue : l'onglet actif affiche une page, hors d'une vue
+    // partagée, et un autre onglet peut s'afficher à côté.
+    case 'split.with':
+      return (
+        !isSplit && active !== undefined && active.url !== '' && splitCandidates(state).length > 0
+      )
+    case 'split.close':
+    case 'split.focusLeft':
+    case 'split.focusRight':
+      return isSplit
     case 'tab.close':
       return active !== undefined
     case 'tab.reopenClosed':
@@ -280,6 +300,37 @@ function isAvailable(
     default:
       return true
   }
+}
+
+// Vue partagée dont l'onglet fait partie, undefined s'il n'en fait partie d'aucune.
+function splitOf(state: TabsState, id: TabId): SplitState | undefined {
+  return state.splits.find((split) => split.includes(id))
+}
+
+// Onglets qu'on peut afficher à côté de l'onglet actif : ceux qui affichent
+// une page et ne font partie d'aucune vue partagée.
+export function splitCandidates(state: TabsState): TabState[] {
+  return state.tabs.filter(
+    (tab) => tab.id !== state.activeTabId && tab.url !== '' && !splitOf(state, tab.id)
+  )
+}
+
+// « Diviser la vue avec… » : ces onglets, dans l'ordre de la barre, ou ceux
+// dont le titre ou l'adresse contient le texte saisi.
+function buildSplitResults(text: string, state: TabsState): PaletteResult[] {
+  const tabs = splitCandidates(state)
+  if (text === '') return tabs.map((tab) => tabResult(tab))
+  const folded = fold(text)
+  return tabs
+    .flatMap((tab) => {
+      const match = fuzzyMatch(folded, `${tab.title} ${formatAddress(tab.url)}`)
+      if (!match) return []
+      return [
+        { score: match.score, result: tabResult(tab, titleMatches(match.positions, tab.title)) }
+      ]
+    })
+    .sort((a, b) => b.score - a.score)
+    .map(({ result }) => result)
 }
 
 export function isMenu(mode: PaletteMode): mode is PaletteMenu {
@@ -519,6 +570,7 @@ export function buildResults(
   const text = query.trim()
   if (isMenu(mode)) return buildMenuResults(text, mode, current)
   if (mode === 'bookmarks') return buildBookmarkResults(text, bookmarks)
+  if (mode === 'splitWith') return buildSplitResults(text, state)
   if (!suggestsPages(mode)) return edited ? buildEditResults(text, mode, edited, current) : []
 
   const active = state.tabs.find(({ id }) => id === state.activeTabId)
