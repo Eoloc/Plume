@@ -15,6 +15,7 @@ import { setupHistory } from './history'
 import { attachPanels, registerPanels } from './panels'
 import { attachPermissionPrompt, registerPermissionPrompt } from './permission-prompt'
 import { setupPermissions } from './permissions'
+import { attachPreview, registerPreview } from './preview'
 import { markPrivateWindow } from './private-window'
 import { attachTabs, registerTabs, windowName } from './tabs'
 import { frameColor, setupSpaceColor } from './space-color'
@@ -88,6 +89,10 @@ function createWindow(isPrivate = false): void {
   // pages, sous la barre.
   const permissionPrompt = attachPermissionPrompt(window, tabs)
   watchShortcuts(window, permissionPrompt.webContents)
+  // L'aperçu d'un lien (Maj+clic) flotte au-dessus des pages et de ces deux
+  // interfaces, qui concernent la page de l'onglet, mais sous la barre.
+  const preview = attachPreview(window, tabs)
+  watchShortcuts(window, preview.webContents)
   const bar = attachBar(window, tabs)
   watchShortcuts(window, bar.webContents)
   const palette = attachPalette(window)
@@ -125,6 +130,7 @@ function createWindow(isPrivate = false): void {
     watchDevToolsKey(bar.webContents)
     watchDevToolsKey(findBar.webContents)
     watchDevToolsKey(permissionPrompt.webContents)
+    watchDevToolsKey(preview.webContents)
     watchDevToolsKey(palette.webContents)
     for (const webContents of panels.webContents) watchDevToolsKey(webContents)
   }
@@ -149,6 +155,7 @@ void app.whenReady().then(() => {
   registerPanels()
   registerFindBar()
   registerPermissionPrompt()
+  registerPreview()
   registerCommands(() => {
     createWindow(true)
   })

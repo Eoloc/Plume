@@ -1,0 +1,192 @@
+/* Aperçu d'un lien : voile sur la zone des pages, carte flottante et ses
+   boutons au-dessus. La page du lien est posée par le main sur la carte. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Page transparente : seuls le voile, la carte et ses boutons sont dessinés. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-base);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* Emplacement de la carte, envoyé par le main (src/shared/layout.ts, previewCard) :
+   --card-x, --card-y, --card-width, --card-height. */
+.preview {
+  position: fixed;
+  inset: 0;
+}
+
+/* Fermé : rien n'est dessiné. Le main masque la vue juste après. */
+.preview:not(.is-open) {
+  visibility: hidden;
+}
+
+/* Le voile assombrit les pages, dont il reprend les coins arrondis. */
+.preview::before {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--content-radius);
+  background: var(--color-backdrop);
+  content: '';
+}
+
+.preview__card {
+  position: absolute;
+  top: var(--card-y);
+  left: var(--card-x);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  width: var(--card-width);
+  height: var(--card-height);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-palette);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+/* Boutons au-dessus du coin haut droit de la carte, centrés dans l'écart
+   qui la sépare du haut de la zone des pages. */
+.preview__actions {
+  position: absolute;
+  top: calc((var(--card-y) - var(--control-size)) / 2);
+  right: calc(100% - var(--card-x) - var(--card-width));
+  display: flex;
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-palette-border);
+  border-radius: var(--radius-control);
+  background: var(--color-palette-bg);
+  box-shadow: var(--shadow-find-bar);
+}
+
+/* Apparition : le voile se fonce et la carte monte en grandissant. Seules
+   l'opacité et la transformation changent, ce que le GPU anime à 60 images
+   par seconde sans recalculer la mise en page. */
+.preview.is-entering::before,
+.preview.is-entering .preview__actions {
+  animation: preview-fade-in var(--duration-preview) var(--ease-out);
+}
+
+.preview.is-entering .preview__card {
+  animation: preview-card-enter var(--duration-preview) var(--ease-out);
+}
+
+/* Disparition : la page a déjà quitté la carte, qu'on ne montre plus ; le
+   voile et les boutons s'effacent. */
+.preview.is-closing .preview__card {
+  visibility: hidden;
+}
+
+.preview.is-closing::before,
+.preview.is-closing .preview__actions {
+  animation: preview-fade-out var(--duration-fast) var(--ease-standard) forwards;
+}
+
+/* Boutons à icône, comme ceux de la barre de recherche. */
+.preview__button {
+  display: grid;
+  place-items: center;
+  width: var(--control-size);
+  height: var(--control-size);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.preview__button:hover {
+  background: var(--color-control-hover);
+}
+
+.preview__button:active {
+  background: var(--color-control-pressed);
+}
+
+.preview__button:focus-visible {
+  outline: var(--border-width) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--border-width));
+}
+
+[data-preview='open-in-tab']::before {
+  content: '\E8A7';
+}
+
+[data-preview='close']::before {
+  font-size: var(--font-size-icon);
+  content: '\E8BB';
+}
+
+/* Chargement de la page : un anneau qui tourne, comme dans les onglets. */
+.preview__spinner {
+  width: var(--tab-icon-size);
+  height: var(--tab-icon-size);
+  border: var(--spinner-stroke) solid var(--color-text-muted);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: preview-spin var(--duration-spin) linear infinite;
+}
+
+.preview__domain {
+  max-width: 80%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes preview-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes preview-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes preview-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--preview-enter-offset)) scale(var(--preview-enter-scale));
+  }
+}
+
+@keyframes preview-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Mouvements réduits demandés par le système : l'aperçu apparaît et
+   disparaît sans animation. */
+@media (prefers-reduced-motion: reduce) {
+  .preview.is-entering::before,
+  .preview.is-entering .preview__actions,
+  .preview.is-entering .preview__card,
+  .preview.is-closing::before,
+  .preview.is-closing .preview__actions {
+    animation: none;
+  }
+}

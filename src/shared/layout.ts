@@ -79,6 +79,33 @@ export const PERMISSION_PROMPT_HEIGHT = 112
 export const PERMISSION_PROMPT_GAP = 8
 export const PERMISSION_PROMPT_SHADOW_SIZE = 24
 
+// Aperçu d'un lien : la page s'affiche dans une carte flottante, centrée dans
+// la zone des pages, sur un voile qui les assombrit. Au-dessus de la carte,
+// PREVIEW_TOP_MARGIN laisse la place à ses boutons ; sur les côtés et en bas,
+// l'écart vaut PREVIEW_MARGIN (un seizième de la zone dans une petite
+// fenêtre). La carte ne dépasse pas PREVIEW_MAX_WIDTH de large. Son rayon
+// (PREVIEW_RADIUS) doit rester égal à --radius-panel.
+export const PREVIEW_MARGIN = 40
+export const PREVIEW_TOP_MARGIN = 44
+export const PREVIEW_MAX_WIDTH = 1200
+export const PREVIEW_RADIUS = 12
+
+// Emplacement de la carte de l'aperçu dans la zone des pages (area), relatif
+// au coin haut gauche de cette zone.
+export function previewCard(area: Bounds): Bounds {
+  const side = Math.max(
+    Math.min(PREVIEW_MARGIN, Math.round(area.width / 16)),
+    Math.round((area.width - PREVIEW_MAX_WIDTH) / 2)
+  )
+  const bottom = Math.min(PREVIEW_MARGIN, Math.round(area.height / 16))
+  return {
+    x: side,
+    y: PREVIEW_TOP_MARGIN,
+    width: Math.max(0, area.width - 2 * side),
+    height: Math.max(0, area.height - PREVIEW_TOP_MARGIN - bottom)
+  }
+}
+
 // Rectangle en pixels, relatif au coin haut gauche de la fenêtre.
 export interface Bounds {
   x: number
