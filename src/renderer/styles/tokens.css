@@ -31,10 +31,17 @@
   /* Séparateur de la barre et poignée de redimensionnement. */
   --color-separator: rgb(255 255 255 / 8%);
   --color-resize-handle: rgb(255 255 255 / 18%);
-  /* Rouge du bouton fermer, identique à celui de Windows 11 dans les deux thèmes. */
-  --color-close-hover: #c42b1c;
-  --color-close-pressed: #c83c30;
-  --color-close-text: #ffffff;
+  /* Contrôles de la fenêtre, façon feux tricolores de macOS en pastel : rouge
+     (Fermer), jaune (Réduire), vert (Agrandir), un peu plus soutenus au survol ;
+     gris quand la fenêtre est en arrière-plan. Icône posée sur la pastille. */
+  --color-window-close: #f2a59d;
+  --color-window-close-hover: #f08378;
+  --color-window-minimize: #f2d48e;
+  --color-window-minimize-hover: #efc560;
+  --color-window-maximize: #a6d9a9;
+  --color-window-maximize-hover: #82ca87;
+  --color-window-control-inactive: rgb(255 255 255 / 16%);
+  --color-window-control-icon: rgb(0 0 0 / 60%);
   /* Onglet actif de la barre */
   --color-tab-active: rgb(255 255 255 / 10%);
   /* Onglet affiché à côté de l'onglet actif (vue partagée). */
@@ -94,6 +101,8 @@
   --font-size-small: 12px;
   --font-size-address: 13px;
   --font-size-icon: 10px;
+  /* Icône posée sur la pastille d'un contrôle de la fenêtre. */
+  --font-size-icon-window-control: 7px;
   --font-size-icon-navigation: 12px;
   --font-size-tab: 13px;
   --font-size-palette-input: 16px;
@@ -123,6 +132,11 @@
 
   /* Boutons de la barre : navigation, fenêtre, nouvel onglet. */
   --control-size: 28px;
+  /* Contrôles de la fenêtre : largeur de chaque bouton (sa hauteur est
+     --control-size), diamètre de la pastille et taille quand on appuie dessus. */
+  --window-control-width: 20px;
+  --window-control-dot-size: 12px;
+  --window-control-pressed-scale: 0.9;
 
   /* Barre (onglets, navigation, adresse). Les valeurs suivies d'un nom en
      majuscules doivent rester égales à la constante de src/shared/layout.ts.
@@ -268,6 +282,14 @@
     --color-focus-ring: rgb(0 0 0 / 18%);
     --color-separator: rgb(0 0 0 / 8%);
     --color-resize-handle: rgb(0 0 0 / 16%);
+    --color-window-close: #f4978e;
+    --color-window-close-hover: #ee7468;
+    --color-window-minimize: #f5cd72;
+    --color-window-minimize-hover: #f1bb3f;
+    --color-window-maximize: #95d29b;
+    --color-window-maximize-hover: #6fc077;
+    --color-window-control-inactive: rgb(0 0 0 / 13%);
+    --color-window-control-icon: rgb(0 0 0 / 55%);
     --color-tab-active: #ffffff;
     --color-tab-beside: rgb(255 255 255 / 55%);
     --shadow-tab-active: 0 1px 2px rgb(0 0 0 / 8%);
