@@ -4,6 +4,7 @@
 // l'action de chaque commande (src/main/commands.ts) et intercepte ses raccourcis.
 // Ajouter une fonctionnalité = ajouter une commande ici, puis son action côté main.
 
+import type { ArchivedTabId } from './archive'
 import type { BookmarkId } from './bookmarks'
 import type { DownloadId } from './downloads'
 import type { HistoryClearPeriod, HistoryEntryId } from './history'
@@ -15,7 +16,7 @@ import type {
   PermissionRequestId,
   PermissionSetting
 } from './permissions'
-import type { SearchEngineId, ThemeSetting } from './settings'
+import type { ArchiveDelay, SearchEngineId, ThemeSetting } from './settings'
 import type { Shortcut } from './shortcuts'
 import type { SpaceColorId } from './space-colors'
 
@@ -37,6 +38,19 @@ export interface CommandArgs {
   'tab.move': { id: TabId; index: number; pinned: boolean }
   // Onglet à épingler, ou à désépingler s'il l'est déjà ; par défaut, l'onglet actif.
   'tab.togglePin': TabId | undefined
+  // Ouvre la palette sur les onglets archivés.
+  'archive.list': undefined
+  // Onglet archivé à rouvrir, avec son historique.
+  'archive.open': ArchivedTabId
+  // Archive tout de suite les onglets non épinglés, sauf l'onglet actif (et
+  // l'autre onglet de sa vue partagée).
+  'archive.cleanTabs': undefined
+  // Ouvre la palette sur les délais d'archivage automatique.
+  'archive.delay': undefined
+  'archive.delay12h': undefined
+  'archive.delay24h': undefined
+  'archive.delay7d': undefined
+  'archive.delayNever': undefined
   // Lien à ouvrir dans un nouvel onglet en arrière-plan, juste après l'onglet
   // actif, comme un Ctrl+clic (menu du clic droit).
   'tab.openLink': string
@@ -205,7 +219,8 @@ export type CommandRunArgs<Id extends CommandId> = undefined extends CommandArgs
 
 // Listes de choix que la palette peut afficher : une commande « menu » (comme
 // « Position des onglets ») ouvre la palette sur les commandes de sa liste.
-export type PaletteMenu = 'tabPosition' | 'spaceColor' | 'theme' | 'searchEngine' | 'historyClear'
+export type PaletteMenu =
+  'tabPosition' | 'spaceColor' | 'theme' | 'searchEngine' | 'historyClear' | 'archiveDelay'
 
 // Commande qui fait partie d'une liste de choix, avec la valeur qu'elle choisit :
 // la palette s'en sert pour marquer le choix actuel.
@@ -215,6 +230,7 @@ export type CommandChoice =
   | { menu: 'theme'; value: ThemeSetting }
   | { menu: 'searchEngine'; value: SearchEngineId }
   | { menu: 'historyClear'; value: HistoryClearPeriod }
+  | { menu: 'archiveDelay'; value: ArchiveDelay }
 
 export interface CommandInfo {
   // Nom affiché à l'utilisateur (infobulles, palette).
@@ -284,6 +300,52 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     label: "Épingler / Désépingler l'onglet",
     keywords: ['épingle', 'fixer', 'garder', 'retirer', 'tab'],
     shortcuts: []
+  },
+  // Archivage des onglets, comme dans Arc : la barre reste propre toute seule.
+  'archive.list': {
+    label: 'Onglets archivés',
+    keywords: ['archive', 'archiver', 'rangés', 'anciens', 'inactifs', 'retrouver', 'tab'],
+    shortcuts: []
+  },
+  'archive.open': {
+    label: "Rouvrir l'onglet archivé",
+    keywords: ['archive', 'restaurer', 'tab'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'archive.cleanTabs': {
+    label: 'Nettoyer les onglets',
+    keywords: ['archiver', 'ranger', 'fermer', 'tout', 'vider', 'barre', 'propre', 'tab'],
+    shortcuts: []
+  },
+  'archive.delay': {
+    label: 'Archivage automatique des onglets',
+    keywords: ['délai', 'inactifs', 'archiver', 'nettoyer', 'heures', 'jours', 'paramètres'],
+    shortcuts: []
+  },
+  'archive.delay12h': {
+    label: 'Archiver les onglets après 12 heures',
+    keywords: ['archivage', 'délai', 'inactifs'],
+    shortcuts: [],
+    choice: { menu: 'archiveDelay', value: '12h' }
+  },
+  'archive.delay24h': {
+    label: 'Archiver les onglets après 24 heures',
+    keywords: ['archivage', 'délai', 'inactifs', 'jour'],
+    shortcuts: [],
+    choice: { menu: 'archiveDelay', value: '24h' }
+  },
+  'archive.delay7d': {
+    label: 'Archiver les onglets après 7 jours',
+    keywords: ['archivage', 'délai', 'inactifs', 'semaine'],
+    shortcuts: [],
+    choice: { menu: 'archiveDelay', value: '7d' }
+  },
+  'archive.delayNever': {
+    label: 'Ne jamais archiver les onglets',
+    keywords: ['archivage', 'délai', 'désactiver', 'jamais'],
+    shortcuts: [],
+    choice: { menu: 'archiveDelay', value: 'never' }
   },
   'tab.openLink': {
     label: 'Ouvrir le lien dans un nouvel onglet',

@@ -58,6 +58,34 @@
           </div>
         </section>
 
+        <section class="settings__section" aria-labelledby="settings-tabs">
+          <h2 class="settings__section-title" id="settings-tabs">Onglets</h2>
+          <div class="setting">
+            <div class="setting__text">
+              <span class="setting__label" id="setting-archive-delay">Archivage automatique</span>
+              <span class="setting__hint"
+                >Les onglets non épinglés qu'on n'a pas regardés depuis ce délai sont rangés dans
+                les onglets archivés.</span
+              >
+            </div>
+            <div
+              class="segmented"
+              role="radiogroup"
+              aria-labelledby="setting-archive-delay"
+              data-menu="archiveDelay"
+            ></div>
+          </div>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label">Onglets archivés</span>
+              <span class="setting__hint">Les retrouver et les rouvrir depuis la palette.</span>
+            </div>
+            <div class="setting__actions">
+              <button class="button" type="button" data-command="archive.list">Afficher</button>
+            </div>
+          </div>
+        </section>
+
         <section class="settings__section" aria-labelledby="settings-search">
           <h2 class="settings__section-title" id="settings-search">Recherche</h2>
           <div class="setting">

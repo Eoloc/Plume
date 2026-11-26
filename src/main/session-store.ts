@@ -44,6 +44,9 @@ export interface SavedTab {
   favicon: string | null
   // Page d'origine d'un onglet épinglé, null pour un onglet qui ne l'est pas.
   pinnedUrl: string | null
+  // Dernière fois que l'onglet a été affiché (Date.now()) : au-delà du délai
+  // d'archivage, il est archivé (src/main/archive.ts).
+  lastActiveAt: number
 }
 
 // Vue partagée : la position de ses deux onglets dans la liste (gauche, puis
@@ -79,10 +82,11 @@ export function loadSession(): SavedSession | null {
 // d'origine (titre et icône enregistrés en attendant qu'elle se charge), sans
 // vue partagée ; null s'il n'y en a pas.
 export function pinnedTabsOnly(session: SavedSession): SavedSession | null {
-  const tabs = session.tabs.flatMap(({ history, favicon, pinnedUrl }) => {
+  const tabs = session.tabs.flatMap(({ history, favicon, pinnedUrl, lastActiveAt }) => {
     if (pinnedUrl === null) return []
     const title = history?.entries.find(({ url }) => url === pinnedUrl)?.title ?? ''
-    return [{ history: { entries: [{ url: pinnedUrl, title }], index: 0 }, favicon, pinnedUrl }]
+    const pinnedHistory = { entries: [{ url: pinnedUrl, title }], index: 0 }
+    return [{ history: pinnedHistory, favicon, pinnedUrl, lastActiveAt }]
   })
   return tabs.length > 0 ? { tabs, activeIndex: 0, splits: [] } : null
 }
@@ -179,17 +183,26 @@ function parseSplits(
 
 // pinnedUrl est absent des sessions enregistrées avant les onglets épinglés :
 // ces onglets ne sont pas épinglés. Seul un onglet avec une page s'épingle.
+// lastActiveAt est absent de celles enregistrées avant l'archivage des
+// onglets : l'onglet compte comme vu à l'instant, il n'est pas archivé
+// aussitôt. Une date dans le futur (horloge changée) est ramenée à maintenant.
 function parseTab(data: unknown): SavedTab | null {
   if (!isRecord(data)) return null
-  const { history, favicon, pinnedUrl = null } = data
+  const { history, favicon, pinnedUrl = null, lastActiveAt } = data
   if (favicon !== null && !(typeof favicon === 'string' && isFaviconUrl(favicon))) return null
   if (pinnedUrl !== null && !(typeof pinnedUrl === 'string' && isWebUrl(pinnedUrl))) return null
-  if (history === null) return { history: null, favicon: null, pinnedUrl: null }
+  const now = Date.now()
+  const seenAt = isIndex(lastActiveAt) ? Math.min(lastActiveAt, now) : now
+  if (history === null) {
+    return { history: null, favicon: null, pinnedUrl: null, lastActiveAt: seenAt }
+  }
   const savedHistory = parseHistory(history)
-  return savedHistory ? { history: savedHistory, favicon, pinnedUrl } : null
+  return savedHistory ? { history: savedHistory, favicon, pinnedUrl, lastActiveAt: seenAt } : null
 }
 
-function parseHistory(data: unknown): SavedHistory | null {
+// Historique d'un onglet lu sur le disque (session, onglets archivés), null
+// s'il est invalide.
+export function parseHistory(data: unknown): SavedHistory | null {
   if (!isRecord(data)) return null
   const { entries, index } = data
   if (!Array.isArray(entries) || !entries.every(isEntry)) return null
