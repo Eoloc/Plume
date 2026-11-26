@@ -33,6 +33,7 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   tabPosition: 'Position des onglets',
   spaceColor: "Couleur de l'espace",
   theme: 'Thème',
+  windowControlsStyle: 'Style des contrôles de fenêtre',
   searchEngine: 'Moteur de recherche',
   historyClear: "Effacer l'historique : choisir la période",
   bookmarks: 'Favoris',

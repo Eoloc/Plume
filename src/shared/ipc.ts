@@ -9,7 +9,7 @@ import type { Download } from './downloads'
 import type { HistoryEntry, HistoryList, HistoryListQuery } from './history'
 import type { Bounds, PageLayout, TabPosition } from './layout'
 import type { PermissionPromptState, SitePermissions } from './permissions'
-import type { Settings } from './settings'
+import type { Settings, WindowControlsStyle } from './settings'
 import type { SpaceColorId } from './space-colors'
 import type { SpaceId, SpaceState } from './spaces'
 
@@ -69,6 +69,9 @@ export interface WindowState {
 
 // Contrôles de la fenêtre exposés au renderer par le preload.
 export interface WindowControlsApi {
+  // Style des contrôles du système qui fait tourner Plume (process.platform),
+  // utilisé quand le réglage windowControlsStyle vaut « auto ».
+  systemStyle: WindowControlsStyle
   minimize: () => void
   toggleMaximize: () => void
   close: () => void

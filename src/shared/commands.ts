@@ -17,7 +17,7 @@ import type {
   PermissionRequestId,
   PermissionSetting
 } from './permissions'
-import type { ArchiveDelay, SearchEngineId, ThemeSetting } from './settings'
+import type { ArchiveDelay, SearchEngineId, ThemeSetting, WindowControlsSetting } from './settings'
 import type { Shortcut } from './shortcuts'
 import type { SpaceColorId } from './space-colors'
 import type { SpaceId } from './spaces'
@@ -118,6 +118,13 @@ export interface CommandArgs {
   'theme.dark': undefined
   // Revient au thème de Windows.
   'theme.system': undefined
+  // Ouvre la palette sur les styles des contrôles de la fenêtre.
+  'windowControls.style': undefined
+  // Style du système, ou style imposé (pour comparer depuis un autre système).
+  'windowControls.styleAuto': undefined
+  'windowControls.styleWindows': undefined
+  'windowControls.styleMacos': undefined
+  'windowControls.styleLinux': undefined
   // Ouvre la palette sur les moteurs de recherche.
   'search.engine': undefined
   'search.engineGoogle': undefined
@@ -253,7 +260,13 @@ export type CommandRunArgs<Id extends CommandId> = undefined extends CommandArgs
 // Listes de choix que la palette peut afficher : une commande « menu » (comme
 // « Position des onglets ») ouvre la palette sur les commandes de sa liste.
 export type PaletteMenu =
-  'tabPosition' | 'spaceColor' | 'theme' | 'searchEngine' | 'historyClear' | 'archiveDelay'
+  | 'tabPosition'
+  | 'spaceColor'
+  | 'theme'
+  | 'windowControlsStyle'
+  | 'searchEngine'
+  | 'historyClear'
+  | 'archiveDelay'
 
 // Commande qui fait partie d'une liste de choix, avec la valeur qu'elle choisit :
 // la palette s'en sert pour marquer le choix actuel.
@@ -261,6 +274,7 @@ export type CommandChoice =
   | { menu: 'tabPosition'; value: TabPosition }
   | { menu: 'spaceColor'; value: SpaceColorId }
   | { menu: 'theme'; value: ThemeSetting }
+  | { menu: 'windowControlsStyle'; value: WindowControlsSetting }
   | { menu: 'searchEngine'; value: SearchEngineId }
   | { menu: 'historyClear'; value: HistoryClearPeriod }
   | { menu: 'archiveDelay'; value: ArchiveDelay }
@@ -593,6 +607,35 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['windows', 'automatique', 'apparence', 'clair', 'sombre', 'mode'],
     shortcuts: [],
     choice: { menu: 'theme', value: 'system' }
+  },
+  'windowControls.style': {
+    label: 'Style des contrôles de fenêtre',
+    keywords: ['boutons', 'fermer', 'réduire', 'agrandir', 'windows', 'mac', 'linux', 'apparence'],
+    shortcuts: []
+  },
+  'windowControls.styleAuto': {
+    label: 'Contrôles de fenêtre du système',
+    keywords: ['style', 'boutons', 'automatique', 'apparence'],
+    shortcuts: [],
+    choice: { menu: 'windowControlsStyle', value: 'auto' }
+  },
+  'windowControls.styleWindows': {
+    label: 'Contrôles de fenêtre Windows',
+    keywords: ['style', 'boutons', 'windows 11', 'apparence'],
+    shortcuts: [],
+    choice: { menu: 'windowControlsStyle', value: 'windows' }
+  },
+  'windowControls.styleMacos': {
+    label: 'Contrôles de fenêtre macOS',
+    keywords: ['style', 'boutons', 'mac', 'pastilles', 'feux', 'apparence'],
+    shortcuts: [],
+    choice: { menu: 'windowControlsStyle', value: 'macos' }
+  },
+  'windowControls.styleLinux': {
+    label: 'Contrôles de fenêtre Linux',
+    keywords: ['style', 'boutons', 'gnome', 'adwaita', 'apparence'],
+    shortcuts: [],
+    choice: { menu: 'windowControlsStyle', value: 'linux' }
   },
   'search.engine': {
     label: 'Moteur de recherche',

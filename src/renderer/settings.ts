@@ -24,15 +24,18 @@ import {
   SEARCH_ENGINES,
   type ArchiveDelay,
   type Settings,
-  type ThemeSetting
+  type ThemeSetting,
+  type WindowControlsSetting
 } from '../shared/settings'
 import { commandTitle } from './commands'
 
 // Listes de choix affichées dans la page, et le réglage dont chacune dépend.
-type SettingsMenu = 'theme' | 'tabPosition' | 'searchEngine' | 'archiveDelay'
+type SettingsMenu =
+  'theme' | 'windowControlsStyle' | 'tabPosition' | 'searchEngine' | 'archiveDelay'
 
 const MENU_SETTINGS = {
   theme: 'theme',
+  windowControlsStyle: 'windowControlsStyle',
   tabPosition: 'tabPosition',
   searchEngine: 'searchEngine',
   archiveDelay: 'archiveDelay'
@@ -66,6 +69,13 @@ const THEME_LABELS: Readonly<Record<ThemeSetting, string>> = {
   system: 'Système'
 }
 
+const WINDOW_CONTROLS_LABELS: Readonly<Record<WindowControlsSetting, string>> = {
+  auto: 'Automatique',
+  windows: 'Windows',
+  macos: 'macOS',
+  linux: 'Linux'
+}
+
 const TAB_POSITION_LABELS: Readonly<Record<TabPosition, string>> = {
   left: 'Gauche',
   right: 'Droite',
@@ -84,6 +94,8 @@ function choiceLabel(choice: SettingsChoice): string {
   switch (choice.menu) {
     case 'theme':
       return THEME_LABELS[choice.value]
+    case 'windowControlsStyle':
+      return WINDOW_CONTROLS_LABELS[choice.value]
     case 'tabPosition':
       return TAB_POSITION_LABELS[choice.value]
     case 'searchEngine':
