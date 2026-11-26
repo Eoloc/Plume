@@ -31,17 +31,21 @@
   /* Séparateur de la barre et poignée de redimensionnement. */
   --color-separator: rgb(255 255 255 / 8%);
   --color-resize-handle: rgb(255 255 255 / 18%);
-  /* Contrôles de la fenêtre, façon feux tricolores de macOS en pastel : rouge
-     (Fermer), jaune (Réduire), vert (Agrandir), un peu plus soutenus au survol ;
-     gris quand la fenêtre est en arrière-plan. Icône posée sur la pastille. */
+  /* Contrôles de la fenêtre : rouge (Fermer), jaune (Réduire) et vert
+     (Agrandir) pastel, quel que soit le style. Windows et Linux : fond du
+     bouton survolé, version soutenue quand on appuie. macOS : pastille au
+     repos, version soutenue au survol. Glyphe foncé posé sur le pastel. */
   --color-window-close: #f2a59d;
-  --color-window-close-hover: #f08378;
+  --color-window-close-strong: #f08378;
   --color-window-minimize: #f2d48e;
-  --color-window-minimize-hover: #efc560;
+  --color-window-minimize-strong: #efc560;
   --color-window-maximize: #a6d9a9;
-  --color-window-maximize-hover: #82ca87;
-  --color-window-control-inactive: rgb(255 255 255 / 16%);
+  --color-window-maximize-strong: #82ca87;
   --color-window-control-icon: rgb(0 0 0 / 60%);
+  /* macOS : pastilles grises quand la fenêtre est en arrière-plan. */
+  --color-window-control-inactive: rgb(255 255 255 / 16%);
+  /* Linux (GNOME) : fond gris des boutons ronds au repos. */
+  --color-window-control-linux-bg: rgb(255 255 255 / 10%);
   /* Onglet actif de la barre */
   --color-tab-active: rgb(255 255 255 / 10%);
   /* Onglet affiché à côté de l'onglet actif (vue partagée). */
@@ -101,8 +105,11 @@
   --font-size-small: 12px;
   --font-size-address: 13px;
   --font-size-icon: 10px;
-  /* Icône posée sur la pastille d'un contrôle de la fenêtre. */
-  --font-size-icon-window-control: 7px;
+  /* Glyphes des contrôles de la fenêtre : Windows (même taille que les
+     boutons natifs), bouton rond de Linux, pastille de macOS. */
+  --font-size-icon-window-windows: 10px;
+  --font-size-icon-window-linux: 8px;
+  --font-size-icon-window-macos: 7px;
   --font-size-icon-navigation: 12px;
   --font-size-tab: 13px;
   --font-size-palette-input: 16px;
@@ -132,9 +139,14 @@
 
   /* Boutons de la barre : navigation, fenêtre, nouvel onglet. */
   --control-size: 28px;
-  /* Contrôles de la fenêtre : largeur de chaque bouton (sa hauteur est
-     --control-size), diamètre de la pastille et taille quand on appuie dessus. */
-  --window-control-width: 20px;
+  /* Contrôles de la fenêtre. Windows : boutons plats de --control-size de
+     haut, collés les uns aux autres. Linux : boutons ronds espacés. macOS :
+     pastilles, dans des boutons étroits pour garder une cible de
+     --control-size de haut. Taille d'une pastille quand on appuie dessus. */
+  --window-control-windows-width: 34px;
+  --window-control-linux-size: 22px;
+  --window-control-linux-gap: 8px;
+  --window-control-macos-width: 20px;
   --window-control-dot-size: 12px;
   --window-control-pressed-scale: 0.9;
 
@@ -283,13 +295,14 @@
     --color-separator: rgb(0 0 0 / 8%);
     --color-resize-handle: rgb(0 0 0 / 16%);
     --color-window-close: #f4978e;
-    --color-window-close-hover: #ee7468;
+    --color-window-close-strong: #ee7468;
     --color-window-minimize: #f5cd72;
-    --color-window-minimize-hover: #f1bb3f;
+    --color-window-minimize-strong: #f1bb3f;
     --color-window-maximize: #95d29b;
-    --color-window-maximize-hover: #6fc077;
-    --color-window-control-inactive: rgb(0 0 0 / 13%);
+    --color-window-maximize-strong: #6fc077;
     --color-window-control-icon: rgb(0 0 0 / 55%);
+    --color-window-control-inactive: rgb(0 0 0 / 13%);
+    --color-window-control-linux-bg: rgb(0 0 0 / 7%);
     --color-tab-active: #ffffff;
     --color-tab-beside: rgb(255 255 255 / 55%);
     --shadow-tab-active: 0 1px 2px rgb(0 0 0 / 8%);
