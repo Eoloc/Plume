@@ -7,10 +7,12 @@
 // Ouverte par Ctrl+T, elle ouvre l'adresse ou la recherche dans un nouvel
 // onglet ; ouverte sur une liste de choix, elle n'affiche que ses commandes ;
 // ouverte pour renommer un favori ou changer son adresse, elle part de son nom
-// ou de son adresse, et Entrée enregistre le texte saisi.
+// ou de son adresse, et Entrée enregistre le texte saisi. Ouverte sur les
+// onglets archivés, elle n'affiche qu'eux : Entrée ou un clic en rouvre un.
 // Les pages de l'historique qui contiennent le texte saisi sont demandées au
 // main à chaque frappe ; elles s'ajoutent à la liste dès sa réponse.
 
+import type { ArchivedTab } from '../shared/archive'
 import type { Bookmark, BookmarkId } from '../shared/bookmarks'
 import type { Download } from '../shared/downloads'
 import type { HistoryEntry } from '../shared/history'
@@ -30,11 +32,17 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   bookmarks: 'Favoris',
   bookmarkTitle: 'Nom du favori (vide : nom du site)',
   bookmarkUrl: 'Adresse du favori',
-  splitWith: 'Diviser la vue avec…'
+  splitWith: 'Diviser la vue avec…',
+  archivedTabs: 'Onglets archivés',
+  archiveDelay: 'Archiver les onglets inactifs après…'
 }
 
 // « Afficher les favoris » sans aucun favori : la palette dit comment en ajouter.
 const NO_BOOKMARKS_PLACEHOLDER = 'Aucun favori : Ctrl+D ajoute la page affichée'
+
+// « Onglets archivés » sans aucun onglet archivé.
+const NO_ARCHIVED_TABS_PLACEHOLDER =
+  'Aucun onglet archivé : « Nettoyer les onglets » range ceux qui ne servent plus'
 
 // « Diviser la vue avec… » sans autre onglet à afficher à côté.
 const NO_SPLIT_TABS_PLACEHOLDER = 'Aucun autre onglet à afficher à côté'
@@ -125,7 +133,8 @@ function renderResult(result: PaletteResult, index: number): HTMLElement {
 }
 
 function setupPalette(): void {
-  const { commands, frame, tabs, palette, settings, history, bookmarks, downloads } = window.plume
+  const { commands, frame, tabs, palette, settings, history, bookmarks, archive, downloads } =
+    window.plume
 
   const root = document.querySelector<HTMLElement>('#palette')
   const panel = document.querySelector<HTMLElement>('.palette__panel')
@@ -138,6 +147,7 @@ function setupPalette(): void {
   let settingsState: Settings | null = null
   let mode: PaletteMode = 'search'
   let bookmarksState: Bookmark[] = []
+  let archivedState: ArchivedTab[] = []
   let downloadsState: Download[] = []
   // Favori à renommer ou dont l'adresse change (bookmarkTitle, bookmarkUrl).
   let editedId: BookmarkId | null = null
@@ -174,6 +184,7 @@ function setupPalette(): void {
       { frame: frameState, settings: settingsState, downloads: downloadsState },
       historyEntries,
       bookmarksState,
+      archivedState,
       bookmarksState.find(({ id }) => id === editedId) ?? null
     )
     list.replaceChildren(...results.map(renderResult))
@@ -225,7 +236,9 @@ function setupPalette(): void {
         ? NO_BOOKMARKS_PLACEHOLDER
         : mode === 'splitWith' && splitCandidates(tabsState).length === 0
           ? NO_SPLIT_TABS_PLACEHOLDER
-          : PLACEHOLDERS[mode]
+          : mode === 'archivedTabs' && archivedState.length === 0
+            ? NO_ARCHIVED_TABS_PLACEHOLDER
+            : PLACEHOLDERS[mode]
     // L'adresse de la page (Ctrl+L) n'est qu'un point de départ : la liste
     // s'affiche sans attendre l'historique, qui ne sert qu'une fois le texte modifié.
     historyRequest++
@@ -282,6 +295,9 @@ function setupPalette(): void {
       // Un onglet fermé revient toujours dans un onglet à lui.
       case 'closedTab':
         commands.run('tab.reopenClosed', action.tabId)
+        break
+      case 'archivedTab':
+        commands.run('archive.open', action.id)
         break
       case 'url':
         if (inNewTab || mode === 'newTab') commands.run('tab.new', action.url)
@@ -377,6 +393,15 @@ function setupPalette(): void {
   }
   bookmarks.onStateChange(onBookmarksChange)
   void bookmarks.getState().then(onBookmarksChange)
+
+  // Les onglets archivés arrivent au fil de l'eau (archivage automatique,
+  // « Nettoyer les onglets »), y compris depuis une autre fenêtre.
+  const onArchiveChange = (state: ArchivedTab[]): void => {
+    archivedState = state
+    if (isOpen) update(true)
+  }
+  archive.onStateChange(onArchiveChange)
+  void archive.getState().then(onArchiveChange)
 
   // Les commandes des téléchargements (ouvrir, mettre en pause…) suivent la
   // liste : elles n'apparaissent que si elles peuvent agir. La simple

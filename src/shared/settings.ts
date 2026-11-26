@@ -32,6 +32,14 @@ export function isThemeSetting(value: unknown): value is ThemeSetting {
   return value === 'system' || value === 'light' || value === 'dark'
 }
 
+// Délai au-delà duquel un onglet non épinglé qu'on n'a pas regardé est
+// archivé (comme dans Arc) ; « never » : jamais.
+export type ArchiveDelay = '12h' | '24h' | '7d' | 'never'
+
+export function isArchiveDelay(value: unknown): value is ArchiveDelay {
+  return value === '12h' || value === '24h' || value === '7d' || value === 'never'
+}
+
 export interface Settings {
   // Moteur utilisé quand le texte saisi dans la palette n'est pas une adresse.
   searchEngine: SearchEngineId
@@ -47,6 +55,8 @@ export interface Settings {
   downloadFolder: string
   // Vrai : chaque téléchargement demande où enregistrer le fichier.
   askDownloadLocation: boolean
+  // Délai d'archivage automatique des onglets inactifs.
+  archiveDelay: ArchiveDelay
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -56,5 +66,6 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   restoreSession: true,
   recordHistory: true,
   downloadFolder: '',
-  askDownloadLocation: false
+  askDownloadLocation: false,
+  archiveDelay: '12h'
 }
