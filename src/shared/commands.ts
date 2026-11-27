@@ -4,6 +4,7 @@
 // l'action de chaque commande (src/main/commands.ts) et intercepte ses raccourcis.
 // Ajouter une fonctionnalité = ajouter une commande ici, puis son action côté main.
 
+import type { AdblockLevel, BlockingLevel, FilterListId } from './adblock'
 import type { ArchivedTabId } from './archive'
 import type { BookmarkId } from './bookmarks'
 import type { ImportContent } from './browser-import'
@@ -201,6 +202,29 @@ export interface CommandArgs {
   'permissions.set': { origin: string; kind: PermissionKind; setting: PermissionSetting }
   // Oublie tous les choix mémorisés d'un site.
   'permissions.forgetSite': string
+  // Ouvre le panneau du bloqueur de publicités sur le site de la page
+  // affichée (clic sur le compteur de l'adresse).
+  'adblock.site': undefined
+  // Désactive le bloqueur sur le site de la page affichée ou, s'il l'est
+  // déjà, lui rend le niveau global. La page se recharge.
+  'adblock.toggleSite': undefined
+  // Niveau particulier d'un site ; null : le site suit de nouveau le niveau
+  // global. La page affichée se recharge si elle est sur ce site.
+  'adblock.setSite': { site: string; level: AdblockLevel | null }
+  // Ouvre la palette sur les niveaux du bloqueur.
+  'adblock.level': undefined
+  // Niveau global du bloqueur ; la page affichée se recharge.
+  'adblock.levelOff': undefined
+  'adblock.levelStandard': undefined
+  'adblock.levelStrict': undefined
+  // Coche ou décoche une liste de filtres d'un niveau.
+  'adblock.setList': { level: BlockingLevel; list: FilterListId; enabled: boolean }
+  // Remet les listes de chaque niveau comme au premier lancement.
+  'adblock.resetLists': undefined
+  // Télécharge tout de suite la dernière version des listes.
+  'adblock.updateLists': undefined
+  // Ouvre les paramètres sur la section « Confidentialité ».
+  'adblock.settings': undefined
   // Ouvre les paramètres sur la section « Mots de passe ».
   'passwords.open': undefined
   // Ouvre la palette sur les comptes enregistrés du site affiché.
@@ -291,6 +315,7 @@ export type PaletteMenu =
   | 'searchEngine'
   | 'historyClear'
   | 'archiveDelay'
+  | 'adblockLevel'
 
 // Commande qui fait partie d'une liste de choix, avec la valeur qu'elle choisit :
 // la palette s'en sert pour marquer le choix actuel.
@@ -302,6 +327,7 @@ export type CommandChoice =
   | { menu: 'searchEngine'; value: SearchEngineId }
   | { menu: 'historyClear'; value: HistoryClearPeriod }
   | { menu: 'archiveDelay'; value: ArchiveDelay }
+  | { menu: 'adblockLevel'; value: AdblockLevel }
 
 export interface CommandInfo {
   // Nom affiché à l'utilisateur (infobulles, palette).
@@ -914,6 +940,115 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['oublier', 'réinitialiser', 'site'],
     shortcuts: [],
     hiddenInPalette: true
+  },
+  // Bloqueur de publicités et de traqueurs intégré, comme dans Brave ou Dia.
+  'adblock.site': {
+    label: 'Bloqueur de publicités sur ce site',
+    keywords: [
+      'adblock',
+      'publicités',
+      'pubs',
+      'traqueurs',
+      'bloqués',
+      'bouclier',
+      'shields',
+      'confidentialité',
+      'site'
+    ],
+    shortcuts: []
+  },
+  'adblock.toggleSite': {
+    label: 'Désactiver / Réactiver le bloqueur sur ce site',
+    keywords: [
+      'adblock',
+      'publicités',
+      'pubs',
+      'traqueurs',
+      'autoriser',
+      'exception',
+      'liste blanche',
+      'bouclier',
+      'site'
+    ],
+    shortcuts: []
+  },
+  'adblock.setSite': {
+    label: 'Niveau du bloqueur pour le site',
+    keywords: ['adblock', 'publicités', 'site'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'adblock.level': {
+    label: 'Niveau du bloqueur de publicités',
+    keywords: [
+      'adblock',
+      'publicités',
+      'pubs',
+      'traqueurs',
+      'cookies',
+      'nuisances',
+      'strict',
+      'standard',
+      'confidentialité',
+      'paramètres'
+    ],
+    shortcuts: []
+  },
+  'adblock.levelOff': {
+    label: 'Désactiver le bloqueur de publicités',
+    keywords: ['adblock', 'publicités', 'niveau', 'aucun', 'arrêter'],
+    shortcuts: [],
+    choice: { menu: 'adblockLevel', value: 'off' }
+  },
+  'adblock.levelStandard': {
+    label: 'Bloqueur de publicités : Standard',
+    keywords: ['adblock', 'publicités', 'traqueurs', 'niveau', 'normal', 'activer'],
+    shortcuts: [],
+    choice: { menu: 'adblockLevel', value: 'standard' }
+  },
+  'adblock.levelStrict': {
+    label: 'Bloqueur de publicités : Strict',
+    keywords: [
+      'adblock',
+      'publicités',
+      'traqueurs',
+      'cookies',
+      'bandeaux',
+      'pop-ups',
+      'nuisances',
+      'niveau'
+    ],
+    shortcuts: [],
+    choice: { menu: 'adblockLevel', value: 'strict' }
+  },
+  'adblock.setList': {
+    label: 'Cocher / décocher une liste de filtres',
+    keywords: ['adblock', 'listes', 'filtres'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'adblock.resetLists': {
+    label: 'Rétablir les listes de filtres par défaut',
+    keywords: ['adblock', 'publicités', 'listes', 'filtres', 'réinitialiser'],
+    shortcuts: []
+  },
+  'adblock.updateLists': {
+    label: 'Mettre à jour les listes de filtres',
+    keywords: ['adblock', 'publicités', 'listes', 'filtres', 'télécharger', 'actualiser'],
+    shortcuts: []
+  },
+  'adblock.settings': {
+    label: 'Réglages du bloqueur de publicités',
+    keywords: [
+      'adblock',
+      'publicités',
+      'traqueurs',
+      'listes',
+      'filtres',
+      'confidentialité',
+      'paramètres'
+    ],
+    shortcuts: []
   },
   // Gestionnaire de mots de passe, comme celui de Chrome ou de Brave.
   'passwords.open': {

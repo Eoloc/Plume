@@ -7,7 +7,11 @@
 // Une page qui utilise la caméra ou le micro le signale au même endroit ; un
 // clic ouvre ses autorisations. Une clé discrète signale un site dont des
 // mots de passe sont enregistrés ; un clic propose ses comptes dans la palette.
+// Un bouclier donne le nombre d'éléments bloqués sur la page par le bloqueur
+// de publicités (barré si le bloqueur est désactivé pour ce site) ; un clic
+// ouvre son panneau.
 
+import { blockedTotal } from '../shared/adblock'
 import { formatDomain } from '../shared/address'
 import type { TabState, TabsState } from '../shared/ipc'
 import { passwordsForUrl, type PasswordsState } from '../shared/passwords'
@@ -15,6 +19,15 @@ import { DEFAULT_ZOOM, formatZoom } from '../shared/zoom'
 import { commandTitle, labelButton } from './commands'
 
 const EMPTY_ADDRESS = 'Rechercher ou saisir une adresse'
+// Au-delà, le compteur du bloqueur affiche « 99+ » (le nombre exact reste dans l'infobulle).
+const MAX_SHOWN_BLOCKED = 99
+
+// « 12 éléments bloqués sur cette page ».
+function blockedLabel(total: number): string {
+  return total === 1
+    ? '1 élément bloqué sur cette page'
+    : `${String(total)} éléments bloqués sur cette page`
+}
 
 // « Caméra et micro utilisés par ce site », ou null si la page n'utilise ni l'un ni l'autre.
 export function mediaUsage(tab: TabState | undefined): string | null {
@@ -33,6 +46,8 @@ export function setupNavigation(container: HTMLElement): void {
   const zoomButton = container.querySelector<HTMLButtonElement>('.address__zoom')
   const mediaButton = container.querySelector<HTMLButtonElement>('.address__media')
   const passwordsButton = container.querySelector<HTMLButtonElement>('.address__passwords')
+  const adblockButton = container.querySelector<HTMLButtonElement>('.address__adblock')
+  const adblockCount = container.querySelector<HTMLElement>('.address__adblock-count')
   const backButton = container.querySelector<HTMLButtonElement>('[data-navigation="back"]')
   const forwardButton = container.querySelector<HTMLButtonElement>('[data-navigation="forward"]')
   const reloadButton = container.querySelector<HTMLButtonElement>('[data-navigation="reload"]')
@@ -43,6 +58,8 @@ export function setupNavigation(container: HTMLElement): void {
     !zoomButton ||
     !mediaButton ||
     !passwordsButton ||
+    !adblockButton ||
+    !adblockCount ||
     !backButton ||
     !forwardButton ||
     !reloadButton
@@ -86,6 +103,21 @@ export function setupNavigation(container: HTMLElement): void {
     zoomButton.textContent = formatZoom(zoom)
     zoomButton.title = `Zoom : ${formatZoom(zoom)}\n${commandTitle('zoom.reset')}`
 
+    // Le bouclier n'apparaît que si le bloqueur a bloqué quelque chose sur la
+    // page, ou s'il est désactivé pour ce site (barré, sans nombre).
+    const blocked = tab ? blockedTotal(tab.blocked) : 0
+    const isPaused = tab?.adblockPaused ?? false
+    adblockButton.hidden = !isPaused && blocked === 0
+    adblockButton.classList.toggle('is-paused', isPaused)
+    adblockCount.textContent = isPaused
+      ? ''
+      : blocked > MAX_SHOWN_BLOCKED
+        ? `${String(MAX_SHOWN_BLOCKED)}+`
+        : String(blocked)
+    const adblockState = isPaused ? 'Bloqueur désactivé sur ce site' : blockedLabel(blocked)
+    adblockButton.setAttribute('aria-label', adblockState)
+    adblockButton.title = `${adblockState}\n${commandTitle('adblock.site')}`
+
     // L'icône de la caméra si elle est utilisée, sinon celle du micro.
     const usage = mediaUsage(tab)
     mediaButton.hidden = usage === null
@@ -119,6 +151,9 @@ export function setupNavigation(container: HTMLElement): void {
   })
   passwordsButton.addEventListener('click', () => {
     commands.run('passwords.site')
+  })
+  adblockButton.addEventListener('click', () => {
+    commands.run('adblock.site')
   })
   zoomButton.addEventListener('click', () => {
     commands.run('zoom.reset')

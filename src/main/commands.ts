@@ -9,6 +9,14 @@
 // fenêtre (src/main/private-window.ts).
 
 import { BrowserWindow, ipcMain, Menu } from 'electron'
+import {
+  adblockSiteOf,
+  isAdblockLevel,
+  isAdblockSite,
+  isBlockingLevel,
+  isFilterListId,
+  type AdblockLevel
+} from '../shared/adblock'
 import type { ArchivedTabId } from '../shared/archive'
 import { MAX_BOOKMARK_TITLE_LENGTH, type BookmarkId } from '../shared/bookmarks'
 import { isImportContent, MAX_IMPORT_SOURCE_ID_LENGTH } from '../shared/browser-import'
@@ -28,6 +36,14 @@ import {
 import type { SpaceColorId } from '../shared/space-colors'
 import type { SpaceId } from '../shared/spaces'
 import { DEFAULT_ZOOM, nextZoom } from '../shared/zoom'
+import {
+  refreshAdblockPages,
+  resetAdblockLists,
+  setAdblockList,
+  setSiteAdblockLevel,
+  toggleSiteAdblock,
+  updateAdblock
+} from './adblock'
 import { takeArchivedTab } from './archive'
 import { getBar, type Bar } from './bar'
 import {
@@ -183,6 +199,18 @@ function isPermissionSetArg(arg: unknown): arg is CommandArgs['permissions.set']
   return isSiteOrigin(origin) && isPermissionKind(kind) && isPermissionSetting(setting)
 }
 
+function isAdblockSiteArg(arg: unknown): arg is CommandArgs['adblock.setSite'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { site, level } = arg as Record<string, unknown>
+  return isAdblockSite(site) && (level === null || isAdblockLevel(level))
+}
+
+function isAdblockListArg(arg: unknown): arg is CommandArgs['adblock.setList'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { level, list, enabled } = arg as Record<string, unknown>
+  return isBlockingLevel(level) && isFilterListId(list) && typeof enabled === 'boolean'
+}
+
 function isAutofillChoice(arg: unknown): arg is CommandArgs['passwords.autofill'] {
   if (typeof arg !== 'object' || arg === null) return false
   const { id, choice } = arg as Record<string, unknown>
@@ -261,6 +289,31 @@ function zoomActivePage(tabs: TabManager, direction: 1 | -1 | 0): void {
   const next = direction === 0 ? DEFAULT_ZOOM : nextZoom(zoom, direction)
   if (next === zoom || !setSiteZoom(page.getURL(), next, page.session)) return
   for (const window of BrowserWindow.getAllWindows()) getTabManager(window)?.applySiteZoom()
+}
+
+// Site de la page affichée, tel que le bloqueur de publicités le retient ;
+// null pour une page qui n'est pas un site web.
+function shownAdblockSite(tabs: TabManager): string | null {
+  const page = tabs.getShownPage()
+  return page ? adblockSiteOf(page.getURL()) : null
+}
+
+// Le bloqueur a changé de niveau : la page affichée se recharge pour le
+// prendre en compte (comme dans Dia), si elle est sur ce site (ou, sans site
+// précisé, quel que soit son site).
+function reloadShownPage(tabs: TabManager, site: string | null = null): void {
+  const page = tabs.getShownPage()
+  const pageSite = page ? adblockSiteOf(page.getURL()) : null
+  if (!page || pageSite === null) return
+  if (site === null || pageSite === site || pageSite.endsWith(`.${site}`)) page.reload()
+}
+
+// Nouveau niveau global du bloqueur.
+function setAdblockLevel(tabs: TabManager, level: AdblockLevel): void {
+  if (getSettings().adblockLevel === level) return
+  updateSettings({ adblockLevel: level })
+  refreshAdblockPages()
+  reloadShownPage(tabs)
 }
 
 // Affiche un autre espace de la fenêtre (pas dans une fenêtre privée, qui
@@ -987,6 +1040,79 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isSiteOrigin,
     run: (_context, origin) => {
       forgetSite(origin)
+    }
+  },
+  // Le bloqueur de publicités est commun à toutes les fenêtres. Sans site
+  // web affiché, son panneau laisse la place aux paramètres.
+  'adblock.site': {
+    isValidArg: isNothing,
+    run: ({ tabs, palette, panels }) => {
+      palette.requestClose()
+      const site = shownAdblockSite(tabs)
+      if (site) panels.open('adblock', site)
+      else panels.open('settings', null, 'privacy')
+    }
+  },
+  'adblock.toggleSite': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      const site = shownAdblockSite(tabs)
+      if (site && toggleSiteAdblock(site)) reloadShownPage(tabs, site)
+    }
+  },
+  'adblock.setSite': {
+    isValidArg: isAdblockSiteArg,
+    run: ({ tabs }, { site, level }) => {
+      if (setSiteAdblockLevel(site, level)) reloadShownPage(tabs, site)
+    }
+  },
+  'adblock.level': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('adblockLevel')
+    }
+  },
+  'adblock.levelOff': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      setAdblockLevel(tabs, 'off')
+    }
+  },
+  'adblock.levelStandard': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      setAdblockLevel(tabs, 'standard')
+    }
+  },
+  'adblock.levelStrict': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      setAdblockLevel(tabs, 'strict')
+    }
+  },
+  'adblock.setList': {
+    isValidArg: isAdblockListArg,
+    run: (_context, { level, list, enabled }) => {
+      setAdblockList(level, list, enabled)
+    }
+  },
+  'adblock.resetLists': {
+    isValidArg: isNothing,
+    run: () => {
+      resetAdblockLists()
+    }
+  },
+  'adblock.updateLists': {
+    isValidArg: isNothing,
+    run: () => {
+      updateAdblock()
+    }
+  },
+  'adblock.settings': {
+    isValidArg: isNothing,
+    run: ({ palette, panels }) => {
+      palette.requestClose()
+      panels.open('settings', null, 'privacy')
     }
   },
   // Les coffres de mots de passe sont communs à toutes les fenêtres : chaque

@@ -45,6 +45,7 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   splitWith: 'Diviser la vue avec…',
   archivedTabs: 'Onglets archivés',
   archiveDelay: 'Archiver les onglets inactifs après…',
+  adblockLevel: 'Niveau du bloqueur de publicités',
   spaces: "Aller à l'espace…",
   spaceName: "Nom de l'espace",
   spaceProfile: 'Profil : choisir ou saisir un nouveau nom',

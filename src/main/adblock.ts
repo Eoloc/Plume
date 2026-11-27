@@ -1,0 +1,483 @@
+// Bloqueur de publicités et de traqueurs intégré (src/shared/adblock.ts),
+// actif par défaut, dans toutes les sessions : profil commun, profils des
+// espaces et fenêtres privées (src/main/web-session.ts).
+//
+// Le moteur de filtrage est celui de Ghostery (@ghostery/adblocker), qui lit
+// les listes au format Adblock Plus / uBlock Origin. Les listes et les
+// moteurs sont gérés par src/main/adblock-lists.ts ; ce module les branche
+// sur les pages :
+// - chaque requête d'une page (script, image, cadre…) passe par le moteur du
+//   niveau de son site ; une publicité ou un traqueur est annulé (ou remplacé
+//   par un script neutre) et compté pour la page ;
+// - un script ajouté aux pages (fourni par Ghostery) demande les règles
+//   cosmétiques de la page : le main y injecte une feuille de style qui
+//   masque les emplacements vides, et les petits scripts des listes (bandeaux
+//   de cookies…).
+//
+// Le niveau global fait partie des réglages (Settings.adblockLevel). Les
+// niveaux par site et les listes cochées de chaque niveau sont enregistrés
+// dans adblock.json (dossier de données de Plume, %APPDATA%\plume sous Windows) :
+//   { "version": 1,
+//     "lists": { "standard": ["easylist", …], "strict": ["easylist", …] },
+//     "sites": { "exemple.fr": "off" } }
+// Comme les autres réglages, ils valent pour toutes les fenêtres, privées comprises.
+
+import { BrowserWindow, ipcMain, webContents as allWebContents } from 'electron'
+import { Request, type FiltersEngine, type NetworkFilter } from '@ghostery/adblocker'
+import {
+  adblockSiteOf,
+  BLOCKING_LEVELS,
+  defaultLevelLists,
+  FILTER_LIST_IDS,
+  findSiteLevel,
+  isAdblockLevel,
+  isAdblockSite,
+  NO_BLOCKED,
+  type AdblockLevel,
+  type AdblockState,
+  type BlockedCounts,
+  type BlockingLevel,
+  type FilterListId
+} from '../shared/adblock'
+import { IPC_CHANNELS } from '../shared/ipc'
+import {
+  adblockListsStatus,
+  rebuildAdblockEngines,
+  startAdblockLists,
+  updateAdblockLists,
+  type LoadedEngines
+} from './adblock-lists'
+import { isInterface, sendToInterfaces, windowFromEvent } from './ipc-guard'
+import { getSettings } from './settings'
+import { readSettings, writeSettings } from './settings-file'
+import { getTabManager } from './tabs'
+
+const ADBLOCK_FILE = 'adblock.json'
+// Version du format du fichier, enregistrée dans le fichier lui-même.
+const ADBLOCK_VERSION = 1
+
+// Canaux du script de Ghostery ajouté aux pages (règles cosmétiques).
+const COSMETIC_CHANNEL = '@ghostery/adblocker/inject-cosmetic-filters'
+const MUTATION_OBSERVER_CHANNEL = '@ghostery/adblocker/is-mutation-observer-enabled'
+// Limites des informations envoyées par ce script (classes, identifiants et
+// liens présents dans la page) : au-delà, elles sont ignorées.
+const MAX_FEATURES = 10_000
+const MAX_FEATURE_LENGTH = 1024
+
+// Attente avant d'annuler une requête déjà bloquée sur la même page.
+const REPEAT_DELAY_MS = 250
+
+// Adresses retenues par page, au plus : au-delà, les éléments ne sont plus comptés.
+const MAX_COUNTED_URLS = 10_000
+
+// Délai entre deux mises à jour du compteur dans la barre : une page en
+// bloque parfois des dizaines par seconde pendant son chargement.
+const COUNTER_DELAY_MS = 200
+
+let lists: Record<BlockingLevel, FilterListId[]> = {
+  standard: defaultLevelLists('standard'),
+  strict: defaultLevelLists('strict')
+}
+// Niveau particulier de chaque site.
+let sites = new Map<string, AdblockLevel>()
+// Moteurs prêts, null tant que les listes ne le sont pas (premier lancement).
+let loaded: LoadedEngines | null = null
+// Éléments bloqués sur chaque page, par identifiant de page (webContents.id),
+// et leurs adresses : une page qui redemande sans fin une adresse bloquée
+// (certains scripts de publicité le font des milliers de fois par seconde)
+// ne la voit comptée qu'une fois.
+const pageCounts = new Map<number, { counts: BlockedCounts; urls: Set<string> }>()
+const watchedPages = new Set<number>()
+// Pages dont le compteur a changé depuis le dernier envoi à la barre.
+const changedPages = new Set<Electron.WebContents>()
+let counterTimer: NodeJS.Timeout | null = null
+
+// Listes d'un niveau, dans l'ordre du catalogue et sans doublon. Le fichier
+// vient du disque : une liste inconnue est ignorée.
+function readLists(value: unknown, level: BlockingLevel): FilterListId[] {
+  if (!Array.isArray(value)) return defaultLevelLists(level)
+  return FILTER_LIST_IDS.filter((id) => value.includes(id))
+}
+
+function loadFile(): void {
+  const data = readSettings(ADBLOCK_FILE)
+  if (data?.['version'] !== ADBLOCK_VERSION) return
+  const savedLists = data['lists'] as Record<string, unknown> | undefined
+  lists = {
+    standard: readLists(savedLists?.['standard'], 'standard'),
+    strict: readLists(savedLists?.['strict'], 'strict')
+  }
+  const savedSites = data['sites']
+  if (typeof savedSites !== 'object' || savedSites === null) return
+  sites = new Map(
+    Object.entries(savedSites).filter(
+      (entry): entry is [string, AdblockLevel] =>
+        isAdblockSite(entry[0]) && isAdblockLevel(entry[1])
+    )
+  )
+}
+
+function saveFile(): void {
+  writeSettings(
+    ADBLOCK_FILE,
+    { version: ADBLOCK_VERSION, lists, sites: Object.fromEntries(sites) },
+    true
+  )
+}
+
+export function getAdblockState(): AdblockState {
+  return {
+    lists,
+    sites: [...sites]
+      .map(([site, level]) => ({ site, level }))
+      .sort((a, b) => a.site.localeCompare(b.site)),
+    ...adblockListsStatus()
+  }
+}
+
+// Envoie l'état du bloqueur aux interfaces, et l'état des onglets (indicateur
+// de l'adresse), qui en dépend.
+function notifyState(): void {
+  const state = getAdblockState()
+  for (const window of BrowserWindow.getAllWindows()) {
+    sendToInterfaces(window, IPC_CHANNELS.adblockStateChanged, state)
+  }
+  refreshAdblockPages()
+}
+
+// Le niveau d'un site ou le niveau global a changé : la barre met à jour
+// l'indicateur de chaque onglet.
+export function refreshAdblockPages(): void {
+  for (const window of BrowserWindow.getAllWindows()) getTabManager(window)?.refreshAdblock()
+}
+
+// Niveau du bloqueur pour une page : celui de son site, sinon le niveau
+// global. null pour une page qui n'est pas un site web (fichier local, page interne).
+export function adblockLevelOf(url: string): AdblockLevel | null {
+  const site = adblockSiteOf(url)
+  if (site === null) return null
+  return findSiteLevel(sites, site) ?? getSettings().adblockLevel
+}
+
+// Niveau particulier d'un site, null s'il suit le niveau global.
+export function siteAdblockLevel(site: string): AdblockLevel | null {
+  return findSiteLevel(sites, site)
+}
+
+// Vrai si le bloqueur est désactivé pour le site de la page alors qu'il est
+// actif ailleurs : l'adresse le signale.
+export function isAdblockPaused(url: string): boolean {
+  return getSettings().adblockLevel !== 'off' && adblockLevelOf(url) === 'off'
+}
+
+// Éléments bloqués sur une page depuis son chargement.
+export function blockedCounts(page: Electron.WebContents): BlockedCounts {
+  return pageCounts.get(page.id)?.counts ?? NO_BLOCKED
+}
+
+// Moteur à utiliser pour une page, null si rien n'y est bloqué.
+function engineFor(url: string): FiltersEngine | null {
+  const level = adblockLevelOf(url)
+  return level === null || level === 'off' ? null : (loaded?.engines[level] ?? null)
+}
+
+// Page web d'où vient une requête ; null pour une interface de Plume ou une
+// requête sans page (téléchargement des listes, service worker…).
+function pageOf(webContentsId: number | undefined): Electron.WebContents | null {
+  if (webContentsId === undefined) return null
+  const page = allWebContents.fromId(webContentsId)
+  return page && !page.isDestroyed() && !isInterface(page) ? page : null
+}
+
+function makeRequest(
+  details: Electron.OnBeforeRequestListenerDetails | Electron.OnHeadersReceivedListenerDetails,
+  page: Electron.WebContents,
+  engine: FiltersEngine
+): Request {
+  const request = Request.fromRawDetails({
+    requestId: String(details.id),
+    tabId: page.id,
+    url: details.url,
+    // Le site qui fait la requête, pour distinguer les tiers ; à défaut,
+    // celui de la page.
+    sourceUrl: details.referrer || page.getURL(),
+    type: details.resourceType
+  })
+  if (engine.config.guessRequestTypeFromUrl && request.type === 'other') {
+    request.guessTypeOfRequest()
+  }
+  return request
+}
+
+// Le compteur de la page a changé : la barre est prévenue, au plus toutes les 200 ms.
+function scheduleCounter(page: Electron.WebContents): void {
+  changedPages.add(page)
+  counterTimer ??= setTimeout(() => {
+    counterTimer = null
+    for (const window of BrowserWindow.getAllWindows()) {
+      const tabs = getTabManager(window)
+      if ([...changedPages].some((changed) => tabs?.ownsPage(changed))) tabs?.refreshAdblock()
+    }
+    changedPages.clear()
+  }, COUNTER_DELAY_MS)
+}
+
+// Compte un élément bloqué, dans la catégorie de la liste qui l'a bloqué. Le
+// compteur repart de zéro à chaque nouvelle page.
+function countBlocked(
+  page: Electron.WebContents,
+  url: string,
+  filter: NetworkFilter | undefined
+): void {
+  let blocked = pageCounts.get(page.id)
+  if (!blocked) {
+    blocked = { counts: { ...NO_BLOCKED }, urls: new Set() }
+    pageCounts.set(page.id, blocked)
+  }
+  if (blocked.urls.has(url) || blocked.urls.size >= MAX_COUNTED_URLS) return
+  blocked.urls.add(url)
+  const category = filter ? (loaded?.categories.get(filter.getId() >>> 0) ?? 'ads') : 'ads'
+  blocked.counts[category] += 1
+  scheduleCounter(page)
+
+  if (watchedPages.has(page.id)) return
+  const { id } = page
+  watchedPages.add(id)
+  page.on('did-navigate', () => {
+    if (pageCounts.delete(id)) scheduleCounter(page)
+  })
+  page.once('destroyed', () => {
+    pageCounts.delete(id)
+    watchedPages.delete(id)
+    changedPages.delete(page)
+  })
+}
+
+// Chaque requête d'une page passe ici avant de partir. La page elle-même
+// (mainFrame) n'est jamais bloquée : seulement ce qu'elle charge.
+function onBeforeRequest(
+  details: Electron.OnBeforeRequestListenerDetails,
+  callback: (response: Electron.CallbackResponse) => void
+): void {
+  const page = details.resourceType === 'mainFrame' ? null : pageOf(details.webContentsId)
+  const engine = page ? engineFor(page.getURL()) : null
+  if (!page || !engine) {
+    callback({})
+    return
+  }
+  const { match, redirect, filter } = engine.match(makeRequest(details, page, engine))
+  if (redirect) {
+    countBlocked(page, details.url, filter)
+    callback({ redirectURL: redirect.dataUrl })
+  } else if (match) {
+    // Adresse déjà bloquée sur cette page : la réponse attend un peu. Un
+    // script qui réessaie dès l'échec (certains le font des milliers de fois
+    // par seconde) est ainsi ralenti, sans rien coûter aux autres requêtes.
+    if (pageCounts.get(page.id)?.urls.has(details.url)) {
+      setTimeout(() => {
+        callback({ cancel: true })
+      }, REPEAT_DELAY_MS)
+      return
+    }
+    countBlocked(page, details.url, filter)
+    callback({ cancel: true })
+  } else {
+    callback({})
+  }
+}
+
+// Certaines règles ajoutent une politique de sécurité (CSP) à une page ou à
+// un cadre : elles interdisent par exemple les scripts d'un traqueur.
+function onHeadersReceived(
+  details: Electron.OnHeadersReceivedListenerDetails,
+  callback: (response: Electron.HeadersReceivedResponse) => void
+): void {
+  const page = pageOf(details.webContentsId)
+  // Pour la page elle-même, c'est sa nouvelle adresse qui compte.
+  const engine = page
+    ? engineFor(details.resourceType === 'mainFrame' ? details.url : page.getURL())
+    : null
+  const csp =
+    page && engine ? engine.getCSPDirectives(makeRequest(details, page, engine)) : undefined
+  if (csp === undefined) {
+    callback({})
+    return
+  }
+  const responseHeaders = { ...details.responseHeaders }
+  const policies = [csp]
+  for (const [name, values] of Object.entries(responseHeaders)) {
+    if (name.toLowerCase() === 'content-security-policy') {
+      policies.push(...values)
+      Reflect.deleteProperty(responseHeaders, name)
+    }
+  }
+  responseHeaders['content-security-policy'] = [policies.join(';')]
+  callback({ responseHeaders })
+}
+
+// Script de Ghostery ajouté aux pages (règles cosmétiques). Il n'expose rien
+// à la page : il tourne isolé, comme le script des mots de passe.
+const COSMETIC_PRELOAD = require.resolve('@ghostery/adblocker-electron-preload')
+
+// Branche le bloqueur sur une session de pages : à appeler une fois par
+// session (src/main/web-session.ts).
+export function watchAdblock(webSession: Electron.Session): void {
+  webSession.registerPreloadScript({ type: 'frame', filePath: COSMETIC_PRELOAD })
+  webSession.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, onBeforeRequest)
+  webSession.webRequest.onHeadersReceived(
+    { urls: ['<all_urls>'], types: ['mainFrame', 'subFrame'] },
+    onHeadersReceived
+  )
+}
+
+// Classes, identifiants et liens présents dans la page, envoyés par le
+// script des pages pour trouver les règles qui s'y appliquent ; undefined au
+// premier appel (règles du site seulement) ou si la donnée est invalide.
+interface PageFeatures {
+  classes: string[]
+  hrefs: string[]
+  ids: string[]
+}
+
+function isFeatureList(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= MAX_FEATURES &&
+    value.every((item) => typeof item === 'string' && item.length <= MAX_FEATURE_LENGTH)
+  )
+}
+
+function readFeatures(value: unknown): PageFeatures | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { classes, hrefs, ids } = value as Record<string, unknown>
+  return isFeatureList(classes) && isFeatureList(hrefs) && isFeatureList(ids)
+    ? { classes, hrefs, ids }
+    : undefined
+}
+
+// Page web dont le document principal a envoyé le message ; null pour une
+// interface de Plume ou un sous-cadre.
+function pageOfEvent(event: Electron.IpcMainInvokeEvent): Electron.WebContents | null {
+  const page = event.sender
+  return event.senderFrame === page.mainFrame && !isInterface(page) ? page : null
+}
+
+// Règles cosmétiques de la page : une feuille de style qui masque les
+// emplacements vides, et les scripts des listes (fermer un bandeau de
+// cookies…). L'adresse envoyée par le script est ignorée : seule compte
+// celle de la page, connue du main.
+function injectCosmeticFilters(event: Electron.IpcMainInvokeEvent, features: unknown): void {
+  const page = pageOfEvent(event)
+  const url = page?.getURL() ?? ''
+  const engine = page ? engineFor(url) : null
+  if (!page || !engine) return
+  const { hostname, domain } = Request.fromRawDetails({ url, type: 'mainFrame' })
+  const update = readFeatures(features)
+  // Premier appel : règles générales et règles du site ; ensuite, celles
+  // des éléments apparus dans la page.
+  const isFirstRun = features === undefined
+  if (!isFirstRun && !update) return
+  const { active, styles, scripts } = engine.getCosmeticsFilters({
+    url,
+    hostname,
+    domain,
+    classes: update?.classes,
+    hrefs: update?.hrefs,
+    ids: update?.ids,
+    getBaseRules: isFirstRun,
+    getInjectionRules: isFirstRun,
+    getExtendedRules: false,
+    getRulesFromHostname: isFirstRun,
+    getRulesFromDOM: !isFirstRun,
+    callerContext: { frameId: event.frameId, processId: event.processId }
+  })
+  if (!active) return
+  const report = (error: unknown): void => {
+    console.error('Plume : règle cosmétique non appliquée', error)
+  }
+  if (styles.length > 0) page.insertCSS(styles, { cssOrigin: 'user' }).catch(report)
+  for (const script of scripts) page.executeJavaScript(script, true).catch(report)
+}
+
+// À appeler une seule fois au démarrage, après les réglages et avant les
+// sessions des pages (setupWebSession). Les listes se préparent en
+// arrière-plan, sans retarder le démarrage.
+export function setupAdblock(): void {
+  loadFile()
+  ipcMain.handle(IPC_CHANNELS.adblockGetState, (event) => {
+    if (!windowFromEvent(event)) throw new Error('Émetteur IPC non autorisé')
+    return getAdblockState()
+  })
+  ipcMain.handle(COSMETIC_CHANNEL, (event, _url: unknown, features: unknown) => {
+    injectCosmeticFilters(event, features)
+  })
+  ipcMain.handle(MUTATION_OBSERVER_CHANNEL, (event) => {
+    const page = pageOfEvent(event)
+    const engine = page ? engineFor(page.getURL()) : null
+    return engine?.config.enableMutationObserver ?? false
+  })
+  startAdblockLists(
+    () => lists,
+    (engines) => {
+      loaded = engines
+    },
+    notifyState
+  )
+}
+
+// Niveau particulier d'un site ; null : le site suit de nouveau le niveau
+// global. Vrai si quelque chose a changé.
+export function setSiteAdblockLevel(site: string, level: AdblockLevel | null): boolean {
+  if (level === null) {
+    if (!sites.delete(site)) return false
+  } else {
+    if (sites.get(site) === level) return false
+    sites.set(site, level)
+  }
+  saveFile()
+  notifyState()
+  return true
+}
+
+// « Désactiver / Réactiver le bloqueur sur ce site ». Réactivé, le site
+// reprend le niveau global ; s'il reste désactivé par le réglage d'un
+// domaine parent (exemple.fr pour actu.exemple.fr), il reçoit le niveau
+// global comme niveau particulier. Vrai si quelque chose a changé.
+export function toggleSiteAdblock(site: string): boolean {
+  const global = getSettings().adblockLevel
+  if ((findSiteLevel(sites, site) ?? global) !== 'off') return setSiteAdblockLevel(site, 'off')
+  if (global === 'off') return false
+  sites.delete(site)
+  if (findSiteLevel(sites, site) === 'off') sites.set(site, global)
+  saveFile()
+  notifyState()
+  return true
+}
+
+// Coche ou décoche une liste d'un niveau ; les moteurs sont préparés de
+// nouveau en arrière-plan (la liste est téléchargée si besoin).
+export function setAdblockList(level: BlockingLevel, list: FilterListId, enabled: boolean): void {
+  if (lists[level].includes(list) === enabled) return
+  const next = enabled ? [...lists[level], list] : lists[level].filter((id) => id !== list)
+  lists = { ...lists, [level]: FILTER_LIST_IDS.filter((id) => next.includes(id)) }
+  saveFile()
+  notifyState()
+  void rebuildAdblockEngines()
+}
+
+// Remet les listes de chaque niveau comme au premier lancement.
+export function resetAdblockLists(): void {
+  const defaults = {
+    standard: defaultLevelLists('standard'),
+    strict: defaultLevelLists('strict')
+  }
+  if (BLOCKING_LEVELS.every((level) => lists[level].join() === defaults[level].join())) return
+  lists = defaults
+  saveFile()
+  notifyState()
+  void rebuildAdblockEngines()
+}
+
+export function updateAdblock(): void {
+  void updateAdblockLists()
+}

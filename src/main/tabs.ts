@@ -70,9 +70,11 @@ import {
   type Bounds,
   type PageLayout
 } from '../shared/layout'
+import { NO_BLOCKED } from '../shared/adblock'
 import { isFaviconUrl, isSameSite, isWebUrl, resolveAddress } from '../shared/address'
 import { isSameProfile, type SpaceId, type SpaceState } from '../shared/spaces'
 import { DEFAULT_ZOOM } from '../shared/zoom'
+import { adblockLevelOf, blockedCounts, isAdblockPaused } from './adblock'
 import { archiveDelayMs, archiveTabs } from './archive'
 import { recordBookmarkFavicon } from './bookmarks'
 import { recordFavicon, recordTitle, recordVisit } from './history'
@@ -763,6 +765,12 @@ export class TabManager {
     this.scheduleNotify()
   }
 
+  // Le compteur du bloqueur de publicités d'une page, ou le niveau du
+  // bloqueur d'un site, a changé : l'interface met à jour l'adresse.
+  refreshAdblock(): void {
+    this.scheduleNotify()
+  }
+
   // Ouvre le texte saisi dans l'onglet actif, ou dans un nouvel onglet s'il n'y en a pas.
   go(input: string): void {
     const url = resolveAddress(input, getSettings().searchEngine)
@@ -1206,16 +1214,20 @@ function getTabState(tab: Tab): TabState {
       zoom: siteZoom(entry.url, tab.view.webContents.session) ?? DEFAULT_ZOOM,
       isPinned: isPinned(tab),
       usesCamera: false,
-      usesMicrophone: false
+      usesMicrophone: false,
+      blocked: NO_BLOCKED,
+      adblockLevel: adblockLevelOf(entry.url),
+      adblockPaused: isAdblockPaused(entry.url)
     }
   }
 
   const { webContents } = tab.view
+  const url = webContents.getURL()
   return {
     id: tab.id,
     // getTitle() renvoie l'adresse quand la page n'a pas (encore) de titre.
     title: webContents.getTitle() || NEW_TAB_TITLE,
-    url: webContents.getURL(),
+    url,
     favicon: tab.favicon,
     isLoading: webContents.isLoading(),
     canGoBack: webContents.navigationHistory.canGoBack(),
@@ -1223,7 +1235,10 @@ function getTabState(tab: Tab): TabState {
     zoom: zoomOf(webContents),
     isPinned: isPinned(tab),
     usesCamera: tab.usesCamera,
-    usesMicrophone: tab.usesMicrophone
+    usesMicrophone: tab.usesMicrophone,
+    blocked: blockedCounts(webContents),
+    adblockLevel: adblockLevelOf(url),
+    adblockPaused: isAdblockPaused(url)
   }
 }
 

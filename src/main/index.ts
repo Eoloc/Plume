@@ -1,5 +1,6 @@
 import { once } from 'node:events'
 import { app, BrowserWindow } from 'electron'
+import { setupAdblock } from './adblock'
 import { setupArchive } from './archive'
 import { attachAutofill, registerAutofill } from './autofill'
 import { attachBar, registerBar } from './bar'
@@ -162,6 +163,7 @@ void app.whenReady().then(() => {
   setupArchive()
   setupZoom()
   setupPermissions()
+  setupAdblock()
   setupWebSession()
   setupPasswords()
   setupDownloads()

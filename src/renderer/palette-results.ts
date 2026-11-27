@@ -117,6 +117,8 @@ const ICON_IMPORT = ''
 // Clé : les mots de passe ; copier.
 const ICON_KEY = ''
 const ICON_COPY = ''
+// Bouclier : le bloqueur de publicités.
+const ICON_SHIELD = ''
 
 // Icônes Segoe Fluent Icons des commandes. TypeScript exige une icône par
 // commande du registre.
@@ -234,6 +236,19 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'permissions.answer': '',
   'permissions.set': '',
   'permissions.forgetSite': '',
+  // Bloqueur de publicités : un bouclier ; listes : rétablir, mettre à jour ;
+  // réglages : un engrenage.
+  'adblock.site': ICON_SHIELD,
+  'adblock.toggleSite': ICON_SHIELD,
+  'adblock.setSite': ICON_SHIELD,
+  'adblock.level': ICON_SHIELD,
+  'adblock.levelOff': ICON_SHIELD,
+  'adblock.levelStandard': ICON_SHIELD,
+  'adblock.levelStrict': ICON_SHIELD,
+  'adblock.setList': ICON_SHIELD,
+  'adblock.resetLists': '',
+  'adblock.updateLists': '',
+  'adblock.settings': '',
   // Mots de passe : une clé ; importer, exporter, supprimer, copier.
   'passwords.open': ICON_KEY,
   'passwords.site': ICON_KEY,
@@ -418,6 +433,12 @@ function isAvailable(
     case 'bookmark.toggle':
     case 'permissions.site':
       return active !== undefined && isWebUrl(active.url)
+    // Le bloqueur ne concerne que les sites web ; on ne le désactive sur un
+    // site que s'il y est actif (ou on l'y réactive).
+    case 'adblock.site':
+      return active?.adblockLevel != null
+    case 'adblock.toggleSite':
+      return active?.adblockLevel != null && (active.adblockLevel !== 'off' || active.adblockPaused)
     // Mots de passe : pas en navigation privée ; « de ce site » seulement si
     // le site a des comptes enregistrés, l'export seulement s'il y en a.
     case 'passwords.open':
@@ -770,7 +791,8 @@ export function isMenu(mode: PaletteMode): mode is PaletteMenu {
     mode === 'windowControlsStyle' ||
     mode === 'searchEngine' ||
     mode === 'historyClear' ||
-    mode === 'archiveDelay'
+    mode === 'archiveDelay' ||
+    mode === 'adblockLevel'
   )
 }
 
@@ -808,6 +830,8 @@ function isCurrentChoice(choice: CommandChoice | undefined, current: CurrentStat
       return choice.value === settings?.searchEngine
     case 'archiveDelay':
       return choice.value === settings?.archiveDelay
+    case 'adblockLevel':
+      return choice.value === settings?.adblockLevel
     default:
       return false
   }
