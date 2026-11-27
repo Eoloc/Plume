@@ -2,6 +2,7 @@
 // affichés dans la page des paramètres (Ctrl+,). Chaque réglage se modifie par
 // une commande du registre : depuis la page des paramètres comme depuis la palette.
 
+import { DEFAULT_ADBLOCK_LEVEL, type AdblockLevel } from './adblock'
 import { DEFAULT_TAB_POSITION, type TabPosition } from './layout'
 
 export type SearchEngineId = 'google' | 'duckduckgo' | 'bing' | 'qwant' | 'ecosia'
@@ -75,6 +76,9 @@ export interface Settings {
   askDownloadLocation: boolean
   // Délai d'archivage automatique des onglets inactifs.
   archiveDelay: ArchiveDelay
+  // Niveau global du bloqueur de publicités (src/shared/adblock.ts) ; chaque
+  // site peut avoir le sien.
+  adblockLevel: AdblockLevel
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -86,5 +90,6 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   recordHistory: true,
   downloadFolder: '',
   askDownloadLocation: false,
-  archiveDelay: '12h'
+  archiveDelay: '12h',
+  adblockLevel: DEFAULT_ADBLOCK_LEVEL
 }

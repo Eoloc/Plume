@@ -1,0 +1,182 @@
+/* Panneau du bloqueur de publicités : une petite carte accrochée au coin de la
+   page le plus proche de l'adresse, sans voile. adblock.ts donne les distances
+   de la page aux bords de la fenêtre (--anchor-left, --anchor-top…). */
+
+.adblock {
+  position: fixed;
+  inset: 0;
+}
+
+/* Fermé : rien n'est dessiné. Le main masque la vue juste après. */
+.adblock:not(.is-open) {
+  visibility: hidden;
+}
+
+.adblock__panel {
+  position: absolute;
+  top: calc(var(--anchor-top, 0px) + var(--adblock-panel-gap));
+  left: calc(var(--anchor-left, 0px) + var(--adblock-panel-gap));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: var(--adblock-panel-width);
+  max-width: calc(100% - 2 * var(--adblock-panel-gap));
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--color-palette-border);
+  border-radius: var(--radius-panel);
+  outline: none;
+  background: var(--color-palette-bg);
+  box-shadow: var(--shadow-permission-prompt);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-address);
+  transform-origin: top left;
+}
+
+/* Barre à droite : coin en haut à droite de la page. */
+.adblock__panel.is-right {
+  right: calc(var(--anchor-right, 0px) + var(--adblock-panel-gap));
+  left: auto;
+  transform-origin: top right;
+}
+
+/* Barre en bas : coin en bas à gauche de la page. */
+.adblock__panel.is-bottom {
+  top: auto;
+  bottom: calc(var(--anchor-bottom, 0px) + var(--adblock-panel-gap));
+  transform-origin: bottom left;
+}
+
+/* Apparition : seules l'opacité et la transformation changent. */
+.adblock.is-open .adblock__panel {
+  animation: adblock-panel-enter var(--duration-normal) var(--ease-out);
+}
+
+.adblock__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.adblock__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--control-size);
+  height: var(--control-size);
+  border-radius: var(--radius-control);
+  background: var(--color-field-bg);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-palette);
+}
+
+.adblock__icon::before {
+  content: '\EA18';
+}
+
+.adblock__heading {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.adblock__title {
+  margin: 0;
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-strong);
+}
+
+/* Le site vient de la page : coupé s'il est trop long. */
+.adblock__site {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adblock__level-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1);
+  margin-top: calc(-1 * var(--space-2));
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+/* Lien discret (revenir au niveau global, réglages). */
+.adblock__link {
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-small);
+  outline: none;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-small);
+  text-decoration: underline;
+  text-decoration-color: var(--color-text-muted);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.adblock__link[hidden] {
+  display: none;
+}
+
+.adblock__link:hover {
+  text-decoration-color: currentColor;
+}
+
+.adblock__link:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+/* Compteurs par catégorie : le nom à gauche, le nombre à droite. */
+.adblock__counts {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) 0;
+  border-top: var(--border-width) solid var(--color-separator);
+  border-bottom: var(--border-width) solid var(--color-separator);
+}
+
+.adblock__counts dt {
+  color: var(--color-text-muted);
+}
+
+.adblock__counts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-medium);
+  text-align: right;
+}
+
+.adblock__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.adblock__status {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+@keyframes adblock-panel-enter {
+  from {
+    opacity: 0;
+    transform: scale(var(--palette-enter-scale));
+  }
+}
+
+/* Mouvements réduits demandés par le système : pas d'animation. */
+@media (prefers-reduced-motion: reduce) {
+  .adblock.is-open .adblock__panel {
+    animation: none;
+  }
+}

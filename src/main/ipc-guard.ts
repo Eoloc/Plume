@@ -1,10 +1,10 @@
 // Interfaces de Plume et vérification de l'émetteur des messages IPC reçus par le main.
-// Une fenêtre a dix interfaces : celle de la fenêtre (le cadre autour de la
+// Une fenêtre a onze interfaces : celle de la fenêtre (le cadre autour de la
 // page), la barre (onglets, navigation), la palette de commandes, la barre de
 // recherche dans la page, la demande d'autorisation d'un site, la liste des
-// comptes sous un champ de connexion, le voile de l'aperçu d'un lien, et les
-// pages des paramètres, de l'historique et des téléchargements, chacune dans
-// sa propre vue.
+// comptes sous un champ de connexion, le voile de l'aperçu d'un lien, les
+// pages des paramètres, de l'historique et des téléchargements, et le panneau
+// du bloqueur de publicités, chacune dans sa propre vue.
 // Seules ces interfaces, déclarées ici, peuvent piloter le main ; les pages web jamais.
 
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
@@ -21,6 +21,11 @@ export function registerInterface(
 ): void {
   interfaceWindows.set(webContents, window)
   windowInterfaces.set(window, [...(windowInterfaces.get(window) ?? []), webContents])
+}
+
+// Vrai pour une interface de Plume, faux pour une page web.
+export function isInterface(webContents: Electron.WebContents): boolean {
+  return interfaceWindows.has(webContents)
 }
 
 // Envoie un message à toutes les interfaces d'une fenêtre.

@@ -7,8 +7,11 @@
 // ouverte par « Autorisations de ce site », la page montre en tête le site de
 // la page affichée, avec toutes ses autorisations. La section « Mots de
 // passe » (settings-passwords.ts) gère les comptes enregistrés ; la commande
-// « Mots de passe » ouvre la page sur elle.
+// « Mots de passe » ouvre la page sur elle. La section « Confidentialité »
+// (settings-adblock.ts) règle le bloqueur de publicités ; « Réglages du
+// bloqueur de publicités » ouvre la page sur elle.
 
+import { ADBLOCK_LEVEL_LABELS } from '../shared/adblock'
 import { COMMANDS, isCommandId, type CommandChoice, type CommandId } from '../shared/commands'
 import type { PanelRequest } from '../shared/ipc'
 import type { TabPosition } from '../shared/layout'
@@ -30,18 +33,20 @@ import {
   type WindowControlsSetting
 } from '../shared/settings'
 import { commandTitle } from './commands'
+import { setupAdblockSettings } from './settings-adblock'
 import { setupPasswordSettings } from './settings-passwords'
 
 // Listes de choix affichées dans la page, et le réglage dont chacune dépend.
 type SettingsMenu =
-  'theme' | 'windowControlsStyle' | 'tabPosition' | 'searchEngine' | 'archiveDelay'
+  'theme' | 'windowControlsStyle' | 'tabPosition' | 'searchEngine' | 'archiveDelay' | 'adblockLevel'
 
 const MENU_SETTINGS = {
   theme: 'theme',
   windowControlsStyle: 'windowControlsStyle',
   tabPosition: 'tabPosition',
   searchEngine: 'searchEngine',
-  archiveDelay: 'archiveDelay'
+  archiveDelay: 'archiveDelay',
+  adblockLevel: 'adblockLevel'
 } as const satisfies Record<SettingsMenu, keyof Settings>
 
 function isSettingsMenu(value: unknown): value is SettingsMenu {
@@ -105,6 +110,8 @@ function choiceLabel(choice: SettingsChoice): string {
       return SEARCH_ENGINES[choice.value].name
     case 'archiveDelay':
       return ARCHIVE_DELAY_LABELS[choice.value]
+    case 'adblockLevel':
+      return ADBLOCK_LEVEL_LABELS[choice.value]
   }
 }
 
@@ -219,6 +226,7 @@ function setupSettings(): void {
     if (isSettingsMenu(menu)) renderMenu(group, menu)
   }
   const passwordSettings = setupPasswordSettings(panel)
+  const adblockSettings = setupAdblockSettings(panel)
   // Infobulle des interrupteurs et des boutons : le libellé de leur commande.
   for (const control of document.querySelectorAll<HTMLElement>('.switch, .button')) {
     const id = control.dataset['command']
@@ -307,9 +315,10 @@ function setupSettings(): void {
     focusedSite = request.site
     renderSites()
     passwordSettings.open(request.section === 'passwords')
+    adblockSettings.open(request.section === 'privacy')
     const card = sitesList.querySelector<HTMLElement>('.site-permission.is-focused')
-    if (request.section === 'passwords') {
-      // « Mots de passe » : la section a pris le clavier.
+    if (request.section === 'passwords' || request.section === 'privacy') {
+      // « Mots de passe », « Confidentialité » : la section a pris le clavier.
     } else if (card) {
       // « Autorisations de ce site » : la page s'ouvre sur le site, qui prend le clavier.
       card.focus({ preventScroll: true })
