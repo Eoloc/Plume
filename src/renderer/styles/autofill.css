@@ -1,0 +1,142 @@
+/* Liste des comptes d'un site : petite carte flottante sous le champ de connexion. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Page transparente : seule la carte est dessinée, la page web reste visible
+   autour. La vue entoure la carte de la place de son ombre. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-address);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.autofill {
+  height: 100%;
+  padding: var(--autofill-shadow-size);
+}
+
+/* Fermée : rien n'est dessiné. Le main masque la vue juste après. */
+.autofill:not(.is-open) {
+  visibility: hidden;
+}
+
+.autofill__card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: var(--autofill-padding);
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-palette-border);
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--color-palette-bg);
+  box-shadow: var(--shadow-autofill);
+}
+
+/* Apparition : seules l'opacité et la transformation changent. */
+.autofill.is-open .autofill__card {
+  animation: autofill-enter var(--duration-fast) var(--ease-out);
+}
+
+/* Les comptes défilent au-delà de --autofill-max-accounts lignes. */
+.autofill__accounts {
+  flex-shrink: 0;
+  max-height: calc(var(--autofill-row-height) * var(--autofill-max-accounts));
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.autofill-row,
+.autofill__warning {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--autofill-row-height);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-small);
+  white-space: nowrap;
+}
+
+.autofill-row {
+  cursor: default;
+}
+
+.autofill-row.is-selected {
+  background: var(--color-palette-selected);
+}
+
+/* « Gérer les mots de passe » : plus discret que les comptes. */
+.autofill-row--manage {
+  color: var(--color-text-muted);
+}
+
+/* Page non chiffrée : avertissement, qu'on ne choisit pas. */
+.autofill__warning {
+  color: var(--color-danger);
+  font-size: var(--font-size-small);
+}
+
+.autofill-row__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--tab-icon-size);
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+}
+
+.autofill__warning .autofill-row__icon {
+  color: inherit;
+}
+
+.autofill-row__title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.autofill-row__detail {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+/* Mot de passe proposé : chaque caractère se distingue. */
+.autofill-row__detail--secret {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-family-mono);
+  text-overflow: ellipsis;
+}
+
+@keyframes autofill-enter {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--space-1)));
+  }
+}
+
+/* Mouvements réduits demandés par le système : la liste apparaît sans animation. */
+@media (prefers-reduced-motion: reduce) {
+  .autofill.is-open .autofill__card {
+    animation: none;
+  }
+}

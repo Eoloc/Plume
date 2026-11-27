@@ -13,7 +13,9 @@
 // pour renommer l'espace, elle part de son nom ; ouverte sur les profils, le
 // texte saisi crée un nouveau profil s'il n'existe pas encore. Ouverte sur
 // l'import depuis un autre navigateur, elle demande au main les profils
-// trouvés sur le PC et les affiche dès sa réponse.
+// trouvés sur le PC et les affiche dès sa réponse. Ouverte sur les mots de
+// passe du site (icône clé de l'adresse), elle propose de remplir la page
+// avec un de ses comptes ou de copier son mot de passe.
 // Les pages de l'historique qui contiennent le texte saisi sont demandées au
 // main à chaque frappe ; elles s'ajoutent à la liste dès sa réponse.
 
@@ -22,6 +24,7 @@ import type { Bookmark, BookmarkId } from '../shared/bookmarks'
 import type { ImportSource } from '../shared/browser-import'
 import type { Download } from '../shared/downloads'
 import type { HistoryEntry } from '../shared/history'
+import type { PasswordsState } from '../shared/passwords'
 import type { FrameState, PaletteMode, PaletteRequest, TabsState } from '../shared/ipc'
 import type { Settings } from '../shared/settings'
 import { buildResults, splitCandidates, suggestsPages, type PaletteResult } from './palette-results'
@@ -45,7 +48,8 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   spaces: "Aller à l'espace…",
   spaceName: "Nom de l'espace",
   spaceProfile: 'Profil : choisir ou saisir un nouveau nom',
-  importSources: 'Importer depuis un autre navigateur'
+  importSources: 'Importer depuis un autre navigateur',
+  sitePasswords: 'Mots de passe de ce site'
 }
 
 // « Afficher les favoris » sans aucun favori : la palette dit comment en ajouter.
@@ -160,7 +164,8 @@ function setupPalette(): void {
     bookmarks,
     archive,
     downloads,
-    browserImport
+    browserImport,
+    passwords
   } = window.plume
 
   const root = document.querySelector<HTMLElement>('#palette')
@@ -182,6 +187,7 @@ function setupPalette(): void {
   let bookmarksState: Bookmark[] = []
   let archivedState: ArchivedTab[] = []
   let downloadsState: Download[] = []
+  let passwordsState: PasswordsState | null = null
   // Favori à renommer ou dont l'adresse change (bookmarkTitle, bookmarkUrl).
   let editedId: BookmarkId | null = null
   // Profils des autres navigateurs (importSources), demandés à chaque ouverture.
@@ -216,7 +222,12 @@ function setupPalette(): void {
       input.value,
       mode,
       tabsState,
-      { frame: frameState, settings: settingsState, downloads: downloadsState },
+      {
+        frame: frameState,
+        settings: settingsState,
+        downloads: downloadsState,
+        passwords: passwordsState
+      },
       historyEntries,
       bookmarksState,
       archivedState,
@@ -381,6 +392,10 @@ function setupPalette(): void {
       case 'import':
         commands.run('import.run', action.run)
         break
+      case 'password':
+        if (action.action === 'fill') commands.run('passwords.fill', action.id)
+        else commands.run('passwords.copy', action.id)
+        break
     }
   }
 
@@ -490,6 +505,15 @@ function setupPalette(): void {
   }
   downloads.onStateChange(onDownloadsChange)
   void downloads.getState().then(onDownloadsChange)
+
+  // Les comptes enregistrés (sans leurs mots de passe) : « Copier le mot de
+  // passe de… » et « Mots de passe de ce site ».
+  const onPasswordsChange = (state: PasswordsState): void => {
+    passwordsState = state
+    if (isOpen) update(true)
+  }
+  passwords.onStateChange(onPasswordsChange)
+  void passwords.getState().then(onPasswordsChange)
 }
 
 setupPalette()

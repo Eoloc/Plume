@@ -157,6 +157,49 @@
   outline: var(--border-width) solid var(--color-focus-ring);
 }
 
+/* Mots de passe enregistrés pour le site : une clé discrète au bout de
+   l'adresse. Un clic propose les comptes du site dans la palette. */
+.address__passwords {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--zoom-badge-height);
+  height: var(--zoom-badge-height);
+  margin-right: var(--space-1);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+  animation: zoom-badge-enter var(--duration-normal) var(--ease-out);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.address__passwords[hidden] {
+  display: none;
+}
+
+.address__passwords::before {
+  content: '\E8D7';
+}
+
+.address__passwords:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.address__passwords:active {
+  background: var(--color-control-pressed);
+}
+
+.address__passwords:focus-visible {
+  outline: var(--border-width) solid var(--color-focus-ring);
+}
+
 /* Zoom de la page (« 125 % »), discret au bout de l'adresse : il apparaît en
    fondu quand la page quitte les 100 %, et un clic la ramène à la taille réelle. */
 .address__zoom {

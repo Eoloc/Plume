@@ -1,0 +1,21 @@
+{
+  // Script des pages web (src/preload/web.ts) : il tourne dans la page (DOM)
+  // et ne parle au main que par ipcRenderer (Electron).
+  "compilerOptions": {
+    "composite": true,
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": ["node"],
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true
+  },
+  "include": ["src/preload/web.ts", "src/shared/**/*"]
+}

@@ -73,11 +73,27 @@ export const FIND_BAR_SHADOW_SIZE = 12
 // (--permission-prompt-width, --permission-prompt-height). Comme la barre de
 // recherche, sa vue l'entoure d'un écart avec les bords de la page, en haut et
 // à gauche (--permission-prompt-gap), et de la place de son ombre, à droite et
-// en bas (--permission-prompt-shadow-size).
-export const PERMISSION_PROMPT_WIDTH = 400
+// en bas (--permission-prompt-shadow-size). L'invite « Enregistrer le mot de
+// passe ? » s'affiche dans la même carte.
+export const PERMISSION_PROMPT_WIDTH = 440
 export const PERMISSION_PROMPT_HEIGHT = 112
 export const PERMISSION_PROMPT_GAP = 8
 export const PERMISSION_PROMPT_SHADOW_SIZE = 24
+
+// Liste des comptes d'un site, posée sous le champ identifiant ou mot de
+// passe où l'on a cliqué (au-dessus s'il n'y a pas la place). Elle prend la
+// largeur du champ, entre AUTOFILL_MIN_WIDTH et AUTOFILL_MAX_WIDTH, à
+// AUTOFILL_GAP du champ ; une ligne mesure AUTOFILL_ROW_HEIGHT
+// (--autofill-row-height), la carte a AUTOFILL_PADDING de marge intérieure
+// (--autofill-padding) et défile au-delà de AUTOFILL_MAX_ACCOUNTS comptes. Sa
+// vue l'entoure de la place de son ombre (--autofill-shadow-size).
+export const AUTOFILL_MIN_WIDTH = 280
+export const AUTOFILL_MAX_WIDTH = 420
+export const AUTOFILL_GAP = 4
+export const AUTOFILL_ROW_HEIGHT = 36
+export const AUTOFILL_PADDING = 4
+export const AUTOFILL_MAX_ACCOUNTS = 5
+export const AUTOFILL_SHADOW_SIZE = 16
 
 // Aperçu d'un lien : la page s'affiche dans une carte flottante, centrée dans
 // la zone des pages, sur un voile qui les assombrit. Au-dessus de la carte,

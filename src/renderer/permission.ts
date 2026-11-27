@@ -3,12 +3,23 @@
 // ne fait qu'afficher la demande et transmettre la réponse (commande
 // permissions.answer) : autoriser une fois, toujours autoriser, refuser, ou
 // ignorer (×, ou Échap si elle a le clavier).
+// La même carte affiche l'invite qui suit une connexion : « Enregistrer le mot
+// de passe ? » (ou « Mettre à jour le mot de passe ? »), avec Enregistrer,
+// Jamais pour ce site et Pas maintenant (×, Échap) ; la réponse part par la
+// commande passwords.answer.
 // Elle ne prend jamais le clavier d'elle-même, et ignore les clics pendant un
 // court instant après son apparition : un site ne peut pas faire cliquer
 // l'utilisateur dessus par surprise.
 
 import type { PermissionPromptRequest } from '../shared/ipc'
 import {
+  isPasswordPromptAnswer,
+  usernameLabel,
+  type PasswordPromptAnswer,
+  type PasswordPromptState
+} from '../shared/passwords'
+import {
+  isPermissionAnswer,
   permissionAction,
   type PermissionAnswer,
   type PermissionKind,
@@ -28,8 +39,25 @@ const KIND_ICONS: Readonly<Record<PermissionKind, string>> = {
   openExternal: ''
 }
 
-function isAnswer(value: unknown): value is PermissionAnswer {
-  return value === 'once' || value === 'always' || value === 'deny' || value === 'dismiss'
+// Clé : l'invite d'un mot de passe.
+const PASSWORD_ICON = ''
+
+// Les trois boutons, de gauche à droite (le dernier est le bouton principal),
+// pour une demande d'autorisation puis pour l'invite d'un mot de passe.
+const PERMISSION_BUTTONS: readonly { answer: PermissionAnswer; label: string }[] = [
+  { answer: 'deny', label: 'Refuser' },
+  { answer: 'once', label: 'Autoriser une fois' },
+  { answer: 'always', label: 'Toujours autoriser' }
+]
+
+function passwordButtons(
+  prompt: PasswordPromptState
+): readonly { answer: PasswordPromptAnswer; label: string }[] {
+  return [
+    { answer: 'never', label: 'Jamais pour ce site' },
+    { answer: 'later', label: 'Pas maintenant' },
+    { answer: 'save', label: prompt.isUpdate ? 'Mettre à jour' : 'Enregistrer' }
+  ]
 }
 
 // « veut utiliser la caméra et le micro », « veut ouvrir une application (mailto:) ».
@@ -46,32 +74,74 @@ function setupPermissionPrompt(): void {
   const icon = document.querySelector<HTMLElement>('.permission__icon')
   const site = document.querySelector<HTMLElement>('.permission__site')
   const action = document.querySelector<HTMLElement>('.permission__action')
-  const onceButton = document.querySelector<HTMLElement>('[data-answer="once"]')
-  const alwaysButton = document.querySelector<HTMLElement>('[data-answer="always"]')
-  if (!root || !card || !icon || !site || !action || !onceButton || !alwaysButton) {
+  const dismiss = document.querySelector<HTMLElement>('.permission__dismiss')
+  const buttons = [...document.querySelectorAll<HTMLElement>('.permission__actions button')]
+  if (!root || !card || !icon || !site || !action || !dismiss || buttons.length !== 3) {
     throw new Error('Éléments de la demande introuvables')
   }
 
-  let prompt: PermissionPromptState | null = null
+  // Demande d'autorisation ou invite d'un mot de passe affichée.
+  let shown:
+    | { type: 'permission'; prompt: PermissionPromptState }
+    | { type: 'password'; prompt: PasswordPromptState }
+    | null = null
   let openId = 0
   let isOpen = false
   // Moment à partir duquel un clic compte.
   let armedAt = 0
 
-  const open = (request: Extract<PermissionPromptRequest, { type: 'open' }>): void => {
+  // Libellés et réponses des trois boutons.
+  const setButtons = (choices: readonly { answer: string; label: string }[]): void => {
+    buttons.forEach((button, index) => {
+      const choice = choices[index]
+      button.dataset['answer'] = choice?.answer ?? ''
+      button.textContent = choice?.label ?? ''
+    })
+  }
+
+  const open = (
+    request: Extract<PermissionPromptRequest, { type: 'open' | 'openPassword' }>
+  ): void => {
     isOpen = true
     openId = request.openId
-    prompt = request.prompt
-    const [firstKind = 'camera'] = prompt.kinds
-    icon.textContent = KIND_ICONS[firstKind]
-    // Le nom du site vient du main (son origine) : jamais interprété comme du HTML.
-    site.textContent = prompt.site
-    site.title = prompt.site
-    action.textContent = describe(prompt)
-    // Fenêtre privée : rien n'est mémorisé, « Autoriser une fois » devient le
-    // bouton principal.
-    alwaysButton.hidden = prompt.isPrivate
-    onceButton.classList.toggle('permission__button--primary', prompt.isPrivate)
+    const [neverButton, laterButton, mainButton] = buttons
+    if (request.type === 'open') {
+      const { prompt } = request
+      shown = { type: 'permission', prompt }
+      const [firstKind = 'camera'] = prompt.kinds
+      icon.textContent = KIND_ICONS[firstKind]
+      // Le nom du site vient du main (son origine) : jamais interprété comme du HTML.
+      site.textContent = prompt.site
+      site.title = prompt.site
+      action.textContent = describe(prompt)
+      action.title = ''
+      setButtons(PERMISSION_BUTTONS)
+      dismiss.title = 'Ignorer (refusé cette fois, le site pourra redemander)'
+      dismiss.setAttribute('aria-label', 'Ignorer')
+      // Fenêtre privée : rien n'est mémorisé, « Autoriser une fois » devient le
+      // bouton principal.
+      if (mainButton) mainButton.hidden = prompt.isPrivate
+      laterButton?.classList.toggle('permission__button--primary', prompt.isPrivate)
+      neverButton?.classList.remove('permission__button--quiet')
+    } else {
+      const { prompt } = request
+      shown = { type: 'password', prompt }
+      icon.textContent = PASSWORD_ICON
+      site.textContent = prompt.isUpdate
+        ? 'Mettre à jour le mot de passe ?'
+        : 'Enregistrer le mot de passe ?'
+      site.title = ''
+      // L'identifiant et le site viennent de la page : jamais interprétés comme du HTML.
+      action.textContent = `${usernameLabel(prompt.username)} sur ${prompt.site}`
+      action.title = action.textContent
+      setButtons(passwordButtons(prompt))
+      dismiss.title = 'Pas maintenant'
+      dismiss.setAttribute('aria-label', 'Pas maintenant')
+      if (mainButton) mainButton.hidden = false
+      laterButton?.classList.remove('permission__button--primary')
+      // « Jamais pour ce site » reste discret.
+      neverButton?.classList.add('permission__button--quiet')
+    }
     // Une demande qui revient avec son onglet a déjà été vue : pas de délai.
     armedAt = request.animate ? performance.now() + ARM_DELAY_MS : 0
     root.classList.remove('is-closing')
@@ -88,7 +158,7 @@ function setupPermissionPrompt(): void {
   const close = (animate: boolean): void => {
     if (!isOpen) return
     isOpen = false
-    prompt = null
+    shown = null
     const closingId = openId
     const clear = (): void => {
       // Une autre demande s'affiche entre-temps : on la laisse.
@@ -112,15 +182,21 @@ function setupPermissionPrompt(): void {
       .then(clear)
   }
 
-  const answer = (value: PermissionAnswer): void => {
-    if (!prompt) return
-    commands.run('permissions.answer', { id: prompt.id, answer: value })
+  // Réponse donnée par un bouton (data-answer), ou par × et Échap (« dismiss »).
+  const answer = (value: string | undefined): void => {
+    if (shown?.type === 'permission' && isPermissionAnswer(value)) {
+      commands.run('permissions.answer', { id: shown.prompt.id, answer: value })
+    } else if (shown?.type === 'password') {
+      const given = value === 'dismiss' ? 'later' : value
+      if (isPasswordPromptAnswer(given)) {
+        commands.run('passwords.answer', { id: shown.prompt.id, answer: given })
+      }
+    }
   }
 
   card.addEventListener('click', (event) => {
     if (!(event.target instanceof Element) || performance.now() < armedAt) return
-    const value = event.target.closest<HTMLElement>('[data-answer]')?.dataset['answer']
-    if (isAnswer(value)) answer(value)
+    answer(event.target.closest<HTMLElement>('[data-answer]')?.dataset['answer'])
   })
 
   document.addEventListener('keydown', (event) => {
@@ -130,8 +206,8 @@ function setupPermissionPrompt(): void {
   })
 
   permissionPrompt.onRequest((request) => {
-    if (request.type === 'open') open(request)
-    else close(request.animate)
+    if (request.type === 'close') close(request.animate)
+    else open(request)
   })
 }
 
