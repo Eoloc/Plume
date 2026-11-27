@@ -200,6 +200,73 @@
   outline: var(--border-width) solid var(--color-focus-ring);
 }
 
+/* Bloqueur de publicités : un bouclier et le nombre d'éléments bloqués sur la
+   page, discrets au bout de l'adresse ; seulement quand il a bloqué quelque
+   chose. Un clic ouvre le panneau du bloqueur. */
+.address__adblock {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--zoom-badge-height);
+  margin-right: var(--space-1);
+  padding: 0 var(--space-1);
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-family);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  animation: zoom-badge-enter var(--duration-normal) var(--ease-out);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.address__adblock[hidden] {
+  display: none;
+}
+
+.address__adblock-icon {
+  position: relative;
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+}
+
+.address__adblock-icon::before {
+  content: '\EA18';
+}
+
+/* Bloqueur désactivé sur ce site : le bouclier barré, sans nombre. */
+.address__adblock.is-paused .address__adblock-count {
+  display: none;
+}
+
+.address__adblock.is-paused .address__adblock-icon::after {
+  position: absolute;
+  inset: 50% calc(-1 * var(--border-width));
+  height: var(--adblock-slash-width);
+  border-radius: var(--adblock-slash-width);
+  background: currentColor;
+  content: '';
+  transform: rotate(-45deg);
+}
+
+.address__adblock:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.address__adblock:active {
+  background: var(--color-control-pressed);
+}
+
+.address__adblock:focus-visible {
+  outline: var(--border-width) solid var(--color-focus-ring);
+}
+
 /* Zoom de la page (« 125 % »), discret au bout de l'adresse : il apparaît en
    fondu quand la page quitte les 100 %, et un clic la ramène à la taille réelle. */
 .address__zoom {

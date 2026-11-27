@@ -1,6 +1,7 @@
 // Panneaux de l'interface côté main : la page des paramètres (settings.html),
-// la page historique (history.html) et celle des téléchargements
-// (downloads.html). Ce sont des pages de l'interface de
+// la page historique (history.html), celle des téléchargements
+// (downloads.html) et le petit panneau du bloqueur de publicités
+// (adblock.html), accroché au coin de la page. Ce sont des pages de l'interface de
 // Plume, pas des sites : comme la palette, chacune s'affiche dans sa propre
 // WebContentsView, transparente, posée au-dessus des pages, et n'est jamais
 // chargée dans un onglet. Les pages web n'ont donc aucun moyen d'atteindre
@@ -18,12 +19,13 @@ import { registerInterface, windowFromEvent } from './ipc-guard'
 import { getPrivateSession } from './private-window'
 import { getTabManager } from './tabs'
 
-export type PanelName = 'settings' | 'history' | 'downloads'
+export type PanelName = 'settings' | 'history' | 'downloads' | 'adblock'
 
 const PANEL_PAGES: Readonly<Record<PanelName, InterfacePage>> = {
   settings: 'settings.html',
   history: 'history.html',
-  downloads: 'downloads.html'
+  downloads: 'downloads.html',
+  adblock: 'adblock.html'
 }
 
 // Couleur de fond transparente (#RRGGBBAA) : seuls le voile et le panneau
@@ -89,8 +91,9 @@ class Panel {
     return this.isOpen || this.isPending
   }
 
-  // site : origine dont la page des paramètres montre les autorisations ;
-  // section : section des paramètres à montrer.
+  // site : origine dont la page des paramètres montre les autorisations (ou
+  // site dont le panneau du bloqueur montre le niveau) ; section : section
+  // des paramètres à montrer.
   open(site: string | null, section: SettingsSection | null): void {
     this.pendingSite = site
     this.pendingSection = section
@@ -108,7 +111,9 @@ class Panel {
     // web (changement d'onglet, fermeture de la palette…).
     getTabManager(this.window)?.setCover(this.view.webContents)
     this.view.webContents.focus()
-    this.send({ type: 'open', openId: this.openId, site, section })
+    // Emplacement de la page, auquel s'accroche le panneau du bloqueur.
+    const page = getTabManager(this.window)?.getPageArea() ?? { x: 0, y: 0, width: 0, height: 0 }
+    this.send({ type: 'open', openId: this.openId, site, section, page })
   }
 
   // Demande au panneau de se fermer ; il répond par close().
@@ -148,7 +153,8 @@ export class Panels {
     this.panels = {
       settings: new Panel(window, PANEL_PAGES.settings),
       history: new Panel(window, PANEL_PAGES.history),
-      downloads: new Panel(window, PANEL_PAGES.downloads)
+      downloads: new Panel(window, PANEL_PAGES.downloads),
+      adblock: new Panel(window, PANEL_PAGES.adblock)
     }
   }
 
@@ -166,7 +172,8 @@ export class Panels {
   // Ouvre le panneau (sans effet s'il l'est déjà, sauf pour y montrer un
   // site ou une section). Un autre panneau ouvert se ferme. site : origine
   // dont la page des paramètres montre les autorisations (« Autorisations de
-  // ce site ») ; section : section des paramètres à montrer (« Mots de passe »).
+  // ce site »), ou site du panneau du bloqueur ; section : section des
+  // paramètres à montrer (« Mots de passe », « Confidentialité »).
   open(name: PanelName, site: string | null = null, section: SettingsSection | null = null): void {
     const panel = this.panels[name]
     if (panel.isShown && site === null && section === null) return

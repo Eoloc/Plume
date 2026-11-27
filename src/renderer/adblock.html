@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Même politique de sécurité que les paramètres : seuls les scripts et styles de l'application. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'"
+    />
+    <title>Bloqueur de publicités</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/base.css" />
+    <!-- Mêmes listes de choix et boutons que les paramètres. -->
+    <link rel="stylesheet" href="./styles/settings.css" />
+    <link rel="stylesheet" href="./styles/adblock.css" />
+  </head>
+  <body>
+    <!-- Page transparente posée sur toute la fenêtre : le petit panneau du bloqueur,
+         accroché au coin de la page le plus proche de l'adresse. Un clic à côté le
+         ferme. Elle reste masquée par le main tant qu'elle est fermée. Chaque
+         contrôle lance une commande du registre. -->
+    <div class="adblock" id="adblock">
+      <div
+        class="adblock__panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="adblock-title"
+        tabindex="-1"
+      >
+        <header class="adblock__header">
+          <span class="adblock__icon" aria-hidden="true"></span>
+          <div class="adblock__heading">
+            <h1 class="adblock__title" id="adblock-title">Bloqueur de publicités</h1>
+            <span class="adblock__site" data-site></span>
+          </div>
+        </header>
+
+        <!-- Niveau du site : Désactivé, Standard, Strict ; rempli par adblock.ts. -->
+        <div
+          class="segmented"
+          role="radiogroup"
+          aria-label="Niveau du bloqueur sur ce site"
+          data-levels
+        ></div>
+        <div class="adblock__level-hint">
+          <span data-level-hint></span>
+          <button class="adblock__link" type="button" data-reset hidden>
+            Revenir au niveau global
+          </button>
+        </div>
+
+        <!-- Éléments bloqués sur la page, par catégorie. -->
+        <dl class="adblock__counts" data-counts></dl>
+
+        <footer class="adblock__footer">
+          <span class="adblock__status" data-status></span>
+          <button class="adblock__link" type="button" data-command="adblock.settings">
+            Réglages
+          </button>
+        </footer>
+      </div>
+    </div>
+    <script type="module" src="./adblock.ts"></script>
+  </body>
+</html>

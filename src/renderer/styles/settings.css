@@ -276,6 +276,83 @@
   font-size: var(--font-size-small);
 }
 
+/* Listes de filtres du bloqueur de publicités (option avancée, repliée) :
+   une ligne par liste, une case par niveau. */
+.adblock-lists__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  border-radius: var(--radius-small);
+  outline: none;
+  cursor: pointer;
+  list-style: none;
+}
+
+.adblock-lists__summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Chevron : tourne d'un quart de tour à l'ouverture. */
+.adblock-lists__summary::after {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon);
+  content: '\E76C';
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.adblock-lists[open] .adblock-lists__summary::after {
+  transform: rotate(90deg);
+}
+
+.adblock-lists__summary:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+.adblock-lists__table {
+  display: flex;
+  flex-direction: column;
+}
+
+.adblock-lists__row {
+  display: grid;
+  grid-template-columns: 1fr repeat(2, var(--adblock-level-column));
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+}
+
+.adblock-lists__row + .adblock-lists__row {
+  border-top: var(--border-width) solid var(--color-separator);
+}
+
+.adblock-lists__row--header {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.adblock-lists__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.adblock-lists__level {
+  display: grid;
+  place-items: center;
+}
+
+.adblock-lists__check {
+  margin: 0;
+  accent-color: var(--color-switch-on);
+}
+
+.adblock-lists__check:focus-visible {
+  outline: var(--border-width) solid var(--color-focus-ring);
+}
+
 /* Liste de choix plus étroite, à droite de son libellé. */
 .segmented--compact {
   flex: 0 0 var(--permission-choices-width);
@@ -302,8 +379,10 @@
   color: var(--color-danger);
 }
 
-/* Mots de passe : la section prend le clavier quand on l'ouvre directement. */
-[data-passwords-section] {
+/* Mots de passe, Confidentialité : la section prend le clavier quand on
+   l'ouvre directement. */
+[data-passwords-section],
+[data-privacy-section] {
   outline: none;
 }
 
@@ -530,6 +609,7 @@ kbd {
   }
 
   .switch::after,
+  .adblock-lists__summary::after,
   .password-entry__actions {
     transition: none;
   }

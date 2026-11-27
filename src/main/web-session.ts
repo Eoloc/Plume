@@ -1,5 +1,6 @@
-// Réglages communs à toutes les pages web : identifiant du navigateur et
-// autorisations des sites (caméra, micro, position… : src/main/permissions.ts).
+// Réglages communs à toutes les pages web : identifiant du navigateur,
+// autorisations des sites (caméra, micro, position… : src/main/permissions.ts)
+// et bloqueur de publicités (src/main/adblock.ts).
 //
 // Une session Chromium regroupe tout ce qu'un site laisse derrière lui :
 // cookies (et donc les connexions aux sites), cache, stockage local. Les
@@ -10,6 +11,7 @@
 
 import { app, session } from 'electron'
 import { profileKey } from '../shared/spaces'
+import { watchAdblock } from './adblock'
 import { forgetPrivateDownloads, watchDownloads } from './downloads'
 import { checkPermission, handlePermissionRequest } from './permissions'
 import { forgetPrivateZoom } from './zoom'
@@ -23,10 +25,12 @@ const sessionProfiles = new WeakMap<Electron.Session, string>()
 
 // Une demande d'autorisation attend la réponse de l'utilisateur si aucun
 // choix n'est mémorisé ; une vérification ne répond oui que pour ce qui est
-// autorisé. Sans ces deux fonctions, Electron accorderait tout.
+// autorisé. Sans ces deux fonctions, Electron accorderait tout. Le bloqueur
+// de publicités filtre les requêtes des pages de la session.
 function watchPermissions(webSession: Electron.Session): void {
   webSession.setPermissionRequestHandler(handlePermissionRequest)
   webSession.setPermissionCheckHandler(checkPermission)
+  watchAdblock(webSession)
 }
 
 // À appeler une seule fois au démarrage, avant de créer la première fenêtre.

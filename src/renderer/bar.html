@@ -58,7 +58,9 @@
       </div>
       <!-- Domaine de la page : un clic ouvre la palette (Ctrl+L), qui sert de barre
            d'adresse. À droite, une clé quand des mots de passe sont enregistrés pour
-           le site (un clic propose ses comptes dans la palette), la caméra ou le
+           le site (un clic propose ses comptes dans la palette), un bouclier avec le
+           nombre d'éléments bloqués par le bloqueur de publicités (un clic ouvre son
+           panneau), la caméra ou le
            micro quand la page les utilise (un clic ouvre ses autorisations), puis le
            zoom de la page, seulement quand il n'est pas à 100 % : un clic revient à
            la taille réelle (Ctrl+0). Tout au bout, dans une fenêtre privée
@@ -69,6 +71,10 @@
           <span class="address__text"></span>
         </button>
         <button class="address__passwords" type="button" hidden></button>
+        <button class="address__adblock" type="button" hidden>
+          <span class="address__adblock-icon" aria-hidden="true"></span>
+          <span class="address__adblock-count"></span>
+        </button>
         <button class="address__media" type="button" hidden></button>
         <button class="address__zoom" type="button" hidden></button>
         <span
