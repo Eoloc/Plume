@@ -31,7 +31,7 @@ Scripts npm, à lancer depuis la racine du dépôt (PowerShell) :
 - `npm run build` : compile main, preload et renderer dans `out/`
 - `npm run preview` : lance la version compilée
 - `npm run lint` : ESLint sur tout le projet
-- `npm run typecheck` : vérification des types (`tsconfig.node.json` puis `tsconfig.web.json`)
+- `npm run typecheck` : vérification des types (`tsconfig.node.json`, `tsconfig.web.json`, puis `tsconfig.web-page.json` pour le script des pages web)
 - `npm run format` : formate le code avec Prettier
 
 ## Principes (à respecter dans chaque ticket)
@@ -66,3 +66,4 @@ Plume doit rester aussi simple qu'Arc et Dia. Pour chaque nouvel élément d'int
 Onglets flottants, intégration IA, extensions Chrome, synchronisation, gestionnaire de mots de passe.
 
 Les espaces de travail, d'abord hors périmètre, ont été livrés après la V1 (PLU-27, label v2).
+Le gestionnaire de mots de passe, d'abord hors périmètre, a été livré après la V1 (PLU-30, label v2).

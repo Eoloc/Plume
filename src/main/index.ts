@@ -1,6 +1,7 @@
 import { once } from 'node:events'
 import { app, BrowserWindow } from 'electron'
 import { setupArchive } from './archive'
+import { attachAutofill, registerAutofill } from './autofill'
 import { attachBar, registerBar } from './bar'
 import { setupBookmarks } from './bookmarks'
 import { setupBrowserImport } from './browser-import'
@@ -15,6 +16,7 @@ import { loadSession, pinnedTabsOnly, watchSession } from './session-store'
 import { getSettings, setupSettings } from './settings'
 import { setupHistory } from './history'
 import { attachPanels, registerPanels } from './panels'
+import { setupPasswords, watchPasswords } from './passwords'
 import { attachPermissionPrompt, registerPermissionPrompt } from './permission-prompt'
 import { setupPermissions } from './permissions'
 import { attachPreview, registerPreview } from './preview'
@@ -62,6 +64,10 @@ function createWindow(isPrivate = false): void {
     webPreferences: interfacePreferences(privateSession)
   })
   if (privateSession) markPrivateWindow(window, privateSession)
+  // Chaque interface (une dizaine de vues) et le gestionnaire d'onglets
+  // suivent la fermeture de la fenêtre : plus que la limite d'avertissement
+  // par défaut de Node (10 abonnés), sans qu'il y ait de fuite.
+  window.setMaxListeners(20)
 
   registerInterface(window, window.webContents)
   watchWindowState(window)
@@ -91,6 +97,11 @@ function createWindow(isPrivate = false): void {
   // pages, sous la barre.
   const permissionPrompt = attachPermissionPrompt(window, tabs)
   watchShortcuts(window, permissionPrompt.webContents)
+  // La liste des comptes d'un site, posée sous le champ de connexion où l'on
+  // a cliqué.
+  const autofill = attachAutofill(window, tabs)
+  watchShortcuts(window, autofill.webContents)
+  watchPasswords(window)
   // L'aperçu d'un lien (Maj+clic) flotte au-dessus des pages et de ces deux
   // interfaces, qui concernent la page de l'onglet, mais sous la barre.
   const preview = attachPreview(window, tabs)
@@ -134,6 +145,7 @@ function createWindow(isPrivate = false): void {
     watchDevToolsKey(bar.webContents)
     watchDevToolsKey(findBar.webContents)
     watchDevToolsKey(permissionPrompt.webContents)
+    watchDevToolsKey(autofill.webContents)
     watchDevToolsKey(preview.webContents)
     watchDevToolsKey(palette.webContents)
     for (const webContents of panels.webContents) watchDevToolsKey(webContents)
@@ -151,6 +163,7 @@ void app.whenReady().then(() => {
   setupZoom()
   setupPermissions()
   setupWebSession()
+  setupPasswords()
   setupDownloads()
   setupSpaces()
   setupTheme()
@@ -161,6 +174,7 @@ void app.whenReady().then(() => {
   registerPanels()
   registerFindBar()
   registerPermissionPrompt()
+  registerAutofill()
   registerPreview()
   registerCommands(() => {
     createWindow(true)

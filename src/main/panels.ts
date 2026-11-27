@@ -12,7 +12,7 @@
 // une fois effacé. Un seul panneau est ouvert à la fois.
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
-import { IPC_CHANNELS, type PanelRequest } from '../shared/ipc'
+import { IPC_CHANNELS, type PanelRequest, type SettingsSection } from '../shared/ipc'
 import { interfacePreferences, loadInterfacePage, type InterfacePage } from './interface-page'
 import { registerInterface, windowFromEvent } from './ipc-guard'
 import { getPrivateSession } from './private-window'
@@ -38,8 +38,10 @@ class Panel {
   // Numéro de la dernière ouverture (voir PanelRequest).
   private openId = 0
   private isOpen = false
-  // Site demandé à l'ouverture, gardé si le panneau n'est pas encore chargé.
+  // Site et section demandés à l'ouverture, gardés si le panneau n'est pas
+  // encore chargé.
   private pendingSite: string | null = null
+  private pendingSection: SettingsSection | null = null
 
   constructor(window: BrowserWindow, page: InterfacePage) {
     this.window = window
@@ -73,7 +75,7 @@ class Panel {
 
     this.view.webContents.once('did-finish-load', () => {
       this.isReady = true
-      if (this.isPending) this.open(this.pendingSite)
+      if (this.isPending) this.open(this.pendingSite, this.pendingSection)
     })
     loadInterfacePage(this.view.webContents, page)
   }
@@ -87,9 +89,11 @@ class Panel {
     return this.isOpen || this.isPending
   }
 
-  // site : origine dont la page des paramètres montre les autorisations.
-  open(site: string | null): void {
+  // site : origine dont la page des paramètres montre les autorisations ;
+  // section : section des paramètres à montrer.
+  open(site: string | null, section: SettingsSection | null): void {
     this.pendingSite = site
+    this.pendingSection = section
     if (!this.isReady) {
       this.isPending = true
       return
@@ -104,7 +108,7 @@ class Panel {
     // web (changement d'onglet, fermeture de la palette…).
     getTabManager(this.window)?.setCover(this.view.webContents)
     this.view.webContents.focus()
-    this.send({ type: 'open', openId: this.openId, site })
+    this.send({ type: 'open', openId: this.openId, site, section })
   }
 
   // Demande au panneau de se fermer ; il répond par close().
@@ -160,15 +164,21 @@ export class Panels {
   }
 
   // Ouvre le panneau (sans effet s'il l'est déjà, sauf pour y montrer un
-  // site). Un autre panneau ouvert se ferme. site : origine dont la page des
-  // paramètres montre les autorisations (« Autorisations de ce site »).
-  open(name: PanelName, site: string | null = null): void {
+  // site ou une section). Un autre panneau ouvert se ferme. site : origine
+  // dont la page des paramètres montre les autorisations (« Autorisations de
+  // ce site ») ; section : section des paramètres à montrer (« Mots de passe »).
+  open(name: PanelName, site: string | null = null, section: SettingsSection | null = null): void {
     const panel = this.panels[name]
-    if (panel.isShown && site === null) return
+    if (panel.isShown && site === null && section === null) return
     for (const other of Object.values(this.panels)) {
       if (other !== panel) other.requestClose()
     }
-    panel.open(site)
+    panel.open(site, section)
+  }
+
+  // Vrai pour la page des paramètres de la fenêtre.
+  isSettings(webContents: Electron.WebContents): boolean {
+    return this.panels.settings.webContents === webContents
   }
 
   // Ferme tous les panneaux (la palette s'ouvre : elle mène ailleurs).
