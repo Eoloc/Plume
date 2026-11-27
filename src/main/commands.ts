@@ -15,6 +15,7 @@ import { isImportContent, MAX_IMPORT_SOURCE_ID_LENGTH } from '../shared/browser-
 import { COMMANDS, isCommandId, type CommandArgs, type CommandId } from '../shared/commands'
 import type { DownloadId } from '../shared/downloads'
 import type { HistoryEntryId } from '../shared/history'
+import { isPassword, isPasswordId, isPasswordPromptAnswer, isUsername } from '../shared/passwords'
 import { IPC_CHANNELS, MAX_ADDRESS_LENGTH, MAX_FIND_TEXT_LENGTH, type TabId } from '../shared/ipc'
 import { isWebUrl, resolveAddress, searchUrl } from '../shared/address'
 import {
@@ -52,6 +53,16 @@ import { clearHistory, deleteHistoryEntry } from './history'
 import { windowFromEvent } from './ipc-guard'
 import { getPalette, type Palette } from './palette'
 import { getPanels, type Panels } from './panels'
+import {
+  allowSite,
+  chooseAutofill,
+  copyPassword,
+  editPassword,
+  exportPasswordsCsv,
+  fillActivePage,
+  importPasswordsCsv,
+  removePassword
+} from './passwords'
 import { getPermissionPrompt, type PermissionPrompt } from './permission-prompt'
 import { forgetSite, setSitePermission } from './permissions'
 import { getPreview, type Preview } from './preview'
@@ -170,6 +181,24 @@ function isPermissionSetArg(arg: unknown): arg is CommandArgs['permissions.set']
   if (typeof arg !== 'object' || arg === null) return false
   const { origin, kind, setting } = arg as Record<string, unknown>
   return isSiteOrigin(origin) && isPermissionKind(kind) && isPermissionSetting(setting)
+}
+
+function isAutofillChoice(arg: unknown): arg is CommandArgs['passwords.autofill'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { id, choice } = arg as Record<string, unknown>
+  return Number.isSafeInteger(id) && (id as number) > 0 && (choice === null || isPasswordId(choice))
+}
+
+function isPasswordUpdate(arg: unknown): arg is CommandArgs['passwords.update'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { id, username, password } = arg as Record<string, unknown>
+  return isPasswordId(id) && isUsername(username) && isPassword(password)
+}
+
+function isPasswordAnswer(arg: unknown): arg is CommandArgs['passwords.answer'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { id, answer } = arg as Record<string, unknown>
+  return Number.isSafeInteger(id) && (id as number) > 0 && isPasswordPromptAnswer(answer)
 }
 
 function isTabMove(arg: unknown): arg is CommandArgs['tab.move'] {
@@ -958,6 +987,75 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isSiteOrigin,
     run: (_context, origin) => {
       forgetSite(origin)
+    }
+  },
+  // Les coffres de mots de passe sont communs à toutes les fenêtres : chaque
+  // commande agit sur celui du profil de l'espace affiché.
+  'passwords.open': {
+    isValidArg: isNothing,
+    run: ({ palette, panels }) => {
+      palette.requestClose()
+      panels.open('settings', null, 'passwords')
+    }
+  },
+  'passwords.site': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('sitePasswords')
+    }
+  },
+  'passwords.fill': {
+    isValidArg: isPasswordId,
+    run: ({ window }, id) => {
+      void fillActivePage(window, id)
+    }
+  },
+  'passwords.autofill': {
+    isValidArg: isAutofillChoice,
+    run: ({ window }, { id, choice }) => {
+      void chooseAutofill(window, id, choice)
+    }
+  },
+  'passwords.copy': {
+    isValidArg: isPasswordId,
+    run: ({ window }, id) => {
+      void copyPassword(window, id)
+    }
+  },
+  'passwords.update': {
+    isValidArg: isPasswordUpdate,
+    run: ({ window }, { id, username, password }) => {
+      void editPassword(window, id, username, password)
+    }
+  },
+  'passwords.delete': {
+    isValidArg: isPasswordId,
+    run: ({ window }, id) => {
+      removePassword(window, id)
+    }
+  },
+  'passwords.answer': {
+    isValidArg: isPasswordAnswer,
+    run: ({ permissionPrompt }, { id, answer }) => {
+      permissionPrompt.answerPassword(id, answer)
+    }
+  },
+  'passwords.allowSite': {
+    isValidArg: isSiteOrigin,
+    run: ({ window }, origin) => {
+      void allowSite(window, origin)
+    }
+  },
+  'passwords.import': {
+    isValidArg: isNothing,
+    run: ({ window }) => {
+      void importPasswordsCsv(window)
+    }
+  },
+  'passwords.export': {
+    isValidArg: isNothing,
+    run: ({ window }) => {
+      void exportPasswordsCsv(window)
     }
   },
   'bar.toggle': {

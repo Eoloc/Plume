@@ -289,6 +289,197 @@
   font-size: var(--font-size-small);
 }
 
+.button--primary {
+  background: var(--color-button-primary-bg);
+  color: var(--color-button-primary-text);
+}
+
+.button--primary:hover {
+  background: var(--color-button-primary-bg-hover);
+}
+
+.button--danger {
+  color: var(--color-danger);
+}
+
+/* Mots de passe : la section prend le clavier quand on l'ouvre directement. */
+[data-passwords-section] {
+  outline: none;
+}
+
+/* Liste vide, ou aucun site « Jamais pour ce site » : rien n'est affiché. */
+.passwords[hidden],
+.setting[hidden] {
+  display: none;
+}
+
+.passwords {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0 var(--space-1) var(--space-3);
+}
+
+.passwords__search {
+  height: var(--segment-height);
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--color-field-bg);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-address);
+}
+
+.passwords__search::placeholder {
+  color: var(--color-text-muted);
+}
+
+.passwords__search:focus-visible,
+.password-field:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+.passwords__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.passwords__empty {
+  margin: 0;
+  padding: var(--space-2) var(--space-1);
+}
+
+/* Un compte : site et identifiant, mot de passe masqué, puis ses boutons,
+   visibles au survol ou au clavier. */
+.password-entry {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--palette-row-height);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-field-bg);
+}
+
+.password-entry__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.password-entry__site,
+.password-entry__username,
+.password-entry__secret {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.password-entry__site {
+  flex: 1;
+  font-weight: var(--font-weight-medium);
+}
+
+.password-entry__username {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.password-entry__secret {
+  flex: 0 1 auto;
+  max-width: 40%;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+/* Mot de passe affiché : à chasse fixe, et on peut le sélectionner. */
+.password-entry__secret.is-revealed {
+  color: var(--color-text);
+  font-family: var(--font-family-mono);
+  user-select: text;
+}
+
+.password-entry__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--tab-gap);
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.password-entry:hover .password-entry__actions,
+.password-entry__actions:focus-within,
+.password-entry__actions.is-visible {
+  opacity: 1;
+}
+
+.icon-action {
+  display: grid;
+  place-items: center;
+  width: var(--password-action-size);
+  height: var(--password-action-size);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-small);
+  outline: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.icon-action:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.icon-action:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+/* Modification d'un compte : l'identifiant et le mot de passe dans deux
+   champs, sous le nom du site. */
+.password-entry.is-editing {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+
+.password-entry__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.password-field {
+  flex: 1 1 0;
+  min-width: 0;
+  height: var(--segment-height);
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--color-palette-border);
+  border-radius: var(--radius-small);
+  outline: none;
+  background: var(--color-palette-bg);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-address);
+}
+
+.password-field--secret {
+  font-family: var(--font-family-mono);
+}
+
 .settings__footer {
   position: sticky;
   bottom: 0;
@@ -338,7 +529,8 @@ kbd {
     animation: none;
   }
 
-  .switch::after {
+  .switch::after,
+  .password-entry__actions {
     transition: none;
   }
 }

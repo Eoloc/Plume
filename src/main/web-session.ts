@@ -17,6 +17,9 @@ import { forgetPrivateZoom } from './zoom'
 let nextPrivateSessionId = 1
 // Session de chaque profil nommé, par clé, préparée à sa première utilisation.
 const profileSessions = new Map<string, Electron.Session>()
+// Clé du profil de chaque session de pages : '' pour le profil commun. Les
+// sessions privées n'y figurent pas.
+const sessionProfiles = new WeakMap<Electron.Session, string>()
 
 // Une demande d'autorisation attend la réponse de l'utilisateur si aucun
 // choix n'est mémorisé ; une vérification ne répond oui que pour ce qui est
@@ -38,6 +41,7 @@ export function setupWebSession(): void {
 
   watchPermissions(session.defaultSession)
   watchDownloads(session.defaultSession, false)
+  sessionProfiles.set(session.defaultSession, '')
 }
 
 // Session des pages d'un espace, selon son profil : la session par défaut
@@ -55,8 +59,21 @@ export function profileSession(profile: string | null): Electron.Session {
     watchPermissions(webSession)
     watchDownloads(webSession, false)
     profileSessions.set(key, webSession)
+    sessionProfiles.set(webSession, key)
   }
   return webSession
+}
+
+// Clé du profil d'une session de pages ('' pour le profil commun) : elle
+// désigne aussi son coffre de mots de passe (src/main/password-vault.ts).
+// null pour une session privée, qui n'en a pas.
+export function sessionProfileKey(webSession: Electron.Session): string | null {
+  return sessionProfiles.get(webSession) ?? null
+}
+
+// Clé d'un profil (null : le profil commun), comme sessionProfileKey.
+export function profileVaultKey(profile: string | null): string {
+  return profile === null ? '' : profileKey(profile)
 }
 
 // Session d'une nouvelle fenêtre privée. Sans le préfixe « persist: », la

@@ -230,6 +230,54 @@
           <div class="site-permissions" data-permissions></div>
         </section>
 
+        <!-- Mots de passe du profil de l'espace affiché, remplis par settings.ts :
+             recherche, liste des comptes (mot de passe masqué ; afficher, copier,
+             modifier, supprimer), puis les sites « Jamais pour ce site ». -->
+        <section
+          class="settings__section"
+          aria-labelledby="settings-passwords"
+          tabindex="-1"
+          data-passwords-section
+        >
+          <h2 class="settings__section-title" id="settings-passwords">Mots de passe</h2>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label">Mots de passe enregistrés</span>
+              <span class="setting__hint" data-passwords-summary></span>
+            </div>
+            <div class="setting__actions">
+              <button class="button" type="button" data-command="passwords.import">
+                Importer…
+              </button>
+              <button class="button" type="button" data-command="passwords.export">
+                Exporter…
+              </button>
+            </div>
+          </div>
+          <div class="passwords" data-passwords>
+            <input
+              class="passwords__search"
+              type="search"
+              placeholder="Rechercher un site ou un identifiant"
+              aria-label="Rechercher un site ou un identifiant"
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="256"
+              data-passwords-search
+            />
+            <div class="passwords__list" role="list" data-passwords-list></div>
+          </div>
+          <div class="setting" data-never-saved hidden>
+            <div class="setting__text">
+              <span class="setting__label">Jamais proposés</span>
+              <span class="setting__hint"
+                >Plume ne propose pas d'enregistrer les mots de passe de ces sites.</span
+              >
+            </div>
+            <div class="passwords__list" role="list" data-never-saved-list></div>
+          </div>
+        </section>
+
         <section class="settings__section" aria-labelledby="settings-startup">
           <h2 class="settings__section-title" id="settings-startup">Démarrage</h2>
           <div class="setting setting--inline">

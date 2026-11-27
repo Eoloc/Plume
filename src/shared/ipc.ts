@@ -7,6 +7,7 @@ import type { ImportSource } from './browser-import'
 import type { CommandId, CommandRunArgs, PaletteMenu } from './commands'
 import type { Download } from './downloads'
 import type { HistoryEntry, HistoryList, HistoryListQuery } from './history'
+import type { AutofillState, PasswordId, PasswordPromptState, PasswordsState } from './passwords'
 import type { Bounds, PageLayout, TabPosition } from './layout'
 import type { PermissionPromptState, SitePermissions } from './permissions'
 import type { Settings, WindowControlsStyle } from './settings'
@@ -49,7 +50,13 @@ export const IPC_CHANNELS = {
   previewRequest: 'preview:request',
   previewRevealed: 'preview:revealed',
   previewHidden: 'preview:hidden',
-  browserImportSources: 'browser-import:sources'
+  browserImportSources: 'browser-import:sources',
+  passwordsGetState: 'passwords:get-state',
+  passwordsStateChanged: 'passwords:state-changed',
+  passwordsReveal: 'passwords:reveal',
+  autofillRequest: 'autofill:request',
+  autofillDismiss: 'autofill:dismiss',
+  autofillHidden: 'autofill:hidden'
 } as const
 
 // Longueur maximale acceptée pour une adresse à ouvrir (vérifiée côté main).
@@ -165,6 +172,7 @@ export interface TabsApi {
 // « spaceName » part du nom de l'espace affiché, à modifier ; « spaceProfile »
 // propose les profils de l'espace affiché, ou d'en créer un. « importSources »
 // propose les profils des autres navigateurs du PC et ce qu'on peut en importer.
+// « sitePasswords » propose les comptes enregistrés du site affiché.
 export type PaletteMode =
   | 'search'
   | 'address'
@@ -178,6 +186,7 @@ export type PaletteMode =
   | 'spaceName'
   | 'spaceProfile'
   | 'importSources'
+  | 'sitePasswords'
   | PaletteMenu
 
 // Demande du main à la palette. Chaque ouverture porte un numéro, que la palette
@@ -251,8 +260,14 @@ export interface SettingsApi {
 // Demande du main à un panneau (paramètres, historique, téléchargements), numérotée comme
 // celles de la palette (voir PaletteRequest). site : origine dont la page des
 // paramètres montre les autorisations (commande « Autorisations de ce site »),
-// null sinon.
-export type PanelRequest = { type: 'open'; openId: number; site: string | null } | { type: 'close' }
+// null sinon. section : section des paramètres à montrer (commande « Mots de
+// passe »), null sinon.
+export type PanelRequest =
+  | { type: 'open'; openId: number; site: string | null; section: SettingsSection | null }
+  | { type: 'close' }
+
+// Section des paramètres qu'une commande peut ouvrir directement.
+export type SettingsSection = 'passwords'
 
 // Panneau de l'interface (paramètres, historique, téléchargements), exposé par
 // le preload. Comme la palette, chaque panneau s'affiche dans sa propre vue,
@@ -348,15 +363,18 @@ export interface PermissionsApi {
 // Demande du main à la vue des demandes d'autorisation, numérotée comme
 // celles de la barre de recherche (voir FindRequest). La demande affichée est
 // celle de l'onglet actif : le main l'ouvre aussi, sans animation, en revenant
-// sur un onglet qui en attend une.
+// sur un onglet qui en attend une. La même vue affiche, une fois les demandes
+// d'autorisation traitées, l'invite « Enregistrer le mot de passe ? »
+// (openPassword).
 export type PermissionPromptRequest =
   | { type: 'open'; openId: number; prompt: PermissionPromptState; animate: boolean }
+  | { type: 'openPassword'; openId: number; prompt: PasswordPromptState; animate: boolean }
   // animate : faux quand la demande disparaît avec son onglet (changement d'onglet).
   | { type: 'close'; animate: boolean }
 
 // Demande d'autorisation, exposée par le preload. Elle s'affiche dans sa propre
 // vue, au-dessus de la page ; pour répondre, elle passe par la commande
-// permissions.answer.
+// permissions.answer (passwords.answer pour l'invite d'un mot de passe).
 export interface PermissionPromptApi {
   // Renvoie une fonction qui annule l'abonnement.
   onRequest: (listener: (request: PermissionPromptRequest) => void) => () => void
@@ -396,6 +414,37 @@ export interface BrowserImportApi {
   getSources: () => Promise<ImportSource[]>
 }
 
+// Mots de passe du profil de l'espace affiché, exposés par le preload (section
+// « Mots de passe » des paramètres, palette, icône clé de l'adresse), sans
+// les mots de passe eux-mêmes. Pour les modifier, l'interface passe par les
+// commandes (passwords.update, passwords.delete…).
+export interface PasswordsApi {
+  getState: () => Promise<PasswordsState>
+  // Renvoie une fonction qui annule l'abonnement.
+  onStateChange: (listener: (state: PasswordsState) => void) => () => void
+  // Mot de passe en clair d'un compte, pour l'afficher : seule la page des
+  // paramètres l'obtient (le main refuse toute autre interface). null s'il
+  // n'est pas disponible.
+  reveal: (id: PasswordId) => Promise<string | null>
+}
+
+// Demande du main à la liste des comptes posée sous un champ de connexion,
+// numérotée comme celles de la barre de recherche (voir FindRequest). focus :
+// la liste a le clavier (↓ dans le champ), elle choisit son premier compte.
+export type AutofillRequest =
+  { type: 'open'; openId: number; autofill: AutofillState; focus: boolean } | { type: 'close' }
+
+// Liste des comptes sous un champ de connexion, exposée par le preload. Pour
+// remplir le formulaire, elle passe par la commande passwords.autofill.
+export interface AutofillApi {
+  // Renvoie une fonction qui annule l'abonnement.
+  onRequest: (listener: (request: AutofillRequest) => void) => () => void
+  // Échap dans la liste : le main la ferme et rend le clavier à la page.
+  dismiss: (openId: number) => void
+  // La liste est effacée : le main peut masquer sa vue.
+  hidden: (openId: number) => void
+}
+
 // API complète disponible dans le renderer sous `window.plume`.
 export interface PlumeApi {
   windowControls: WindowControlsApi
@@ -414,4 +463,6 @@ export interface PlumeApi {
   permissionPrompt: PermissionPromptApi
   preview: PreviewApi
   browserImport: BrowserImportApi
+  passwords: PasswordsApi
+  autofill: AutofillApi
 }

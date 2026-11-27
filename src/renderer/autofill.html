@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Même politique de sécurité que les autres interfaces, sans images : seuls
+         les scripts et styles de l'application. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'"
+    />
+    <title>Comptes enregistrés</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/autofill.css" />
+  </head>
+  <body>
+    <!-- Petite page transparente posée sous le champ identifiant ou mot de passe
+         où l'on a cliqué : seule la liste est dessinée. Elle reste masquée par le
+         main tant qu'aucun champ ne la demande. Les comptes (identifiants
+         seulement) viennent du main, remplis par autofill.ts. -->
+    <div class="autofill" id="autofill">
+      <div class="autofill__card" role="listbox" aria-label="Comptes enregistrés"></div>
+    </div>
+    <script type="module" src="./autofill.ts"></script>
+  </body>
+</html>
