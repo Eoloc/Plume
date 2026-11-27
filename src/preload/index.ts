@@ -1,7 +1,7 @@
 // Preload : seul pont entre le renderer (le cadre de la fenêtre, la barre, la
 // palette, la recherche dans la page, les demandes d'autorisation, la liste
 // des comptes sous un champ de connexion, le voile de l'aperçu d'un lien et
-// les panneaux : paramètres, historique, téléchargements) et le main. Il s'exécute isolé (contextIsolation) et
+// les panneaux : paramètres, historique, téléchargements, bloqueur de publicités) et le main. Il s'exécute isolé (contextIsolation) et
 // sandboxé, et n'expose via contextBridge que le strict nécessaire : jamais
 // ipcRenderer lui-même. Il n'est chargé que dans ces interfaces : les pages
 // web n'y ont jamais accès (elles ont leur propre script, src/preload/web.ts,
@@ -22,6 +22,7 @@ import {
   type TabsState,
   type WindowState
 } from '../shared/ipc'
+import type { AdblockState } from '../shared/adblock'
 import type { ArchivedTab } from '../shared/archive'
 import type { Bookmark } from '../shared/bookmarks'
 import type { ImportSource } from '../shared/browser-import'
@@ -49,6 +50,7 @@ interface MainEvents {
   [IPC_CHANNELS.previewRequest]: PreviewRequest
   [IPC_CHANNELS.passwordsStateChanged]: PasswordsState
   [IPC_CHANNELS.autofillRequest]: AutofillRequest
+  [IPC_CHANNELS.adblockStateChanged]: AdblockState
 }
 
 // Abonne l'interface à un message du main et renvoie la fonction de désabonnement.
@@ -179,6 +181,10 @@ const api: PlumeApi = {
     hidden: (openId) => {
       ipcRenderer.send(IPC_CHANNELS.autofillHidden, openId)
     }
+  },
+  adblock: {
+    getState: () => ipcRenderer.invoke(IPC_CHANNELS.adblockGetState) as Promise<AdblockState>,
+    onStateChange: (listener) => subscribe(IPC_CHANNELS.adblockStateChanged, listener)
   }
 }
 

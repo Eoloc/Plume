@@ -171,6 +171,8 @@
      apparaît (il grandit jusqu'à 1). */
   --zoom-badge-height: 20px;
   --zoom-badge-enter-scale: 0.9;
+  /* Bouclier barré du bloqueur de publicités (désactivé sur le site). */
+  --adblock-slash-width: 1.5px;
   --separator-length: 16px;
   /* Poignée de redimensionnement : épaisseur du trait affiché au survol. */
   --resize-line-width: 2px;
@@ -248,6 +250,12 @@
   --switch-knob-size: 14px;
   /* Choix Demander / Autoriser / Bloquer d'une autorisation. */
   --permission-choices-width: 270px;
+
+  /* Panneau du bloqueur de publicités, accroché au coin de la page. */
+  --adblock-panel-width: 300px;
+  --adblock-panel-gap: 8px;
+  /* Paramètres : colonnes Standard et Strict des listes de filtres. */
+  --adblock-level-column: 64px;
 
   /* Liste des comptes sous un champ de connexion : doivent rester égales à
      AUTOFILL_ROW_HEIGHT, AUTOFILL_PADDING, AUTOFILL_SHADOW_SIZE et

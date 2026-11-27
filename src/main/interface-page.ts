@@ -1,7 +1,8 @@
 // Chargement des pages de l'interface (src/renderer) : la fenêtre, la barre,
 // la palette, la recherche dans la page, les demandes d'autorisation, la
 // liste des comptes sous un champ de connexion, le voile de l'aperçu d'un
-// lien et les panneaux (paramètres, historique, téléchargements).
+// lien et les panneaux (paramètres, historique, téléchargements, bloqueur de
+// publicités).
 
 import { join } from 'node:path'
 import { app, session } from 'electron'
@@ -17,6 +18,7 @@ export type InterfacePage =
   | 'settings.html'
   | 'history.html'
   | 'downloads.html'
+  | 'adblock.html'
 
 // Préférences des vues d'une interface de la fenêtre : isolée, sandboxée, avec
 // pour seul accès au main l'API du preload. Dans une fenêtre privée

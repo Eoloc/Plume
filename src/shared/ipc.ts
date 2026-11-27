@@ -1,6 +1,7 @@
 // Contrats IPC partagés entre le main, le preload et le renderer.
 // Chaque canal est déclaré ici une seule fois pour éviter les fautes de frappe.
 
+import type { AdblockLevel, AdblockState, BlockedCounts } from './adblock'
 import type { ArchivedTab } from './archive'
 import type { Bookmark, BookmarkId } from './bookmarks'
 import type { ImportSource } from './browser-import'
@@ -56,7 +57,9 @@ export const IPC_CHANNELS = {
   passwordsReveal: 'passwords:reveal',
   autofillRequest: 'autofill:request',
   autofillDismiss: 'autofill:dismiss',
-  autofillHidden: 'autofill:hidden'
+  autofillHidden: 'autofill:hidden',
+  adblockGetState: 'adblock:get-state',
+  adblockStateChanged: 'adblock:state-changed'
 } as const
 
 // Longueur maximale acceptée pour une adresse à ouvrir (vérifiée côté main).
@@ -119,6 +122,15 @@ export interface TabState {
   // change (src/main/permissions.ts) : la barre le signale.
   usesCamera: boolean
   usesMicrophone: boolean
+  // Éléments bloqués sur la page par le bloqueur de publicités, par catégorie,
+  // depuis son chargement (src/main/adblock.ts).
+  blocked: BlockedCounts
+  // Niveau du bloqueur pour le site de la page ; null pour une page qui n'est
+  // pas un site web (onglet vide, fichier local).
+  adblockLevel: AdblockLevel | null
+  // Vrai si le bloqueur est désactivé pour ce site alors qu'il est actif
+  // ailleurs : l'adresse le signale.
+  adblockPaused: boolean
 }
 
 // Onglet fermé que la commande « Rouvrir l'onglet fermé » peut rouvrir.
@@ -257,17 +269,26 @@ export interface SettingsApi {
   onStateChange: (listener: (state: Settings) => void) => () => void
 }
 
-// Demande du main à un panneau (paramètres, historique, téléchargements), numérotée comme
-// celles de la palette (voir PaletteRequest). site : origine dont la page des
-// paramètres montre les autorisations (commande « Autorisations de ce site »),
-// null sinon. section : section des paramètres à montrer (commande « Mots de
-// passe »), null sinon.
+// Demande du main à un panneau (paramètres, historique, téléchargements,
+// bloqueur de publicités), numérotée comme celles de la palette (voir
+// PaletteRequest). site : origine dont la page des paramètres montre les
+// autorisations (commande « Autorisations de ce site »), ou site dont le
+// panneau du bloqueur montre le niveau, null sinon. section : section des
+// paramètres à montrer (commande « Mots de passe »), null sinon. page :
+// emplacement de la page dans la fenêtre, auquel le panneau du bloqueur
+// s'accroche.
 export type PanelRequest =
-  | { type: 'open'; openId: number; site: string | null; section: SettingsSection | null }
+  | {
+      type: 'open'
+      openId: number
+      site: string | null
+      section: SettingsSection | null
+      page: Bounds
+    }
   | { type: 'close' }
 
 // Section des paramètres qu'une commande peut ouvrir directement.
-export type SettingsSection = 'passwords'
+export type SettingsSection = 'passwords' | 'privacy'
 
 // Panneau de l'interface (paramètres, historique, téléchargements), exposé par
 // le preload. Comme la palette, chaque panneau s'affiche dans sa propre vue,
@@ -358,6 +379,15 @@ export interface PermissionsApi {
   getState: () => Promise<SitePermissions[]>
   // Renvoie une fonction qui annule l'abonnement.
   onStateChange: (listener: (state: SitePermissions[]) => void) => () => void
+}
+
+// État du bloqueur de publicités (listes cochées, sites au niveau
+// particulier, mise à jour des listes), exposé par le preload. Pour le
+// modifier, l'interface passe par les commandes (adblock.setSite, adblock.setList…).
+export interface AdblockApi {
+  getState: () => Promise<AdblockState>
+  // Renvoie une fonction qui annule l'abonnement.
+  onStateChange: (listener: (state: AdblockState) => void) => () => void
 }
 
 // Demande du main à la vue des demandes d'autorisation, numérotée comme
@@ -465,4 +495,5 @@ export interface PlumeApi {
   browserImport: BrowserImportApi
   passwords: PasswordsApi
   autofill: AutofillApi
+  adblock: AdblockApi
 }

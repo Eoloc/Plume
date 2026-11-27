@@ -1,6 +1,6 @@
 // Réglages de Plume (src/shared/settings.ts) : moteur de recherche, thème,
 // style des contrôles de la fenêtre, position des onglets, restauration de la session, historique,
-// téléchargements, archivage des onglets. Ils sont enregistrés dans le fichier settings.json du
+// téléchargements, archivage des onglets, niveau du bloqueur de publicités. Ils sont enregistrés dans le fichier settings.json du
 // dossier de données de Plume (%APPDATA%\plume sous Windows), communs à toutes
 // les fenêtres, et envoyés à toutes les interfaces à chaque changement. Les
 // interfaces ne les modifient que par les commandes du registre, dont le main
@@ -8,6 +8,7 @@
 
 import { BrowserWindow, ipcMain } from 'electron'
 import { isAbsolute } from 'node:path'
+import { isAdblockLevel } from '../shared/adblock'
 import { IPC_CHANNELS } from '../shared/ipc'
 import { isTabPosition } from '../shared/layout'
 import {
@@ -45,7 +46,8 @@ function loadSettings(): Settings {
     recordHistory,
     downloadFolder,
     askDownloadLocation,
-    archiveDelay
+    archiveDelay,
+    adblockLevel
   } = data
   return {
     searchEngine: isSearchEngineId(searchEngine) ? searchEngine : DEFAULT_SETTINGS.searchEngine,
@@ -63,7 +65,8 @@ function loadSettings(): Settings {
       typeof askDownloadLocation === 'boolean'
         ? askDownloadLocation
         : DEFAULT_SETTINGS.askDownloadLocation,
-    archiveDelay: isArchiveDelay(archiveDelay) ? archiveDelay : DEFAULT_SETTINGS.archiveDelay
+    archiveDelay: isArchiveDelay(archiveDelay) ? archiveDelay : DEFAULT_SETTINGS.archiveDelay,
+    adblockLevel: isAdblockLevel(adblockLevel) ? adblockLevel : DEFAULT_SETTINGS.adblockLevel
   }
 }
 

@@ -211,6 +211,61 @@
           </div>
         </section>
 
+        <!-- Bloqueur de publicités : niveau global (liste de choix remplie par
+             settings.ts), sites au niveau particulier et listes de filtres
+             (option avancée), remplis par settings-adblock.ts. -->
+        <section
+          class="settings__section"
+          aria-labelledby="settings-privacy"
+          tabindex="-1"
+          data-privacy-section
+        >
+          <h2 class="settings__section-title" id="settings-privacy">Confidentialité</h2>
+          <div class="setting">
+            <div class="setting__text">
+              <span class="setting__label" id="setting-adblock-level"
+                >Bloqueur de publicités et de traqueurs</span
+              >
+              <span class="setting__hint"
+                >Standard : publicités et traqueurs connus. Strict : bloque aussi les bandeaux de
+                cookies, pop-ups et widgets sociaux ; peut casser certains sites.</span
+              >
+            </div>
+            <div
+              class="segmented"
+              role="radiogroup"
+              aria-labelledby="setting-adblock-level"
+              data-menu="adblockLevel"
+            ></div>
+          </div>
+          <div class="setting">
+            <div class="setting__text">
+              <span class="setting__label">Sites avec leur propre niveau</span>
+              <span class="setting__hint"
+                >Réglés depuis le bouclier de l'adresse ; ils remplacent le niveau global.</span
+              >
+            </div>
+          </div>
+          <div class="site-permissions" role="list" data-adblock-sites></div>
+          <details class="setting adblock-lists">
+            <summary class="adblock-lists__summary">
+              <span class="setting__text">
+                <span class="setting__label">Listes de filtres</span>
+                <span class="setting__hint" data-adblock-status></span>
+              </span>
+            </summary>
+            <div class="adblock-lists__table" role="table" data-adblock-lists-table></div>
+            <div class="setting__actions">
+              <button class="button" type="button" data-command="adblock.updateLists">
+                Mettre à jour
+              </button>
+              <button class="button" type="button" data-command="adblock.resetLists">
+                Rétablir
+              </button>
+            </div>
+          </details>
+        </section>
+
         <!-- Autorisations mémorisées de chaque site, remplies par settings.ts. -->
         <section
           class="settings__section"
