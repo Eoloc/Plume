@@ -8,6 +8,7 @@ import type { ArchivedTabId } from './archive'
 import type { BookmarkId } from './bookmarks'
 import type { ImportContent } from './browser-import'
 import type { DownloadId } from './downloads'
+import type { PasswordId, PasswordPromptAnswer } from './passwords'
 import type { HistoryClearPeriod, HistoryEntryId } from './history'
 import type { TabId } from './ipc'
 import type { TabPosition } from './layout'
@@ -200,6 +201,29 @@ export interface CommandArgs {
   'permissions.set': { origin: string; kind: PermissionKind; setting: PermissionSetting }
   // Oublie tous les choix mémorisés d'un site.
   'permissions.forgetSite': string
+  // Ouvre les paramètres sur la section « Mots de passe ».
+  'passwords.open': undefined
+  // Ouvre la palette sur les comptes enregistrés du site affiché.
+  'passwords.site': undefined
+  // Remplit la page affichée avec ce compte de son site.
+  'passwords.fill': PasswordId
+  // Choix dans la liste posée sous un champ de connexion : un compte, ou null
+  // pour le mot de passe fort proposé.
+  'passwords.autofill': { id: number; choice: PasswordId | null }
+  // Copie le mot de passe d'un compte (effacé du presse-papiers après 30 s).
+  'passwords.copy': PasswordId
+  // Nouvel identifiant et nouveau mot de passe d'un compte.
+  'passwords.update': { id: PasswordId; username: string; password: string }
+  'passwords.delete': PasswordId
+  // Réponse à l'invite « Enregistrer le mot de passe ? ».
+  'passwords.answer': { id: number; answer: PasswordPromptAnswer }
+  // Retire un site de « Jamais pour ce site » : Plume proposera de nouveau
+  // d'enregistrer ses mots de passe.
+  'passwords.allowSite': string
+  // Importe un fichier CSV exporté depuis Chrome, Brave ou Edge, ou exporte
+  // les comptes au même format (après confirmation : le fichier est en clair).
+  'passwords.import': undefined
+  'passwords.export': undefined
   // Masque la barre (onglets, navigation, adresse) ou la réaffiche.
   'bar.toggle': undefined
   // Nouvelle largeur de la barre latérale, en pixels (en tirant son bord).
@@ -890,6 +914,78 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['oublier', 'réinitialiser', 'site'],
     shortcuts: [],
     hiddenInPalette: true
+  },
+  // Gestionnaire de mots de passe, comme celui de Chrome ou de Brave.
+  'passwords.open': {
+    label: 'Mots de passe',
+    keywords: [
+      'identifiants',
+      'connexion',
+      'comptes',
+      'coffre',
+      'gestionnaire',
+      'enregistrés',
+      'password',
+      'paramètres'
+    ],
+    shortcuts: []
+  },
+  'passwords.site': {
+    label: 'Mots de passe de ce site',
+    keywords: ['remplir', 'identifiant', 'connexion', 'compte', 'clé', 'password', 'site'],
+    shortcuts: []
+  },
+  'passwords.fill': {
+    label: 'Remplir avec ce compte',
+    keywords: ['mot de passe', 'identifiant', 'connexion'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'passwords.autofill': {
+    label: 'Remplir le formulaire de connexion',
+    keywords: ['mot de passe', 'identifiant', 'connexion'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'passwords.copy': {
+    label: 'Copier le mot de passe',
+    keywords: ['presse-papiers', 'identifiant', 'compte'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'passwords.update': {
+    label: 'Modifier le mot de passe',
+    keywords: ['identifiant', 'compte'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'passwords.delete': {
+    label: 'Supprimer le mot de passe',
+    keywords: ['retirer', 'identifiant', 'compte'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'passwords.answer': {
+    label: "Répondre à l'invite d'enregistrement",
+    keywords: ['mot de passe', 'enregistrer'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'passwords.allowSite': {
+    label: "Proposer de nouveau d'enregistrer",
+    keywords: ['mot de passe', 'jamais', 'site'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'passwords.import': {
+    label: 'Importer des mots de passe (CSV)',
+    keywords: ['mots de passe', 'chrome', 'brave', 'edge', 'csv', 'identifiants', 'migrer'],
+    shortcuts: []
+  },
+  'passwords.export': {
+    label: 'Exporter les mots de passe (CSV)',
+    keywords: ['mots de passe', 'csv', 'sauvegarde', 'identifiants', 'clair'],
+    shortcuts: []
   },
   'bar.toggle': {
     label: 'Afficher / masquer la barre',

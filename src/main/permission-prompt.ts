@@ -8,6 +8,10 @@
 // la vue montre celle de l'onglet affiché et suit les changements d'onglet.
 // Elle ne prend pas le clavier : une touche frappée dans la page au moment où
 // la demande apparaît ne peut pas y répondre par erreur.
+//
+// La même vue affiche l'invite « Enregistrer le mot de passe ? » qui suit une
+// connexion (src/main/passwords.ts), une fois les demandes d'autorisation de
+// la page traitées : une seule carte à la fois, au même endroit.
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
 import { IPC_CHANNELS, type PermissionPromptRequest } from '../shared/ipc'
@@ -18,9 +22,11 @@ import {
   PERMISSION_PROMPT_WIDTH,
   type Bounds
 } from '../shared/layout'
+import type { PasswordPromptAnswer } from '../shared/passwords'
 import type { PermissionAnswer, PermissionRequestId } from '../shared/permissions'
 import { interfacePreferences, loadInterfacePage } from './interface-page'
 import { registerInterface, windowFromEvent } from './ipc-guard'
+import { answerPasswordPrompt, onPasswordPromptChange, pendingPasswordPrompt } from './passwords'
 import { getPrivateSession } from './private-window'
 import { answerPermissionRequest, onPendingChange, pendingPrompt } from './permissions'
 import type { TabManager } from './tabs'
@@ -33,8 +39,13 @@ export class PermissionPrompt {
   private readonly tabs: TabManager
   private readonly view: WebContentsView
   private isReady = false
-  // Demande affichée, null quand la vue est vide.
-  private shown: { page: Electron.WebContents; id: PermissionRequestId } | null = null
+  // Demande (permission) ou invite d'un mot de passe (password) affichée,
+  // null quand la vue est vide.
+  private shown: {
+    page: Electron.WebContents
+    type: 'permission' | 'password'
+    id: number
+  } | null = null
   // Numéro de la dernière ouverture (voir PermissionPromptRequest).
   private openId = 0
 
@@ -74,6 +85,9 @@ export class PermissionPrompt {
     onPendingChange(() => {
       if (!this.window.isDestroyed()) this.sync(true)
     })
+    onPasswordPromptChange(() => {
+      if (!this.window.isDestroyed()) this.sync(true)
+    })
 
     // Comme les pages, la vue n'est pas détruite avec la fenêtre.
     window.on('closed', () => {
@@ -96,9 +110,17 @@ export class PermissionPrompt {
   // Réponse de l'utilisateur à la demande affichée. Si le clic lui avait
   // donné le clavier, il retourne à la page.
   answer(id: PermissionRequestId, answer: PermissionAnswer): void {
-    if (this.shown?.id !== id) return
+    if (this.shown?.type !== 'permission' || this.shown.id !== id) return
     const hadKeyboard = this.view.webContents.isFocused()
     answerPermissionRequest(this.shown.page, id, answer)
+    if (hadKeyboard) this.tabs.focusActive()
+  }
+
+  // Réponse à l'invite d'un mot de passe affichée.
+  answerPassword(id: number, answer: PasswordPromptAnswer): void {
+    if (this.shown?.type !== 'password' || this.shown.id !== id) return
+    const hadKeyboard = this.view.webContents.isFocused()
+    answerPasswordPrompt(this.shown.page, id, answer)
     if (hadKeyboard) this.tabs.focusActive()
   }
 
@@ -108,18 +130,25 @@ export class PermissionPrompt {
     if (this.shown === null && openId === this.openId) this.view.setVisible(false)
   }
 
-  // Affiche la demande en attente de l'onglet actif s'il en a une, efface la
-  // vue sinon.
+  // Affiche la demande en attente de l'onglet actif s'il en a une, sinon son
+  // invite d'un mot de passe, et efface la vue s'il n'a ni l'une ni l'autre.
   private sync(animate: boolean): void {
     const tab = this.tabs.getActiveTab()
     const page = tab?.hasPage ? tab.view.webContents : null
     const prompt = page ? pendingPrompt(page) : null
+    const passwordPrompt = page && !prompt ? pendingPasswordPrompt(page) : null
     if (page && prompt) {
-      if (prompt.id === this.shown?.id) return
-      this.shown = { page, id: prompt.id }
+      if (this.shown?.type === 'permission' && prompt.id === this.shown.id) return
+      this.shown = { page, type: 'permission', id: prompt.id }
       this.openId += 1
       this.view.setVisible(true)
       this.send({ type: 'open', openId: this.openId, prompt, animate })
+    } else if (page && passwordPrompt) {
+      if (this.shown?.type === 'password' && passwordPrompt.id === this.shown.id) return
+      this.shown = { page, type: 'password', id: passwordPrompt.id }
+      this.openId += 1
+      this.view.setVisible(true)
+      this.send({ type: 'openPassword', openId: this.openId, prompt: passwordPrompt, animate })
     } else if (this.shown) {
       const hadKeyboard = this.view.webContents.isFocused()
       this.shown = null

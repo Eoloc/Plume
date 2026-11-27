@@ -5,7 +5,9 @@
 // Clavier : Tab pour passer d'un réglage à l'autre, ← → pour choisir, Échap pour fermer.
 // La section « Autorisations » liste les choix mémorisés de chaque site ;
 // ouverte par « Autorisations de ce site », la page montre en tête le site de
-// la page affichée, avec toutes ses autorisations.
+// la page affichée, avec toutes ses autorisations. La section « Mots de
+// passe » (settings-passwords.ts) gère les comptes enregistrés ; la commande
+// « Mots de passe » ouvre la page sur elle.
 
 import { COMMANDS, isCommandId, type CommandChoice, type CommandId } from '../shared/commands'
 import type { PanelRequest } from '../shared/ipc'
@@ -28,6 +30,7 @@ import {
   type WindowControlsSetting
 } from '../shared/settings'
 import { commandTitle } from './commands'
+import { setupPasswordSettings } from './settings-passwords'
 
 // Listes de choix affichées dans la page, et le réglage dont chacune dépend.
 type SettingsMenu =
@@ -215,6 +218,7 @@ function setupSettings(): void {
     const menu = group.dataset['menu']
     if (isSettingsMenu(menu)) renderMenu(group, menu)
   }
+  const passwordSettings = setupPasswordSettings(panel)
   // Infobulle des interrupteurs et des boutons : le libellé de leur commande.
   for (const control of document.querySelectorAll<HTMLElement>('.switch, .button')) {
     const id = control.dataset['command']
@@ -302,8 +306,11 @@ function setupSettings(): void {
     root.classList.add('is-open')
     focusedSite = request.site
     renderSites()
+    passwordSettings.open(request.section === 'passwords')
     const card = sitesList.querySelector<HTMLElement>('.site-permission.is-focused')
-    if (card) {
+    if (request.section === 'passwords') {
+      // « Mots de passe » : la section a pris le clavier.
+    } else if (card) {
       // « Autorisations de ce site » : la page s'ouvre sur le site, qui prend le clavier.
       card.focus({ preventScroll: true })
       card.scrollIntoView({ block: 'center' })
@@ -322,6 +329,7 @@ function setupSettings(): void {
     isOpen = false
     root.classList.remove('is-open')
     focusedSite = null
+    passwordSettings.close()
     const closingId = openId
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -356,7 +364,8 @@ function setupSettings(): void {
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       event.preventDefault()
-      close()
+      // Échap annule d'abord une modification de mot de passe en cours.
+      if (!passwordSettings.cancelEdit()) close()
       return
     }
     // ← → (ou ↑ ↓) dans une liste : choix précédent ou suivant, aussitôt appliqué.

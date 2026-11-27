@@ -50,6 +50,7 @@
 // les onglets archivés. Une fenêtre privée n'a pas d'espaces : un seul groupe
 // d'onglets, dans sa session privée.
 
+import { join } from 'node:path'
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
 import { APP_NAME } from '../shared/app'
 import {
@@ -446,12 +447,15 @@ export class TabManager {
   // l'historique. Elle prend la session de son espace (par défaut, l'espace affiché).
   createPage(group = this.current): WebContentsView {
     // Les pages web n'ont aucun accès à Node ni au preload de l'interface.
+    // Hors navigation privée, elles reçoivent leur propre script, isolé, celui
+    // du gestionnaire de mots de passe (src/preload/web.ts).
     const view = new WebContentsView({
       webPreferences: {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
-        session: group.webSession
+        session: group.webSession,
+        ...(this.isPrivate ? {} : { preload: join(__dirname, '../preload/web.js') })
       }
     })
     view.setVisible(false)
@@ -510,6 +514,13 @@ export class TabManager {
   // celle des deux pages ensemble.
   getPageArea(): Bounds {
     return this.pageBounds
+  }
+
+  // Emplacement dans la fenêtre d'une page affichée (celle de l'onglet actif,
+  // ou l'autre page de sa vue partagée), null pour une page qui ne l'est pas.
+  getShownPageBounds(webContents: Electron.WebContents): Bounds | null {
+    const tab = this.shownTabs().find((other) => other.view.webContents === webContents)
+    return tab?.hasPage ? this.boundsOf(tab) : null
   }
 
   // remember : faux pour un onglet qu'il n'y aurait pas de sens à rouvrir.

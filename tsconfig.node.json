@@ -16,5 +16,7 @@
     "esModuleInterop": true,
     "skipLibCheck": true
   },
-  "include": ["electron.vite.config.ts", "src/main/**/*", "src/preload/**/*", "src/shared/**/*"]
+  "include": ["electron.vite.config.ts", "src/main/**/*", "src/preload/**/*", "src/shared/**/*"],
+  // Le script des pages web tourne dans la page : tsconfig.web-page.json.
+  "exclude": ["src/preload/web.ts"]
 }

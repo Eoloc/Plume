@@ -11,10 +11,17 @@ export default defineConfig({
       }
     }
   },
+  // Deux preloads : celui des interfaces de Plume, et celui des pages web
+  // (gestionnaire de mots de passe). Sandboxés, ils ne peuvent charger aucun
+  // autre fichier : chacun est compilé d'un seul tenant, sans partie commune.
   preload: {
     build: {
+      isolatedEntries: true,
       rollupOptions: {
-        input: resolve(__dirname, 'src/preload/index.ts')
+        input: {
+          index: resolve(__dirname, 'src/preload/index.ts'),
+          web: resolve(__dirname, 'src/preload/web.ts')
+        }
       }
     }
   },
@@ -22,16 +29,17 @@ export default defineConfig({
     root: resolve(__dirname, 'src/renderer'),
     build: {
       rollupOptions: {
-        // Neuf pages : le cadre de la fenêtre, la barre, la palette de
+        // Dix pages : le cadre de la fenêtre, la barre, la palette de
         // commandes, la recherche dans la page, les demandes d'autorisation,
-        // le voile de l'aperçu d'un lien, les paramètres, l'historique et les
-        // téléchargements.
+        // la liste des comptes d'un site, le voile de l'aperçu d'un lien, les
+        // paramètres, l'historique et les téléchargements.
         input: {
           index: resolve(__dirname, 'src/renderer/index.html'),
           bar: resolve(__dirname, 'src/renderer/bar.html'),
           palette: resolve(__dirname, 'src/renderer/palette.html'),
           find: resolve(__dirname, 'src/renderer/find.html'),
           permission: resolve(__dirname, 'src/renderer/permission.html'),
+          autofill: resolve(__dirname, 'src/renderer/autofill.html'),
           preview: resolve(__dirname, 'src/renderer/preview.html'),
           settings: resolve(__dirname, 'src/renderer/settings.html'),
           history: resolve(__dirname, 'src/renderer/history.html'),

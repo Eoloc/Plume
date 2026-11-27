@@ -10,7 +10,9 @@
 // « Diviser la vue avec… », les onglets à afficher à côté ; pour « Aller à
 // l'espace… », les espaces ; pour renommer l'espace, son nouveau nom ; pour
 // « Profil de l'espace… », les profils ; pour « Importer depuis un autre
-// navigateur », les profils trouvés et ce qu'on peut en importer. Ce module
+// navigateur », les profils trouvés et ce qu'on peut en importer ; pour
+// « Mots de passe de ce site », ses comptes à remplir ou à copier. Taper le
+// nom d'un site enregistré propose aussi de copier son mot de passe. Ce module
 // ne fait que calculer la liste ; palette.ts l'affiche.
 
 import { formatAddress, isWebUrl, resolveAddress, searchUrl } from '../shared/address'
@@ -32,6 +34,14 @@ import {
 } from '../shared/downloads'
 import { fold } from '../shared/fold'
 import type { HistoryEntry } from '../shared/history'
+import {
+  passwordsForUrl,
+  usernameLabel,
+  type PasswordId,
+  type PasswordsState,
+  type SavedPassword
+} from '../shared/passwords'
+import { formatSite } from '../shared/permissions'
 import type {
   ClosedTabState,
   FrameState,
@@ -77,6 +87,8 @@ export type PaletteAction =
   | { type: 'spaceProfile'; profile: string | null }
   // Profil d'un autre navigateur à importer, et ce qu'on en importe.
   | { type: 'import'; run: CommandArgs['import.run'] }
+  // Compte enregistré : remplir la page avec lui, ou copier son mot de passe.
+  | { type: 'password'; id: PasswordId; action: 'fill' | 'copy' }
 
 export interface PaletteResult {
   action: PaletteAction
@@ -102,6 +114,9 @@ const ICON_SPACE_SWITCH = ''
 const ICON_PROFILE = ''
 const ICON_RENAME = ''
 const ICON_IMPORT = ''
+// Clé : les mots de passe ; copier.
+const ICON_KEY = ''
+const ICON_COPY = ''
 
 // Icônes Segoe Fluent Icons des commandes. TypeScript exige une icône par
 // commande du registre.
@@ -219,6 +234,18 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'permissions.answer': '',
   'permissions.set': '',
   'permissions.forgetSite': '',
+  // Mots de passe : une clé ; importer, exporter, supprimer, copier.
+  'passwords.open': ICON_KEY,
+  'passwords.site': ICON_KEY,
+  'passwords.fill': ICON_KEY,
+  'passwords.autofill': ICON_KEY,
+  'passwords.copy': ICON_COPY,
+  'passwords.update': ICON_RENAME,
+  'passwords.delete': '',
+  'passwords.answer': ICON_KEY,
+  'passwords.allowSite': ICON_KEY,
+  'passwords.import': ICON_IMPORT,
+  'passwords.export': '',
   'bar.toggle': '',
   'bar.resize': '',
   'bar.peek': '',
@@ -293,6 +320,11 @@ const COMMON_PROFILE_NAME = 'Profil commun'
 
 // Nombre maximal de résultats : la liste reste courte et rapide à afficher.
 const MAX_RESULTS = 50
+
+// « Copier le mot de passe de… » n'apparaît que si le texte saisi se retrouve
+// d'un seul tenant dans le site ou l'identifiant (comme les favoris).
+const SCORE_PASSWORD_MIN_MATCH = 0.75
+const COPY_PASSWORD_PREFIX = 'Copier le mot de passe de '
 
 // Commandes qui agissent sur un téléchargement : sans en préciser un, elles
 // visent le plus récent qui s'y prête (src/shared/downloads.ts).
@@ -386,6 +418,15 @@ function isAvailable(
     case 'bookmark.toggle':
     case 'permissions.site':
       return active !== undefined && isWebUrl(active.url)
+    // Mots de passe : pas en navigation privée ; « de ce site » seulement si
+    // le site a des comptes enregistrés, l'export seulement s'il y en a.
+    case 'passwords.open':
+    case 'passwords.import':
+      return current.passwords?.status === 'ready'
+    case 'passwords.export':
+      return (current.passwords?.entries.length ?? 0) > 0
+    case 'passwords.site':
+      return passwordsForUrl(current.passwords, active?.url ?? '').length > 0
     case 'bookmark.rename':
     case 'bookmark.editUrl':
       return active !== undefined && bookmarks.some(({ url }) => url === active.url)
@@ -651,6 +692,76 @@ function buildImportResults(text: string, sources: readonly ImportSource[]): Pal
     .map(({ result }) => result)
 }
 
+function passwordResult(
+  entry: SavedPassword,
+  action: 'fill' | 'copy',
+  title: string,
+  matches: readonly number[] = []
+): PaletteResult {
+  return {
+    action: { type: 'password', id: entry.id, action },
+    icon: action === 'fill' ? ICON_KEY : ICON_COPY,
+    iconColor: null,
+    favicon: null,
+    title,
+    matches,
+    detail: usernameLabel(entry.username),
+    shortcut: [],
+    badge: 'Mot de passe',
+    isCurrent: false
+  }
+}
+
+// « Mots de passe de ce site » : pour chaque compte du site affiché, le
+// remplir dans la page ou copier son mot de passe, puis « Mots de passe »
+// (les gérer). Sur une page non chiffrée (http), le remplissage le rappelle.
+// Le texte saisi filtre par identifiant.
+function buildSitePasswordResults(
+  text: string,
+  state: TabsState,
+  current: CurrentState
+): PaletteResult[] {
+  const active = state.tabs.find(({ id }) => id === state.activeTabId)
+  const url = active?.url ?? ''
+  const isInsecure = url.startsWith('http:')
+  const folded = fold(text)
+  const results = passwordsForUrl(current.passwords, url).flatMap((entry) => {
+    if (text !== '' && !fuzzyMatch(folded, `${entry.username} ${formatSite(entry.origin)}`)) {
+      return []
+    }
+    const fill = passwordResult(entry, 'fill', `Remplir avec ${usernameLabel(entry.username)}`)
+    return [
+      isInsecure
+        ? { ...fill, detail: 'Page non chiffrée : le mot de passe peut être intercepté' }
+        : fill,
+      passwordResult(entry, 'copy', 'Copier le mot de passe', [])
+    ]
+  })
+  return [...results, commandResult('passwords.open', current)]
+}
+
+// Comptes dont le site ou l'identifiant contient le texte saisi d'un seul
+// tenant : « Copier le mot de passe de github.com ».
+function matchPasswords(
+  folded: string,
+  passwords: PasswordsState | null
+): { result: PaletteResult; score: number }[] {
+  return (passwords?.entries ?? []).flatMap((entry) => {
+    const site = formatSite(entry.origin)
+    const match = fuzzyMatch(folded, `${site} ${entry.username}`)
+    if (!match || match.score < SCORE_PASSWORD_MIN_MATCH) return []
+    const matches = titleMatches(match.positions, site).map(
+      (position) => position + COPY_PASSWORD_PREFIX.length
+    )
+    return [
+      {
+        score: match.score,
+        result: passwordResult(entry, 'copy', `${COPY_PASSWORD_PREFIX}${site}`, matches)
+      }
+    ]
+  })
+}
+
 export function isMenu(mode: PaletteMode): mode is PaletteMenu {
   return (
     mode === 'tabPosition' ||
@@ -677,6 +788,8 @@ export interface CurrentState {
   frame: FrameState | null
   settings: Settings | null
   downloads: readonly Download[]
+  // Mots de passe du profil de l'espace affiché (sans les mots de passe).
+  passwords: PasswordsState | null
 }
 
 // Vrai si ce choix est celui en vigueur.
@@ -939,6 +1052,7 @@ export function buildResults(
   if (mode === 'spaceName') return buildSpaceNameResults(text)
   if (mode === 'spaceProfile') return buildProfileResults(text, current.frame)
   if (mode === 'importSources') return buildImportResults(text, importSources)
+  if (mode === 'sitePasswords') return buildSitePasswordResults(text, state, current)
   if (!suggestsPages(mode)) return edited ? buildEditResults(text, mode, edited, current) : []
 
   const active = state.tabs.find(({ id }) => id === state.activeTabId)
@@ -1039,6 +1153,9 @@ export function buildResults(
       })
     }
   }
+
+  // Les comptes enregistrés dont on tape le site : copier leur mot de passe.
+  scored.push(...matchPasswords(folded, current.passwords))
 
   // Les autres espaces, par leur nom : « travail » mène à l'espace Travail.
   if (current.frame) {
