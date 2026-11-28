@@ -9,7 +9,7 @@
 // restent appliqués aux sites qui n'en ont pas changé.
 //
 // Stockage : le fichier zoom.json du dossier de données de Plume
-// (%APPDATA%\plume sous Windows). Seuls les sites qui ne sont pas à 100 % y figurent :
+// (%APPDATA%\Plume sous Windows). Seuls les sites qui ne sont pas à 100 % y figurent :
 //   { "version": 1, "sites": { "fr.wikipedia.org": 125, "file:///C:/notes.html": 150 } }
 
 import { MAX_ADDRESS_LENGTH } from '../shared/ipc'

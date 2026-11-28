@@ -2,25 +2,32 @@
 // registre de commandes (src/shared/commands.ts).
 
 import type { Input } from 'electron'
-import { COMMANDS, type CommandId } from '../shared/commands'
+import { commandShortcuts, COMMANDS, type CommandId } from '../shared/commands'
 import { parseShortcut, type ParsedShortcut } from '../shared/shortcuts'
 
 interface Binding extends ParsedShortcut {
   commandId: CommandId
 }
 
-// Tous les raccourcis du registre, décomposés une fois pour toutes au démarrage.
-const BINDINGS: readonly Binding[] = Object.entries(COMMANDS).flatMap(([id, { shortcuts }]) =>
-  shortcuts.map((shortcut) => ({ ...parseShortcut(shortcut), commandId: id as CommandId }))
+const IS_MAC = process.platform === 'darwin'
+
+// Tous les raccourcis du registre, décomposés une fois pour toutes au
+// démarrage, avec les touches du système (Cmd sous macOS, Ctrl ailleurs).
+const BINDINGS: readonly Binding[] = (Object.keys(COMMANDS) as CommandId[]).flatMap((id) =>
+  commandShortcuts(id, IS_MAC).map((shortcut) => ({
+    ...parseShortcut(shortcut, IS_MAC),
+    commandId: id
+  }))
 )
 
 // Renvoie la commande dont le raccourci correspond à la touche pressée, ou null.
 // On compare le caractère produit et non la touche physique : Ctrl+W reste
 // Ctrl+W sur un clavier AZERTY. Les modificateurs doivent correspondre
-// exactement : AltGr (Ctrl+Alt sous Windows) ne déclenche donc pas Ctrl+…
+// exactement : AltGr (Ctrl+Alt sous Windows) ne déclenche donc pas Ctrl+…,
+// ni la touche Windows, ni sous macOS Ctrl à la place de Cmd.
 export function matchShortcut(input: Input): CommandId | null {
-  if (input.type !== 'keyDown' || input.meta) return null
-  return findBinding(input, input.key) ?? findBinding(input, rowDigit(input.code))
+  if (input.type !== 'keyDown') return null
+  return findBinding(input, input.key) ?? findBinding(input, physicalKey(input.code))
 }
 
 function findBinding(input: Input, key: string | null): CommandId | null {
@@ -28,16 +35,24 @@ function findBinding(input: Input, key: string | null): CommandId | null {
   const binding = BINDINGS.find(
     (candidate) =>
       candidate.key.toLowerCase() === key.toLowerCase() &&
-      candidate.ctrl === input.control &&
+      candidate.control === input.control &&
+      candidate.meta === input.meta &&
       candidate.shift === input.shift &&
       candidate.alt === input.alt
   )
   return binding?.commandId ?? null
 }
 
-// Chiffre de la touche pressée sur la rangée du haut (« Digit0 » : 0), null
-// pour une autre touche. Sur un clavier AZERTY, cette rangée donne « à », « & »…
-// sans Maj : Ctrl+à y vaut donc Ctrl+0, comme dans Chrome.
-function rowDigit(code: string): string | null {
-  return /^Digit\d$/.test(code) ? code.slice(-1) : null
+// Touche physique, pour les raccourcis dont le caractère dépend du clavier ;
+// null pour une autre touche.
+// - Chiffre de la rangée du haut (« Digit0 » : 0). Sur un clavier AZERTY,
+//   cette rangée donne « à », « & »… sans Maj : Ctrl+à y vaut donc Ctrl+0,
+//   comme dans Chrome.
+// - Crochets (« BracketLeft » : [), pour Cmd+[ et Cmd+] (page précédente et
+//   suivante sous macOS) : sur un Mac AZERTY, ce sont les touches ^ et $.
+function physicalKey(code: string): string | null {
+  if (/^Digit\d$/.test(code)) return code.slice(-1)
+  if (code === 'BracketLeft') return '['
+  if (code === 'BracketRight') return ']'
+  return null
 }

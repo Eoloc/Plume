@@ -4,7 +4,7 @@
 // Au premier lancement, les listes sont téléchargées en arrière-plan : Plume
 // démarre sans les attendre, et le bloqueur s'active dès qu'elles sont prêtes.
 // Ensuite, tout est gardé dans le dossier de données de Plume
-// (%APPDATA%\plume\adblock sous Windows) : les listes elles-mêmes, et les
+// (%APPDATA%\Plume\adblock sous Windows) : les listes elles-mêmes, et les
 // moteurs déjà préparés, rechargés en quelques millisecondes au démarrage,
 // même sans réseau. Les listes sont mises à jour une fois par jour.
 //

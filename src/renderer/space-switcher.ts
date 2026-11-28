@@ -7,6 +7,7 @@
 import type { FrameState } from '../shared/ipc'
 import { SPACE_COLORS } from '../shared/space-colors'
 import { SPACE_SHORTCUT_COUNT } from '../shared/spaces'
+import { spaceCommand, withShortcut } from './commands'
 
 export function setupSpaceSwitcher(bar: HTMLElement): void {
   const { commands, frame } = window.plume
@@ -34,10 +35,8 @@ export function setupSpaceSwitcher(bar: HTMLElement): void {
         button.classList.toggle('is-active', isActive)
         button.setAttribute('aria-selected', String(isActive))
         button.setAttribute('aria-label', space.name)
-        button.title =
-          position < SPACE_SHORTCUT_COUNT
-            ? `${space.name} (Ctrl+${String(position + 1)})`
-            : space.name
+        const command = position < SPACE_SHORTCUT_COUNT ? spaceCommand(position) : null
+        button.title = command ? withShortcut(space.name, command) : space.name
         button.style.setProperty('--space-swatch', SPACE_COLORS[space.color].swatch)
         return button
       })

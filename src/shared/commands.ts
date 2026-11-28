@@ -368,6 +368,10 @@ export interface CommandInfo {
   // Raccourcis clavier ; le premier est celui qu'on affiche.
   // Seules les commandes sans argument obligatoire peuvent en avoir.
   shortcuts: readonly Shortcut[]
+  // Raccourcis sous macOS, à la place des précédents, quand ceux-ci y sont
+  // déjà pris par le système (Cmd+H masque l'application, Option+flèche
+  // déplace le curseur d'un mot). Ceux de Safari et de Chrome sur Mac.
+  macShortcuts?: readonly Shortcut[]
   // Vrai si maintenir le raccourci répète la commande (Ctrl+Tab fait défiler
   // les onglets) ; sinon elle n'agit qu'une fois (Ctrl+W ne ferme qu'un onglet).
   repeatable?: boolean
@@ -384,19 +388,19 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'tab.new': {
     label: 'Nouvel onglet',
     keywords: ['ouvrir', 'créer', 'ajouter', 'tab', 'adresse', 'recherche'],
-    shortcuts: ['Ctrl+T']
+    shortcuts: ['CmdOrCtrl+T']
   },
   'tab.close': {
     label: "Fermer l'onglet",
     keywords: ['supprimer', 'quitter', 'tab'],
-    shortcuts: ['Ctrl+W']
+    shortcuts: ['CmdOrCtrl+W']
   },
   // Chaque Ctrl+Maj+T rouvre l'onglet fermé juste avant : on remonte ainsi
   // les fermetures une à une. Maintenir la touche n'en rouvre qu'un.
   'tab.reopenClosed': {
     label: "Rouvrir l'onglet fermé",
     keywords: ['fermé', 'récent', 'restaurer', 'annuler', 'dernier', 'tab'],
-    shortcuts: ['Ctrl+Shift+T']
+    shortcuts: ['CmdOrCtrl+Shift+T']
   },
   'tab.activate': {
     label: "Aller à l'onglet",
@@ -529,12 +533,12 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'split.focusLeft': {
     label: 'Panneau de gauche',
     keywords: ['vue partagée', 'split', 'aller', 'changer', 'basculer', 'page'],
-    shortcuts: ['Ctrl+Alt+ArrowLeft']
+    shortcuts: ['CmdOrCtrl+Alt+ArrowLeft']
   },
   'split.focusRight': {
     label: 'Panneau de droite',
     keywords: ['vue partagée', 'split', 'aller', 'changer', 'basculer', 'page'],
-    shortcuts: ['Ctrl+Alt+ArrowRight']
+    shortcuts: ['CmdOrCtrl+Alt+ArrowRight']
   },
   'split.resize': {
     label: 'Redimensionner la vue partagée',
@@ -553,7 +557,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
       'cookies',
       'historique'
     ],
-    shortcuts: ['Ctrl+Shift+N']
+    shortcuts: ['CmdOrCtrl+Shift+N']
   },
   'navigation.go': {
     label: 'Ouvrir une adresse ou rechercher',
@@ -564,17 +568,19 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'navigation.back': {
     label: 'Page précédente',
     keywords: ['retour', 'arrière', 'historique'],
-    shortcuts: ['Alt+ArrowLeft']
+    shortcuts: ['Alt+ArrowLeft'],
+    macShortcuts: ['CmdOrCtrl+[']
   },
   'navigation.forward': {
     label: 'Page suivante',
     keywords: ['avancer', 'avant', 'historique'],
-    shortcuts: ['Alt+ArrowRight']
+    shortcuts: ['Alt+ArrowRight'],
+    macShortcuts: ['CmdOrCtrl+]']
   },
   'navigation.reload': {
     label: 'Recharger la page',
     keywords: ['actualiser', 'rafraîchir'],
-    shortcuts: ['Ctrl+R', 'F5']
+    shortcuts: ['CmdOrCtrl+R', 'F5']
   },
   'navigation.stop': {
     label: 'Arrêter le chargement',
@@ -584,17 +590,17 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'page.viewSource': {
     label: 'Afficher le code source',
     keywords: ['source', 'html', 'développeur', 'page'],
-    shortcuts: ['Ctrl+U']
+    shortcuts: ['CmdOrCtrl+U']
   },
   'page.inspect': {
     label: 'Outils de développement',
     keywords: ['inspecter', 'devtools', 'console', 'développeur', 'élément', 'page'],
-    shortcuts: ['Ctrl+Shift+I']
+    shortcuts: ['CmdOrCtrl+Shift+I']
   },
   'find.open': {
     label: 'Rechercher dans la page',
     keywords: ['chercher', 'trouver', 'texte', 'mot', 'occurrence', 'page'],
-    shortcuts: ['Ctrl+F']
+    shortcuts: ['CmdOrCtrl+F']
   },
   // Suivant, précédent et fermer agissent sur la barre de recherche : ils
   // n'ont pas de sens depuis la palette, qui la recouvrirait.
@@ -630,36 +636,36 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'zoom.in': {
     label: 'Zoom avant',
     keywords: ['zoomer', 'agrandir', 'grossir', 'plus grand', 'taille', 'texte', 'page'],
-    shortcuts: ['Ctrl+=', 'Ctrl+Plus', 'Ctrl+Shift+Plus'],
+    shortcuts: ['CmdOrCtrl+=', 'CmdOrCtrl+Plus', 'CmdOrCtrl+Shift+Plus'],
     repeatable: true
   },
   'zoom.out': {
     label: 'Zoom arrière',
     keywords: ['dézoomer', 'réduire', 'rapetisser', 'plus petit', 'taille', 'texte', 'page'],
-    shortcuts: ['Ctrl+-'],
+    shortcuts: ['CmdOrCtrl+-'],
     repeatable: true
   },
   'zoom.reset': {
     label: 'Taille réelle',
     keywords: ['zoom', '100 %', 'normal', 'réinitialiser', 'défaut', 'taille', 'page'],
-    shortcuts: ['Ctrl+0']
+    shortcuts: ['CmdOrCtrl+0']
   },
   'palette.open': {
     label: 'Palette de commandes',
     keywords: ['rechercher', 'commande', 'aller'],
-    shortcuts: ['Ctrl+K'],
+    shortcuts: ['CmdOrCtrl+K'],
     hiddenInPalette: true
   },
   'palette.openAddress': {
     label: "Modifier l'adresse",
     keywords: ['url', 'barre', 'adresse'],
-    shortcuts: ['Ctrl+L'],
+    shortcuts: ['CmdOrCtrl+L'],
     hiddenInPalette: true
   },
   'settings.open': {
     label: 'Ouvrir les paramètres',
     keywords: ['réglages', 'préférences', 'options', 'configuration'],
-    shortcuts: ['Ctrl+,']
+    shortcuts: ['CmdOrCtrl+,']
   },
   'app.about': {
     label: 'À propos de Plume',
@@ -780,7 +786,8 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'history.open': {
     label: "Afficher l'historique",
     keywords: ['pages', 'visitées', 'récentes', 'sites', 'journal'],
-    shortcuts: ['Ctrl+H']
+    shortcuts: ['CmdOrCtrl+H'],
+    macShortcuts: ['CmdOrCtrl+Y']
   },
   'history.clear': {
     label: "Effacer l'historique",
@@ -819,7 +826,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'bookmark.toggle': {
     label: 'Ajouter aux favoris / Retirer des favoris',
     keywords: ['favori', 'marque-page', 'signet', 'étoile', 'enregistrer', 'page'],
-    shortcuts: ['Ctrl+D']
+    shortcuts: ['CmdOrCtrl+D']
   },
   'bookmark.list': {
     label: 'Afficher les favoris',
@@ -897,7 +904,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'download.list': {
     label: 'Afficher les téléchargements',
     keywords: ['téléchargement', 'fichiers', 'reçus', 'liste', 'download'],
-    shortcuts: ['Ctrl+J']
+    shortcuts: ['CmdOrCtrl+J']
   },
   'download.open': {
     label: 'Ouvrir le fichier téléchargé',
@@ -1255,7 +1262,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'bar.toggle': {
     label: 'Afficher / masquer la barre',
     keywords: ['latérale', 'sidebar', 'onglets', 'cacher', 'plein écran', 'focus'],
-    shortcuts: ['Ctrl+S']
+    shortcuts: ['CmdOrCtrl+S']
   },
   'bar.resize': {
     label: 'Redimensionner la barre latérale',
@@ -1320,55 +1327,55 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'space.go1': {
     label: "Aller à l'espace 1",
     keywords: ['espace', 'changer', 'basculer'],
-    shortcuts: ['Ctrl+1'],
+    shortcuts: ['CmdOrCtrl+1'],
     hiddenInPalette: true
   },
   'space.go2': {
     label: "Aller à l'espace 2",
     keywords: ['espace', 'changer', 'basculer'],
-    shortcuts: ['Ctrl+2'],
+    shortcuts: ['CmdOrCtrl+2'],
     hiddenInPalette: true
   },
   'space.go3': {
     label: "Aller à l'espace 3",
     keywords: ['espace', 'changer', 'basculer'],
-    shortcuts: ['Ctrl+3'],
+    shortcuts: ['CmdOrCtrl+3'],
     hiddenInPalette: true
   },
   'space.go4': {
     label: "Aller à l'espace 4",
     keywords: ['espace', 'changer', 'basculer'],
-    shortcuts: ['Ctrl+4'],
+    shortcuts: ['CmdOrCtrl+4'],
     hiddenInPalette: true
   },
   'space.go5': {
     label: "Aller à l'espace 5",
     keywords: ['espace', 'changer', 'basculer'],
-    shortcuts: ['Ctrl+5'],
+    shortcuts: ['CmdOrCtrl+5'],
     hiddenInPalette: true
   },
   'space.go6': {
     label: "Aller à l'espace 6",
     keywords: ['espace', 'changer', 'basculer'],
-    shortcuts: ['Ctrl+6'],
+    shortcuts: ['CmdOrCtrl+6'],
     hiddenInPalette: true
   },
   'space.go7': {
     label: "Aller à l'espace 7",
     keywords: ['espace', 'changer', 'basculer'],
-    shortcuts: ['Ctrl+7'],
+    shortcuts: ['CmdOrCtrl+7'],
     hiddenInPalette: true
   },
   'space.go8': {
     label: "Aller à l'espace 8",
     keywords: ['espace', 'changer', 'basculer'],
-    shortcuts: ['Ctrl+8'],
+    shortcuts: ['CmdOrCtrl+8'],
     hiddenInPalette: true
   },
   'space.go9': {
     label: "Aller à l'espace 9",
     keywords: ['espace', 'changer', 'basculer'],
-    shortcuts: ['Ctrl+9'],
+    shortcuts: ['CmdOrCtrl+9'],
     hiddenInPalette: true
   },
   'space.rename': {
@@ -1439,6 +1446,12 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: [],
     choice: { menu: 'spaceColor', value: 'amber' }
   }
+}
+
+// Raccourcis d'une commande sur le système qui fait tourner Plume.
+export function commandShortcuts(id: CommandId, isMac: boolean): readonly Shortcut[] {
+  const { shortcuts, macShortcuts } = COMMANDS[id]
+  return isMac && macShortcuts ? macShortcuts : shortcuts
 }
 
 export function isCommandId(value: unknown): value is CommandId {
