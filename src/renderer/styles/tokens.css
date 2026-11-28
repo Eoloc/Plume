@@ -104,7 +104,7 @@
   /* Typographie */
   --font-family: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
   /* Police à chasse fixe : mots de passe affichés, où chaque caractère compte. */
-  --font-family-mono: 'Cascadia Mono', Consolas, monospace;
+  --font-family-mono: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace;
   /* Police d'icônes de Windows 11 (repli sur celle de Windows 10). */
   --font-family-icons: 'Segoe Fluent Icons', 'Segoe MDL2 Assets';
   --font-size-base: 14px;

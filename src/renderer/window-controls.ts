@@ -1,6 +1,10 @@
 // Contrôles de la fenêtre frameless, dans la barre : branche les boutons sur
 // les contrôles de la fenêtre, reflète son état (agrandie, active) et choisit
 // leur style (Windows, macOS ou Linux), posé en data-platform sur <html>.
+//
+// Sous macOS, data-traffic-lights sur <html> : les feux tricolores du système
+// prennent la place des boutons quand la barre est affichée à gauche ou en
+// haut (le main les y affiche, bar.css y masque les boutons de Plume).
 
 import type { WindowState } from '../shared/ipc'
 import type { Settings } from '../shared/settings'
@@ -18,6 +22,7 @@ export function setupWindowControls(container: HTMLElement): void {
       windowControlsStyle === 'auto' ? windowControls.systemStyle : windowControlsStyle
   }
   root.dataset['platform'] = windowControls.systemStyle
+  root.toggleAttribute('data-traffic-lights', windowControls.systemStyle === 'macos')
   settings.onStateChange(applyStyle)
   void settings.getState().then(applyStyle)
 

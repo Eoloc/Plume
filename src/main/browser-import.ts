@@ -4,7 +4,8 @@
 // importe celui qu'on a choisi (src/main/commands.ts).
 //
 // Ces navigateurs sont tous construits sur Chromium et rangent leurs profils
-// de la même façon, dans un dossier « User Data » de %LOCALAPPDATA% :
+// de la même façon, dans un dossier « User Data » de %LOCALAPPDATA% (sous
+// macOS, un dossier de ~/Library/Application Support) :
 // - Local State : un fichier JSON qui liste les profils et leur nom ;
 // - <profil>\Bookmarks : les favoris, en JSON (dossiers et liens) ;
 // - <profil>\History : l'historique, une base SQLite (tables urls et visits) ;
@@ -33,19 +34,46 @@ import { importBookmarks, isNewBookmarkUrl, type ImportedBookmark } from './book
 import { importHistory, type ImportedPage } from './history'
 import { windowFromEvent } from './ipc-guard'
 
+const IS_MAC = process.platform === 'darwin'
+
 // Navigateurs reconnus, avec le chemin de leur dossier « User Data » dans
-// %LOCALAPPDATA%. Arc, installé depuis le Microsoft Store, est cherché à part.
-const BROWSERS: readonly { id: Exclude<BrowserId, 'arc'>; name: string; path: string[] }[] = [
-  { id: 'chrome', name: 'Google Chrome', path: ['Google', 'Chrome', 'User Data'] },
-  { id: 'edge', name: 'Microsoft Edge', path: ['Microsoft', 'Edge', 'User Data'] },
-  { id: 'brave', name: 'Brave', path: ['BraveSoftware', 'Brave-Browser', 'User Data'] }
+// %LOCALAPPDATA% (windows) ou ~/Library/Application Support (mac). Sous
+// macOS, ce dossier ne s'appelle pas « User Data » : c'est celui du
+// navigateur lui-même. Arc est cherché à part.
+const BROWSERS: readonly {
+  id: Exclude<BrowserId, 'arc'>
+  name: string
+  windows: string[]
+  mac: string[]
+}[] = [
+  {
+    id: 'chrome',
+    name: 'Google Chrome',
+    windows: ['Google', 'Chrome', 'User Data'],
+    mac: ['Google', 'Chrome']
+  },
+  {
+    id: 'edge',
+    name: 'Microsoft Edge',
+    windows: ['Microsoft', 'Edge', 'User Data'],
+    mac: ['Microsoft Edge']
+  },
+  {
+    id: 'brave',
+    name: 'Brave',
+    windows: ['BraveSoftware', 'Brave-Browser', 'User Data'],
+    mac: ['BraveSoftware', 'Brave-Browser']
+  }
 ]
 
-// Arc : son paquet Microsoft Store (TheBrowserCompany.Arc_<éditeur>), son
-// dossier « User Data » et le fichier de sa barre latérale dans ce paquet.
+// Arc sous Windows : son paquet Microsoft Store (TheBrowserCompany.Arc_<éditeur>),
+// son dossier « User Data » et le fichier de sa barre latérale dans ce paquet.
 const ARC_PACKAGE_PREFIX = 'TheBrowserCompany.Arc_'
 const ARC_USER_DATA = ['LocalCache', 'Local', 'Arc', 'User Data']
 const ARC_SIDEBAR = ['LocalCache', 'Roaming', 'Arc', 'StorableSidebar.json']
+// Arc sous macOS : les mêmes, dans ~/Library/Application Support/Arc.
+const ARC_MAC_USER_DATA = ['Arc', 'User Data']
+const ARC_MAC_SIDEBAR = ['Arc', 'StorableSidebar.json']
 
 // Dossiers de favoris de Chromium : la barre de favoris, « Autres favoris »
 // et les favoris du téléphone (synchronisés).
@@ -80,7 +108,10 @@ interface FoundProfile {
   bookmarks: { url: string; title: string }[]
 }
 
-function localAppData(): string {
+// Dossier où les navigateurs rangent leurs profils : %LOCALAPPDATA% sous
+// Windows, ~/Library/Application Support sous macOS.
+function browsersRoot(): string {
+  if (IS_MAC) return app.getPath('appData')
   return process.env['LOCALAPPDATA'] ?? join(homedir(), 'AppData', 'Local')
 }
 
@@ -203,11 +234,19 @@ async function findBrowserProfiles(
 
 // Profils de tous les navigateurs installés, dans l'ordre de BROWSERS puis Arc.
 async function findProfiles(): Promise<FoundProfile[]> {
-  const root = localAppData()
+  const root = browsersRoot()
   const found: FoundProfile[] = []
-  for (const { id, name, path } of BROWSERS) {
-    const userData = join(root, ...path)
+  for (const { id, name, windows, mac } of BROWSERS) {
+    const userData = join(root, ...(IS_MAC ? mac : windows))
     if (await exists(userData)) found.push(...(await findBrowserProfiles(id, name, userData)))
+  }
+  if (IS_MAC) {
+    const userData = join(root, ...ARC_MAC_USER_DATA)
+    if (await exists(userData)) {
+      const sidebar = arcBookmarks(await readJson(join(root, ...ARC_MAC_SIDEBAR)))
+      found.push(...(await findBrowserProfiles('arc', 'Arc', userData, sidebar)))
+    }
+    return found
   }
   let packages: string[] = []
   try {

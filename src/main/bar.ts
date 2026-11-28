@@ -37,6 +37,7 @@ import { DEFAULT_SPACE_COLOR } from '../shared/space-colors'
 import { updateWindowBackground } from './space-color'
 import { getSpaces } from './spaces'
 import type { TabManager } from './tabs'
+import { updateTrafficLights } from './window-controls'
 
 const BAR_FILE = 'bar.json'
 // Fond transparent (#RRGGBBAA) : le cadre teinté de la fenêtre reste visible
@@ -316,6 +317,13 @@ export class Bar {
     // Rangée, la vue reste hors de la fenêtre sans être masquée : elle reste
     // à jour et ressort sans délai.
     this.view.setBounds(bar[position])
+    // Feux tricolores de macOS : seulement quand la barre est à sa place,
+    // ni en mouvement, ni flottante.
+    updateTrafficLights(
+      this.window,
+      position,
+      isDocked && this.reveal.bar === 1 && this.reveal.page === 1
+    )
 
     // Le gestionnaire d'onglets y place les pages (deux en vue partagée) et
     // en prévient l'interface de la fenêtre, qui dessine leur carte.
