@@ -62,13 +62,6 @@ class Panel {
     window.contentView.addChildView(this.view)
     registerInterface(window, this.view.webContents)
 
-    // La page ne doit jamais quitter son fichier : aucun site ne peut
-    // s'afficher dans une vue qui a accès au preload.
-    this.view.webContents.on('will-navigate', (event) => {
-      event.preventDefault()
-    })
-    this.view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-
     window.on('resize', () => {
       this.layout()
     })
