@@ -715,6 +715,13 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       panels.toggle('settings')
     }
   },
+  'app.about': {
+    isValidArg: isNothing,
+    run: ({ palette, panels }) => {
+      palette.requestClose()
+      panels.open('settings', null, 'about')
+    }
+  },
   // Le thème est commun à toutes les fenêtres.
   'theme.toggle': {
     isValidArg: isNothing,

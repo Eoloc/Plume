@@ -59,13 +59,33 @@ export function interfacePreferences(
   }
 }
 
+// Adresse du serveur de développement d'electron-vite ; null hors développement.
+function devServerUrl(): string | null {
+  const url = process.env['ELECTRON_RENDERER_URL']
+  return !app.isPackaged && url ? url : null
+}
+
 // En dev, electron-vite sert les pages avec rechargement à chaud ;
 // en production, on charge les fichiers HTML compilés.
 export function loadInterfacePage(webContents: Electron.WebContents, page: InterfacePage): void {
-  const devServerUrl = process.env['ELECTRON_RENDERER_URL']
-  if (!app.isPackaged && devServerUrl) {
-    void webContents.loadURL(`${devServerUrl}/${page}`)
+  const devServer = devServerUrl()
+  if (devServer) {
+    void webContents.loadURL(`${devServer}/${page}`)
   } else {
     void webContents.loadFile(join(__dirname, '../renderer', page))
+  }
+}
+
+// Vrai pour l'adresse d'une page de l'interface, telle que loadInterfacePage
+// la charge : le serveur de développement, ou un fichier local. Une page web
+// ne peut ni s'ouvrir en file:// (Chromium l'interdit aux sites), ni prendre
+// la place d'une interface (registerInterface bloque toute navigation).
+export function isInterfaceUrl(url: string): boolean {
+  const devServer = devServerUrl()
+  try {
+    const { origin, protocol } = new URL(url)
+    return devServer ? origin === new URL(devServer).origin : protocol === 'file:'
+  } catch {
+    return false
   }
 }

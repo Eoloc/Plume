@@ -5,7 +5,7 @@
     <!-- Même politique de sécurité que l'interface : seuls les scripts et styles de l'application. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; img-src 'self' data:"
     />
     <title>Paramètres</title>
     <link rel="stylesheet" href="./styles/tokens.css" />
@@ -388,6 +388,42 @@
               data-setting="restoreSession"
             ></button>
           </div>
+        </section>
+
+        <!-- Versions de Plume, d'Electron et de Chromium, et si Electron est à
+             jour, remplies par settings-about.ts (commande « À propos de Plume »). -->
+        <section
+          class="settings__section"
+          aria-labelledby="settings-about"
+          tabindex="-1"
+          data-about-section
+        >
+          <h2 class="settings__section-title" id="settings-about">À propos</h2>
+          <div class="setting setting--inline">
+            <span class="setting__label">Plume</span>
+            <span class="setting__hint about__version" data-about="plume"></span>
+          </div>
+          <div class="setting setting--inline">
+            <span class="setting__label">Electron</span>
+            <span class="setting__hint about__version" data-about="electron"></span>
+          </div>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label">Chromium</span>
+              <span class="setting__hint" data-about="chromium-date"></span>
+            </div>
+            <span class="setting__hint about__version" data-about="chromium"></span>
+          </div>
+          <p
+            class="setting__hint settings__notice about__status"
+            role="status"
+            data-about="status"
+          ></p>
+          <p class="setting__hint settings__notice">
+            Plume embarque le Chromium de sa version d'Electron : les failles corrigées dans Chrome
+            ne le sont dans Plume qu'après une mise à jour. Pour le vérifier, Plume consulte
+            releases.electronjs.org à l'ouverture des paramètres (au plus une fois par heure).
+          </p>
         </section>
 
         <footer class="settings__footer" aria-hidden="true">

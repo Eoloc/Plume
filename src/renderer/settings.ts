@@ -11,7 +11,9 @@
 // (settings-adblock.ts) règle le bloqueur de publicités ; « Réglages du
 // bloqueur de publicités » ouvre la page sur elle. La section « Extensions »
 // (settings-extensions.ts) gère les extensions du profil ; la commande
-// « Extensions » ouvre la page sur elle.
+// « Extensions » ouvre la page sur elle. La section « À propos »
+// (settings-about.ts) donne les versions de Plume, d'Electron et de Chromium ;
+// la commande « À propos de Plume » ouvre la page sur elle.
 
 import { ADBLOCK_LEVEL_LABELS } from '../shared/adblock'
 import { COMMANDS, isCommandId, type CommandChoice, type CommandId } from '../shared/commands'
@@ -35,6 +37,7 @@ import {
   type WindowControlsSetting
 } from '../shared/settings'
 import { commandTitle } from './commands'
+import { setupAboutSettings } from './settings-about'
 import { setupAdblockSettings } from './settings-adblock'
 import { setupExtensionSettings } from './settings-extensions'
 import { setupPasswordSettings } from './settings-passwords'
@@ -231,6 +234,7 @@ function setupSettings(): void {
   const passwordSettings = setupPasswordSettings(panel)
   const adblockSettings = setupAdblockSettings(panel)
   const extensionSettings = setupExtensionSettings(panel)
+  const aboutSettings = setupAboutSettings(panel)
   // Infobulle des interrupteurs et des boutons : le libellé de leur commande.
   for (const control of document.querySelectorAll<HTMLElement>('.switch, .button')) {
     const id = control.dataset['command']
@@ -321,9 +325,11 @@ function setupSettings(): void {
     passwordSettings.open(request.section === 'passwords')
     adblockSettings.open(request.section === 'privacy')
     extensionSettings.open(request.section === 'extensions')
+    aboutSettings.open(request.section === 'about')
     const card = sitesList.querySelector<HTMLElement>('.site-permission.is-focused')
     if (request.section !== null) {
-      // « Mots de passe », « Confidentialité », « Extensions » : la section a pris le clavier.
+      // « Mots de passe », « Confidentialité », « Extensions », « À propos » :
+      // la section a pris le clavier.
     } else if (card) {
       // « Autorisations de ce site » : la page s'ouvre sur le site, qui prend le clavier.
       card.focus({ preventScroll: true })

@@ -1,0 +1,48 @@
+# Veille des versions d'Electron : chaque lundi, compare la version d'Electron
+# de Plume aux versions publiées et ouvre (ou met à jour) une issue quand une
+# version corrective est sortie ou quand la version majeure n'est plus
+# maintenue. Détails : scripts/check-electron.mjs.
+#
+# Pour tester à la main : onglet Actions > « Veille Electron » > Run workflow,
+# avec une version plus ancienne (par exemple 42.0.0).
+name: Veille Electron
+
+on:
+  schedule:
+    # Chaque lundi à 7 h (UTC).
+    - cron: '0 7 * * 1'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version d'Electron à vérifier à la place de celle du dépôt (ex. 42.0.0)"
+        required: false
+        default: ''
+      dry_run:
+        description: 'Seulement afficher ce qui serait fait, sans toucher aux issues'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  verifier:
+    name: Comparer aux versions publiées
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Node 24 lit directement le fichier TypeScript partagé avec Plume.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Vérifier la version d'Electron
+        # Le fichier partagé est un module ES sans « type » dans package.json :
+        # Node le signale, sans conséquence.
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-electron.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ELECTRON_VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '' }}

@@ -77,13 +77,6 @@ export class Preview {
     window.contentView.addChildView(this.backdrop)
     registerInterface(window, this.backdrop.webContents)
 
-    // Le voile ne doit jamais quitter son fichier : aucun site ne peut
-    // s'afficher dans une vue qui a accès au preload.
-    this.backdrop.webContents.on('will-navigate', (event) => {
-      event.preventDefault()
-    })
-    this.backdrop.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-
     tabs.setPreviewOpener((url) => {
       this.open(url)
     })
