@@ -37,6 +37,26 @@ import {
 import { registerWindowControls, watchWindowState } from './window-controls'
 import { setupZoom } from './zoom'
 
+// Identifiant de Plume pour Windows (celui de electron-builder.yml) : il relie
+// la fenêtre et ses notifications au raccourci posé par l'installeur.
+const APP_ID = 'com.eoloc.plume'
+
+// Hors version installée (npm run dev, npm run preview), Plume range ses
+// données à part : %APPDATA%\Plume-dev au lieu de %APPDATA%\Plume. Les deux
+// peuvent tourner en même temps sans se disputer leurs fichiers, et les
+// cookies, chiffrés par la version installée (fuse enableCookieEncryption),
+// restent lisibles par elle seule. À faire avant tout accès aux données.
+if (app.isPackaged) {
+  app.setAppUserModelId(APP_ID)
+} else {
+  app.setPath('userData', `${app.getPath('userData')}-dev`)
+}
+
+// Un seul Plume à la fois sur un même dossier de données : relancer Plume
+// (raccourci, menu Démarrer) ramène la fenêtre déjà ouverte au premier plan.
+const isFirstInstance = app.requestSingleInstanceLock()
+if (!isFirstInstance) app.quit()
+
 // Hors version installée, F12 ouvre les outils de développement de l'interface
 // qui a le clavier (cadre de la fenêtre, barre, palette, recherche…) dans une fenêtre
 // séparée : la console permet d'essayer l'API window.plume.
@@ -49,6 +69,9 @@ function watchDevToolsKey(webContents: Electron.WebContents): void {
     else webContents.openDevTools({ mode: 'detach' })
   })
 }
+
+// Fenêtre normale ouverte (celle qui enregistre la session), null sans elle.
+let mainWindow: BrowserWindow | null = null
 
 // Crée une fenêtre de Plume. Une fenêtre privée (Ctrl+Maj+N) reçoit sa propre
 // session, en mémoire seulement, vidée à sa fermeture ; elle ne rouvre ni
@@ -133,6 +156,10 @@ function createWindow(isPrivate = false): void {
     const session = saved && (getSettings().restoreSession ? saved : pinnedTabsOnly(saved))
     if (session) tabs.restore(session)
     watchSession(window, tabs)
+    mainWindow = window
+    window.on('closed', () => {
+      if (mainWindow === window) mainWindow = null
+    })
   }
   updateWindowBackground(window)
   // Sans onglet à rouvrir (ou si l'onglet actif est vide), la palette attend
@@ -173,7 +200,22 @@ app.on('web-contents-created', (_event, webContents) => {
   })
 })
 
+// Plume relancé alors qu'il tourne déjà : la fenêtre normale revient au
+// premier plan, ou s'ouvre s'il ne reste que des fenêtres privées (pas
+// pendant le démarrage, qui ouvre lui-même la première fenêtre).
+let isStarted = false
+app.on('second-instance', () => {
+  if (!mainWindow) {
+    if (isStarted) createWindow()
+    return
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.focus()
+})
+
 void app.whenReady().then(async () => {
+  // Une autre instance tourne déjà : celle-ci se ferme sans rien ouvrir.
+  if (!isFirstInstance) return
   setupSettings()
   setupAbout()
   setupHistory()
@@ -205,6 +247,7 @@ void app.whenReady().then(async () => {
   // pages les reçoivent dès leur ouverture.
   await prepareExtensionSessions()
   createWindow()
+  isStarted = true
 
   // Comportement macOS (sans effet sous Windows) : recréer une fenêtre au clic sur l'icône du dock.
   app.on('activate', () => {

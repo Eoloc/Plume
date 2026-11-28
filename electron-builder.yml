@@ -1,0 +1,56 @@
+# Empaquetage de Plume avec electron-builder (npm run build) : à partir du code
+# compilé par electron-vite dans out/, produit l'installeur Windows
+# dist/Plume-Setup-<version>.exe, et la version installée telle quelle dans
+# dist/win-unpacked/ (pratique pour un essai sans installer).
+appId: com.eoloc.plume
+productName: Plume
+
+directories:
+  output: dist
+  # Icône (build/icon.png, tirée de build/icon.svg par scripts/render-icon.mjs).
+  buildResources: build
+
+# Seul le code compilé part dans l'application : ni les sources, ni la
+# configuration. package.json et les dépendances de production (« dependencies »)
+# sont ajoutés d'office. Le tout est rangé dans une archive app.asar.
+files:
+  - out/**/*
+
+win:
+  target:
+    - target: nsis
+      arch: x64
+  icon: build/icon.png
+
+# Installeur en un clic, pour l'utilisateur courant : aucun droit
+# d'administrateur demandé. Plume va dans %LOCALAPPDATA%\Programs\Plume, avec
+# un raccourci dans le menu Démarrer et sur le Bureau. La désinstallation
+# (Paramètres Windows > Applications) garde les données (%APPDATA%\Plume).
+nsis:
+  oneClick: true
+  perMachine: false
+  shortcutName: Plume
+  createDesktopShortcut: true
+  deleteAppDataOnUninstall: false
+  artifactName: Plume-Setup-${version}.${ext}
+
+# Fuses d'Electron : des interrupteurs inscrits dans Plume.exe lui-même,
+# impossibles à changer sans casser l'application.
+electronFuses:
+  # Plume.exe ne peut pas servir d'interpréteur Node (ELECTRON_RUN_AS_NODE).
+  runAsNode: false
+  # Les variables NODE_OPTIONS et NODE_EXTRA_CA_CERTS sont ignorées.
+  enableNodeOptionsEnvironmentVariable: false
+  # --inspect et consorts sont refusés : pas de débogueur branché de l'extérieur.
+  enableNodeCliInspectArguments: false
+  # Cookies chiffrés sur le disque (DPAPI de Windows), comme dans Chrome. Sans
+  # retour possible : désactivé ensuite, il rendrait les cookies illisibles.
+  enableCookieEncryption: true
+  # Seule l'archive app.asar, dont electron-builder inscrit l'empreinte dans
+  # Plume.exe, est chargée : impossible d'y glisser du code modifié.
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  # Les interfaces de Plume sont encore chargées en file:// et leurs scripts
+  # (modules) ont besoin de ces droits : à couper le jour où elles passeront
+  # par un protocole propre à Plume.
+  grantFileProtocolExtraPrivileges: true

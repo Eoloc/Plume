@@ -1,5 +1,5 @@
 // Réglages enregistrés dans de petits fichiers JSON du dossier de données de
-// Plume (%APPDATA%\plume sous Windows) : thème, couleur de l'espace, barre…
+// Plume (%APPDATA%\Plume sous Windows) : thème, couleur de l'espace, barre…
 
 import { app } from 'electron'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'

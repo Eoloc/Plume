@@ -1,6 +1,7 @@
 # Intégration continue : à chaque pull request et à chaque push sur main, on
 # vérifie que Plume s'installe, passe ESLint et la vérification des types, se
-# compile, et qu'aucune dépendance n'a de faille connue grave.
+# compile et produit son installeur Windows, et qu'aucune dépendance n'a de faille
+# connue grave.
 name: CI
 
 on:
@@ -38,7 +39,7 @@ jobs:
       - name: Vérification des types
         run: npm run typecheck
 
-      - name: Build
+      - name: Build et installeur
         run: npm run build
 
       # Failles connues des dépendances, à partir du niveau « high ».
