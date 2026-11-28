@@ -64,7 +64,7 @@ Plume doit rester aussi simple qu'Arc et Dia. Pour chaque nouvel élément d'int
 
 ## Mettre à jour Electron
 Plume embarque le Chromium figé dans sa version d'Electron : une faille corrigée dans Chrome reste ouverte dans Plume tant qu'on ne monte pas de version. Le suivi est automatique :
-- **CI** (`.github/workflows/ci.yml`, Windows, Node 24 / npm 11 comme en développement) : lint, types, build et `npm audit --audit-level=high` sur chaque PR et chaque push sur `main`.
+- **CI** (`.github/workflows/ci.yml`, Windows) : lint, types, build et `npm audit --audit-level=high` sur chaque PR et chaque push sur `main`.
 - **Dependabot** (`.github/dependabot.yml`) : chaque lundi ; les versions correctives et mineures d'Electron arrivent dans leur propre PR, une version majeure dans une PR à part.
 - **Veille Electron** (`.github/workflows/electron-watch.yml`, chaque lundi) : ouvre ou met à jour une issue GitHub (label `electron`) quand une version corrective de la même majeure est sortie, ou quand la majeure utilisée n'est plus maintenue (Electron ne maintient que ses trois dernières majeures). Logique partagée avec l'application : `src/shared/electron-releases.ts`.
 - **Dans Plume** : la commande « À propos de Plume » (paramètres, section « À propos ») affiche les versions de Plume, d'Electron et de Chromium, la date de sortie de ce Chromium et si Electron est à jour.
