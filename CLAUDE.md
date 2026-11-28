@@ -28,8 +28,9 @@ src/
 Scripts npm, à lancer depuis la racine du dépôt (PowerShell) :
 - `npm install` : installe les dépendances et télécharge Electron (script `postinstall`)
 - `npm run dev` : lance Plume en développement (rechargement à chaud de l'interface)
-- `npm run build` : compile main, preload et renderer dans `out/`
-- `npm run preview` : lance la version compilée
+- `npm run compile` : compile main, preload et renderer dans `out/`
+- `npm run build` : compile, puis produit l'installeur Windows `dist/Plume-Setup-<version>.exe` (electron-builder, config `electron-builder.yml` : NSIS par utilisateur, fuses d'Electron)
+- `npm run preview` : compile et lance la version compilée (données dans `%APPDATA%\Plume-dev`, comme `npm run dev` ; la version installée utilise `%APPDATA%\Plume`)
 - `npm run lint` : ESLint sur tout le projet
 - `npm run typecheck` : vérification des types (`tsconfig.node.json`, `tsconfig.web.json`, puis `tsconfig.web-page.json` pour le script des pages web)
 - `npm run format` : formate le code avec Prettier

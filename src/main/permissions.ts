@@ -10,7 +10,7 @@
 // Tout ce qui n'est pas explicitement autorisé est refusé.
 //
 // Stockage : le fichier permissions.json du dossier de données de Plume
-// (%APPDATA%\plume sous Windows). Seuls les choix « Toujours autoriser » et
+// (%APPDATA%\Plume sous Windows). Seuls les choix « Toujours autoriser » et
 // « Refuser » y figurent ; « Autoriser une fois » ne vaut que pour la page
 // affichée, jusqu'à ce qu'elle change (lien, rechargement, fermeture) :
 //   { "version": 1, "sites": { "https://meet.jit.si": { "camera": "allow", "microphone": "allow" } } }

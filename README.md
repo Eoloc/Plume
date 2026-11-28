@@ -28,13 +28,41 @@ npm run dev
 
 Une fenêtre Plume s'ouvre ; les modifications de l'interface sont rechargées automatiquement.
 
+## Installer Plume
+
+```powershell
+npm run build
+.\dist\Plume-Setup-0.1.0.exe
+```
+
+`npm run build` compile Plume puis produit l'installeur `dist\Plume-Setup-<version>.exe`
+(avec [electron-builder](https://www.electron.build), configuré dans `electron-builder.yml`).
+L'installation se fait en un clic, sans droits d'administrateur, dans
+`%LOCALAPPDATA%\Programs\Plume`, avec un raccourci dans le menu Démarrer et sur le Bureau. Pour
+désinstaller : Paramètres Windows > Applications > Plume (les données sont gardées).
+
+- **Installeur non signé** : au premier lancement, Windows SmartScreen affiche « Windows a protégé
+  votre ordinateur ». Cliquer sur « Informations complémentaires », puis « Exécuter quand même ».
+- **Essai sans installer** : `.\dist\win-unpacked\Plume.exe` est la version installée, telle quelle.
+- **Données** : la version installée range les siennes dans `%APPDATA%\Plume` ; en développement
+  (`npm run dev`, `npm run preview`), Plume utilise `%APPDATA%\Plume-dev`, pour que les deux ne
+  se mélangent pas (les cookies de la version installée sont chiffrés, illisibles en
+  développement).
+- **Un seul Plume à la fois** : relancer Plume ramène sa fenêtre au premier plan.
+- **Verrouillage** : la version installée ne peut pas servir à lancer du code Node, refuse le
+  débogueur (`--inspect`, `NODE_OPTIONS`) et ne charge que son archive `app.asar`, vérifiée au
+  démarrage ([fuses d'Electron](https://www.electronjs.org/docs/latest/tutorial/fuses)).
+- **Icône** (provisoire) : `build/icon.svg` ; après une retouche, `npx electron scripts/render-icon.mjs`
+  redessine `build/icon.png`.
+
 ## Autres commandes
 
 ```powershell
 npm run lint        # vérifie la qualité du code (ESLint)
 npm run typecheck   # vérifie les types TypeScript
 npm run format      # formate le code (Prettier)
-npm run build       # compile l'application dans out/
+npm run compile     # compile seulement l'application dans out/ (sans installeur)
+npm run preview     # compile puis lance la version compilée
 ```
 
 ## Extensions du Chrome Web Store
@@ -52,8 +80,8 @@ de l'adresse) ; on peut en épingler trois au plus à côté de lui.
 Fonctionnement et limites constatées (Electron 45) :
 
 - **Par profil** : chaque profil d'espace a ses propres extensions, rangées dans
-  `%APPDATA%\plume\Extensions\`. Leurs choix (désactivées, épinglées) sont dans
-  `%APPDATA%\plume\extensions.json`.
+  `%APPDATA%\Plume\Extensions\`. Leurs choix (désactivées, épinglées) sont dans
+  `%APPDATA%\Plume\extensions.json`.
 - **Jamais en navigation privée**, et **jamais dans les pages de Plume** (barre, palette,
   paramètres…), qui ont leur propre session.
 - **Manifest V2 refusé**, comme dans Chrome. En pratique, le store ne fournit déjà plus ces

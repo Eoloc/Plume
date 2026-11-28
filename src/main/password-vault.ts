@@ -13,7 +13,7 @@
 // abîmé, autre session Windows) est laissé intact et n'est pas modifié.
 // Chiffrer et déchiffrer sont asynchrones : le main ne se bloque jamais.
 //
-// Stockage : dans le dossier de données de Plume (%APPDATA%\plume sous
+// Stockage : dans le dossier de données de Plume (%APPDATA%\Plume sous
 // Windows), passwords.vault pour le profil commun, passwords-<clé>.vault pour
 // un profil nommé. Une fois déchiffré, le contenu est :
 //   { "version": 1, "entries": [{ "origin": "https://github.com", "username": "alex",

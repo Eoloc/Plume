@@ -21,7 +21,7 @@
 //
 // Le niveau global fait partie des réglages (Settings.adblockLevel). Les
 // niveaux par site et les listes cochées de chaque niveau sont enregistrés
-// dans adblock.json (dossier de données de Plume, %APPDATA%\plume sous Windows) :
+// dans adblock.json (dossier de données de Plume, %APPDATA%\Plume sous Windows) :
 //   { "version": 1,
 //     "lists": { "standard": ["easylist", …], "strict": ["easylist", …] },
 //     "sites": { "exemple.fr": "off" } }

@@ -1,7 +1,7 @@
 // Réglages de Plume (src/shared/settings.ts) : moteur de recherche, thème,
 // style des contrôles de la fenêtre, position des onglets, restauration de la session, historique,
 // téléchargements, archivage des onglets, niveau du bloqueur de publicités. Ils sont enregistrés dans le fichier settings.json du
-// dossier de données de Plume (%APPDATA%\plume sous Windows), communs à toutes
+// dossier de données de Plume (%APPDATA%\Plume sous Windows), communs à toutes
 // les fenêtres, et envoyés à toutes les interfaces à chaque changement. Les
 // interfaces ne les modifient que par les commandes du registre, dont le main
 // vérifie l'argument.
