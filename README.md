@@ -7,7 +7,8 @@ Chromium avec [Electron](https://www.electronjs.org/) et TypeScript.
 ## Prérequis
 
 - Windows 11
-- [Node.js](https://nodejs.org/) 22.12 ou plus récent (npm est fourni avec)
+- [Node.js](https://nodejs.org/) 24 (LTS), avec npm 11 qui est fourni avec : le `package-lock.json`
+  est écrit par npm 11, que la CI utilise aussi
 - Git
 
 ## Installation
