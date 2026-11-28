@@ -1,5 +1,6 @@
 // Point d'entrée de la barre (bar.html) : contrôles de la fenêtre, navigation,
-// adresse (et boutons des extensions), favoris, onglets, téléchargements et espaces. Le main l'affiche dans sa propre vue, sur le bord choisi.
+// adresse (et boutons des extensions), favoris, onglets, téléchargements, mise
+// à jour de Plume et espaces. Le main l'affiche dans sa propre vue, sur le bord choisi.
 
 import { setupBarLayout } from './bar-layout'
 import { setupDownloadIndicator } from './download-indicator'
@@ -8,6 +9,7 @@ import { setupFavorites } from './favorites'
 import { setupNavigation } from './navigation'
 import { setupSpaceSwitcher } from './space-switcher'
 import { setupTabBar } from './tab-bar'
+import { setupUpdateIndicator } from './update-indicator'
 import { setupWindowControls } from './window-controls'
 
 const bar = document.querySelector<HTMLElement>('#bar')
@@ -21,4 +23,5 @@ setupExtensionButtons(bar)
 const favorites = setupFavorites(bar)
 setupTabBar(bar, favorites.dropTarget)
 setupDownloadIndicator(bar)
+setupUpdateIndicator(bar)
 setupSpaceSwitcher(bar)

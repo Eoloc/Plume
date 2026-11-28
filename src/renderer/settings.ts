@@ -12,8 +12,9 @@
 // bloqueur de publicités » ouvre la page sur elle. La section « Extensions »
 // (settings-extensions.ts) gère les extensions du profil ; la commande
 // « Extensions » ouvre la page sur elle. La section « À propos »
-// (settings-about.ts) donne les versions de Plume, d'Electron et de Chromium ;
-// la commande « À propos de Plume » ouvre la page sur elle.
+// (settings-about.ts) donne les versions de Plume, d'Electron et de Chromium,
+// et l'état de la mise à jour de Plume ; la commande « À propos de Plume »
+// ouvre la page sur elle.
 
 import { ADBLOCK_LEVEL_LABELS } from '../shared/adblock'
 import { COMMANDS, isCommandId, type CommandChoice, type CommandId } from '../shared/commands'
@@ -67,10 +68,16 @@ function isSettingsChoice(choice: CommandChoice): choice is SettingsChoice {
 }
 
 // Réglages affichés par un interrupteur.
-type SwitchSetting = 'restoreSession' | 'recordHistory' | 'askDownloadLocation'
+type SwitchSetting =
+  'restoreSession' | 'recordHistory' | 'askDownloadLocation' | 'autoInstallUpdates'
 
 function isSwitchSetting(value: unknown): value is SwitchSetting {
-  return value === 'restoreSession' || value === 'recordHistory' || value === 'askDownloadLocation'
+  return (
+    value === 'restoreSession' ||
+    value === 'recordHistory' ||
+    value === 'askDownloadLocation' ||
+    value === 'autoInstallUpdates'
+  )
 }
 
 // Dossier de téléchargement affiché quand aucun n'a été choisi.

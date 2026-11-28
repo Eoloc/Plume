@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="./styles/navigation.css" />
     <link rel="stylesheet" href="./styles/tab-bar.css" />
     <link rel="stylesheet" href="./styles/favorites.css" />
-    <link rel="stylesheet" href="./styles/download-indicator.css" />
+    <link rel="stylesheet" href="./styles/bar-indicator.css" />
     <link rel="stylesheet" href="./styles/extension-buttons.css" />
   </head>
   <body>
@@ -103,12 +103,23 @@
       </button>
       <!-- Téléchargements en cours ou tout juste terminés, remplis par
            download-indicator.ts ; invisible le reste du temps. -->
-      <button class="download-indicator" type="button" hidden>
-        <span class="download-indicator__icon" aria-hidden="true"></span>
-        <span class="download-indicator__label"></span>
-        <span class="download-indicator__detail"></span>
-        <span class="download-indicator__track" aria-hidden="true">
-          <span class="download-indicator__progress"></span>
+      <button class="bar-indicator download-indicator" type="button" hidden>
+        <span class="bar-indicator__icon" aria-hidden="true"></span>
+        <span class="bar-indicator__label"></span>
+        <span class="bar-indicator__detail"></span>
+        <span class="bar-indicator__track" aria-hidden="true">
+          <span class="bar-indicator__progress"></span>
+        </span>
+      </button>
+      <!-- Mise à jour de Plume disponible, en téléchargement à la demande ou
+           prête (« Redémarrer »), remplie par update-indicator.ts ; invisible
+           le reste du temps. -->
+      <button class="bar-indicator update-indicator" type="button" hidden>
+        <span class="bar-indicator__icon" aria-hidden="true"></span>
+        <span class="bar-indicator__label"></span>
+        <span class="bar-indicator__detail"></span>
+        <span class="bar-indicator__track" aria-hidden="true">
+          <span class="bar-indicator__progress"></span>
         </span>
       </button>
       <!-- Une pastille par espace, remplie par space-switcher.ts ; invisible avec

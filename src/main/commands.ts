@@ -111,6 +111,7 @@ import {
 } from './spaces'
 import { getTabManager, type TabManager } from './tabs'
 import { setTheme, toggleTheme } from './theme'
+import { applyUpdateSetting, checkForUpdates, getUpdateState, installUpdate } from './updates'
 import { setSiteZoom } from './zoom'
 
 // Ce sur quoi agissent les commandes dans une fenêtre.
@@ -720,6 +721,38 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     run: ({ palette, panels }) => {
       palette.requestClose()
       panels.open('settings', null, 'about')
+    }
+  },
+  'update.check': {
+    isValidArg: isNothing,
+    run: ({ palette, panels }) => {
+      palette.requestClose()
+      panels.open('settings', null, 'about')
+      checkForUpdates()
+    }
+  },
+  // Méthode « link » (macOS, .deb) : la release s'ouvre dans un onglet. Rien
+  // d'annoncé : on vérifie.
+  'update.install': {
+    isValidArg: isNothing,
+    run: ({ tabs, palette, panels }) => {
+      const { method, status } = getUpdateState()
+      if (method === 'link' && status.type === 'available') {
+        palette.requestClose()
+        panels.requestClose()
+        tabs.create({ url: status.url, activate: true, openerId: null })
+      } else if (status.type === 'ready' || status.type === 'available') {
+        installUpdate()
+      } else {
+        checkForUpdates()
+      }
+    }
+  },
+  'update.toggleAutoInstall': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ autoInstallUpdates: !getSettings().autoInstallUpdates })
+      applyUpdateSetting()
     }
   },
   // Le thème est commun à toutes les fenêtres.

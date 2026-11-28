@@ -79,6 +79,10 @@ export interface Settings {
   // Niveau global du bloqueur de publicités (src/shared/adblock.ts) ; chaque
   // site peut avoir le sien.
   adblockLevel: AdblockLevel
+  // Vrai : les mises à jour de Plume sont téléchargées en arrière-plan et
+  // installées au redémarrage. Faux : Plume prévient seulement
+  // (src/main/updates.ts).
+  autoInstallUpdates: boolean
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -91,5 +95,6 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   downloadFolder: '',
   askDownloadLocation: false,
   archiveDelay: '12h',
-  adblockLevel: DEFAULT_ADBLOCK_LEVEL
+  adblockLevel: DEFAULT_ADBLOCK_LEVEL,
+  autoInstallUpdates: true
 }
