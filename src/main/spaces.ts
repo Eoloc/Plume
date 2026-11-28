@@ -10,7 +10,7 @@
 // session par défaut, ceux d'un même profil nommé partagent la sienne.
 //
 // Stockage : le fichier spaces.json du dossier de données de Plume
-// (%APPDATA%\plume sous Windows), dans l'ordre de la barre :
+// (%APPDATA%\Plume sous Windows), dans l'ordre de la barre :
 //   { "spaces": [{ "id": 1, "name": "Perso", "color": "gray", "profile": null }] }
 
 import {

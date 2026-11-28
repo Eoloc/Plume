@@ -1,5 +1,5 @@
 // Fichiers des extensions installées (src/main/extensions.ts). Chaque profil a
-// son dossier dans celui des données de Plume (%APPDATA%\plume\Extensions\
+// son dossier dans celui des données de Plume (%APPDATA%\Plume\Extensions\
 // commun, profil-travail…), avec un dossier par extension et par version
 // (<identifiant>\<version>_0), tel que le prépare electron-chrome-web-store.
 //

@@ -9,7 +9,7 @@
 // les téléchargements par les fonctions exportées ici.
 //
 // Stockage : le fichier downloads.json du dossier de données de Plume
-// (%APPDATA%\plume sous Windows), en JSON mis en forme, comme les favoris :
+// (%APPDATA%\Plume sous Windows), en JSON mis en forme, comme les favoris :
 //   { "version": 1, "downloads": [{ "filename": "…", "path": "C:\\…", … }] }
 // Il garde les 100 téléchargements les plus récents, réécrit à chaque
 // changement d'état (début, pause, fin…), jamais pendant la progression.

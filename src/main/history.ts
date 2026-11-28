@@ -5,7 +5,7 @@
 // l'effacent (src/main/commands.ts).
 //
 // Stockage : une base SQLite, history.sqlite, dans le dossier de données de
-// Plume (%APPDATA%\plume sous Windows), ouverte avec le module node:sqlite
+// Plume (%APPDATA%\Plume sous Windows), ouverte avec le module node:sqlite
 // intégré à Electron : aucune dépendance à installer ni à compiler. Un fichier
 // JSON devrait être gardé en entier en mémoire et réécrit en entier à chaque
 // enregistrement ; SQLite n'écrit que ce qui change et cherche parmi des

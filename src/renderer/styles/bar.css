@@ -329,9 +329,10 @@
   color: var(--color-text-muted);
 }
 
-/* macOS : pastilles pastel façon feux tricolores, en attendant les feux
-   natifs (PLU-35). Au survol, la pastille se renforce et son glyphe apparaît ;
-   fenêtre en arrière-plan, les pastilles passent en gris. */
+/* macOS : pastilles pastel façon feux tricolores. Au survol, la pastille se
+   renforce et son glyphe apparaît ; fenêtre en arrière-plan, les pastilles
+   passent en gris. Sous macOS lui-même, elles ne servent que là où les feux
+   natifs n'ont pas leur place (voir plus bas). */
 :root[data-platform='macos'] .window-controls__button {
   --window-control-dot: var(--window-control-color);
 
@@ -371,6 +372,22 @@
 
 :root[data-platform='macos'] .is-window-inactive .window-controls__button:not(:hover) {
   --window-control-dot: var(--color-window-control-inactive);
+}
+
+/* Sous macOS, barre affichée à gauche ou en haut : les feux tricolores du
+   système (src/main/window-controls.ts) sont posés à la place des boutons de
+   Plume, qui laissent un emplacement vide de la taille des trois feux.
+   Barre à droite, en bas ou flottante, les feux s'effacent et les boutons
+   de Plume restent. */
+:root[data-traffic-lights][data-docked]:is([data-position='left'], [data-position='top'])
+  .window-controls {
+  width: calc(3 * var(--window-control-macos-width));
+  height: var(--control-size);
+}
+
+:root[data-traffic-lights][data-docked]:is([data-position='left'], [data-position='top'])
+  .window-controls__button {
+  display: none;
 }
 
 /* Glyphes Segoe Fluent Icons : ceux des boutons natifs de Windows 11 (trait,

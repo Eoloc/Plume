@@ -8,7 +8,7 @@
 // complète à chaque changement.
 //
 // Stockage : le fichier archive.json du dossier de données de Plume
-// (%APPDATA%\plume sous Windows), réécrit en entier à chaque changement. Seuls
+// (%APPDATA%\Plume sous Windows), réécrit en entier à chaque changement. Seuls
 // les MAX_ARCHIVED_TABS derniers onglets sont gardés, et une même page n'y
 // figure qu'une fois : le fichier reste petit.
 

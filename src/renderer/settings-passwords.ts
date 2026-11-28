@@ -20,6 +20,7 @@ import {
 } from '../shared/passwords'
 import { formatSite, isSiteOrigin } from '../shared/permissions'
 import { commandTitle } from './commands'
+import { IS_MAC } from './platform'
 
 const ICON_SHOW = ''
 const ICON_HIDE = ''
@@ -69,6 +70,11 @@ function iconButton(action: PasswordAction, icon: string, label: string): HTMLBu
   return button
 }
 
+// Ce qui protège les mots de passe : la clé de chiffrement est gardée par le système.
+const ENCRYPTION_NOTE = IS_MAC
+  ? 'Chiffrés avec le trousseau de macOS.'
+  : 'Chiffrés avec votre session Windows.'
+
 // « 3 comptes · profil Travail », ou pourquoi le coffre n'est pas disponible.
 function summaryOf(state: PasswordsState): string {
   if (state.status !== 'ready') return VAULT_STATUS_MESSAGES[state.status]
@@ -77,7 +83,7 @@ function summaryOf(state: PasswordsState): string {
   if (count === 0) {
     return `Aucun pour l'instant (${profile}) : Plume propose d'enregistrer ceux que vous saisissez sur les sites.`
   }
-  return `${String(count)} compte${count > 1 ? 's' : ''} · ${profile}. Chiffrés avec votre session Windows.`
+  return `${String(count)} compte${count > 1 ? 's' : ''} · ${profile}. ${ENCRYPTION_NOTE}`
 }
 
 export interface PasswordSettings {

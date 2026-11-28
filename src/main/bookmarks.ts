@@ -4,7 +4,7 @@
 // les interfaces reçoivent la liste complète à chaque changement.
 //
 // Stockage : le fichier bookmarks.json du dossier de données de Plume
-// (%APPDATA%\plume sous Windows), en JSON mis en forme, lisible et facile à
+// (%APPDATA%\Plume sous Windows), en JSON mis en forme, lisible et facile à
 // reprendre ailleurs :
 //   { "version": 1, "bookmarks": [{ "title": "…", "url": "https://…", "favicon": "…" }] }
 // Les favoris changent rarement (Ctrl+D, glisser-déposer) et tiennent en
