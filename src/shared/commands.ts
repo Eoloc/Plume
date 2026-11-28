@@ -113,6 +113,9 @@ export interface CommandArgs {
   'palette.openAddress': undefined
   // Ouvre la page des paramètres, ou la ferme si elle est déjà ouverte.
   'settings.open': undefined
+  // Ouvre les paramètres sur la section « À propos » : versions de Plume,
+  // d'Electron et de Chromium.
+  'app.about': undefined
   // Passe du thème clair au sombre, ou l'inverse.
   'theme.toggle': undefined
   // Ouvre la palette sur les thèmes.
@@ -657,6 +660,19 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     label: 'Ouvrir les paramètres',
     keywords: ['réglages', 'préférences', 'options', 'configuration'],
     shortcuts: ['Ctrl+,']
+  },
+  'app.about': {
+    label: 'À propos de Plume',
+    keywords: [
+      'version',
+      'electron',
+      'chromium',
+      'chrome',
+      'mise à jour',
+      'sécurité',
+      'informations'
+    ],
+    shortcuts: []
   },
   'theme.toggle': {
     label: 'Changer de thème',
