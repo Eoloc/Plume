@@ -28,6 +28,7 @@ import type { ExtensionsState } from '../shared/extensions'
 import type { PasswordsState } from '../shared/passwords'
 import type { FrameState, PaletteMode, PaletteRequest, TabsState } from '../shared/ipc'
 import type { Settings } from '../shared/settings'
+import { commandShortcutText } from './commands'
 import { buildResults, splitCandidates, suggestsPages, type PaletteResult } from './palette-results'
 
 const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
@@ -56,7 +57,7 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
 }
 
 // « Afficher les favoris » sans aucun favori : la palette dit comment en ajouter.
-const NO_BOOKMARKS_PLACEHOLDER = 'Aucun favori : Ctrl+D ajoute la page affichée'
+const NO_BOOKMARKS_PLACEHOLDER = `Aucun favori : ${commandShortcutText('bookmark.toggle')} ajoute la page affichée`
 
 // « Onglets archivés » sans aucun onglet archivé.
 const NO_ARCHIVED_TABS_PLACEHOLDER =

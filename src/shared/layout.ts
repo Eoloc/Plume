@@ -28,6 +28,15 @@ export const SIDEBAR_MAX_WIDTH = 420
 // Hauteur de la barre horizontale (--topbar-height).
 export const TOPBAR_HEIGHT = 44
 
+// Feux tricolores natifs de macOS (Fermer, Réduire, Plein écran) : position
+// du coin haut gauche du premier, dans la fenêtre. Ils prennent exactement la
+// place des pastilles de Plume dans l'en-tête de la barre, à gauche ou en
+// haut : 20 pixels d'un feu à l'autre (--window-control-macos-width), centrés
+// à 22 pixels du haut, comme les boutons de la barre (CONTENT_INSET plus la
+// moitié de --control-size, ou la moitié de TOPBAR_HEIGHT). Un feu mesure
+// 14 × 16 pixels.
+export const TRAFFIC_LIGHTS_POSITION = { x: 11, y: 14 }
+
 // Marge entre la page web et les bords de la fenêtre (--content-inset). Elle
 // laisse aussi aux bords de la fenêtre leur rôle de poignée de redimensionnement.
 export const CONTENT_INSET = 8

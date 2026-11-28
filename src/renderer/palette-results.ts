@@ -57,7 +57,6 @@ import type {
   TabsState
 } from '../shared/ipc'
 import { DEFAULT_SETTINGS, SEARCH_ENGINES, type Settings } from '../shared/settings'
-import { formatShortcut } from '../shared/shortcuts'
 import { SPACE_COLORS } from '../shared/space-colors'
 import {
   isSameProfile,
@@ -69,6 +68,7 @@ import {
   type SpaceState
 } from '../shared/spaces'
 import { DEFAULT_ZOOM, nextZoom } from '../shared/zoom'
+import { commandShortcutKeys, spaceCommand } from './commands'
 import { fuzzyMatch } from './fuzzy'
 
 // Ce que fait un résultat quand on le choisit.
@@ -537,6 +537,8 @@ function spaceResult(
   matches: readonly number[] = []
 ): PaletteResult {
   const isCurrent = space.id === frame.activeSpaceId
+  // Ctrl+1 à Ctrl+9 (⌘1 à ⌘9 sous macOS) pour les neuf premiers.
+  const command = position < SPACE_SHORTCUT_COUNT ? spaceCommand(position) : null
   return {
     action: { type: 'space', id: space.id },
     // La pastille de sa couleur, comme dans la liste des couleurs.
@@ -546,8 +548,7 @@ function spaceResult(
     title: space.name,
     matches,
     detail: space.profile === null ? '' : `Profil ${space.profile}`,
-    // Ctrl+1 à Ctrl+9 pour les neuf premiers.
-    shortcut: position < SPACE_SHORTCUT_COUNT ? ['Ctrl', String(position + 1)] : [],
+    shortcut: command ? commandShortcutKeys(command) : [],
     badge: isCurrent ? 'Actuel' : 'Espace',
     isCurrent
   }
@@ -908,8 +909,7 @@ function commandResult(
   current: CurrentState,
   matches: readonly number[] = []
 ): PaletteResult {
-  const { label, shortcuts, choice } = COMMANDS[id]
-  const shortcut = shortcuts[0]
+  const { label, choice } = COMMANDS[id]
   const isCurrent = isCurrentChoice(choice, current)
   return {
     action: { type: 'command', id },
@@ -921,7 +921,7 @@ function commandResult(
     matches,
     // « Ouvrir le fichier téléchargé » : le nom du fichier qui s'ouvrira.
     detail: downloadTarget(id, current.downloads)?.filename ?? '',
-    shortcut: shortcut ? formatShortcut(shortcut).split('+') : [],
+    shortcut: commandShortcutKeys(id),
     badge: isCurrent ? 'Actuelle' : '',
     isCurrent
   }

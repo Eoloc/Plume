@@ -1,6 +1,10 @@
-// Raccourcis clavier, écrits comme on les lit : « Ctrl+T », « Ctrl+Shift+Tab ».
+// Raccourcis clavier, écrits comme on les lit : « CmdOrCtrl+T », « Ctrl+Shift+Tab ».
 // Le main s'en sert pour reconnaître les touches pressées, l'interface pour les
 // afficher dans les infobulles et la palette.
+//
+// CmdOrCtrl est la touche principale des raccourcis du système : Ctrl sous
+// Windows et Linux, Cmd (⌘) sous macOS, comme dans Chrome. Ctrl reste Ctrl
+// partout : Ctrl+Tab change d'onglet aussi sur Mac.
 
 // Touches utilisables dans un raccourci : valeurs de KeyboardEvent.key, lettres
 // en majuscules. « + » s'écrit Plus, puisqu'il sépare déjà les touches. On en
@@ -19,6 +23,7 @@ type ShortcutKey =
   | 'T'
   | 'U'
   | 'W'
+  | 'Y'
   | 'Tab'
   | 'PageUp'
   | 'PageDown'
@@ -27,6 +32,8 @@ type ShortcutKey =
   | 'F3'
   | 'F5'
   | ','
+  | '['
+  | ']'
   | '0'
   | '1'
   | '2'
@@ -41,24 +48,28 @@ type ShortcutKey =
   | '-'
   | 'Plus'
 
-// Les modificateurs sont toujours écrits dans cet ordre : Ctrl, Shift, Alt.
-// Une faute de frappe (« Ctlr+T ») est donc refusée dès la compilation.
-export type Shortcut = `${'' | 'Ctrl+'}${'' | 'Shift+'}${'' | 'Alt+'}${ShortcutKey}`
+// Les modificateurs sont toujours écrits dans cet ordre : CmdOrCtrl ou Ctrl,
+// Shift, Alt. Une faute de frappe (« Ctlr+T ») est donc refusée dès la compilation.
+export type Shortcut = `${'' | 'CmdOrCtrl+' | 'Ctrl+'}${'' | 'Shift+'}${'' | 'Alt+'}${ShortcutKey}`
 
-// Raccourci décomposé, prêt à être comparé à une touche pressée.
+// Raccourci décomposé en touches réellement pressées sur le système, prêt à
+// être comparé à une touche pressée : control pour Ctrl, meta pour Cmd (⌘).
 export interface ParsedShortcut {
   key: string
-  ctrl: boolean
+  control: boolean
+  meta: boolean
   shift: boolean
   alt: boolean
 }
 
-export function parseShortcut(shortcut: Shortcut): ParsedShortcut {
+export function parseShortcut(shortcut: Shortcut, isMac: boolean): ParsedShortcut {
   const parts = shortcut.split('+')
   const key = parts.at(-1) ?? ''
+  const primary = parts.includes('CmdOrCtrl')
   return {
     key: key === 'Plus' ? '+' : key,
-    ctrl: parts.includes('Ctrl'),
+    control: parts.includes('Ctrl') || (primary && !isMac),
+    meta: primary && isMac,
     shift: parts.includes('Shift'),
     alt: parts.includes('Alt')
   }
@@ -66,6 +77,7 @@ export function parseShortcut(shortcut: Shortcut): ParsedShortcut {
 
 // Noms affichés, tels qu'ils sont imprimés sur un clavier français.
 const DISPLAY_NAMES: Readonly<Record<string, string>> = {
+  CmdOrCtrl: 'Ctrl',
   Shift: 'Maj',
   PageUp: 'Pg Préc',
   PageDown: 'Pg Suiv',
@@ -74,10 +86,34 @@ const DISPLAY_NAMES: Readonly<Record<string, string>> = {
   Plus: '+'
 }
 
-// « Ctrl+Shift+Tab » devient « Ctrl+Maj+Tab ».
-export function formatShortcut(shortcut: Shortcut): string {
-  return shortcut
-    .split('+')
-    .map((part) => DISPLAY_NAMES[part] ?? part)
-    .join('+')
+// Sous macOS, les symboles des menus du Mac.
+const MAC_DISPLAY_NAMES: Readonly<Record<string, string>> = {
+  CmdOrCtrl: '⌘',
+  Ctrl: '⌃',
+  Shift: '⇧',
+  Alt: '⌥',
+  Tab: '⇥',
+  PageUp: '⇞',
+  PageDown: '⇟',
+  ArrowLeft: '←',
+  ArrowRight: '→',
+  Plus: '+'
+}
+
+// Ordre des modificateurs dans les menus du Mac : ⌃ ⌥ ⇧ ⌘, puis la touche.
+const MAC_ORDER = ['Ctrl', 'Alt', 'Shift', 'CmdOrCtrl']
+
+// Touches du raccourci, telles qu'on les affiche une à une (palette) :
+// ['Ctrl', 'Maj', 'T'] sous Windows, ['⇧', '⌘', 'T'] sous macOS.
+export function shortcutKeys(shortcut: Shortcut, isMac: boolean): string[] {
+  const parts = shortcut.split('+')
+  if (!isMac) return parts.map((part) => DISPLAY_NAMES[part] ?? part)
+  const key = parts.pop() ?? ''
+  parts.sort((a, b) => MAC_ORDER.indexOf(a) - MAC_ORDER.indexOf(b))
+  return [...parts, key].map((part) => MAC_DISPLAY_NAMES[part] ?? part)
+}
+
+// « CmdOrCtrl+Shift+T » devient « Ctrl+Maj+T » sous Windows, « ⇧⌘T » sous macOS.
+export function formatShortcut(shortcut: Shortcut, isMac: boolean): string {
+  return shortcutKeys(shortcut, isMac).join(isMac ? '' : '+')
 }
