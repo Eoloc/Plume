@@ -128,6 +128,8 @@ const ICON_COPY = ''
 const ICON_PUZZLE = ''
 // Bouclier : le bloqueur de publicités.
 const ICON_SHIELD = ''
+// Informations : « À propos de Plume ».
+const ICON_INFO = ''
 
 // Icônes Segoe Fluent Icons des commandes. TypeScript exige une icône par
 // commande du registre.
@@ -186,6 +188,7 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'palette.open': '',
   'palette.openAddress': '',
   'settings.open': '',
+  'app.about': ICON_INFO,
   'theme.toggle': '',
   'theme.choose': '',
   'theme.light': '',
