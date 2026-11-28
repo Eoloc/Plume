@@ -58,19 +58,33 @@ jobs:
       - name: Installer les dépendances
         run: npm ci
 
-      # Pas de certificat Apple : on empêche electron-builder d'en chercher
-      # un dans le trousseau du Mac de GitHub ; Plume est signé « ad hoc ».
+      # Pas de certificat Apple : Plume est signé « ad hoc » (electron-builder.yml).
+      # electron-builder ne signe pas dans une pull request, sauf si on le lui
+      # demande : sans signature, un Mac à puce Apple refuserait de lancer
+      # Plume. Aucun secret n'est en jeu, la signature ad hoc n'en a pas.
       - name: Build et image disque
         run: npm run build:mac
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
+          CSC_FOR_PULL_REQUEST: true
 
+      # L'application doit être signée (ad hoc) et contenir les deux processeurs.
+      - name: Vérifier la signature et les architectures
+        run: |
+          codesign --verify --deep --strict --verbose=2 dist/mac-universal/Plume.app
+          lipo -archs dist/mac-universal/Plume.app/Contents/MacOS/Plume
+
+      # Le stockage des artefacts est limité (500 Mo pour tout le compte en
+      # gratuit, dépôts privés) : le .dmg n'est gardé qu'une semaine, sans
+      # recompression (une image disque est déjà compressée).
       - name: Publier le .dmg en artefact
         uses: actions/upload-artifact@v4
         with:
           name: Plume-macOS
           path: dist/*.dmg
           if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
 
   # Seulement pour une version publiée : ajoute le .dmg à la release. Seul ce
   # job a le droit d'écrire dans le dépôt.
