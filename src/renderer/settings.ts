@@ -37,6 +37,7 @@ import {
   type WindowControlsSetting
 } from '../shared/settings'
 import { commandTitle } from './commands'
+import { IS_MAC } from './platform'
 import { setupAboutSettings } from './settings-about'
 import { setupAdblockSettings } from './settings-adblock'
 import { setupExtensionSettings } from './settings-extensions'
@@ -73,7 +74,7 @@ function isSwitchSetting(value: unknown): value is SwitchSetting {
 }
 
 // Dossier de téléchargement affiché quand aucun n'a été choisi.
-const DEFAULT_DOWNLOAD_FOLDER_LABEL = 'Téléchargements (dossier de Windows)'
+const DEFAULT_DOWNLOAD_FOLDER_LABEL = `Téléchargements (dossier de ${IS_MAC ? 'macOS' : 'Windows'})`
 
 // Libellés courts des boutons ; le libellé complet de la commande (« Thème
 // clair »…) reste dans l'infobulle.

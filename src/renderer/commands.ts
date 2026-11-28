@@ -4,10 +4,7 @@
 
 import { commandShortcuts, COMMANDS, isCommandId, type CommandId } from '../shared/commands'
 import { formatShortcut, shortcutKeys } from '../shared/shortcuts'
-
-// Vrai sous macOS : les raccourcis s'y affichent avec ⌘ au lieu de Ctrl. Le
-// preload connaît le système (process.platform) et en déduit ce style.
-const IS_MAC = window.plume.windowControls.systemStyle === 'macos'
+import { IS_MAC } from './platform'
 
 // Raccourci affiché d'une commande (le premier) : « Ctrl+T » sous Windows,
 // « ⌘T » sous macOS ; vide si elle n'en a pas.
