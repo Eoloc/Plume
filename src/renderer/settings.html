@@ -400,8 +400,44 @@
         >
           <h2 class="settings__section-title" id="settings-about">À propos</h2>
           <div class="setting setting--inline">
-            <span class="setting__label">Plume</span>
+            <div class="setting__text">
+              <span class="setting__label">Plume</span>
+              <span class="setting__hint" role="status" data-update="status"></span>
+            </div>
             <span class="setting__hint about__version" data-about="plume"></span>
+          </div>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label">Mises à jour</span>
+              <span class="setting__hint" data-update="hint"></span>
+            </div>
+            <div class="setting__actions">
+              <button class="button" type="button" data-command="update.install" hidden>
+                Redémarrer
+              </button>
+              <button class="button" type="button" data-command="update.check">Rechercher</button>
+            </div>
+          </div>
+          <!-- Seulement là où Plume sait installer ses mises à jour (Windows, AppImage). -->
+          <div class="setting setting--inline" data-update="auto-install" hidden>
+            <div class="setting__text">
+              <span class="setting__label" id="setting-auto-install-updates"
+                >Installer automatiquement</span
+              >
+              <span class="setting__hint"
+                >Télécharger les mises à jour en arrière-plan et les installer au redémarrage.
+                Désactivé : Plume prévient seulement.</span
+              >
+            </div>
+            <button
+              class="switch"
+              type="button"
+              role="switch"
+              aria-checked="false"
+              aria-labelledby="setting-auto-install-updates"
+              data-command="update.toggleAutoInstall"
+              data-setting="autoInstallUpdates"
+            ></button>
           </div>
           <div class="setting setting--inline">
             <span class="setting__label">Electron</span>

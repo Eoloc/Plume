@@ -1,8 +1,8 @@
 # Empaquetage de Plume avec electron-builder : à partir du code compilé par
 # electron-vite dans out/, produit
-# - sous Windows (npm run build), l'installeur dist/Plume-Setup-<version>.exe,
-#   et la version installée telle quelle dans dist/win-unpacked/ (pratique
-#   pour un essai sans installer) ;
+# - sous Windows (npm run build), l'installeur dist/Plume-Setup-<version>.exe
+#   et son fichier de mise à jour dist/latest.yml, et la version installée
+#   telle quelle dans dist/win-unpacked/ (pratique pour un essai sans installer) ;
 # - sous macOS (npm run build:mac, sur un Mac seulement : CI
 #   .github/workflows/mac.yml), l'image disque dist/Plume-<version>-universal.dmg.
 appId: com.eoloc.plume
@@ -37,6 +37,24 @@ nsis:
   createDesktopShortcut: true
   deleteAppDataOnUninstall: false
   artifactName: Plume-Setup-${version}.${ext}
+
+# Mises à jour automatiques (src/main/updates.ts) : les versions sont publiées
+# dans les releases GitHub du dépôt par le workflow .github/workflows/release.yml.
+# electron-builder inscrit cette adresse dans l'application (app-update.yml),
+# où electron-updater lit latest.yml. Dépôt à garder identique à
+# UPDATE_REPOSITORY (src/shared/updates.ts). La release est d'abord créée en
+# brouillon : elle n'est publiée, donc proposée aux Plume installés, qu'une
+# fois tous ses fichiers envoyés.
+publish:
+  provider: github
+  owner: Eoloc
+  repo: Plume
+  releaseType: draft
+  # Tant que le dépôt est privé, ses releases ne sont lisibles qu'avec un
+  # jeton. Aucun n'est inscrit dans l'application : sur un PC de test, une
+  # variable d'environnement GH_TOKEN (jeton en lecture seule sur ce dépôt)
+  # suffit à electron-updater. Sans elle, il lit les releases publiques.
+  private: true
 
 # Une seule application pour tous les Mac : elle contient Plume pour les puces
 # Apple (arm64) et pour les processeurs Intel (x64), macOS lance la bonne.

@@ -1,0 +1,97 @@
+# Publication d'une nouvelle version de Plume : pousser un tag v<version>
+# (celle de package.json) construit l'installeur Windows et l'image disque
+# macOS, et les publie dans une release GitHub. Les Plume installés la
+# trouvent ensuite d'eux-mêmes (src/main/updates.ts) :
+# - Windows : electron-updater lit latest.yml dans la release, télécharge
+#   l'installeur et l'installe au redémarrage ;
+# - macOS : Plume prévient seulement, avec un lien vers la release.
+#
+# Étapes, depuis PowerShell, une fois la version prête sur main :
+#   npm version patch        # 0.1.0 -> 0.1.1 : package.json, commit et tag v0.1.1
+#   git push --follow-tags   # pousse le commit et le tag : ce workflow démarre
+#
+# La release reste en brouillon tant que tous ses fichiers ne sont pas envoyés :
+# un Plume installé ne voit jamais une release à moitié remplie.
+#
+# Linux (PLU-36) : pas encore de paquet. Le jour venu, un job sur
+# ubuntu-latest (electron-builder --linux --publish always) ajoutera l'AppImage
+# et son latest-linux.yml à la même release.
+name: Publication
+
+on:
+  push:
+    tags: ['v*']
+
+# Deux tags poussés coup sur coup : chacun a sa publication, sans annuler l'autre.
+concurrency:
+  group: release-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Vérifier la version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Le numéro de version vient de package.json : le tag doit le reprendre.
+      - name: Comparer le tag et package.json
+        run: |
+          expected="v$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "$expected" ]; then
+            echo "::error::Le tag $GITHUB_REF_NAME ne correspond pas à la version de package.json ($expected)."
+            exit 1
+          fi
+
+  windows:
+    name: Installeur Windows
+    needs: version
+    runs-on: windows-latest
+    # Seul electron-builder écrit dans le dépôt : il crée la release en
+    # brouillon et y envoie l'installeur, son .blockmap et latest.yml.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Build et publication
+        run: |
+          npm run compile
+          npx electron-builder --win --publish always
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  mac:
+    name: Image disque macOS
+    needs: version
+    uses: ./.github/workflows/mac.yml
+
+  publish:
+    name: Publier la release
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Plume-macOS
+
+      # Le .dmg rejoint l'installeur Windows, puis la release quitte son état de
+      # brouillon : les Plume installés la voient à leur prochaine vérification.
+      - name: Ajouter le .dmg et publier
+        run: |
+          gh release upload "$GITHUB_REF_NAME" *.dmg --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

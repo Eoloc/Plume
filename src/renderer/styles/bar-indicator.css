@@ -1,9 +1,10 @@
-/* Indicateur des téléchargements de la barre (download-indicator.ts) : sous le
-   bouton « Nouvel onglet » dans la barre latérale, au bout de la barre
-   horizontale (icône seule). Une fine barre de progression court sous son
-   contenu ; seule sa transformation change. */
+/* Indicateurs de la barre : téléchargements (download-indicator.ts) et mise à
+   jour de Plume (update-indicator.ts). Sous le bouton « Nouvel onglet » dans
+   la barre latérale, au bout de la barre horizontale (icône seule). Une fine
+   barre de progression court sous leur contenu ; seule sa transformation
+   change. */
 
-.download-indicator {
+.bar-indicator {
   position: relative;
   display: flex;
   flex-shrink: 0;
@@ -24,32 +25,34 @@
   transition:
     background-color var(--duration-fast) var(--ease-standard),
     color var(--duration-fast) var(--ease-standard);
-  animation: download-indicator-enter var(--duration-normal) var(--ease-out);
+  animation: bar-indicator-enter var(--duration-normal) var(--ease-out);
 }
 
-.download-indicator[hidden] {
+.bar-indicator[hidden] {
   display: none;
 }
 
-.download-indicator.is-leaving {
-  animation: download-indicator-leave var(--duration-normal) var(--ease-standard) forwards;
+.bar-indicator.is-leaving {
+  animation: bar-indicator-leave var(--duration-normal) var(--ease-standard) forwards;
 }
 
-.download-indicator:hover {
+.bar-indicator:hover {
   background: var(--color-control-hover);
   color: var(--color-text);
 }
 
-.download-indicator:active {
+.bar-indicator:active {
   background: var(--color-control-pressed);
 }
 
-.download-indicator:focus-visible {
+.bar-indicator:focus-visible {
   outline: var(--border-width) solid var(--color-focus-ring);
 }
 
-/* Icône : flèche pendant le téléchargement, coche à la fin, alerte en cas d'échec. */
-.download-indicator__icon {
+/* Icône. Téléchargements : flèche pendant le téléchargement, coche à la fin,
+   alerte en cas d'échec. Mise à jour : flèche tant qu'elle est à télécharger,
+   flèche circulaire une fois prête (redémarrer). */
+.bar-indicator__icon {
   display: grid;
   flex-shrink: 0;
   place-items: center;
@@ -58,23 +61,35 @@
   font-size: var(--font-size-icon-navigation);
 }
 
-.download-indicator__icon::before {
+.download-indicator .bar-indicator__icon::before {
   content: '\E896';
 }
 
-.download-indicator[data-mode='done'] .download-indicator__icon::before {
+.download-indicator[data-mode='done'] .bar-indicator__icon::before {
   content: '\E73E';
 }
 
-.download-indicator[data-mode='failed'] .download-indicator__icon {
+.download-indicator[data-mode='failed'] .bar-indicator__icon {
   color: var(--color-danger);
 }
 
-.download-indicator[data-mode='failed'] .download-indicator__icon::before {
+.download-indicator[data-mode='failed'] .bar-indicator__icon::before {
   content: '\E7BA';
 }
 
-.download-indicator__label {
+.update-indicator .bar-indicator__icon::before {
+  content: '\E896';
+}
+
+.update-indicator[data-mode='ready'] .bar-indicator__icon {
+  color: var(--color-text);
+}
+
+.update-indicator[data-mode='ready'] .bar-indicator__icon::before {
+  content: '\E777';
+}
+
+.bar-indicator__label {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -84,13 +99,13 @@
   white-space: nowrap;
 }
 
-.download-indicator__detail {
+.bar-indicator__detail {
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
 }
 
 /* Barre de progression, seulement pendant le téléchargement. */
-.download-indicator__track {
+.bar-indicator__track {
   position: absolute;
   right: var(--space-2);
   bottom: 0;
@@ -101,63 +116,63 @@
   background: var(--color-progress-track);
 }
 
-.download-indicator:not([data-mode='active']) .download-indicator__track {
+.bar-indicator:not([data-mode='active']) .bar-indicator__track {
   display: none;
 }
 
-.download-indicator__progress {
+.bar-indicator__progress {
   display: block;
   height: 100%;
   background: var(--color-progress);
-  transform: scaleX(var(--download-progress, 0));
+  transform: scaleX(var(--indicator-progress, 0));
   transform-origin: left;
   transition: transform var(--duration-normal) var(--ease-standard);
 }
 
-.download-indicator.is-paused .download-indicator__progress {
+.bar-indicator.is-paused .bar-indicator__progress {
   background: var(--color-progress-paused);
 }
 
 /* Taille inconnue : un morceau de barre défile en boucle. */
-.download-indicator.is-indeterminate .download-indicator__progress {
+.bar-indicator.is-indeterminate .bar-indicator__progress {
   width: var(--progress-indeterminate-width);
   transform: none;
-  animation: download-indicator-slide var(--duration-indeterminate) var(--ease-standard) infinite;
+  animation: bar-indicator-slide var(--duration-indeterminate) var(--ease-standard) infinite;
 }
 
 /* Barre horizontale : l'icône seule, de la taille des autres boutons, avec la
    barre de progression dessous. Le nom et le pourcentage sont dans l'infobulle. */
-:root[data-orientation='horizontal'] .download-indicator {
+:root[data-orientation='horizontal'] .bar-indicator {
   justify-content: center;
   width: var(--control-size);
   height: var(--control-size);
   padding: 0;
 }
 
-:root[data-orientation='horizontal'] .download-indicator__label,
-:root[data-orientation='horizontal'] .download-indicator__detail {
+:root[data-orientation='horizontal'] .bar-indicator__label,
+:root[data-orientation='horizontal'] .bar-indicator__detail {
   display: none;
 }
 
-:root[data-orientation='horizontal'] .download-indicator__track {
+:root[data-orientation='horizontal'] .bar-indicator__track {
   right: var(--space-1);
   left: var(--space-1);
 }
 
-@keyframes download-indicator-enter {
+@keyframes bar-indicator-enter {
   from {
     opacity: 0;
     transform: translateY(var(--space-1));
   }
 }
 
-@keyframes download-indicator-leave {
+@keyframes bar-indicator-leave {
   to {
     opacity: 0;
   }
 }
 
-@keyframes download-indicator-slide {
+@keyframes bar-indicator-slide {
   from {
     transform: translateX(-100%);
   }
@@ -169,15 +184,15 @@
 
 /* Mouvements réduits demandés par le système : ni glissement, ni défilement. */
 @media (prefers-reduced-motion: reduce) {
-  .download-indicator {
+  .bar-indicator {
     animation: none;
   }
 
-  .download-indicator__progress {
+  .bar-indicator__progress {
     transition: none;
   }
 
-  .download-indicator.is-indeterminate .download-indicator__progress {
+  .bar-indicator.is-indeterminate .bar-indicator__progress {
     width: 100%;
     animation: none;
   }
