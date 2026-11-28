@@ -1,6 +1,8 @@
 // Réglages communs à toutes les pages web : identifiant du navigateur,
 // autorisations des sites (caméra, micro, position… : src/main/permissions.ts)
-// et bloqueur de publicités (src/main/adblock.ts).
+// et bloqueur de publicités (src/main/adblock.ts). Hors navigation privée,
+// chaque session de pages reçoit aussi les extensions de son profil
+// (src/main/extensions.ts).
 //
 // Une session Chromium regroupe tout ce qu'un site laisse derrière lui :
 // cookies (et donc les connexions aux sites), cache, stockage local. Les
@@ -13,6 +15,8 @@ import { app, session } from 'electron'
 import { profileKey } from '../shared/spaces'
 import { watchAdblock } from './adblock'
 import { forgetPrivateDownloads, watchDownloads } from './downloads'
+import { profilesWithExtensions } from './extension-files'
+import { whenExtensionsLoaded, watchExtensions } from './extensions'
 import { checkPermission, handlePermissionRequest } from './permissions'
 import { forgetPrivateZoom } from './zoom'
 
@@ -46,6 +50,17 @@ export function setupWebSession(): void {
   watchPermissions(session.defaultSession)
   watchDownloads(session.defaultSession, false)
   sessionProfiles.set(session.defaultSession, '')
+  watchExtensions(session.defaultSession, '')
+}
+
+// Prépare, avant la première fenêtre, les sessions des profils qui ont des
+// extensions, et attend qu'elles soient chargées : les pages rouvertes au
+// démarrage les reçoivent dès leur premier affichage (un thème sombre comme
+// Dark Reader, par exemple). Sans extension, rien n'est attendu.
+export async function prepareExtensionSessions(): Promise<void> {
+  const keys = await profilesWithExtensions()
+  for (const key of keys) sessionForKey(key)
+  await whenExtensionsLoaded()
 }
 
 // Session des pages d'un espace, selon son profil : la session par défaut
@@ -55,8 +70,12 @@ export function setupWebSession(): void {
 // les espaces de ce profil. Autorisations et téléchargements sont suivis
 // comme dans la session par défaut.
 export function profileSession(profile: string | null): Electron.Session {
-  if (profile === null) return session.defaultSession
-  const key = profileKey(profile)
+  return profile === null ? session.defaultSession : sessionForKey(profileKey(profile))
+}
+
+// Session d'un profil d'après sa clé ('' : le profil commun).
+function sessionForKey(key: string): Electron.Session {
+  if (key === '') return session.defaultSession
   let webSession = profileSessions.get(key)
   if (!webSession) {
     webSession = session.fromPartition(`persist:${key}`)
@@ -64,6 +83,7 @@ export function profileSession(profile: string | null): Electron.Session {
     watchDownloads(webSession, false)
     profileSessions.set(key, webSession)
     sessionProfiles.set(webSession, key)
+    watchExtensions(webSession, key)
   }
   return webSession
 }

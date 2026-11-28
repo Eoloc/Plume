@@ -2,7 +2,9 @@
 // par le main dans sa propre vue, au-dessus des pages, quand on clique sur le
 // compteur de l'adresse (commande « Bloqueur de publicités sur ce site »).
 // Il montre le niveau du bloqueur pour le site de la page, les éléments
-// bloqués par catégorie et un lien vers les réglages. Comme les paramètres,
+// bloqués par catégorie et un lien vers les réglages. Si une extension de
+// blocage (uBlock Origin Lite…) le remplace dans le profil de l'espace
+// affiché, il le dit et son niveau ne se règle plus. Comme les paramètres,
 // il ne modifie rien lui-même : chaque bouton lance une commande du registre.
 // Clavier : ← → pour changer de niveau, Échap pour fermer.
 
@@ -16,6 +18,7 @@ import {
   type AdblockState
 } from '../shared/adblock'
 import { isCommandId } from '../shared/commands'
+import type { ExtensionsState } from '../shared/extensions'
 import type { PanelRequest, TabState, TabsState } from '../shared/ipc'
 import type { Bounds } from '../shared/layout'
 import type { Settings } from '../shared/settings'
@@ -30,7 +33,7 @@ const LEVEL_TITLES: Readonly<Record<AdblockLevel, string>> = {
 }
 
 function setupAdblockPanel(): void {
-  const { commands, tabs, settings, adblock, panel: adblockPanel } = window.plume
+  const { commands, tabs, settings, adblock, extensions, panel: adblockPanel } = window.plume
 
   const root = document.querySelector<HTMLElement>('#adblock')
   const panel = document.querySelector<HTMLElement>('.adblock__panel')
@@ -40,7 +43,18 @@ function setupAdblockPanel(): void {
   const resetButton = document.querySelector<HTMLButtonElement>('[data-reset]')
   const counts = document.querySelector<HTMLElement>('[data-counts]')
   const status = document.querySelector<HTMLElement>('[data-status]')
-  if (!root || !panel || !siteName || !levels || !levelHint || !resetButton || !counts || !status) {
+  const replaced = document.querySelector<HTMLElement>('[data-replaced]')
+  if (
+    !root ||
+    !panel ||
+    !siteName ||
+    !levels ||
+    !levelHint ||
+    !resetButton ||
+    !counts ||
+    !status ||
+    !replaced
+  ) {
     throw new Error('Éléments du panneau du bloqueur introuvables')
   }
 
@@ -69,6 +83,8 @@ function setupAdblockPanel(): void {
   let tabsState: TabsState | null = null
   let settingsState: Settings | null = null
   let adblockState: AdblockState | null = null
+  // Extension de blocage qui remplace le bloqueur dans ce profil, null sinon.
+  let replacedBy: string | null = null
 
   const activeTab = (): TabState | undefined =>
     tabsState?.tabs.find(({ id }) => id === tabsState?.activeTabId)
@@ -94,6 +110,12 @@ function setupAdblockPanel(): void {
       button.setAttribute('aria-checked', String(isChecked))
       button.tabIndex = isChecked ? 0 : -1
     }
+    replaced.hidden = replacedBy === null
+    replaced.textContent =
+      replacedBy === null
+        ? ''
+        : `L'extension « ${replacedBy} » bloque les publicités dans ce profil : le bloqueur intégré s'y retire tant qu'elle est active.`
+    for (const button of levelButtons) button.disabled = replacedBy !== null
     const hasOwnLevel = site !== null && siteLevels().has(site)
     const fallback = ADBLOCK_LEVEL_LABELS[levelWithoutOwn()]
     levelHint.textContent = hasOwnLevel ? 'Réglé pour ce site.' : `Niveau global : ${fallback}.`
@@ -241,6 +263,13 @@ function setupAdblockPanel(): void {
   }
   adblock.onStateChange(onAdblockChange)
   void adblock.getState().then(onAdblockChange)
+
+  const onExtensionsChange = (state: ExtensionsState): void => {
+    replacedBy = state.adblockReplacedBy
+    if (isOpen) render()
+  }
+  extensions.onStateChange(onExtensionsChange)
+  void extensions.getState().then(onExtensionsChange)
 }
 
 setupAdblockPanel()

@@ -14,6 +14,11 @@
 //   masque les emplacements vides, et les petits scripts des listes (bandeaux
 //   de cookies…).
 //
+// Une extension de blocage (uBlock Origin Lite…, src/main/extensions.ts)
+// active dans un profil le remplace : le bloqueur intégré se retire alors des
+// pages de ce profil. Les deux filtreraient sinon les mêmes requêtes, et le
+// filtrage d'Electron (session.webRequest) passe avant celui des extensions.
+//
 // Le niveau global fait partie des réglages (Settings.adblockLevel). Les
 // niveaux par site et les listes cochées de chaque niveau sont enregistrés
 // dans adblock.json (dossier de données de Plume, %APPDATA%\plume sous Windows) :
@@ -88,6 +93,9 @@ let loaded: LoadedEngines | null = null
 // ne la voit comptée qu'une fois.
 const pageCounts = new Map<number, { counts: BlockedCounts; urls: Set<string> }>()
 const watchedPages = new Set<number>()
+// Sessions de pages où une extension de blocage remplace le bloqueur
+// intégré, avec le nom de l'extension.
+const replacedSessions = new WeakMap<Electron.Session, string>()
 // Pages dont le compteur a changé depuis le dernier envoi à la barre.
 const changedPages = new Set<Electron.WebContents>()
 let counterTimer: NodeJS.Timeout | null = null
@@ -175,8 +183,15 @@ export function blockedCounts(page: Electron.WebContents): BlockedCounts {
   return pageCounts.get(page.id)?.counts ?? NO_BLOCKED
 }
 
+// Vrai si une extension de blocage remplace le bloqueur intégré dans cette
+// session : il n'y bloque rien et l'adresse ne montre pas son compteur.
+export function isAdblockReplaced(webSession: Electron.Session): boolean {
+  return replacedSessions.has(webSession)
+}
+
 // Moteur à utiliser pour une page, null si rien n'y est bloqué.
-function engineFor(url: string): FiltersEngine | null {
+function engineFor(page: Electron.WebContents, url = page.getURL()): FiltersEngine | null {
+  if (replacedSessions.has(page.session)) return null
   const level = adblockLevelOf(url)
   return level === null || level === 'off' ? null : (loaded?.engines[level] ?? null)
 }
@@ -260,7 +275,7 @@ function onBeforeRequest(
   callback: (response: Electron.CallbackResponse) => void
 ): void {
   const page = details.resourceType === 'mainFrame' ? null : pageOf(details.webContentsId)
-  const engine = page ? engineFor(page.getURL()) : null
+  const engine = page ? engineFor(page) : null
   if (!page || !engine) {
     callback({})
     return
@@ -295,7 +310,7 @@ function onHeadersReceived(
   const page = pageOf(details.webContentsId)
   // Pour la page elle-même, c'est sa nouvelle adresse qui compte.
   const engine = page
-    ? engineFor(details.resourceType === 'mainFrame' ? details.url : page.getURL())
+    ? engineFor(page, details.resourceType === 'mainFrame' ? details.url : page.getURL())
     : null
   const csp =
     page && engine ? engine.getCSPDirectives(makeRequest(details, page, engine)) : undefined
@@ -319,15 +334,43 @@ function onHeadersReceived(
 // à la page : il tourne isolé, comme le script des mots de passe.
 const COSMETIC_PRELOAD = require.resolve('@ghostery/adblocker-electron-preload')
 
-// Branche le bloqueur sur une session de pages : à appeler une fois par
-// session (src/main/web-session.ts).
-export function watchAdblock(webSession: Electron.Session): void {
-  webSession.registerPreloadScript({ type: 'frame', filePath: COSMETIC_PRELOAD })
+function filterRequests(webSession: Electron.Session): void {
   webSession.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, onBeforeRequest)
   webSession.webRequest.onHeadersReceived(
     { urls: ['<all_urls>'], types: ['mainFrame', 'subFrame'] },
     onHeadersReceived
   )
+}
+
+// Branche le bloqueur sur une session de pages : à appeler une fois par
+// session (src/main/web-session.ts).
+export function watchAdblock(webSession: Electron.Session): void {
+  webSession.registerPreloadScript({ type: 'frame', filePath: COSMETIC_PRELOAD })
+  filterRequests(webSession)
+}
+
+// Une extension de blocage devient active dans la session d'un profil
+// (replacedBy : son nom), ou plus aucune ne l'est (null). Le bloqueur intégré
+// cesse de filtrer les requêtes de cette session, ou reprend. Electron ne
+// garde qu'un abonnement par événement : null le retire.
+export function setAdblockReplacement(
+  webSession: Electron.Session,
+  replacedBy: string | null
+): void {
+  const wasReplaced = replacedSessions.has(webSession)
+  if (replacedBy === null) {
+    if (!wasReplaced) return
+    replacedSessions.delete(webSession)
+    filterRequests(webSession)
+  } else {
+    if (replacedSessions.get(webSession) === replacedBy) return
+    replacedSessions.set(webSession, replacedBy)
+    if (!wasReplaced) {
+      webSession.webRequest.onBeforeRequest(null)
+      webSession.webRequest.onHeadersReceived(null)
+    }
+  }
+  refreshAdblockPages()
 }
 
 // Classes, identifiants et liens présents dans la page, envoyés par le
@@ -369,7 +412,7 @@ function pageOfEvent(event: Electron.IpcMainInvokeEvent): Electron.WebContents |
 function injectCosmeticFilters(event: Electron.IpcMainInvokeEvent, features: unknown): void {
   const page = pageOfEvent(event)
   const url = page?.getURL() ?? ''
-  const engine = page ? engineFor(url) : null
+  const engine = page ? engineFor(page, url) : null
   if (!page || !engine) return
   const { hostname, domain } = Request.fromRawDetails({ url, type: 'mainFrame' })
   const update = readFeatures(features)
@@ -413,7 +456,7 @@ export function setupAdblock(): void {
   })
   ipcMain.handle(MUTATION_OBSERVER_CHANNEL, (event) => {
     const page = pageOfEvent(event)
-    const engine = page ? engineFor(page.getURL()) : null
+    const engine = page ? engineFor(page) : null
     return engine?.config.enableMutationObserver ?? false
   })
   startAdblockLists(

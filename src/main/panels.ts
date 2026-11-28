@@ -1,7 +1,8 @@
 // Panneaux de l'interface côté main : la page des paramètres (settings.html),
 // la page historique (history.html), celle des téléchargements
-// (downloads.html) et le petit panneau du bloqueur de publicités
-// (adblock.html), accroché au coin de la page. Ce sont des pages de l'interface de
+// (downloads.html), le petit panneau du bloqueur de publicités
+// (adblock.html) et le menu des extensions (extensions.html), accrochés au
+// coin de la page. Ce sont des pages de l'interface de
 // Plume, pas des sites : comme la palette, chacune s'affiche dans sa propre
 // WebContentsView, transparente, posée au-dessus des pages, et n'est jamais
 // chargée dans un onglet. Les pages web n'ont donc aucun moyen d'atteindre
@@ -19,13 +20,14 @@ import { registerInterface, windowFromEvent } from './ipc-guard'
 import { getPrivateSession } from './private-window'
 import { getTabManager } from './tabs'
 
-export type PanelName = 'settings' | 'history' | 'downloads' | 'adblock'
+export type PanelName = 'settings' | 'history' | 'downloads' | 'adblock' | 'extensions'
 
 const PANEL_PAGES: Readonly<Record<PanelName, InterfacePage>> = {
   settings: 'settings.html',
   history: 'history.html',
   downloads: 'downloads.html',
-  adblock: 'adblock.html'
+  adblock: 'adblock.html',
+  extensions: 'extensions.html'
 }
 
 // Couleur de fond transparente (#RRGGBBAA) : seuls le voile et le panneau
@@ -154,7 +156,8 @@ export class Panels {
       settings: new Panel(window, PANEL_PAGES.settings),
       history: new Panel(window, PANEL_PAGES.history),
       downloads: new Panel(window, PANEL_PAGES.downloads),
-      adblock: new Panel(window, PANEL_PAGES.adblock)
+      adblock: new Panel(window, PANEL_PAGES.adblock),
+      extensions: new Panel(window, PANEL_PAGES.extensions)
     }
   }
 

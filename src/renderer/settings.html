@@ -5,12 +5,13 @@
     <!-- Même politique de sécurité que l'interface : seuls les scripts et styles de l'application. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self'"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:"
     />
     <title>Paramètres</title>
     <link rel="stylesheet" href="./styles/tokens.css" />
     <link rel="stylesheet" href="./styles/base.css" />
     <link rel="stylesheet" href="./styles/settings.css" />
+    <link rel="stylesheet" href="./styles/extension-icon.css" />
   </head>
   <body>
     <!-- Page transparente posée sur toute la fenêtre : un voile et le panneau des
@@ -238,6 +239,9 @@
               data-menu="adblockLevel"
             ></div>
           </div>
+          <!-- Une extension de blocage active remplace le bloqueur dans ce profil
+               (rempli par settings-extensions.ts). -->
+          <p class="setting__hint settings__notice" data-adblock-replaced hidden></p>
           <div class="setting">
             <div class="setting__text">
               <span class="setting__label">Sites avec leur propre niveau</span>
@@ -331,6 +335,38 @@
             </div>
             <div class="passwords__list" role="list" data-never-saved-list></div>
           </div>
+        </section>
+
+        <!-- Extensions du profil de l'espace affiché, remplies par
+             settings-extensions.ts : une carte par extension (activer, options,
+             autorisations, supprimer). -->
+        <section
+          class="settings__section"
+          aria-labelledby="settings-extensions"
+          tabindex="-1"
+          data-extensions-section
+        >
+          <h2 class="settings__section-title" id="settings-extensions">Extensions</h2>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label">Extensions du Chrome Web Store</span>
+              <span class="setting__hint" data-extensions-summary></span>
+            </div>
+            <div class="setting__actions">
+              <button class="button" type="button" data-command="extensions.store">
+                Chrome Web Store
+              </button>
+              <button class="button" type="button" data-command="extensions.install">
+                Installer…
+              </button>
+            </div>
+          </div>
+          <div class="extension-list" role="list" data-extensions-list></div>
+          <p class="setting__hint settings__notice">
+            Plume n'accepte que les extensions Manifest V3, comme Chrome. Elles ne fonctionnent pas
+            dans les fenêtres privées et n'ont pas accès aux pages de Plume (barre, palette,
+            paramètres).
+          </p>
         </section>
 
         <section class="settings__section" aria-labelledby="settings-startup">

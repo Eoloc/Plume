@@ -32,6 +32,11 @@ import {
   type Download,
   type DownloadAction
 } from '../shared/downloads'
+import {
+  extensionIdFromStore,
+  MAX_STORE_ADDRESS_LENGTH,
+  type ExtensionsState
+} from '../shared/extensions'
 import { fold } from '../shared/fold'
 import type { HistoryEntry } from '../shared/history'
 import {
@@ -89,6 +94,8 @@ export type PaletteAction =
   | { type: 'import'; run: CommandArgs['import.run'] }
   // Compte enregistré : remplir la page avec lui, ou copier son mot de passe.
   | { type: 'password'; id: PasswordId; action: 'fill' | 'copy' }
+  // Adresse d'une extension du Chrome Web Store (ou son identifiant) à installer.
+  | { type: 'extensionInstall'; address: string }
 
 export interface PaletteResult {
   action: PaletteAction
@@ -117,6 +124,8 @@ const ICON_IMPORT = ''
 // Clé : les mots de passe ; copier.
 const ICON_KEY = ''
 const ICON_COPY = ''
+// Pièce de puzzle : les extensions.
+const ICON_PUZZLE = ''
 // Bouclier : le bloqueur de publicités.
 const ICON_SHIELD = ''
 
@@ -261,6 +270,19 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'passwords.allowSite': ICON_KEY,
   'passwords.import': ICON_IMPORT,
   'passwords.export': '',
+  'extensions.open': ICON_PUZZLE,
+  'extensions.menu': ICON_PUZZLE,
+  'extensions.activate': ICON_PUZZLE,
+  'extensions.setEnabled': ICON_PUZZLE,
+  'extensions.setPinned': '',
+  'extensions.options': '',
+  'extensions.remove': '',
+  'extensions.install': '',
+  'extensions.installFrom': '',
+  'extensions.installThis': '',
+  // Sac de courses : la boutique des extensions.
+  'extensions.store': '',
+  'extensions.update': '',
   'bar.toggle': '',
   'bar.resize': '',
   'bar.peek': '',
@@ -448,6 +470,22 @@ function isAvailable(
       return (current.passwords?.entries.length ?? 0) > 0
     case 'passwords.site':
       return passwordsForUrl(current.passwords, active?.url ?? '').length > 0
+    // Extensions : pas en navigation privée ; « Installer cette extension »
+    // seulement sur la page d'une extension du Chrome Web Store, le menu
+    // seulement si une extension a un bouton.
+    case 'extensions.open':
+    case 'extensions.install':
+      return current.extensions?.available === true
+    case 'extensions.installThis':
+      return (
+        current.extensions?.available === true && extensionIdFromStore(active?.url ?? '') !== null
+      )
+    case 'extensions.menu':
+      return (current.extensions?.extensions ?? []).some(
+        ({ enabled, action }) => enabled && action !== null
+      )
+    case 'extensions.update':
+      return (current.extensions?.extensions ?? []).some(({ enabled }) => enabled)
     case 'bookmark.rename':
     case 'bookmark.editUrl':
       return active !== undefined && bookmarks.some(({ url }) => url === active.url)
@@ -567,6 +605,29 @@ function buildSpaceNameResults(text: string): PaletteResult[] {
       badge: '',
       isCurrent: false
     }
+  ]
+}
+
+// « Installer une extension » : l'extension de l'adresse saisie (ou de son
+// identifiant), puis le Chrome Web Store, pour la chercher.
+function buildExtensionInstallResults(text: string, current: CurrentState): PaletteResult[] {
+  const store = commandResult('extensions.store', current)
+  if (text === '' || text.length > MAX_STORE_ADDRESS_LENGTH) return [store]
+  const id = extensionIdFromStore(text)
+  return [
+    {
+      action: { type: 'extensionInstall', address: text },
+      icon: COMMAND_ICONS['extensions.installFrom'],
+      iconColor: null,
+      favicon: null,
+      title: id === null ? text : "Installer l'extension",
+      matches: [],
+      detail: id === null ? "Adresse non reconnue : collez celle de la page d'une extension" : id,
+      shortcut: [],
+      badge: '',
+      isCurrent: false
+    },
+    store
   ]
 }
 
@@ -812,6 +873,8 @@ export interface CurrentState {
   downloads: readonly Download[]
   // Mots de passe du profil de l'espace affiché (sans les mots de passe).
   passwords: PasswordsState | null
+  // Extensions du profil de l'espace affiché.
+  extensions: ExtensionsState | null
 }
 
 // Vrai si ce choix est celui en vigueur.
@@ -1077,6 +1140,7 @@ export function buildResults(
   if (mode === 'spaceProfile') return buildProfileResults(text, current.frame)
   if (mode === 'importSources') return buildImportResults(text, importSources)
   if (mode === 'sitePasswords') return buildSitePasswordResults(text, state, current)
+  if (mode === 'extensionInstall') return buildExtensionInstallResults(text, current)
   if (!suggestsPages(mode)) return edited ? buildEditResults(text, mode, edited, current) : []
 
   const active = state.tabs.find(({ id }) => id === state.activeTabId)

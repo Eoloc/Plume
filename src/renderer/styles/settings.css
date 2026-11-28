@@ -177,6 +177,12 @@
   background: var(--color-control-pressed);
 }
 
+.button:disabled,
+.segmented__option:disabled {
+  opacity: var(--opacity-disabled);
+  pointer-events: none;
+}
+
 /* Contour de focus, seulement au clavier. */
 .segmented__option:focus-visible,
 .button:focus-visible,
@@ -379,11 +385,103 @@
   color: var(--color-danger);
 }
 
-/* Mots de passe, Confidentialité : la section prend le clavier quand on
-   l'ouvre directement. */
+/* Mots de passe, Confidentialité, Extensions : la section prend le clavier
+   quand on l'ouvre directement. */
 [data-passwords-section],
-[data-privacy-section] {
+[data-privacy-section],
+[data-extensions-section] {
   outline: none;
+}
+
+/* Remarque en bas d'une section, ou sous un réglage. */
+.settings__notice {
+  margin: 0;
+  padding: 0 var(--space-1) var(--space-3);
+}
+
+.settings__notice[hidden] {
+  display: none;
+}
+
+/* Extensions : une carte par extension, comme les sites des autorisations. */
+.extension-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0 var(--space-1) var(--space-3);
+}
+
+.extension-list:empty {
+  display: none;
+}
+
+.extension-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-field-bg);
+}
+
+.extension-card__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.extension-card__header .setting__text {
+  flex: 1;
+}
+
+/* Désactivée : l'icône pâlit, le reste reste lisible. */
+.extension-card.is-disabled .extension-card__icon {
+  opacity: var(--opacity-inactive);
+}
+
+.extension-card__icon {
+  width: var(--extension-settings-icon-size);
+  height: var(--extension-settings-icon-size);
+}
+
+.extension-card__icon img,
+.extension-card__icon .extension-icon__letter {
+  width: var(--extension-settings-icon-size);
+  height: var(--extension-settings-icon-size);
+  font-size: var(--font-size-base);
+}
+
+.extension-card__summary {
+  width: fit-content;
+  border-radius: var(--radius-small);
+  outline: none;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  cursor: pointer;
+}
+
+.extension-card__summary:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+/* Sans autorisation, rien à déplier. */
+.extension-card__permissions.is-empty .extension-card__summary {
+  cursor: default;
+  list-style: none;
+}
+
+.extension-card__permission-list {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+  font-size: var(--font-size-small);
+}
+
+.extension-card__permission-list li + li {
+  margin-top: var(--space-1);
+}
+
+.extension-card .setting__actions {
+  justify-content: flex-end;
 }
 
 /* Liste vide, ou aucun site « Jamais pour ce site » : rien n'est affiché. */
