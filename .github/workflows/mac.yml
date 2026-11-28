@@ -4,9 +4,8 @@
 # de l'exécution (section Artifacts). Pour une nouvelle version de Plume, le
 # workflow de publication (release.yml) le lance et ajoute le .dmg à la release.
 #
-# Le dépôt est privé : une minute sur Mac compte pour dix dans le quota gratuit
-# de GitHub Actions. La construction ne part donc pas à chaque pull request,
-# seulement :
+# Une construction sur Mac dure une dizaine de minutes : elle ne part donc pas
+# à chaque pull request, seulement :
 # - à la demande : onglet Actions > macOS > Run workflow, sur une branche au choix ;
 # - quand l'empaquetage change (configuration, dépendances, icônes, ce fichier),
 #   sauf dans les pull requests de Dependabot : leur mise à jour est vérifiée
@@ -73,9 +72,9 @@ jobs:
           codesign --verify --deep --strict --verbose=2 dist/mac-universal/Plume.app
           lipo -archs dist/mac-universal/Plume.app/Contents/MacOS/Plume
 
-      # Le stockage des artefacts est limité (500 Mo pour tout le compte en
-      # gratuit, dépôts privés) : le .dmg n'est gardé qu'une semaine, sans
-      # recompression (une image disque est déjà compressée).
+      # Le .dmg n'est gardé qu'une semaine (celui d'une version publiée reste
+      # dans sa release), sans recompression (une image disque est déjà
+      # compressée).
       - name: Publier le .dmg en artefact
         uses: actions/upload-artifact@v4
         with:

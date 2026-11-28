@@ -133,17 +133,8 @@ tag correspond à `package.json`, construit l'installeur Windows (avec son `late
 les Plume installés) et l'image disque macOS, les envoie dans une release en brouillon, puis la
 publie une fois complète. `npm version minor` passe de 0.1.x à 0.2.0.
 
-**Dépôt privé** : un Plume installé ne peut pas lire les releases d'un dépôt privé, et
-aucun jeton n'est inscrit dans l'application (il serait livré à quiconque a l'installeur). Tant
-que le dépôt reste privé, les mises à jour ne marchent que sur un PC où la variable
-d'environnement `GH_TOKEN` contient un jeton GitHub en lecture seule sur ce dépôt
-(_fine-grained token_, permission _Contents: Read-only_) :
-
-```powershell
-[Environment]::SetEnvironmentVariable('GH_TOKEN', '<jeton>', 'User')   # puis relancer Plume
-```
-
-Le dépôt rendu public, il n'y a plus rien à faire.
+Le dépôt est public : les Plume installés lisent ses releases sans jeton (aucun n'est inscrit
+dans l'application).
 
 ## Autres commandes
 
