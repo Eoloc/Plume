@@ -1,0 +1,93 @@
+# Image disque macOS : un .dmg ne se fabrique que sur un Mac. Un Mac de GitHub
+# construit Plume pour macOS (npm run build:mac) et publie
+# dist/Plume-<version>-universal.dmg en artefact, à télécharger depuis la page
+# de l'exécution (section Artifacts). Quand une version de Plume est publiée
+# (release GitHub), le .dmg y est ajouté.
+#
+# Le dépôt est privé : une minute sur Mac compte pour dix dans le quota gratuit
+# de GitHub Actions. La construction ne part donc pas à chaque pull request,
+# seulement :
+# - à la demande : onglet Actions > macOS > Run workflow, sur une branche au choix ;
+# - quand l'empaquetage change (configuration, dépendances, icônes, ce fichier),
+#   sauf dans les pull requests de Dependabot : leur mise à jour est vérifiée
+#   une fois fusionnée dans main ;
+# - pour une version publiée.
+name: macOS
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+  pull_request:
+    paths:
+      - electron-builder.yml
+      - package.json
+      - package-lock.json
+      - build/**
+      - .github/workflows/mac.yml
+  push:
+    branches: [main]
+    paths:
+      - electron-builder.yml
+      - package.json
+      - package-lock.json
+      - build/**
+      - .github/workflows/mac.yml
+
+# Un nouveau push sur la même branche annule la construction précédente.
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  dmg:
+    name: Image disque macOS
+    if: github.event_name != 'pull_request' || github.actor != 'dependabot[bot]'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      # Pas de certificat Apple : on empêche electron-builder d'en chercher
+      # un dans le trousseau du Mac de GitHub ; Plume est signé « ad hoc ».
+      - name: Build et image disque
+        run: npm run build:mac
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Publier le .dmg en artefact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Plume-macOS
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  # Seulement pour une version publiée : ajoute le .dmg à la release. Seul ce
+  # job a le droit d'écrire dans le dépôt.
+  release:
+    name: Ajouter le .dmg à la release
+    if: github.event_name == 'release'
+    needs: dmg
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Plume-macOS
+
+      - name: Envoyer le .dmg
+        run: gh release upload "$TAG" *.dmg --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}

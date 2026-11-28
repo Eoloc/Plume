@@ -6,7 +6,7 @@ Chromium avec [Electron](https://www.electronjs.org/) et TypeScript.
 
 ## Prérequis
 
-- Windows 11
+- Windows 11 (Plume tourne aussi sur Mac : voir « Installer Plume sur Mac »)
 - [Node.js](https://nodejs.org/) 22.12 ou plus récent (npm est fourni avec)
 - Git
 
@@ -53,7 +53,47 @@ désinstaller : Paramètres Windows > Applications > Plume (les données sont ga
   débogueur (`--inspect`, `NODE_OPTIONS`) et ne charge que son archive `app.asar`, vérifiée au
   démarrage ([fuses d'Electron](https://www.electronjs.org/docs/latest/tutorial/fuses)).
 - **Icône** (provisoire) : `build/icon.svg` ; après une retouche, `npx electron scripts/render-icon.mjs`
-  redessine `build/icon.png`.
+  redessine `build/icon.png` (Windows) et `build/icon.icns` (macOS).
+
+## Installer Plume sur Mac
+
+Une seule image disque, `Plume-<version>-universal.dmg`, pour tous les Mac (puce Apple ou Intel),
+sous macOS 12 Monterey ou plus récent. Elle ne se fabrique que sur un Mac : c'est GitHub qui
+s'en charge (workflow `.github/workflows/mac.yml`).
+
+1. **Récupérer le `.dmg`** : sur GitHub, onglet **Actions** > **macOS**. Pour une branche
+   donnée, bouton **Run workflow** ; la construction part aussi d'elle-même quand l'empaquetage
+   change. Une fois l'exécution terminée (une dizaine de minutes), télécharger l'artefact
+   **Plume-macOS** en bas de sa page : un `.zip` qui contient le `.dmg`. Une version publiée
+   (release GitHub) le reçoit aussi. Sur un Mac, `npm install` puis `npm run build:mac` le
+   produisent dans `dist/`.
+2. **Installer** : ouvrir le `.dmg` et glisser Plume dans le dossier Applications.
+3. **Premier lancement** : Plume n'est pas signé par Apple (il faudrait un compte développeur
+   payant), macOS refuse donc de l'ouvrir (« Apple n'a pas pu confirmer que Plume ne contenait
+   pas de logiciel malveillant »). Fermer ce message, puis au choix :
+   - **Réglages Système** > **Confidentialité et sécurité** : tout en bas, à côté de « Plume a
+     été bloqué », cliquer sur **Ouvrir quand même**, puis confirmer avec le mot de passe du Mac ;
+   - ou, dans le Terminal : `xattr -dr com.apple.quarantine /Applications/Plume.app`.
+
+   Il faut le refaire après chaque nouvelle version.
+
+Sur Mac :
+
+- **Fenêtre** : les feux tricolores de macOS remplacent les boutons de Plume quand la barre est à
+  gauche ou en haut. Barre à droite, en bas ou masquée, Plume affiche ses propres pastilles. Le
+  plein écran (bouton vert, Ctrl+Cmd+F) et le double-clic sur la barre sont ceux de macOS.
+- **Raccourcis** : **Cmd** (⌘) remplace Ctrl : Cmd+T, Cmd+L, Cmd+W… Exceptions, comme dans
+  Safari et Chrome : l'historique s'ouvre avec Cmd+Y (Cmd+H masque l'application), page
+  précédente et suivante avec Cmd+[ et Cmd+]. Ctrl+Tab change toujours d'onglet.
+- **Fermer la dernière fenêtre** ne quitte pas Plume, qui reste dans le Dock : un clic sur son
+  icône rouvre une fenêtre avec les onglets. Cmd+Q quitte Plume.
+- **Données** : `~/Library/Application Support/Plume` (`Plume-dev` en développement).
+- **Trousseau** : les mots de passe enregistrés et les cookies sont chiffrés avec une clé rangée
+  dans le trousseau de macOS (« Plume Safe Storage »). Si macOS demande l'accès au trousseau,
+  répondre **Toujours autoriser** ; Plume n'étant pas signé, la question peut revenir après une
+  mise à jour.
+- **Import depuis un autre navigateur** : Chrome, Edge, Brave et Arc sont cherchés dans
+  `~/Library/Application Support`. Safari n'est pas pris en charge.
 
 ## Autres commandes
 
@@ -62,6 +102,7 @@ npm run lint        # vérifie la qualité du code (ESLint)
 npm run typecheck   # vérifie les types TypeScript
 npm run format      # formate le code (Prettier)
 npm run compile     # compile seulement l'application dans out/ (sans installeur)
+npm run build:mac   # sur un Mac seulement : image disque dist/Plume-<version>-universal.dmg
 npm run preview     # compile puis lance la version compilée
 ```
 

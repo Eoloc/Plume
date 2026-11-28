@@ -4,7 +4,9 @@
 Plume est un navigateur web personnel, minimaliste et orienté design, inspiré d'Arc et de Dia.
 On ne développe pas de moteur de rendu : on construit une interface au-dessus de Chromium avec Electron.
 
-- Plateforme de développement et cible : **Windows 11**
+- Plateforme de développement et cible : **Windows 11**. Plume tourne aussi sur **macOS**
+  (PLU-35) : feux tricolores natifs, raccourcis avec Cmd, menu de l'application ; à garder en tête
+  pour tout ce qui touche au système (raccourcis, chemins, fenêtre).
 - Propriétaire : Alexandre, développeur data/automatisation (Python, SQL). Il débute en Electron.
 
 ## Stack
@@ -30,13 +32,14 @@ Scripts npm, à lancer depuis la racine du dépôt (PowerShell) :
 - `npm run dev` : lance Plume en développement (rechargement à chaud de l'interface)
 - `npm run compile` : compile main, preload et renderer dans `out/`
 - `npm run build` : compile, puis produit l'installeur Windows `dist/Plume-Setup-<version>.exe` (electron-builder, config `electron-builder.yml` : NSIS par utilisateur, fuses d'Electron)
+- `npm run build:mac` : sur un Mac seulement, produit l'image disque `dist/Plume-<version>-universal.dmg` ; sinon, workflow GitHub `.github/workflows/mac.yml` (onglet Actions > macOS > Run workflow, artefact Plume-macOS)
 - `npm run preview` : compile et lance la version compilée (données dans `%APPDATA%\Plume-dev`, comme `npm run dev` ; la version installée utilise `%APPDATA%\Plume`)
 - `npm run lint` : ESLint sur tout le projet
 - `npm run typecheck` : vérification des types (`tsconfig.node.json`, `tsconfig.web.json`, puis `tsconfig.web-page.json` pour le script des pages web)
 - `npm run format` : formate le code avec Prettier
 
 ## Principes (à respecter dans chaque ticket)
-1. **La palette de commandes est le cœur de Plume.** Toute action passe par un registre de commandes central (id, libellé, mots-clés, raccourci, action). La barre d'adresse EST la palette (Ctrl+K / Ctrl+L). Une nouvelle fonctionnalité = une nouvelle commande enregistrée.
+1. **La palette de commandes est le cœur de Plume.** Toute action passe par un registre de commandes central (id, libellé, mots-clés, raccourci, action). La barre d'adresse EST la palette (Ctrl+K / Ctrl+L). Une nouvelle fonctionnalité = une nouvelle commande enregistrée. Les raccourcis s'écrivent `CmdOrCtrl+…` (Cmd sous macOS) ; `macShortcuts` les remplace sous macOS quand le système y prend déjà la touche.
 2. **La fluidité passe avant les fonctionnalités.** Animations à 60 fps, aucune latence perceptible au changement d'onglet, pas de flash blanc, démarrage rapide.
 3. **Design épuré.** Fenêtre frameless avec contrôles maison, typographie soignée, beaucoup d'espace, transitions douces, thèmes clair et sombre. Couleurs, espacements et durées passent par des variables CSS (design tokens), jamais en dur.
 4. **Sécurité par défaut.** `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true` pour les pages web, preload minimal via `contextBridge`, messages IPC typés (types dans `src/shared`) et validés côté main.
