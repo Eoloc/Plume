@@ -1,0 +1,125 @@
+/* Menu des extensions : la carte du panneau du bloqueur (adblock.css), avec
+   la liste des extensions qui ont un bouton. Les deux classes à la fois :
+   ces règles l'emportent sur celles du panneau, quel que soit l'ordre des
+   feuilles de style dans la page compilée. */
+
+.adblock__panel.extensions__panel {
+  width: var(--extensions-menu-width);
+}
+
+/* Pièce de puzzle de Segoe Fluent Icons, comme le bouton de la barre. */
+.adblock__icon.extensions__icon::before {
+  content: '\EA86';
+}
+
+.extensions__list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 calc(-1 * var(--space-2));
+  padding: 0;
+  list-style: none;
+}
+
+.extensions__list:empty {
+  display: none;
+}
+
+.extensions__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--extension-row-height);
+  border-radius: var(--radius-control);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.extensions__row:hover,
+.extensions__row:focus-within {
+  background: var(--color-palette-selected);
+}
+
+/* Le nom ouvre la popup de l'extension. */
+.extensions__open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: inherit;
+  outline: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+}
+
+.extensions__open .extension-icon {
+  width: var(--control-size);
+}
+
+.extensions__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Épingle : visible au survol de la ligne, ou toujours pour une extension épinglée. */
+.extensions__pin {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--password-action-size);
+  height: var(--password-action-size);
+  margin-right: var(--space-1);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-small);
+  outline: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+  opacity: 0;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard);
+}
+
+.extensions__pin::before {
+  content: '\E718';
+}
+
+.extensions__pin[aria-pressed='true']::before {
+  content: '\E840';
+}
+
+.extensions__row:hover .extensions__pin,
+.extensions__row:focus-within .extensions__pin,
+.extensions__pin[aria-pressed='true'] {
+  opacity: 1;
+}
+
+.extensions__pin:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.extensions__pin:disabled {
+  opacity: 0;
+}
+
+.extensions__open:focus-visible,
+.extensions__pin:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+.extensions__empty {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  line-height: 1.5;
+}

@@ -1,0 +1,71 @@
+/* Boutons des extensions au bout de l'adresse (extension-buttons.ts) : les
+   icônes épinglées, puis le bouton Extensions (une pièce de puzzle), discrets
+   comme les autres indicateurs de l'adresse. Le groupe n'existe pas tant
+   qu'aucune extension n'a de bouton. */
+
+@import url('./extension-icon.css');
+
+.address__extensions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-1);
+  margin-right: var(--space-1);
+  animation: zoom-badge-enter var(--duration-normal) var(--ease-out);
+}
+
+.address__extensions[hidden] {
+  display: none;
+}
+
+.address__pinned-extensions {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.address__pinned-extensions:empty {
+  display: none;
+}
+
+.address__extension,
+.address__extensions-menu {
+  width: var(--zoom-badge-height);
+  height: var(--zoom-badge-height);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.address__extensions-menu {
+  display: grid;
+  place-items: center;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+/* Pièce de puzzle de Segoe Fluent Icons, comme dans Chrome. */
+.address__extensions-menu::before {
+  content: '\EA86';
+}
+
+.address__extension:hover,
+.address__extensions-menu:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.address__extension:active,
+.address__extensions-menu:active {
+  background: var(--color-control-pressed);
+}
+
+.address__extension:focus-visible,
+.address__extensions-menu:focus-visible {
+  outline: var(--border-width) solid var(--color-focus-ring);
+}

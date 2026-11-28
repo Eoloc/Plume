@@ -4,7 +4,9 @@
 // orthographié…). On construit alors un menu natif de Windows, sobre, qui ne
 // propose que les entrées utiles à cet endroit. Les entrées qui correspondent
 // à une commande du registre (src/shared/commands.ts) la lancent ; les autres
-// (copier, coller…) agissent directement sur la page.
+// (copier, coller…) agissent directement sur la page. Les extensions du
+// profil de la page y ajoutent leurs entrées (chrome.contextMenus), juste
+// avant les outils de développement, comme dans Chrome.
 
 import { clipboard, Menu } from 'electron'
 import { isWebUrl } from '../shared/address'
@@ -12,9 +14,11 @@ import { COMMANDS, type CommandId, type CommandRunArgs } from '../shared/command
 import { MAX_ADDRESS_LENGTH } from '../shared/ipc'
 import { SEARCH_ENGINES } from '../shared/settings'
 import { runCommand } from './commands'
+import { extensionMenuItems } from './extensions'
 import { getSettings } from './settings'
 
-type MenuItem = Electron.MenuItemConstructorOptions
+// Entrée décrite par Plume, ou déjà construite par la bibliothèque des extensions.
+type MenuItem = Electron.MenuItemConstructorOptions | Electron.MenuItem
 
 // Au-delà, le texte sélectionné est coupé dans le libellé « Rechercher « … » ».
 const MAX_SELECTION_LABEL_LENGTH = 30
@@ -207,7 +211,9 @@ function buildMenu(
     command('page.inspect', { label: 'Inspecter' }, { x: params.x, y: params.y })
   ]
 
-  return joinGroups([spelling, link, image, edit, text, navigation, developer])
+  const extensions: MenuItem[] = extensionMenuItems(page, params)
+
+  return joinGroups([spelling, link, image, edit, text, navigation, extensions, developer])
 }
 
 // Branche le menu du clic droit sur une page web de la fenêtre.

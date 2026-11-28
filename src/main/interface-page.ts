@@ -2,7 +2,7 @@
 // la palette, la recherche dans la page, les demandes d'autorisation, la
 // liste des comptes sous un champ de connexion, le voile de l'aperçu d'un
 // lien et les panneaux (paramètres, historique, téléchargements, bloqueur de
-// publicités).
+// publicités, menu des extensions).
 
 import { join } from 'node:path'
 import { app, session } from 'electron'
@@ -19,13 +19,34 @@ export type InterfacePage =
   | 'history.html'
   | 'downloads.html'
   | 'adblock.html'
+  | 'extensions.html'
+
+let interfaceSession: Electron.Session | null = null
+
+// Session des interfaces des fenêtres normales, à part de celles des pages
+// web : les extensions sont chargées dans les sessions des pages
+// (src/main/extensions.ts), aucune ne peut donc atteindre les interfaces de
+// Plume (ni leurs scripts, ni leurs requêtes). Enregistrée sur le disque,
+// elle garde en cache les icônes des sites qu'affichent la barre et la
+// palette. Les interfaces n'ont besoin d'aucune autorisation (caméra,
+// notifications…) : tout est refusé.
+function getInterfaceSession(): Electron.Session {
+  if (!interfaceSession) {
+    interfaceSession = session.fromPartition('persist:plume-interface')
+    interfaceSession.setPermissionRequestHandler((_webContents, _permission, callback) => {
+      callback(false)
+    })
+    interfaceSession.setPermissionCheckHandler(() => false)
+  }
+  return interfaceSession
+}
 
 // Préférences des vues d'une interface de la fenêtre : isolée, sandboxée, avec
 // pour seul accès au main l'API du preload. Dans une fenêtre privée
 // (privateSession : sa session, null pour une fenêtre normale), les
 // interfaces utilisent la session privée de ses pages : les icônes des sites
 // qu'elles affichent (onglets, suggestions) ne passent pas par le cache
-// enregistré sur le disque.
+// enregistré sur le disque. Aucune extension n'y est jamais chargée.
 export function interfacePreferences(
   privateSession: Electron.Session | null
 ): Electron.WebPreferences {
@@ -34,7 +55,7 @@ export function interfacePreferences(
     contextIsolation: true,
     nodeIntegration: false,
     sandbox: true,
-    session: privateSession ?? session.defaultSession
+    session: privateSession ?? getInterfaceSession()
   }
 }
 

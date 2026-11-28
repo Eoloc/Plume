@@ -95,6 +95,17 @@
   white-space: nowrap;
 }
 
+/* Bloqueur remplacé par une extension dans ce profil. */
+.adblock__replaced {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.adblock__replaced[hidden] {
+  display: none;
+}
+
 .adblock__level-hint {
   display: flex;
   flex-wrap: wrap;
