@@ -21,8 +21,8 @@ export function setupDownloadIndicator(bar: HTMLElement): void {
   const { commands, downloads } = window.plume
 
   const button = bar.querySelector<HTMLButtonElement>('.download-indicator')
-  const label = bar.querySelector<HTMLElement>('.download-indicator__label')
-  const detail = bar.querySelector<HTMLElement>('.download-indicator__detail')
+  const label = bar.querySelector<HTMLElement>('.download-indicator .bar-indicator__label')
+  const detail = bar.querySelector<HTMLElement>('.download-indicator .bar-indicator__detail')
   if (!button || !label || !detail) throw new Error('Indicateur des téléchargements introuvable')
 
   let state: Download[] = []
@@ -45,7 +45,7 @@ export function setupDownloadIndicator(bar: HTMLElement): void {
     button.classList.add('is-leaving')
   }
   button.addEventListener('animationend', (event) => {
-    if (event.animationName === 'download-indicator-leave') button.hidden = true
+    if (event.animationName === 'bar-indicator-leave') button.hidden = true
   })
 
   const render = (): void => {
@@ -71,7 +71,7 @@ export function setupDownloadIndicator(bar: HTMLElement): void {
           : PERCENT_FORMAT.format(Math.floor(progress * 100) / 100)
       button.classList.toggle('is-paused', isPaused)
       button.classList.toggle('is-indeterminate', progress === null)
-      button.style.setProperty('--download-progress', String(progress ?? 0))
+      button.style.setProperty('--indicator-progress', String(progress ?? 0))
       show('active', text, info)
       return
     }

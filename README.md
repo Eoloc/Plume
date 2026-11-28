@@ -43,6 +43,8 @@ désinstaller : Paramètres Windows > Applications > Plume (les données sont ga
 
 - **Installeur non signé** : au premier lancement, Windows SmartScreen affiche « Windows a protégé
   votre ordinateur ». Cliquer sur « Informations complémentaires », puis « Exécuter quand même ».
+  La signature du code demanderait un certificat payant ; les mises à jour, elles, s'installent
+  sans ce message (voir « Mises à jour de Plume »).
 - **Essai sans installer** : `.\dist\win-unpacked\Plume.exe` est la version installée, telle quelle.
 - **Données** : la version installée range les siennes dans `%APPDATA%\Plume` ; en développement
   (`npm run dev`, `npm run preview`), Plume utilise `%APPDATA%\Plume-dev`, pour que les deux ne
@@ -94,6 +96,45 @@ Sur Mac :
   mise à jour.
 - **Import depuis un autre navigateur** : Chrome, Edge, Brave et Arc sont cherchés dans
   `~/Library/Application Support`. Safari n'est pas pris en charge.
+
+## Mises à jour de Plume
+
+Plume se met à jour tout seul, comme Chrome ou Brave : il vérifie au démarrage, puis toutes les
+quatre heures, si une nouvelle version est publiée dans les
+[releases GitHub](https://github.com/Eoloc/Plume/releases) du dépôt.
+
+- **Windows** : la mise à jour se télécharge en arrière-plan. Une fois prête, la barre affiche
+  « Mise à jour prête · Redémarrer » sous les téléchargements ; un clic redémarre Plume sur la
+  nouvelle version, avec ses onglets (même si « Restaurer la session » est désactivé). Sans clic,
+  elle s'installe à la fermeture de Plume. Paramètres > À propos > **Installer automatiquement**,
+  désactivé : Plume prévient seulement (« Plume 0.2.0 · Installer ») et ne télécharge rien avant
+  un clic. L'installeur n'étant pas signé, SmartScreen ne se manifeste qu'à la première
+  installation, pas aux mises à jour.
+- **macOS** : sans signature Apple, la mise à jour automatique est impossible (Squirrel.Mac
+  l'exige). Plume prévient seulement : « Plume 0.2.0 · Télécharger » ouvre la release, d'où l'on
+  récupère le nouveau `.dmg` (et refait l'étape du premier lancement ci-dessus).
+- **Linux** (quand PLU-36 sera fait) : l'AppImage se mettra à jour comme sous Windows ; pour le
+  `.deb`, Plume préviendra seulement, avec un lien vers la release.
+- **Rechercher les mises à jour** (palette, ou bouton dans Paramètres > À propos) vérifie tout de
+  suite. La section « À propos » donne l'état de la mise à jour et l'heure de la dernière
+  vérification. En développement (`npm run dev`, `npm run preview`), rien n'est vérifié.
+
+### Publier une nouvelle version
+
+Le numéro de version vient de `package.json`. Depuis `main` à jour :
+
+```powershell
+npm version patch          # 0.1.0 -> 0.1.1 : package.json, commit et tag v0.1.1
+git push --follow-tags     # pousse le commit et le tag
+```
+
+Le tag lance le workflow **Publication** (`.github/workflows/release.yml`) : il vérifie que le
+tag correspond à `package.json`, construit l'installeur Windows (avec son `latest.yml`, lu par
+les Plume installés) et l'image disque macOS, les envoie dans une release en brouillon, puis la
+publie une fois complète. `npm version minor` passe de 0.1.x à 0.2.0.
+
+Le dépôt est public : les Plume installés lisent ses releases sans jeton (aucun n'est inscrit
+dans l'application).
 
 ## Autres commandes
 

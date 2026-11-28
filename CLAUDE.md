@@ -33,6 +33,7 @@ Scripts npm, à lancer depuis la racine du dépôt (PowerShell) :
 - `npm run compile` : compile main, preload et renderer dans `out/`
 - `npm run build` : compile, puis produit l'installeur Windows `dist/Plume-Setup-<version>.exe` (electron-builder, config `electron-builder.yml` : NSIS par utilisateur, fuses d'Electron)
 - `npm run build:mac` : sur un Mac seulement, produit l'image disque `dist/Plume-<version>-universal.dmg` ; sinon, workflow GitHub `.github/workflows/mac.yml` (onglet Actions > macOS > Run workflow, artefact Plume-macOS)
+- Publier une version : `npm version patch` puis `git push --follow-tags` ; le tag `v<version>` lance `.github/workflows/release.yml` (installeur Windows + `latest.yml`, `.dmg`), et les Plume installés se mettent à jour (`src/main/updates.ts`, electron-updater ; voir « Mises à jour de Plume » dans le README)
 - `npm run preview` : compile et lance la version compilée (données dans `%APPDATA%\Plume-dev`, comme `npm run dev` ; la version installée utilise `%APPDATA%\Plume`)
 - `npm run lint` : ESLint sur tout le projet
 - `npm run typecheck` : vérification des types (`tsconfig.node.json`, `tsconfig.web.json`, puis `tsconfig.web-page.json` pour le script des pages web)

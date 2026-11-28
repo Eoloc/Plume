@@ -34,6 +34,7 @@ import type { HistoryEntry, HistoryList } from '../shared/history'
 import type { PasswordsState } from '../shared/passwords'
 import type { SitePermissions } from '../shared/permissions'
 import { systemWindowControlsStyle, type Settings } from '../shared/settings'
+import type { UpdateState } from '../shared/updates'
 
 // Donnée transportée par chaque message envoyé du main vers l'interface.
 interface MainEvents {
@@ -56,6 +57,7 @@ interface MainEvents {
   [IPC_CHANNELS.adblockStateChanged]: AdblockState
   [IPC_CHANNELS.extensionsStateChanged]: ExtensionsState
   [IPC_CHANNELS.aboutStateChanged]: AboutState
+  [IPC_CHANNELS.updatesStateChanged]: UpdateState
 }
 
 // Abonne l'interface à un message du main et renvoie la fonction de désabonnement.
@@ -198,6 +200,10 @@ const api: PlumeApi = {
   about: {
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.aboutGetState) as Promise<AboutState>,
     onStateChange: (listener) => subscribe(IPC_CHANNELS.aboutStateChanged, listener)
+  },
+  updates: {
+    getState: () => ipcRenderer.invoke(IPC_CHANNELS.updatesGetState) as Promise<UpdateState>,
+    onStateChange: (listener) => subscribe(IPC_CHANNELS.updatesStateChanged, listener)
   }
 }
 

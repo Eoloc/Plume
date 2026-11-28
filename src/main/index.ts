@@ -26,6 +26,7 @@ import { setupPermissions } from './permissions'
 import { attachPreview, registerPreview } from './preview'
 import { markPrivateWindow } from './private-window'
 import { attachTabs, registerTabs, windowName } from './tabs'
+import { consumeUpdateRestart, setupUpdates } from './updates'
 import { updateWindowBackground } from './space-color'
 import { setupSpaces } from './spaces'
 import { setupTheme } from './theme'
@@ -76,6 +77,10 @@ function watchDevToolsKey(webContents: Electron.WebContents): void {
 
 // Fenêtre normale ouverte (celle qui enregistre la session), null sans elle.
 let mainWindow: BrowserWindow | null = null
+// Vrai au redémarrage qui suit l'installation d'une mise à jour : la première
+// fenêtre rouvre tous les onglets, même sans restauration de session (comme
+// Chrome après une mise à jour).
+let isUpdateRestart = false
 
 // Crée une fenêtre de Plume. Une fenêtre privée (Ctrl+Maj+N) reçoit sa propre
 // session, en mémoire seulement, vidée à sa fermeture ; elle ne rouvre ni
@@ -156,7 +161,9 @@ function createWindow(isPrivate = false): BrowserWindow {
   // privée part toujours vide et n'enregistre rien.
   if (!isPrivate) {
     const saved = loadSession()
-    const session = saved && (getSettings().restoreSession ? saved : pinnedTabsOnly(saved))
+    const restoreAll = getSettings().restoreSession || isUpdateRestart
+    isUpdateRestart = false
+    const session = saved && (restoreAll ? saved : pinnedTabsOnly(saved))
     if (session) tabs.restore(session)
     watchSession(window, tabs)
     mainWindow = window
@@ -221,7 +228,9 @@ void app.whenReady().then(async () => {
   // Une autre instance tourne déjà : celle-ci se ferme sans rien ouvrir.
   if (!isFirstInstance) return
   setupSettings()
+  isUpdateRestart = consumeUpdateRestart()
   setupAbout()
+  setupUpdates()
   setupHistory()
   setupBookmarks()
   setupBrowserImport()
