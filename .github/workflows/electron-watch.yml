@@ -31,7 +31,7 @@ jobs:
     name: Comparer aux versions publiées
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Node 24 lit directement le fichier TypeScript partagé avec Plume.
       - uses: actions/setup-node@v4
