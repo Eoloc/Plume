@@ -15,9 +15,14 @@ export default tseslint.config(
       }
     }
   },
-  // Process principal, preload et config de build : environnement Node.
+  // Process principal, preload, config de build et scripts : environnement Node.
   {
-    files: ['src/main/**/*.ts', 'src/preload/**/*.ts', 'electron.vite.config.ts'],
+    files: [
+      'src/main/**/*.ts',
+      'src/preload/**/*.ts',
+      'electron.vite.config.ts',
+      'scripts/**/*.mjs'
+    ],
     languageOptions: { globals: globals.node }
   },
   // Interface : environnement navigateur.

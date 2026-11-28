@@ -62,6 +62,28 @@ Plume doit rester aussi simple qu'Arc et Dia. Pour chaque nouvel élément d'int
 - `npm run lint` et `npm run typecheck` doivent passer avant d'ouvrir la PR.
 - Si une demande d'un ticket va à l'encontre des principes ci-dessus, le signaler en commentaire du ticket et proposer une alternative plutôt que de l'appliquer telle quelle.
 
+## Mettre à jour Electron
+Plume embarque le Chromium figé dans sa version d'Electron : une faille corrigée dans Chrome reste ouverte dans Plume tant qu'on ne monte pas de version. Le suivi est automatique :
+- **CI** (`.github/workflows/ci.yml`, Windows) : lint, types, build et `npm audit --audit-level=high` sur chaque PR et chaque push sur `main`.
+- **Dependabot** (`.github/dependabot.yml`) : chaque lundi ; les versions correctives et mineures d'Electron arrivent dans leur propre PR, une version majeure dans une PR à part.
+- **Veille Electron** (`.github/workflows/electron-watch.yml`, chaque lundi) : ouvre ou met à jour une issue GitHub (label `electron`) quand une version corrective de la même majeure est sortie, ou quand la majeure utilisée n'est plus maintenue (Electron ne maintient que ses trois dernières majeures). Logique partagée avec l'application : `src/shared/electron-releases.ts`.
+- **Dans Plume** : la commande « À propos de Plume » (paramètres, section « À propos ») affiche les versions de Plume, d'Electron et de Chromium, la date de sortie de ce Chromium et si Electron est à jour.
+
+Montée de version :
+- **Version corrective** (45.4 → 45.5) : `npm install --save-dev electron@^<version>`, dans la PR de Dependabot ou un ticket de maintenance.
+- **Version majeure** : toujours dans un ticket à part. Lire avant tout les changements cassants (https://www.electronjs.org/docs/latest/breaking-changes) et les notes de chaque version (https://releases.electronjs.org), puis vérifier la compatibilité de `electron-chrome-extensions` et `electron-chrome-web-store` (versions figées, partie interne utilisée : voir le README).
+
+À tester à la main après chaque montée de version (`npm run dev`, puis `npm run build` et `npm run preview`) :
+- **Onglets** : ouvrir, fermer, rouvrir (Ctrl+Maj+T), épingler, glisser, vue partagée ; pas de flash blanc au changement d'onglet ; Maj+clic (aperçu).
+- **Palette** : Ctrl+K, Ctrl+L, Ctrl+T, recherche, commandes, suggestions de l'historique.
+- **Barre** : les quatre positions, masquée (Ctrl+S), contrôles de la fenêtre, thèmes clair et sombre.
+- **Téléchargements** : un fichier, pause et reprise, annulation, « Afficher dans le dossier ».
+- **Autorisations** : caméra, micro, position, notifications (demande, choix mémorisé, paramètres).
+- **Navigation privée** : Ctrl+Maj+N, rien d'enregistré après fermeture.
+- **Espaces** : changer d'espace (Ctrl+1…9), profil séparé (connexions distinctes).
+- **Mots de passe, bloqueur de publicités, extensions** : enregistrement et remplissage, compteur du bloqueur, une extension installée depuis le Chrome Web Store.
+- **À propos de Plume** : les nouvelles versions s'affichent, « Electron est à jour ».
+
 ## Hors périmètre V1
 Onglets flottants, intégration IA, extensions Chrome, synchronisation, gestionnaire de mots de passe.
 

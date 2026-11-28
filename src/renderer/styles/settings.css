@@ -61,6 +61,12 @@
   flex-direction: column;
 }
 
+/* Une section ouverte par sa commande (« Extensions », « À propos »…) prend le
+   clavier sans contour : ce n'est pas un contrôle. */
+.settings__section:focus {
+  outline: none;
+}
+
 .settings__section-title {
   margin: 0;
   padding: 0 var(--space-1) var(--space-1);
@@ -401,6 +407,17 @@
 
 .settings__notice[hidden] {
   display: none;
+}
+
+/* À propos : les numéros de version alignés, et l'état d'Electron mis en
+   avant quand il est en retard. */
+.about__version {
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}
+
+.about__status.is-outdated {
+  color: var(--color-danger);
 }
 
 /* Extensions : une carte par extension, comme les sites des autorisations. */

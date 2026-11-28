@@ -1,6 +1,7 @@
 // Contrats IPC partagés entre le main, le preload et le renderer.
 // Chaque canal est déclaré ici une seule fois pour éviter les fautes de frappe.
 
+import type { AboutState } from './about'
 import type { AdblockLevel, AdblockState, BlockedCounts } from './adblock'
 import type { ArchivedTab } from './archive'
 import type { Bookmark, BookmarkId } from './bookmarks'
@@ -62,7 +63,9 @@ export const IPC_CHANNELS = {
   adblockGetState: 'adblock:get-state',
   adblockStateChanged: 'adblock:state-changed',
   extensionsGetState: 'extensions:get-state',
-  extensionsStateChanged: 'extensions:state-changed'
+  extensionsStateChanged: 'extensions:state-changed',
+  aboutGetState: 'about:get-state',
+  aboutStateChanged: 'about:state-changed'
 } as const
 
 // Longueur maximale acceptée pour une adresse à ouvrir (vérifiée côté main).
@@ -294,7 +297,7 @@ export type PanelRequest =
   | { type: 'close' }
 
 // Section des paramètres qu'une commande peut ouvrir directement.
-export type SettingsSection = 'passwords' | 'privacy' | 'extensions'
+export type SettingsSection = 'passwords' | 'privacy' | 'extensions' | 'about'
 
 // Panneau de l'interface (paramètres, historique, téléchargements), exposé par
 // le preload. Comme la palette, chaque panneau s'affiche dans sa propre vue,
@@ -406,6 +409,16 @@ export interface ExtensionsApi {
   onStateChange: (listener: (state: ExtensionsState) => void) => () => void
 }
 
+// Versions de Plume, d'Electron et de Chromium (section « À propos » des
+// paramètres), exposées par le preload. getState lance aussi, au plus une fois
+// par heure, la comparaison aux versions publiées d'Electron : son résultat
+// arrive ensuite par onStateChange.
+export interface AboutApi {
+  getState: () => Promise<AboutState>
+  // Renvoie une fonction qui annule l'abonnement.
+  onStateChange: (listener: (state: AboutState) => void) => () => void
+}
+
 // Demande du main à la vue des demandes d'autorisation, numérotée comme
 // celles de la barre de recherche (voir FindRequest). La demande affichée est
 // celle de l'onglet actif : le main l'ouvre aussi, sans animation, en revenant
@@ -513,4 +526,5 @@ export interface PlumeApi {
   autofill: AutofillApi
   adblock: AdblockApi
   extensions: ExtensionsApi
+  about: AboutApi
 }

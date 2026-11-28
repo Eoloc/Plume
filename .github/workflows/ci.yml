@@ -1,0 +1,46 @@
+# Intégration continue : à chaque pull request et à chaque push sur main, on
+# vérifie que Plume s'installe, passe ESLint et la vérification des types, se
+# compile, et qu'aucune dépendance n'a de faille connue grave.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Un nouveau push sur la même branche annule la vérification précédente.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verifier:
+    name: Lint, types, build et audit
+    # Plume se développe et tourne sous Windows : la CI aussi.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installer les dépendances
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Vérification des types
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      # Failles connues des dépendances, à partir du niveau « high ».
+      - name: Audit des dépendances
+        run: npm audit --audit-level=high

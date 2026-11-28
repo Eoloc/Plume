@@ -1,5 +1,6 @@
 import { once } from 'node:events'
 import { app, BrowserWindow } from 'electron'
+import { setupAbout } from './about'
 import { setupAdblock } from './adblock'
 import { setupArchive } from './archive'
 import { attachAutofill, registerAutofill } from './autofill'
@@ -162,8 +163,19 @@ function createWindow(isPrivate = false): void {
   loadInterfacePage(window.webContents, 'index.html')
 }
 
+// Filet de sécurité pour toutes les pages, y compris celles créées par les
+// bibliothèques d'extensions : aucune ne peut embarquer de balise <webview>
+// (désactivée par défaut, et dépréciée), qui pourrait recevoir ses propres
+// préférences, moins sûres.
+app.on('web-contents-created', (_event, webContents) => {
+  webContents.on('will-attach-webview', (event) => {
+    event.preventDefault()
+  })
+})
+
 void app.whenReady().then(async () => {
   setupSettings()
+  setupAbout()
   setupHistory()
   setupBookmarks()
   setupBrowserImport()

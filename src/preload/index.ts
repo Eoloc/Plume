@@ -23,6 +23,7 @@ import {
   type TabsState,
   type WindowState
 } from '../shared/ipc'
+import type { AboutState } from '../shared/about'
 import type { AdblockState } from '../shared/adblock'
 import type { ArchivedTab } from '../shared/archive'
 import type { Bookmark } from '../shared/bookmarks'
@@ -54,6 +55,7 @@ interface MainEvents {
   [IPC_CHANNELS.autofillRequest]: AutofillRequest
   [IPC_CHANNELS.adblockStateChanged]: AdblockState
   [IPC_CHANNELS.extensionsStateChanged]: ExtensionsState
+  [IPC_CHANNELS.aboutStateChanged]: AboutState
 }
 
 // Abonne l'interface à un message du main et renvoie la fonction de désabonnement.
@@ -192,6 +194,10 @@ const api: PlumeApi = {
   extensions: {
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.extensionsGetState) as Promise<ExtensionsState>,
     onStateChange: (listener) => subscribe(IPC_CHANNELS.extensionsStateChanged, listener)
+  },
+  about: {
+    getState: () => ipcRenderer.invoke(IPC_CHANNELS.aboutGetState) as Promise<AboutState>,
+    onStateChange: (listener) => subscribe(IPC_CHANNELS.aboutStateChanged, listener)
   }
 }
 
