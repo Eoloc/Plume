@@ -1,8 +1,9 @@
 // Point d'entrée de la barre (bar.html) : contrôles de la fenêtre, navigation,
-// adresse, favoris, onglets, téléchargements et espaces. Le main l'affiche dans sa propre vue, sur le bord choisi.
+// adresse (et boutons des extensions), favoris, onglets, téléchargements et espaces. Le main l'affiche dans sa propre vue, sur le bord choisi.
 
 import { setupBarLayout } from './bar-layout'
 import { setupDownloadIndicator } from './download-indicator'
+import { setupExtensionButtons } from './extension-buttons'
 import { setupFavorites } from './favorites'
 import { setupNavigation } from './navigation'
 import { setupSpaceSwitcher } from './space-switcher'
@@ -16,6 +17,7 @@ if (!bar) throw new Error('Élément #bar introuvable')
 setupWindowControls(bar)
 setupBarLayout(bar)
 setupNavigation(bar)
+setupExtensionButtons(bar)
 const favorites = setupFavorites(bar)
 setupTabBar(bar, favorites.dropTarget)
 setupDownloadIndicator(bar)

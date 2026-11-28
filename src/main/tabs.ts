@@ -49,6 +49,11 @@
 // pages dans la nouvelle session. Un espace supprimé range ses onglets dans
 // les onglets archivés. Une fenêtre privée n'a pas d'espaces : un seul groupe
 // d'onglets, dans sa session privée.
+//
+// Extensions (src/main/extensions.ts) : hors navigation privée, chaque page
+// est signalée aux extensions de sa session, ainsi que l'onglet affiché
+// (chrome.tabs). Une extension peut à son tour ouvrir, afficher ou fermer un
+// onglet ; il s'ouvre dans un espace du profil de l'extension.
 
 import { join } from 'node:path'
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
@@ -74,16 +79,17 @@ import { NO_BLOCKED } from '../shared/adblock'
 import { isFaviconUrl, isSameSite, isWebUrl, resolveAddress } from '../shared/address'
 import { isSameProfile, type SpaceId, type SpaceState } from '../shared/spaces'
 import { DEFAULT_ZOOM } from '../shared/zoom'
-import { adblockLevelOf, blockedCounts, isAdblockPaused } from './adblock'
+import { adblockLevelOf, blockedCounts, isAdblockPaused, isAdblockReplaced } from './adblock'
 import { archiveDelayMs, archiveTabs } from './archive'
 import { recordBookmarkFavicon } from './bookmarks'
+import { selectExtensionTab, trackExtensionTab } from './extensions'
 import { recordFavicon, recordTitle, recordVisit } from './history'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { getPrivateSession } from './private-window'
 import { getSettings } from './settings'
 import type { SavedHistory, SavedSession, SavedTabs } from './session-store'
 import { getSpace, getSpaces, onSpacesChange } from './spaces'
-import { profileSession } from './web-session'
+import { profileSession, profileVaultKey, sessionProfileKey } from './web-session'
 import { siteZoom } from './zoom'
 
 const NEW_TAB_TITLE = 'Nouvel onglet'
@@ -493,6 +499,49 @@ export class TabManager {
     this.activate(tab.id)
   }
 
+  // Onglet ouvert par une extension (chrome.tabs.create) : dans l'espace
+  // affiché s'il est du profil de l'extension (webSession), sinon dans un
+  // autre espace de ce profil. url peut être une page de l'extension
+  // (chrome-extension://…). Renvoie la page, null si aucun espace de la
+  // fenêtre n'a ce profil.
+  openInSession(
+    webSession: Electron.Session,
+    url: string | null,
+    activate: boolean
+  ): Electron.WebContents | null {
+    let group = this.groups.find((other) => other.webSession === webSession)
+    if (this.current.webSession === webSession) group = this.current
+    const key = sessionProfileKey(webSession)
+    if (!group && !this.isPrivate && key !== null) {
+      const space = getSpaces().find(({ profile }) => profileVaultKey(profile) === key)
+      if (space) group = this.groupFor(space)
+    }
+    if (!group) return null
+    if (activate && group !== this.current) this.showGroup(group)
+    const tab = this.addTab(this.createPage(group), null, group)
+    if (url) this.load(tab, url)
+    if (activate && group === this.current) this.activate(tab.id)
+    else this.scheduleNotify()
+    return tab.view.webContents
+  }
+
+  // Affiche l'onglet d'une page, au besoin dans son espace (chrome.tabs.update).
+  activatePage(webContents: Electron.WebContents): void {
+    const group = this.groups.find(({ tabs }) =>
+      tabs.some((tab) => tab.view.webContents === webContents)
+    )
+    const tab = group?.tabs.find((other) => other.view.webContents === webContents)
+    if (!group || !tab) return
+    if (group !== this.current) this.showGroup(group)
+    this.activate(tab.id)
+  }
+
+  // Ferme l'onglet d'une page (chrome.tabs.remove).
+  closePage(webContents: Electron.WebContents): void {
+    const tab = this.allTabs().find((other) => other.view.webContents === webContents)
+    if (tab) this.close(tab.id)
+  }
+
   // Fournie par l'aperçu (src/main/preview.ts) : ouvre un lien en aperçu.
   setPreviewOpener(open: (url: string) => void): void {
     this.previewOpener = open
@@ -894,6 +943,8 @@ export class TabManager {
     for (const tab of before) {
       if (!shown.includes(tab)) tab.view.setVisible(false)
     }
+    const active = this.getActiveTab()
+    if (active && !this.isPrivate) selectExtensionTab(active.view.webContents)
     this.notifyLayout()
   }
 
@@ -975,6 +1026,7 @@ export class TabManager {
   // Suit les événements de la page qui modifient l'état de l'onglet.
   private watch(tab: Tab): void {
     const { webContents } = tab.view
+    if (!this.isPrivate) trackExtensionTab(this.window, webContents)
     const onChange = (): void => {
       if (tab.id === this.activeTabId) this.updateWindowTitle()
       this.scheduleNotify()
@@ -1198,6 +1250,10 @@ function createGroup(
 }
 
 function getTabState(tab: Tab): TabState {
+  const { webContents } = tab.view
+  // Une extension de blocage remplace le bloqueur intégré dans ce profil :
+  // l'adresse ne montre ni son compteur ni son bouclier barré.
+  const isReplaced = isAdblockReplaced(webContents.session)
   // Onglet rouvert pas encore affiché : sa page n'est pas chargée, on montre
   // ce qui a été enregistré.
   const pending = tab.pendingHistory
@@ -1211,17 +1267,16 @@ function getTabState(tab: Tab): TabState {
       isLoading: false,
       canGoBack: pending.index > 0,
       canGoForward: pending.index < pending.entries.length - 1,
-      zoom: siteZoom(entry.url, tab.view.webContents.session) ?? DEFAULT_ZOOM,
+      zoom: siteZoom(entry.url, webContents.session) ?? DEFAULT_ZOOM,
       isPinned: isPinned(tab),
       usesCamera: false,
       usesMicrophone: false,
       blocked: NO_BLOCKED,
-      adblockLevel: adblockLevelOf(entry.url),
-      adblockPaused: isAdblockPaused(entry.url)
+      adblockLevel: isReplaced ? null : adblockLevelOf(entry.url),
+      adblockPaused: !isReplaced && isAdblockPaused(entry.url)
     }
   }
 
-  const { webContents } = tab.view
   const url = webContents.getURL()
   return {
     id: tab.id,
@@ -1237,8 +1292,8 @@ function getTabState(tab: Tab): TabState {
     usesCamera: tab.usesCamera,
     usesMicrophone: tab.usesMicrophone,
     blocked: blockedCounts(webContents),
-    adblockLevel: adblockLevelOf(url),
-    adblockPaused: isAdblockPaused(url)
+    adblockLevel: isReplaced ? null : adblockLevelOf(url),
+    adblockPaused: !isReplaced && isAdblockPaused(url)
   }
 }
 

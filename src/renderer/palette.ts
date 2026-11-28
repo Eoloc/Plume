@@ -24,6 +24,7 @@ import type { Bookmark, BookmarkId } from '../shared/bookmarks'
 import type { ImportSource } from '../shared/browser-import'
 import type { Download } from '../shared/downloads'
 import type { HistoryEntry } from '../shared/history'
+import type { ExtensionsState } from '../shared/extensions'
 import type { PasswordsState } from '../shared/passwords'
 import type { FrameState, PaletteMode, PaletteRequest, TabsState } from '../shared/ipc'
 import type { Settings } from '../shared/settings'
@@ -50,7 +51,8 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   spaceName: "Nom de l'espace",
   spaceProfile: 'Profil : choisir ou saisir un nouveau nom',
   importSources: 'Importer depuis un autre navigateur',
-  sitePasswords: 'Mots de passe de ce site'
+  sitePasswords: 'Mots de passe de ce site',
+  extensionInstall: 'Coller l’adresse d’une extension du Chrome Web Store'
 }
 
 // « Afficher les favoris » sans aucun favori : la palette dit comment en ajouter.
@@ -166,7 +168,8 @@ function setupPalette(): void {
     archive,
     downloads,
     browserImport,
-    passwords
+    passwords,
+    extensions
   } = window.plume
 
   const root = document.querySelector<HTMLElement>('#palette')
@@ -189,6 +192,7 @@ function setupPalette(): void {
   let archivedState: ArchivedTab[] = []
   let downloadsState: Download[] = []
   let passwordsState: PasswordsState | null = null
+  let extensionsState: ExtensionsState | null = null
   // Favori à renommer ou dont l'adresse change (bookmarkTitle, bookmarkUrl).
   let editedId: BookmarkId | null = null
   // Profils des autres navigateurs (importSources), demandés à chaque ouverture.
@@ -227,7 +231,8 @@ function setupPalette(): void {
         frame: frameState,
         settings: settingsState,
         downloads: downloadsState,
-        passwords: passwordsState
+        passwords: passwordsState,
+        extensions: extensionsState
       },
       historyEntries,
       bookmarksState,
@@ -397,6 +402,9 @@ function setupPalette(): void {
         if (action.action === 'fill') commands.run('passwords.fill', action.id)
         else commands.run('passwords.copy', action.id)
         break
+      case 'extensionInstall':
+        commands.run('extensions.installFrom', action.address)
+        break
     }
   }
 
@@ -515,6 +523,14 @@ function setupPalette(): void {
   }
   passwords.onStateChange(onPasswordsChange)
   void passwords.getState().then(onPasswordsChange)
+
+  // Les extensions du profil : « Menu des extensions », « Installer cette extension »…
+  const onExtensionsChange = (state: ExtensionsState): void => {
+    extensionsState = state
+    if (isOpen) update(true)
+  }
+  extensions.onStateChange(onExtensionsChange)
+  void extensions.getState().then(onExtensionsChange)
 }
 
 setupPalette()

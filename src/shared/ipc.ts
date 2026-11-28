@@ -7,6 +7,7 @@ import type { Bookmark, BookmarkId } from './bookmarks'
 import type { ImportSource } from './browser-import'
 import type { CommandId, CommandRunArgs, PaletteMenu } from './commands'
 import type { Download } from './downloads'
+import type { ExtensionsState } from './extensions'
 import type { HistoryEntry, HistoryList, HistoryListQuery } from './history'
 import type { AutofillState, PasswordId, PasswordPromptState, PasswordsState } from './passwords'
 import type { Bounds, PageLayout, TabPosition } from './layout'
@@ -59,7 +60,9 @@ export const IPC_CHANNELS = {
   autofillDismiss: 'autofill:dismiss',
   autofillHidden: 'autofill:hidden',
   adblockGetState: 'adblock:get-state',
-  adblockStateChanged: 'adblock:state-changed'
+  adblockStateChanged: 'adblock:state-changed',
+  extensionsGetState: 'extensions:get-state',
+  extensionsStateChanged: 'extensions:state-changed'
 } as const
 
 // Longueur maximale acceptée pour une adresse à ouvrir (vérifiée côté main).
@@ -126,7 +129,8 @@ export interface TabState {
   // depuis son chargement (src/main/adblock.ts).
   blocked: BlockedCounts
   // Niveau du bloqueur pour le site de la page ; null pour une page qui n'est
-  // pas un site web (onglet vide, fichier local).
+  // pas un site web (onglet vide, fichier local), ou quand une extension de
+  // blocage remplace le bloqueur intégré dans le profil de l'onglet.
   adblockLevel: AdblockLevel | null
   // Vrai si le bloqueur est désactivé pour ce site alors qu'il est actif
   // ailleurs : l'adresse le signale.
@@ -185,6 +189,7 @@ export interface TabsApi {
 // propose les profils de l'espace affiché, ou d'en créer un. « importSources »
 // propose les profils des autres navigateurs du PC et ce qu'on peut en importer.
 // « sitePasswords » propose les comptes enregistrés du site affiché.
+// « extensionInstall » attend l'adresse d'une extension du Chrome Web Store.
 export type PaletteMode =
   | 'search'
   | 'address'
@@ -199,6 +204,7 @@ export type PaletteMode =
   | 'spaceProfile'
   | 'importSources'
   | 'sitePasswords'
+  | 'extensionInstall'
   | PaletteMenu
 
 // Demande du main à la palette. Chaque ouverture porte un numéro, que la palette
@@ -288,7 +294,7 @@ export type PanelRequest =
   | { type: 'close' }
 
 // Section des paramètres qu'une commande peut ouvrir directement.
-export type SettingsSection = 'passwords' | 'privacy'
+export type SettingsSection = 'passwords' | 'privacy' | 'extensions'
 
 // Panneau de l'interface (paramètres, historique, téléchargements), exposé par
 // le preload. Comme la palette, chaque panneau s'affiche dans sa propre vue,
@@ -388,6 +394,16 @@ export interface AdblockApi {
   getState: () => Promise<AdblockState>
   // Renvoie une fonction qui annule l'abonnement.
   onStateChange: (listener: (state: AdblockState) => void) => () => void
+}
+
+// Extensions du profil de l'espace affiché (section « Extensions » des
+// paramètres, bouton et menu des extensions de la barre), exposées par le
+// preload. Pour les modifier, l'interface passe par les commandes
+// (extensions.setEnabled, extensions.remove…).
+export interface ExtensionsApi {
+  getState: () => Promise<ExtensionsState>
+  // Renvoie une fonction qui annule l'abonnement.
+  onStateChange: (listener: (state: ExtensionsState) => void) => () => void
 }
 
 // Demande du main à la vue des demandes d'autorisation, numérotée comme
@@ -496,4 +512,5 @@ export interface PlumeApi {
   passwords: PasswordsApi
   autofill: AutofillApi
   adblock: AdblockApi
+  extensions: ExtensionsApi
 }

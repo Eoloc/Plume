@@ -97,6 +97,9 @@
   --color-progress-track: rgb(255 255 255 / 10%);
   /* Téléchargement en échec ; page non chiffrée (liste des comptes). */
   --color-danger: #ff8a80;
+  /* Badge d'une extension (« 12 ») quand elle n'en choisit pas la couleur. */
+  --color-extension-badge: #5f5f68;
+  --color-extension-badge-text: #ffffff;
 
   /* Typographie */
   --font-family: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
@@ -257,6 +260,17 @@
   /* Paramètres : colonnes Standard et Strict des listes de filtres. */
   --adblock-level-column: 64px;
 
+  /* Extensions : icône d'un bouton (barre, menu), son badge, menu des
+     extensions accroché au coin de la page (même écart que le bloqueur,
+     EXTENSION_POPUP_GAP dans src/shared/layout.ts) et icône des paramètres. */
+  --extension-icon-size: 16px;
+  --extension-badge-height: 11px;
+  --extension-badge-padding: 2px;
+  --font-size-extension-badge: 9px;
+  --extensions-menu-width: 280px;
+  --extension-row-height: 36px;
+  --extension-settings-icon-size: 32px;
+
   /* Liste des comptes sous un champ de connexion : doivent rester égales à
      AUTOFILL_ROW_HEIGHT, AUTOFILL_PADDING, AUTOFILL_SHADOW_SIZE et
      AUTOFILL_MAX_ACCOUNTS (src/shared/layout.ts). L'ombre doit tenir dans
@@ -358,5 +372,7 @@
     --color-progress-paused: #6f6f78;
     --color-progress-track: rgb(0 0 0 / 8%);
     --color-danger: #c42b1c;
+    --color-extension-badge: #5f5f68;
+    --color-extension-badge-text: #ffffff;
   }
 }

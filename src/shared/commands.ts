@@ -9,6 +9,7 @@ import type { ArchivedTabId } from './archive'
 import type { BookmarkId } from './bookmarks'
 import type { ImportContent } from './browser-import'
 import type { DownloadId } from './downloads'
+import type { ExtensionId } from './extensions'
 import type { PasswordId, PasswordPromptAnswer } from './passwords'
 import type { HistoryClearPeriod, HistoryEntryId } from './history'
 import type { TabId } from './ipc'
@@ -248,6 +249,33 @@ export interface CommandArgs {
   // les comptes au même format (après confirmation : le fichier est en clair).
   'passwords.import': undefined
   'passwords.export': undefined
+  // Ouvre les paramètres sur la section « Extensions ».
+  'extensions.open': undefined
+  // Ouvre le menu des extensions (bouton Extensions de la barre) : leurs
+  // boutons d'action, à ouvrir ou à épingler dans la barre.
+  'extensions.menu': undefined
+  // Bouton d'action d'une extension (menu, icône épinglée) : ouvre sa popup,
+  // ou lui signale le clic si elle n'en a pas.
+  'extensions.activate': ExtensionId
+  // Active ou désactive une extension du profil ; l'état est enregistré.
+  'extensions.setEnabled': { id: ExtensionId; enabled: boolean }
+  // Épingle l'icône d'une extension dans la barre, ou l'en retire.
+  'extensions.setPinned': { id: ExtensionId; pinned: boolean }
+  // Ouvre la page d'options d'une extension dans un nouvel onglet.
+  'extensions.options': ExtensionId
+  // Supprime une extension du profil, après confirmation.
+  'extensions.remove': ExtensionId
+  // Ouvre la palette pour saisir l'adresse d'une extension du Chrome Web Store.
+  'extensions.install': undefined
+  // Adresse d'une extension du store, ou son identifiant : elle est
+  // téléchargée, puis installée après confirmation.
+  'extensions.installFrom': string
+  // Installe l'extension dont la page du store est affichée.
+  'extensions.installThis': undefined
+  // Ouvre le Chrome Web Store dans un nouvel onglet.
+  'extensions.store': undefined
+  // Cherche tout de suite les mises à jour des extensions du profil.
+  'extensions.update': undefined
   // Masque la barre (onglets, navigation, adresse) ou la réaffiche.
   'bar.toggle': undefined
   // Nouvelle largeur de la barre latérale, en pixels (en tirant son bord).
@@ -1120,6 +1148,92 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'passwords.export': {
     label: 'Exporter les mots de passe (CSV)',
     keywords: ['mots de passe', 'csv', 'sauvegarde', 'identifiants', 'clair'],
+    shortcuts: []
+  },
+  // Extensions du Chrome Web Store, par profil, comme dans Chrome ou Arc.
+  'extensions.open': {
+    label: 'Extensions',
+    keywords: [
+      'modules',
+      'add-ons',
+      'plugins',
+      'chrome web store',
+      'gérer',
+      'activer',
+      'désactiver',
+      'supprimer',
+      'paramètres'
+    ],
+    shortcuts: []
+  },
+  'extensions.menu': {
+    label: 'Menu des extensions',
+    keywords: ['extensions', 'boutons', 'popup', 'épingler', 'barre', 'modules'],
+    shortcuts: []
+  },
+  'extensions.activate': {
+    label: "Ouvrir l'extension",
+    keywords: ['extension', 'popup', 'bouton'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'extensions.setEnabled': {
+    label: 'Activer / désactiver une extension',
+    keywords: ['extension', 'activer', 'désactiver'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'extensions.setPinned': {
+    label: 'Épingler / désépingler une extension',
+    keywords: ['extension', 'épingler', 'barre'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'extensions.options': {
+    label: "Options de l'extension",
+    keywords: ['extension', 'réglages', 'préférences'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'extensions.remove': {
+    label: "Supprimer l'extension",
+    keywords: ['extension', 'désinstaller', 'retirer'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'extensions.install': {
+    label: 'Installer une extension',
+    keywords: [
+      'ajouter',
+      'chrome web store',
+      'store',
+      'module',
+      'add-on',
+      'plugin',
+      'adresse',
+      'extensions'
+    ],
+    shortcuts: []
+  },
+  'extensions.installFrom': {
+    label: "Installer l'extension",
+    keywords: ['extension', 'ajouter'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'extensions.installThis': {
+    label: 'Installer cette extension',
+    keywords: ['ajouter', 'chrome web store', 'store', 'module', 'add-on', 'extensions'],
+    shortcuts: []
+  },
+  'extensions.store': {
+    label: 'Chrome Web Store',
+    keywords: ['extensions', 'boutique', 'magasin', 'ajouter', 'modules', 'store'],
+    shortcuts: []
+  },
+  'extensions.update': {
+    label: 'Mettre à jour les extensions',
+    keywords: ['extensions', 'version', 'actualiser', 'télécharger'],
     shortcuts: []
   },
   'bar.toggle': {

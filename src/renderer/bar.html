@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="./styles/tab-bar.css" />
     <link rel="stylesheet" href="./styles/favorites.css" />
     <link rel="stylesheet" href="./styles/download-indicator.css" />
+    <link rel="stylesheet" href="./styles/extension-buttons.css" />
   </head>
   <body>
     <!-- Barre de la fenêtre, affichée par le main dans sa propre vue, sur le bord choisi.
@@ -63,8 +64,10 @@
            panneau), la caméra ou le
            micro quand la page les utilise (un clic ouvre ses autorisations), puis le
            zoom de la page, seulement quand il n'est pas à 100 % : un clic revient à
-           la taille réelle (Ctrl+0). Tout au bout, dans une fenêtre privée
-           seulement, l'icône de la navigation privée. -->
+           la taille réelle (Ctrl+0). Puis les extensions : les icônes épinglées et
+           le bouton Extensions, qui ouvre leur menu, seulement quand une extension a
+           un bouton. Tout au bout, dans une fenêtre privée seulement, l'icône de la
+           navigation privée. -->
       <div class="address">
         <button class="address__open" type="button">
           <span class="address__icon" aria-hidden="true"></span>
@@ -77,6 +80,11 @@
         </button>
         <button class="address__media" type="button" hidden></button>
         <button class="address__zoom" type="button" hidden></button>
+        <!-- Rempli par extension-buttons.ts. -->
+        <div class="address__extensions" role="group" aria-label="Extensions" hidden>
+          <div class="address__pinned-extensions"></div>
+          <button class="address__extensions-menu" type="button"></button>
+        </div>
         <span
           class="address__private"
           role="img"

@@ -1,0 +1,48 @@
+/* Icône d'une extension (barre, menu des extensions, paramètres) : son image
+   ou, à défaut, la première lettre de son nom, et son badge (« 12 ») posé
+   dans le coin inférieur droit. */
+
+.extension-icon {
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+}
+
+.extension-icon img {
+  width: var(--extension-icon-size);
+  height: var(--extension-icon-size);
+  object-fit: contain;
+}
+
+.extension-icon__letter {
+  display: grid;
+  place-items: center;
+  width: var(--extension-icon-size);
+  height: var(--extension-icon-size);
+  border-radius: var(--radius-small);
+  background: var(--color-field-bg-hover);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-extension-badge);
+  font-weight: var(--font-weight-strong);
+}
+
+.extension-icon__badge {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  min-width: var(--extension-badge-height);
+  height: var(--extension-badge-height);
+  padding: 0 var(--extension-badge-padding);
+  border-radius: var(--extension-badge-height);
+  background: var(--badge-color, var(--color-extension-badge));
+  color: var(--color-extension-badge-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-extension-badge);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-strong);
+  line-height: var(--extension-badge-height);
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
