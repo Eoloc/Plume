@@ -1,0 +1,54 @@
+# Dependabot propose chaque semaine les mises à jour des dépendances.
+# Electron (et donc Chromium) a son propre groupe : sa montée de version arrive
+# seule, dans sa propre pull request, pour être testée à part (voir « Mettre à
+# jour Electron » dans CLAUDE.md). Les mises à jour de sécurité s'activent dans
+# les réglages du dépôt (Settings > Code security > Dependabot security updates) ;
+# elles suivent les mêmes groupes.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Europe/Paris
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: deps
+    groups:
+      # Versions correctives et mineures d'Electron ; une nouvelle version
+      # majeure arrive seule, dans sa propre pull request, et se traite dans
+      # un ticket à part.
+      electron:
+        applies-to: version-updates
+        patterns:
+          - electron
+        update-types:
+          - minor
+          - patch
+      electron-securite:
+        applies-to: security-updates
+        patterns:
+          - electron
+      dependances:
+        applies-to: version-updates
+        patterns:
+          - '*'
+        exclude-patterns:
+          - electron
+      dependances-securite:
+        applies-to: security-updates
+        patterns:
+          - '*'
+        exclude-patterns:
+          - electron
+
+  # Les actions utilisées par les workflows (checkout, setup-node…).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      timezone: Europe/Paris
+    commit-message:
+      prefix: ci
