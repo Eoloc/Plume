@@ -1,13 +1,17 @@
-# Empaquetage de Plume avec electron-builder (npm run build) : à partir du code
-# compilé par electron-vite dans out/, produit l'installeur Windows
-# dist/Plume-Setup-<version>.exe, et la version installée telle quelle dans
-# dist/win-unpacked/ (pratique pour un essai sans installer).
+# Empaquetage de Plume avec electron-builder : à partir du code compilé par
+# electron-vite dans out/, produit
+# - sous Windows (npm run build), l'installeur dist/Plume-Setup-<version>.exe,
+#   et la version installée telle quelle dans dist/win-unpacked/ (pratique
+#   pour un essai sans installer) ;
+# - sous macOS (npm run build:mac, sur un Mac seulement : CI
+#   .github/workflows/mac.yml), l'image disque dist/Plume-<version>-universal.dmg.
 appId: com.eoloc.plume
 productName: Plume
 
 directories:
   output: dist
-  # Icône (build/icon.png, tirée de build/icon.svg par scripts/render-icon.mjs).
+  # Icônes (build/icon.png pour Windows, build/icon.icns pour macOS), tirées
+  # de build/icon.svg par scripts/render-icon.mjs.
   buildResources: build
 
 # Seul le code compilé part dans l'application : ni les sources, ni la
@@ -34,8 +38,35 @@ nsis:
   deleteAppDataOnUninstall: false
   artifactName: Plume-Setup-${version}.${ext}
 
-# Fuses d'Electron : des interrupteurs inscrits dans Plume.exe lui-même,
-# impossibles à changer sans casser l'application.
+# Une seule application pour tous les Mac : elle contient Plume pour les puces
+# Apple (arm64) et pour les processeurs Intel (x64), macOS lance la bonne.
+mac:
+  target:
+    - target: dmg
+      arch: universal
+  icon: build/icon.icns
+  category: public.app-category.productivity
+  # Pas de certificat Apple (compte développeur payant) : Plume est signé « ad
+  # hoc », sans identité. C'est le minimum pour qu'un Mac à puce Apple accepte
+  # de le lancer, mais Gatekeeper le bloque au premier lancement (voir le
+  # README). Sans certificat, pas de « hardened runtime » : il refuserait de
+  # charger les bibliothèques d'Electron, signées par un autre que Plume.
+  identity: '-'
+  hardenedRuntime: false
+  # Textes affichés par macOS quand un site demande la caméra, le micro ou la
+  # position : sans eux, macOS refuse l'accès (ou ferme Plume).
+  extendInfo:
+    NSCameraUsageDescription: Un site ouvert dans Plume demande à utiliser la caméra.
+    NSMicrophoneUsageDescription: Un site ouvert dans Plume demande à utiliser le micro.
+    NSLocationUsageDescription: Un site ouvert dans Plume demande votre position.
+    NSLocationWhenInUseUsageDescription: Un site ouvert dans Plume demande votre position.
+
+# Image disque : on glisse Plume dans le dossier Applications.
+dmg:
+  artifactName: Plume-${version}-${arch}.${ext}
+
+# Fuses d'Electron : des interrupteurs inscrits dans l'exécutable de Plume
+# lui-même (Plume.exe, Plume.app), impossibles à changer sans casser l'application.
 electronFuses:
   # Plume.exe ne peut pas servir d'interpréteur Node (ELECTRON_RUN_AS_NODE).
   runAsNode: false
@@ -43,11 +74,12 @@ electronFuses:
   enableNodeOptionsEnvironmentVariable: false
   # --inspect et consorts sont refusés : pas de débogueur branché de l'extérieur.
   enableNodeCliInspectArguments: false
-  # Cookies chiffrés sur le disque (DPAPI de Windows), comme dans Chrome. Sans
-  # retour possible : désactivé ensuite, il rendrait les cookies illisibles.
+  # Cookies chiffrés sur le disque (DPAPI de Windows, trousseau de macOS),
+  # comme dans Chrome. Sans retour possible : désactivé ensuite, il rendrait
+  # les cookies illisibles.
   enableCookieEncryption: true
   # Seule l'archive app.asar, dont electron-builder inscrit l'empreinte dans
-  # Plume.exe, est chargée : impossible d'y glisser du code modifié.
+  # l'exécutable, est chargée : impossible d'y glisser du code modifié.
   enableEmbeddedAsarIntegrityValidation: true
   onlyLoadAppFromAsar: true
   # Les interfaces de Plume sont encore chargées en file:// et leurs scripts
