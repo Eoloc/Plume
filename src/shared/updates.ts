@@ -1,0 +1,55 @@
+// Mises à jour de Plume (src/main/updates.ts) : état affiché par l'indicateur
+// de la barre et la section « À propos » des paramètres.
+
+// Dépôt GitHub dont les releases publient les nouvelles versions de Plume. À
+// garder identique à la section « publish » de electron-builder.yml.
+export const UPDATE_REPOSITORY = 'Eoloc/Plume'
+
+// Page des releases, où l'on télécharge Plume à la main.
+export const RELEASES_URL = `https://github.com/${UPDATE_REPOSITORY}/releases`
+
+// Façon dont Plume se met à jour sur ce système :
+// - « install » : téléchargée en arrière-plan, la mise à jour s'installe au
+//   redémarrage (Windows, AppImage de Linux) ;
+// - « link » : Plume prévient seulement, avec un lien vers la release
+//   (macOS sans signature Apple, paquet .deb de Linux) ;
+// - « none » : pas de mise à jour (npm run dev, npm run preview).
+export type UpdateMethod = 'install' | 'link' | 'none'
+
+export type UpdateStatus =
+  // Rien de vérifié depuis le démarrage.
+  | { type: 'idle' }
+  | { type: 'checking' }
+  | { type: 'upToDate' }
+  // Impossible de vérifier (hors ligne, dépôt inaccessible…).
+  | { type: 'failed' }
+  // Nouvelle version, pas encore téléchargée : réglage « seulement prévenir »,
+  // ou méthode « link ». url : page de sa release.
+  | { type: 'available'; version: string; url: string }
+  // progress : avancement entre 0 et 1, null tant qu'il est inconnu.
+  // background : téléchargement automatique, que la barre n'affiche pas.
+  | { type: 'downloading'; version: string; progress: number | null; background: boolean }
+  // Téléchargée : elle s'installe au redémarrage.
+  | { type: 'ready'; version: string }
+
+export interface UpdateState {
+  method: UpdateMethod
+  status: UpdateStatus
+  // Heure de la dernière vérification réussie (Date.now()), null : aucune.
+  checkedAt: number | null
+}
+
+// Compare deux versions « 1.2.3 » (un éventuel « v » devant et un suffixe
+// « -beta.1 » sont ignorés) : positif si a est plus récente que b.
+export function compareVersions(a: string, b: string): number {
+  const parts = (version: string): number[] =>
+    (version.replace(/^v/, '').split('-')[0] ?? '')
+      .split('.')
+      .map((part) => Number.parseInt(part, 10) || 0)
+  const [left, right] = [parts(a), parts(b)]
+  for (let index = 0; index < Math.max(left.length, right.length); index++) {
+    const difference = (left[index] ?? 0) - (right[index] ?? 0)
+    if (difference !== 0) return difference
+  }
+  return 0
+}

@@ -41,6 +41,7 @@ export function setupAppMenu(openWindow: () => Electron.BrowserWindow): void {
       label: app.name,
       submenu: [
         commandItem(COMMANDS['app.about'].label, 'app.about', openWindow),
+        commandItem(COMMANDS['update.check'].label + '…', 'update.check', openWindow),
         { type: 'separator' },
         commandItem('Réglages…', 'settings.open', openWindow),
         { type: 'separator' },

@@ -16,6 +16,7 @@ import type { PermissionPromptState, SitePermissions } from './permissions'
 import type { Settings, WindowControlsStyle } from './settings'
 import type { SpaceColorId } from './space-colors'
 import type { SpaceId, SpaceState } from './spaces'
+import type { UpdateState } from './updates'
 
 export const IPC_CHANNELS = {
   windowMinimize: 'window:minimize',
@@ -65,7 +66,9 @@ export const IPC_CHANNELS = {
   extensionsGetState: 'extensions:get-state',
   extensionsStateChanged: 'extensions:state-changed',
   aboutGetState: 'about:get-state',
-  aboutStateChanged: 'about:state-changed'
+  aboutStateChanged: 'about:state-changed',
+  updatesGetState: 'updates:get-state',
+  updatesStateChanged: 'updates:state-changed'
 } as const
 
 // Longueur maximale acceptée pour une adresse à ouvrir (vérifiée côté main).
@@ -419,6 +422,15 @@ export interface AboutApi {
   onStateChange: (listener: (state: AboutState) => void) => () => void
 }
 
+// Mise à jour de Plume (indicateur de la barre, section « À propos » des
+// paramètres), exposée par le preload. Pour vérifier ou installer,
+// l'interface passe par les commandes (update.check, update.install).
+export interface UpdatesApi {
+  getState: () => Promise<UpdateState>
+  // Renvoie une fonction qui annule l'abonnement.
+  onStateChange: (listener: (state: UpdateState) => void) => () => void
+}
+
 // Demande du main à la vue des demandes d'autorisation, numérotée comme
 // celles de la barre de recherche (voir FindRequest). La demande affichée est
 // celle de l'onglet actif : le main l'ouvre aussi, sans animation, en revenant
@@ -527,4 +539,5 @@ export interface PlumeApi {
   adblock: AdblockApi
   extensions: ExtensionsApi
   about: AboutApi
+  updates: UpdatesApi
 }

@@ -116,6 +116,15 @@ export interface CommandArgs {
   // Ouvre les paramètres sur la section « À propos » : versions de Plume,
   // d'Electron et de Chromium.
   'app.about': undefined
+  // Vérifie tout de suite si une nouvelle version de Plume est publiée, et
+  // ouvre la section « À propos » pour en voir le résultat.
+  'update.check': undefined
+  // Mise à jour annoncée par la barre : redémarre Plume sur la mise à jour
+  // prête, ou la télécharge (réglage « seulement prévenir ») ; sous macOS,
+  // ouvre sa release dans un onglet, pour la télécharger à la main.
+  'update.install': undefined
+  // Active ou désactive l'installation automatique des mises à jour.
+  'update.toggleAutoInstall': undefined
   // Passe du thème clair au sombre, ou l'inverse.
   'theme.toggle': undefined
   // Ouvre la palette sur les thèmes.
@@ -678,6 +687,21 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
       'sécurité',
       'informations'
     ],
+    shortcuts: []
+  },
+  'update.check': {
+    label: 'Rechercher les mises à jour',
+    keywords: ['mise à jour', 'version', 'nouvelle', 'installer', 'plume', 'sécurité'],
+    shortcuts: []
+  },
+  'update.install': {
+    label: 'Installer la mise à jour de Plume',
+    keywords: ['mise à jour', 'redémarrer', 'relancer', 'nouvelle version', 'télécharger'],
+    shortcuts: []
+  },
+  'update.toggleAutoInstall': {
+    label: "Activer / désactiver l'installation automatique des mises à jour",
+    keywords: ['mise à jour', 'automatique', 'prévenir', 'paramètres'],
     shortcuts: []
   },
   'theme.toggle': {
