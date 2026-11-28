@@ -4,6 +4,7 @@ import { setupAdblock } from './adblock'
 import { setupArchive } from './archive'
 import { attachAutofill, registerAutofill } from './autofill'
 import { attachBar, registerBar } from './bar'
+import { setupExtensions, watchExtensionsWindow } from './extensions'
 import { setupBookmarks } from './bookmarks'
 import { setupBrowserImport } from './browser-import'
 import { setupDownloads } from './downloads'
@@ -26,7 +27,12 @@ import { attachTabs, registerTabs, windowName } from './tabs'
 import { updateWindowBackground } from './space-color'
 import { setupSpaces } from './spaces'
 import { setupTheme } from './theme'
-import { createPrivateSession, endPrivateSession, setupWebSession } from './web-session'
+import {
+  createPrivateSession,
+  endPrivateSession,
+  prepareExtensionSessions,
+  setupWebSession
+} from './web-session'
 import { registerWindowControls, watchWindowState } from './window-controls'
 import { setupZoom } from './zoom'
 
@@ -103,6 +109,7 @@ function createWindow(isPrivate = false): void {
   const autofill = attachAutofill(window, tabs)
   watchShortcuts(window, autofill.webContents)
   watchPasswords(window)
+  watchExtensionsWindow(window)
   // L'aperçu d'un lien (Maj+clic) flotte au-dessus des pages et de ces deux
   // interfaces, qui concernent la page de l'onglet, mais sous la barre.
   const preview = attachPreview(window, tabs)
@@ -155,7 +162,7 @@ function createWindow(isPrivate = false): void {
   loadInterfacePage(window.webContents, 'index.html')
 }
 
-void app.whenReady().then(() => {
+void app.whenReady().then(async () => {
   setupSettings()
   setupHistory()
   setupBookmarks()
@@ -164,6 +171,7 @@ void app.whenReady().then(() => {
   setupZoom()
   setupPermissions()
   setupAdblock()
+  setupExtensions()
   setupWebSession()
   setupPasswords()
   setupDownloads()
@@ -181,6 +189,9 @@ void app.whenReady().then(() => {
   registerCommands(() => {
     createWindow(true)
   })
+  // Les extensions installées se chargent avant la première fenêtre : ses
+  // pages les reçoivent dès leur ouverture.
+  await prepareExtensionSessions()
   createWindow()
 
   // Comportement macOS (sans effet sous Windows) : recréer une fenêtre au clic sur l'icône du dock.

@@ -67,3 +67,4 @@ Onglets flottants, intégration IA, extensions Chrome, synchronisation, gestionn
 
 Les espaces de travail, d'abord hors périmètre, ont été livrés après la V1 (PLU-27, label v2).
 Le gestionnaire de mots de passe, d'abord hors périmètre, a été livré après la V1 (PLU-30, label v2).
+Les extensions Chrome, d'abord hors périmètre, ont été livrées après la V1 (PLU-32, label v2) : voir la section « Extensions » du README pour leurs limites.

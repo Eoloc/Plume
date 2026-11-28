@@ -22,6 +22,12 @@ import { MAX_BOOKMARK_TITLE_LENGTH, type BookmarkId } from '../shared/bookmarks'
 import { isImportContent, MAX_IMPORT_SOURCE_ID_LENGTH } from '../shared/browser-import'
 import { COMMANDS, isCommandId, type CommandArgs, type CommandId } from '../shared/commands'
 import type { DownloadId } from '../shared/downloads'
+import {
+  extensionIdFromStore,
+  isExtensionId,
+  MAX_STORE_ADDRESS_LENGTH,
+  WEB_STORE_URL
+} from '../shared/extensions'
 import type { HistoryEntryId } from '../shared/history'
 import { isPassword, isPasswordId, isPasswordPromptAnswer, isUsername } from '../shared/passwords'
 import { IPC_CHANNELS, MAX_ADDRESS_LENGTH, MAX_FIND_TEXT_LENGTH, type TabId } from '../shared/ipc'
@@ -64,6 +70,15 @@ import {
   removeDownload,
   runDownloadAction
 } from './downloads'
+import {
+  activateExtension,
+  installExtensionFrom,
+  openExtensionOptions,
+  removeExtension,
+  setExtensionEnabled,
+  setExtensionPinned,
+  updateWindowExtensions
+} from './extensions'
 import { getFindBar, type FindBar } from './find-bar'
 import { clearHistory, deleteHistoryEntry } from './history'
 import { windowFromEvent } from './ipc-guard'
@@ -211,6 +226,22 @@ function isAdblockListArg(arg: unknown): arg is CommandArgs['adblock.setList'] {
   return isBlockingLevel(level) && isFilterListId(list) && typeof enabled === 'boolean'
 }
 
+function isExtensionEnabledArg(arg: unknown): arg is CommandArgs['extensions.setEnabled'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { id, enabled } = arg as Record<string, unknown>
+  return isExtensionId(id) && typeof enabled === 'boolean'
+}
+
+function isExtensionPinnedArg(arg: unknown): arg is CommandArgs['extensions.setPinned'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { id, pinned } = arg as Record<string, unknown>
+  return isExtensionId(id) && typeof pinned === 'boolean'
+}
+
+function isStoreAddress(arg: unknown): arg is string {
+  return typeof arg === 'string' && arg.length <= MAX_STORE_ADDRESS_LENGTH
+}
+
 function isAutofillChoice(arg: unknown): arg is CommandArgs['passwords.autofill'] {
   if (typeof arg !== 'object' || arg === null) return false
   const { id, choice } = arg as Record<string, unknown>
@@ -306,6 +337,14 @@ function reloadShownPage(tabs: TabManager, site: string | null = null): void {
   const pageSite = page ? adblockSiteOf(page.getURL()) : null
   if (!page || pageSite === null) return
   if (site === null || pageSite === site || pageSite.endsWith(`.${site}`)) page.reload()
+}
+
+// Installe une extension du store ; déjà installée, les paramètres la montrent.
+async function installFromStore(window: Electron.BrowserWindow, address: string): Promise<void> {
+  const result = await installExtensionFrom(window, address)
+  if (result === 'alreadyInstalled' && !window.isDestroyed()) {
+    getPanels(window)?.open('settings', null, 'extensions')
+  }
 }
 
 // Nouveau niveau global du bloqueur.
@@ -1182,6 +1221,89 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isNothing,
     run: ({ window }) => {
       void exportPasswordsCsv(window)
+    }
+  },
+  // Les extensions sont celles du profil de l'espace affiché (src/main/extensions.ts).
+  'extensions.open': {
+    isValidArg: isNothing,
+    run: ({ palette, panels }) => {
+      palette.requestClose()
+      panels.open('settings', null, 'extensions')
+    }
+  },
+  'extensions.menu': {
+    isValidArg: isNothing,
+    run: ({ palette, panels }) => {
+      palette.requestClose()
+      panels.toggle('extensions')
+    }
+  },
+  // La popup s'ouvre au coin de la page, là où se tenait le menu, qui se ferme.
+  'extensions.activate': {
+    isValidArg: isExtensionId,
+    run: ({ window, palette, panels }, id) => {
+      palette.requestClose()
+      panels.requestClose()
+      activateExtension(window, id)
+    }
+  },
+  'extensions.setEnabled': {
+    isValidArg: isExtensionEnabledArg,
+    run: ({ window }, { id, enabled }) => {
+      void setExtensionEnabled(window, id, enabled)
+    }
+  },
+  'extensions.setPinned': {
+    isValidArg: isExtensionPinnedArg,
+    run: ({ window }, { id, pinned }) => {
+      setExtensionPinned(window, id, pinned)
+    }
+  },
+  'extensions.options': {
+    isValidArg: isExtensionId,
+    run: ({ window, panels }, id) => {
+      panels.requestClose()
+      openExtensionOptions(window, id)
+    }
+  },
+  'extensions.remove': {
+    isValidArg: isExtensionId,
+    run: ({ window }, id) => {
+      void removeExtension(window, id)
+    }
+  },
+  'extensions.install': {
+    isValidArg: isNothing,
+    run: ({ palette, panels }) => {
+      panels.requestClose()
+      palette.toggle('extensionInstall')
+    }
+  },
+  'extensions.installFrom': {
+    isValidArg: isStoreAddress,
+    run: ({ window }, address) => {
+      void installFromStore(window, address)
+    }
+  },
+  'extensions.installThis': {
+    isValidArg: isNothing,
+    run: ({ window, tabs }) => {
+      const url = tabs.getShownPage()?.getURL() ?? ''
+      if (extensionIdFromStore(url) !== null) void installFromStore(window, url)
+    }
+  },
+  'extensions.store': {
+    isValidArg: isNothing,
+    run: ({ tabs, palette, panels }) => {
+      palette.requestClose()
+      panels.requestClose()
+      tabs.create({ url: WEB_STORE_URL, activate: true, openerId: null })
+    }
+  },
+  'extensions.update': {
+    isValidArg: isNothing,
+    run: ({ window }) => {
+      void updateWindowExtensions(window)
     }
   },
   'bar.toggle': {

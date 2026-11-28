@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Même politique de sécurité que le panneau du bloqueur ; icônes des extensions
+         en data:, fournies par le main. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:"
+    />
+    <title>Extensions</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/base.css" />
+    <link rel="stylesheet" href="./styles/extension-icon.css" />
+    <link rel="stylesheet" href="./styles/adblock.css" />
+    <link rel="stylesheet" href="./styles/extensions.css" />
+  </head>
+  <body>
+    <!-- Page transparente posée sur toute la fenêtre : le menu des extensions,
+         accroché au coin de la page le plus proche de l'adresse, comme le panneau
+         du bloqueur. Un clic à côté le ferme. Chaque contrôle lance une commande
+         du registre. -->
+    <div class="adblock extensions" id="extensions">
+      <div
+        class="adblock__panel extensions__panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="extensions-title"
+        tabindex="-1"
+      >
+        <header class="adblock__header">
+          <span class="adblock__icon extensions__icon" aria-hidden="true"></span>
+          <div class="adblock__heading">
+            <h1 class="adblock__title" id="extensions-title">Extensions</h1>
+            <span class="adblock__site" data-profile></span>
+          </div>
+        </header>
+
+        <!-- Extensions qui ont un bouton, remplies par extensions.ts : un clic ouvre
+             leur popup, l'épingle les garde dans la barre. -->
+        <ul class="extensions__list" role="list" data-list></ul>
+        <p class="extensions__empty" data-empty hidden></p>
+
+        <footer class="adblock__footer">
+          <button class="adblock__link" type="button" data-command="extensions.install">
+            Ajouter
+          </button>
+          <button class="adblock__link" type="button" data-command="extensions.open">
+            Gérer les extensions
+          </button>
+        </footer>
+      </div>
+    </div>
+    <script type="module" src="./extensions.ts"></script>
+  </body>
+</html>

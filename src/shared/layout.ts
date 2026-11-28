@@ -139,3 +139,8 @@ export interface PageLayout {
   // clavier ; null pour une seule page.
   activeIndex: number | null
 }
+
+// Popup d'une extension (src/main/extensions.ts) : elle s'ouvre au coin de la
+// page le plus proche de l'adresse, là où s'ouvre le menu des extensions,
+// au même écart des bords de la page (--adblock-panel-gap).
+export const EXTENSION_POPUP_GAP = 8
