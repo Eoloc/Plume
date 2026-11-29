@@ -85,6 +85,7 @@ import { recordBookmarkFavicon } from './bookmarks'
 import { selectExtensionTab, trackExtensionTab } from './extensions'
 import { recordFavicon, recordTitle, recordVisit } from './history'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
+import { isPopup, watchPopups } from './popup-window'
 import { getPrivateSession } from './private-window'
 import { getSettings } from './settings'
 import type { SavedHistory, SavedSession, SavedTabs } from './session-store'
@@ -469,6 +470,12 @@ export class TabManager {
     view.setVisible(false)
     const { webContents } = view
     this.onWebContents(webContents)
+    // Un lien « nouvel onglet » d'une fenêtre surgissante ouvre un onglet,
+    // à côté de celui de la page qui l'a fait naître.
+    watchPopups(this.window, webContents, (url) => {
+      const opener = this.allTabs().find((tab) => tab.view.webContents === webContents)
+      this.create({ url, activate: true, openerId: opener?.id ?? null })
+    })
     // Nouvelle page : elle prend le zoom mémorisé pour son site.
     webContents.on('did-navigate', () => {
       applyZoom(webContents)
@@ -1083,14 +1090,17 @@ export class TabManager {
     })
 
     // Liens « nouvel onglet » et window.open : pas de nouvelle fenêtre, un
-    // nouvel onglet à la place, en arrière-plan pour un Ctrl+clic. Un
-    // Maj+clic, que Chromium demande dans une nouvelle fenêtre (sans les
-    // dimensions d'une fenêtre surgissante, qui reste un onglet), ouvre un
-    // aperçu ; de même pour un lien « nouvel onglet » d'un onglet épinglé vers
-    // un autre site.
-    webContents.setWindowOpenHandler(({ url, disposition, features }) => {
+    // nouvel onglet à la place, en arrière-plan pour un Ctrl+clic. Seule une
+    // fenêtre surgissante (connexion à un compte…) s'ouvre dans sa propre
+    // fenêtre, pour garder son lien avec la page (src/main/popup-window.ts).
+    // Un Maj+clic, que Chromium demande dans une nouvelle fenêtre (sans
+    // dimensions), ouvre un aperçu ; de même pour un lien « nouvel onglet »
+    // d'un onglet épinglé vers un autre site.
+    webContents.setWindowOpenHandler((details) => {
+      const { url, disposition } = details
       if (!isWebUrl(url)) return { action: 'deny' }
-      const isShiftClick = disposition === 'new-window' && features === ''
+      if (isPopup(details)) return { action: 'allow' }
+      const isShiftClick = disposition === 'new-window'
       const isPinnedLink = disposition === 'foreground-tab' && opensPreviewFromPin(url)
       if (this.previewOpener && (isShiftClick || isPinnedLink)) {
         this.previewOpener(url)

@@ -26,6 +26,7 @@ import { IPC_CHANNELS, type PreviewRequest, type TabId } from '../shared/ipc'
 import { PREVIEW_RADIUS, previewCard } from '../shared/layout'
 import { interfacePreferences, loadInterfacePage } from './interface-page'
 import { registerInterface, windowFromEvent } from './ipc-guard'
+import { isPopup } from './popup-window'
 import { getPrivateSession } from './private-window'
 import type { TabManager } from './tabs'
 
@@ -258,13 +259,15 @@ export class Preview {
 
     // Liens de l'aperçu qui demandent un nouvel onglet : un Ctrl+clic ouvre
     // un onglet en arrière-plan, une fenêtre surgissante (connexion à un
-    // compte…) un onglet ; les autres liens restent dans l'aperçu. Un aperçu
-    // devenu onglet prend le comportement des onglets (src/main/tabs.ts).
-    webContents.setWindowOpenHandler(({ url, disposition, features }) => {
+    // compte…) sa propre fenêtre, comme depuis un onglet
+    // (src/main/popup-window.ts) ; les autres liens restent dans l'aperçu.
+    // Un aperçu devenu onglet prend le comportement des onglets (src/main/tabs.ts).
+    webContents.setWindowOpenHandler((details) => {
+      const { url, disposition } = details
       if (!isWebUrl(url)) return { action: 'deny' }
-      const isPopup = disposition === 'new-window' && features !== ''
-      if (disposition === 'background-tab' || isPopup) {
-        this.tabs.create({ url, activate: isPopup, openerId: current.tabId })
+      if (isPopup(details)) return { action: 'allow' }
+      if (disposition === 'background-tab') {
+        this.tabs.create({ url, activate: false, openerId: current.tabId })
       } else {
         webContents.loadURL(url).catch(() => undefined)
       }

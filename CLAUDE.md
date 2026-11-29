@@ -86,6 +86,7 @@ Montée de version :
 - **Autorisations** : caméra, micro, position, notifications (demande, choix mémorisé, paramètres).
 - **Navigation privée** : Ctrl+Maj+N, rien d'enregistré après fermeture.
 - **Espaces** : changer d'espace (Ctrl+1…9), profil séparé (connexions distinctes).
+- **Connexion Google** : accounts.google.com accepte l'adresse e-mail (pas de « navigateur non sécurisé »), « Se connecter avec Google » d'un autre site (fenêtre surgissante qui se ferme seule) ; voir « Connexion Google » dans le README.
 - **Mots de passe, bloqueur de publicités, extensions** : enregistrement et remplissage, compteur du bloqueur, une extension installée depuis le Chrome Web Store.
 - **À propos de Plume** : les nouvelles versions s'affichent, « Electron est à jour ».
 
