@@ -192,3 +192,22 @@ Fonctionnement et limites constatées (Electron 45) :
 - Les deux bibliothèques utilisées (`electron-chrome-extensions`, `electron-chrome-web-store`)
   ont leur version figée dans `package.json` : Plume s'appuie sur une partie interne de la
   première pour dessiner les boutons, à revérifier à chaque mise à jour.
+
+## Connexion Google
+
+Google refuse la connexion (« Ce navigateur ou cette application ne sont peut-être pas
+sécurisés ») dans ce qu'il prend pour une application qui embarque des pages web. Plume se
+présente donc comme Chrome, dans toutes les sessions (profil commun, profils, navigation privée) :
+
+- **Identifiant du navigateur** (user agent) : celui de Chrome, au format réduit
+  (`Chrome/<majeure>.0.0.0`), sans « Electron » ni « Plume » (`chromeUserAgent()`,
+  `src/main/web-session.ts`). Les Client Hints (`Sec-CH-UA…`, `navigator.userAgentData`) sont
+  ceux de Chromium, de la même version : ils restent cohérents sans être réécrits.
+- **Objet `window.chrome`** : sur accounts.google.com seulement, `src/preload/chrome-page.ts`
+  recrée `chrome.app`, `chrome.csi` et `chrome.loadTimes`, que Chrome ajoute à Chromium. C'est
+  leur absence qui fait refuser la connexion.
+- **Fenêtres de connexion** : un `window.open` avec des dimensions (« Se connecter avec
+  Google » sur un autre site) s'ouvre dans une petite fenêtre qui garde son lien avec la page
+  et se ferme toute seule (`src/main/popup-window.ts`). Les autres liens restent des onglets.
+
+À revérifier après chaque montée de version d'Electron : Google peut changer ses contrôles.

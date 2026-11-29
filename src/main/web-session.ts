@@ -1,8 +1,8 @@
-// Réglages communs à toutes les pages web : identifiant du navigateur,
-// autorisations des sites (caméra, micro, position… : src/main/permissions.ts)
-// et bloqueur de publicités (src/main/adblock.ts). Hors navigation privée,
-// chaque session de pages reçoit aussi les extensions de son profil
-// (src/main/extensions.ts).
+// Réglages communs à toutes les pages web : identifiant du navigateur (celui
+// de Chrome), autorisations des sites (caméra, micro, position… :
+// src/main/permissions.ts) et bloqueur de publicités (src/main/adblock.ts).
+// Hors navigation privée, chaque session de pages reçoit aussi les extensions
+// de son profil (src/main/extensions.ts).
 //
 // Une session Chromium regroupe tout ce qu'un site laisse derrière lui :
 // cookies (et donc les connexions aux sites), cache, stockage local. Les
@@ -11,6 +11,7 @@
 // (src/main/spaces.ts) ; chaque fenêtre privée a la sienne, en mémoire
 // seulement (src/main/private-window.ts).
 
+import { join } from 'node:path'
 import { app, session } from 'electron'
 import { profileKey } from '../shared/spaces'
 import { watchAdblock } from './adblock'
@@ -27,11 +28,39 @@ const profileSessions = new Map<string, Electron.Session>()
 // sessions privées n'y figurent pas.
 const sessionProfiles = new WeakMap<Electron.Session, string>()
 
-// Une demande d'autorisation attend la réponse de l'utilisateur si aucun
-// choix n'est mémorisé ; une vérification ne répond oui que pour ce qui est
-// autorisé. Sans ces deux fonctions, Electron accorderait tout. Le bloqueur
-// de publicités filtre les requêtes des pages de la session.
-function watchPermissions(webSession: Electron.Session): void {
+// Script des pages de connexion Google (src/preload/chrome-page.ts).
+const CHROME_PAGE_PRELOAD = join(__dirname, '../preload/chrome-page.js')
+
+// Identifiant du navigateur (user agent) exactement comme celui de Chrome,
+// au format réduit qu'il envoie depuis 2023 : seule la version majeure est
+// donnée (Chrome/142.0.0.0), et le système est toujours décrit de la même
+// façon (Windows 10 64 bits, même sous Windows 11). Celui d'Electron
+// annonce « Electron/x » et « Plume/x », et la version complète de Chromium.
+// La version majeure est celle du Chromium d'Electron : elle reste cohérente
+// avec les Client Hints (en-têtes Sec-CH-UA et navigator.userAgentData),
+// que Chromium calcule lui-même pour la marque « Chromium ».
+function chromeUserAgent(): string {
+  const [major = '0'] = process.versions.chrome.split('.')
+  const system =
+    process.platform === 'win32'
+      ? 'Windows NT 10.0; Win64; x64'
+      : process.platform === 'darwin'
+        ? 'Macintosh; Intel Mac OS X 10_15_7'
+        : 'X11; Linux x86_64'
+  return `Mozilla/5.0 (${system}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`
+}
+
+// Prépare une session de pages :
+// - elle s'annonce comme Chrome, et ses pages de connexion Google trouvent
+//   l'objet window.chrome de Chrome (src/preload/chrome-page.ts) : sans lui,
+//   Google refuse la connexion ;
+// - une demande d'autorisation attend la réponse de l'utilisateur si aucun
+//   choix n'est mémorisé ; une vérification ne répond oui que pour ce qui est
+//   autorisé. Sans ces deux fonctions, Electron accorderait tout ;
+// - le bloqueur de publicités filtre les requêtes de ses pages.
+function preparePageSession(webSession: Electron.Session): void {
+  webSession.setUserAgent(chromeUserAgent())
+  webSession.registerPreloadScript({ type: 'frame', filePath: CHROME_PAGE_PRELOAD })
   webSession.setPermissionRequestHandler(handlePermissionRequest)
   webSession.setPermissionCheckHandler(checkPermission)
   watchAdblock(webSession)
@@ -39,15 +68,12 @@ function watchPermissions(webSession: Electron.Session): void {
 
 // À appeler une seule fois au démarrage, avant de créer la première fenêtre.
 export function setupWebSession(): void {
-  // Certains sites (connexion Google…) refusent les navigateurs qui s'annoncent
-  // comme « Electron » : on retire ces mentions de l'identifiant du navigateur.
-  // Il vaut pour toutes les sessions, privées comprises.
-  app.userAgentFallback = app.userAgentFallback
-    .split(' ')
-    .filter((part) => !part.startsWith('Electron/') && !part.startsWith(`${app.getName()}/`))
-    .join(' ')
+  // Identifiant par défaut de toute session, même créée plus tard (les
+  // interfaces de Plume, par exemple) ; chaque session de pages le reçoit
+  // aussi elle-même (preparePageSession).
+  app.userAgentFallback = chromeUserAgent()
 
-  watchPermissions(session.defaultSession)
+  preparePageSession(session.defaultSession)
   watchDownloads(session.defaultSession, false)
   sessionProfiles.set(session.defaultSession, '')
   watchExtensions(session.defaultSession, '')
@@ -67,8 +93,8 @@ export async function prepareExtensionSessions(): Promise<void> {
 // pour le profil commun (null), sinon celle du profil. Le préfixe
 // « persist: » l'enregistre sur le disque, dans son propre dossier : les
 // cookies, le cache et le stockage des sites d'un profil ne sont vus que par
-// les espaces de ce profil. Autorisations et téléchargements sont suivis
-// comme dans la session par défaut.
+// les espaces de ce profil. Identifiant du navigateur, autorisations et
+// téléchargements sont suivis comme dans la session par défaut.
 export function profileSession(profile: string | null): Electron.Session {
   return profile === null ? session.defaultSession : sessionForKey(profileKey(profile))
 }
@@ -79,7 +105,7 @@ function sessionForKey(key: string): Electron.Session {
   let webSession = profileSessions.get(key)
   if (!webSession) {
     webSession = session.fromPartition(`persist:${key}`)
-    watchPermissions(webSession)
+    preparePageSession(webSession)
     watchDownloads(webSession, false)
     profileSessions.set(key, webSession)
     sessionProfiles.set(webSession, key)
@@ -107,7 +133,7 @@ export function profileVaultKey(profile: string | null): string {
 // privée repart de zéro.
 export function createPrivateSession(): Electron.Session {
   const privateSession = session.fromPartition(`private-${String(nextPrivateSessionId++)}`)
-  watchPermissions(privateSession)
+  preparePageSession(privateSession)
   watchDownloads(privateSession, true)
   return privateSession
 }
