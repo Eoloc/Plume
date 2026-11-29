@@ -11,8 +11,9 @@ export default defineConfig({
       }
     }
   },
-  // Deux preloads : celui des interfaces de Plume, et celui des pages web
-  // (gestionnaire de mots de passe). Sandboxés, ils ne peuvent charger aucun
+  // Trois preloads : celui des interfaces de Plume, celui des pages web
+  // (gestionnaire de mots de passe) et celui des pages de connexion Google
+  // (objet window.chrome). Sandboxés, ils ne peuvent charger aucun
   // autre fichier : chacun est compilé d'un seul tenant, sans partie commune.
   preload: {
     build: {
@@ -20,7 +21,8 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/preload/index.ts'),
-          web: resolve(__dirname, 'src/preload/web.ts')
+          web: resolve(__dirname, 'src/preload/web.ts'),
+          'chrome-page': resolve(__dirname, 'src/preload/chrome-page.ts')
         }
       }
     }
