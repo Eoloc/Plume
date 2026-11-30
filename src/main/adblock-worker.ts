@@ -8,7 +8,7 @@
 import { parentPort, workerData } from 'node:worker_threads'
 import { FiltersEngine, parseFilters } from '@ghostery/adblocker'
 import type { AdblockCategory, BlockingLevel, FilterListId } from '../shared/adblock'
-import { ENGINE_CONFIG, type WorkerInput, type WorkerOutput } from './adblock-engine'
+import { ENGINE_CONFIG, ENGINE_ENV, type WorkerInput, type WorkerOutput } from './adblock-engine'
 
 const input = workerData as WorkerInput
 
@@ -44,6 +44,11 @@ function buildEngine(level: BlockingLevel): Uint8Array | null {
     preprocessors: lists.flatMap((list) => list.preprocessors),
     config: ENGINE_CONFIG
   })
+  // Écarte les règles des blocs « !#if » qui ne concernent pas Plume ; le
+  // résultat est enregistré avec le moteur. Le moteur attend un Env, simple
+  // Map qu'il n'exporte pas : une Map ordinaire fait le même travail.
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
+  engine.updateEnv(new Map(ENGINE_ENV))
   if (input.resources !== null) engine.updateResources(input.resources, input.resourcesChecksum)
   return engine.serialize()
 }
