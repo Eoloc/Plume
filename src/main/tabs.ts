@@ -458,10 +458,16 @@ export class TabManager {
     // Les pages web n'ont aucun accès à Node ni au preload de l'interface.
     // Hors navigation privée, elles reçoivent leur propre script, isolé, celui
     // du gestionnaire de mots de passe (src/preload/web.ts).
+    // nodeIntegrationInSubFrames charge aussi les scripts des pages dans leurs
+    // iframes : le bloqueur y exécute les scriptlets dès le début du document
+    // (src/preload/adblock-page.ts). Malgré son nom, il ne donne pas Node aux
+    // iframes : la sandbox l'interdit. Chaque script vérifie lui-même s'il
+    // doit agir dans une iframe (celui des mots de passe s'y refuse).
     const view = new WebContentsView({
       webPreferences: {
         contextIsolation: true,
         nodeIntegration: false,
+        nodeIntegrationInSubFrames: true,
         sandbox: true,
         session: group.webSession,
         ...(this.isPrivate ? {} : { preload: join(__dirname, '../preload/web.js') })

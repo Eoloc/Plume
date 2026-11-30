@@ -11,10 +11,11 @@ export default defineConfig({
       }
     }
   },
-  // Trois preloads : celui des interfaces de Plume, celui des pages web
-  // (gestionnaire de mots de passe) et celui des pages de connexion Google
-  // (objet window.chrome). Sandboxés, ils ne peuvent charger aucun
-  // autre fichier : chacun est compilé d'un seul tenant, sans partie commune.
+  // Quatre preloads : celui des interfaces de Plume, celui des pages web
+  // (gestionnaire de mots de passe), celui des pages de connexion Google
+  // (objet window.chrome) et celui du bloqueur de publicités (scriptlets).
+  // Sandboxés, ils ne peuvent charger aucun autre fichier : chacun est
+  // compilé d'un seul tenant, sans partie commune.
   preload: {
     build: {
       isolatedEntries: true,
@@ -22,7 +23,8 @@ export default defineConfig({
         input: {
           index: resolve(__dirname, 'src/preload/index.ts'),
           web: resolve(__dirname, 'src/preload/web.ts'),
-          'chrome-page': resolve(__dirname, 'src/preload/chrome-page.ts')
+          'chrome-page': resolve(__dirname, 'src/preload/chrome-page.ts'),
+          'adblock-page': resolve(__dirname, 'src/preload/adblock-page.ts')
         }
       }
     }
