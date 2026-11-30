@@ -16,8 +16,21 @@ export const ENGINE_CONFIG: Partial<Config> = {
   enableMutationObserver: true,
   // Une requête de type inconnu (« other ») est devinée d'après son adresse
   // (.js : un script…), pour que les règles limitées à un type s'appliquent.
-  guessRequestTypeFromUrl: true
+  guessRequestTypeFromUrl: true,
+  // Blocs « !#if env_firefox … !#endif » des listes : seules les règles
+  // prévues pour l'environnement de Plume (ENGINE_ENV) sont retenues.
+  loadPreprocessors: true
 }
+
+// Environnement décrit aux listes (blocs « !#if ») : Plume est un Chromium,
+// et suit les listes de uBlock Origin. Il ne sait pas filtrer le HTML des
+// réponses (cap_html_filtering) : les listes donnent alors pour YouTube des
+// scriptlets à la place. Ce qui n'est pas cité vaut faux.
+export const ENGINE_ENV: ReadonlyMap<string, boolean> = new Map([
+  ['env_chromium', true],
+  ['ext_ublock', true],
+  ['cap_user_stylesheet', true]
+])
 
 // Ce que le main envoie au thread.
 export interface WorkerInput {
