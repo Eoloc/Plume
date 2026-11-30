@@ -11,8 +11,12 @@
 //   par un script neutre) et compté pour la page ;
 // - un script ajouté aux pages (fourni par Ghostery) demande les règles
 //   cosmétiques de la page : le main y injecte une feuille de style qui
-//   masque les emplacements vides, et les petits scripts des listes (bandeaux
-//   de cookies…).
+//   masque les emplacements vides ;
+// - un autre script (src/preload/adblock-page.ts) reçoit, au tout début de
+//   chaque document (onglet et iframes), les petits scripts des listes
+//   (scriptlets : publicités de YouTube, bandeaux de cookies…), et les
+//   exécute avant ceux de la page. Ce qu'ils retirent compte parmi les
+//   publicités bloquées.
 //
 // Une extension de blocage (uBlock Origin Lite…, src/main/extensions.ts)
 // active dans un profil le remplace : le bloqueur intégré se retire alors des
@@ -27,9 +31,11 @@
 //     "sites": { "exemple.fr": "off" } }
 // Comme les autres réglages, ils valent pour toutes les fenêtres, privées comprises.
 
+import { join } from 'node:path'
 import { BrowserWindow, ipcMain, webContents as allWebContents } from 'electron'
 import { Request, type FiltersEngine, type NetworkFilter } from '@ghostery/adblocker'
 import {
+  ADBLOCK_PAGE_CHANNELS,
   adblockSiteOf,
   BLOCKING_LEVELS,
   defaultLevelLists,
@@ -74,6 +80,9 @@ const REPEAT_DELAY_MS = 250
 
 // Adresses retenues par page, au plus : au-delà, les éléments ne sont plus comptés.
 const MAX_COUNTED_URLS = 10_000
+// Interventions des scriptlets comptées par page, au plus : la page peut en
+// signaler elle-même (elle voit le canal qu'ils utilisent).
+const MAX_COUNTED_SCRIPTLETS = 100
 
 // Délai entre deux mises à jour du compteur dans la barre : une page en
 // bloque parfois des dizaines par seconde pendant son chargement.
@@ -90,8 +99,13 @@ let loaded: LoadedEngines | null = null
 // Éléments bloqués sur chaque page, par identifiant de page (webContents.id),
 // et leurs adresses : une page qui redemande sans fin une adresse bloquée
 // (certains scripts de publicité le font des milliers de fois par seconde)
-// ne la voit comptée qu'une fois.
-const pageCounts = new Map<number, { counts: BlockedCounts; urls: Set<string> }>()
+// ne la voit comptée qu'une fois. scriptlets : interventions des scriptlets.
+interface PageBlocked {
+  counts: BlockedCounts
+  urls: Set<string>
+  scriptlets: number
+}
+const pageCounts = new Map<number, PageBlocked>()
 const watchedPages = new Set<number>()
 // Sessions de pages où une extension de blocage remplace le bloqueur
 // intégré, avec le nom de l'extension.
@@ -237,35 +251,52 @@ function scheduleCounter(page: Electron.WebContents): void {
   }, COUNTER_DELAY_MS)
 }
 
-// Compte un élément bloqué, dans la catégorie de la liste qui l'a bloqué. Le
-// compteur repart de zéro à chaque nouvelle page.
+// Ce qui a été bloqué sur une page. Le compteur repart de zéro à chaque
+// nouvelle page.
+function blockedOn(page: Electron.WebContents): PageBlocked {
+  let blocked = pageCounts.get(page.id)
+  if (!blocked) {
+    blocked = { counts: { ...NO_BLOCKED }, urls: new Set(), scriptlets: 0 }
+    pageCounts.set(page.id, blocked)
+  }
+  if (!watchedPages.has(page.id)) {
+    const { id } = page
+    watchedPages.add(id)
+    page.on('did-navigate', () => {
+      if (pageCounts.delete(id)) scheduleCounter(page)
+    })
+    page.once('destroyed', () => {
+      pageCounts.delete(id)
+      watchedPages.delete(id)
+      changedPages.delete(page)
+    })
+  }
+  return blocked
+}
+
+// Compte un élément bloqué, dans la catégorie de la liste qui l'a bloqué.
 function countBlocked(
   page: Electron.WebContents,
   url: string,
   filter: NetworkFilter | undefined
 ): void {
-  let blocked = pageCounts.get(page.id)
-  if (!blocked) {
-    blocked = { counts: { ...NO_BLOCKED }, urls: new Set() }
-    pageCounts.set(page.id, blocked)
-  }
+  const blocked = blockedOn(page)
   if (blocked.urls.has(url) || blocked.urls.size >= MAX_COUNTED_URLS) return
   blocked.urls.add(url)
   const category = filter ? (loaded?.categories.get(filter.getId() >>> 0) ?? 'ads') : 'ads'
   blocked.counts[category] += 1
   scheduleCounter(page)
+}
 
-  if (watchedPages.has(page.id)) return
-  const { id } = page
-  watchedPages.add(id)
-  page.on('did-navigate', () => {
-    if (pageCounts.delete(id)) scheduleCounter(page)
-  })
-  page.once('destroyed', () => {
-    pageCounts.delete(id)
-    watchedPages.delete(id)
-    changedPages.delete(page)
-  })
+// Compte parmi les publicités une intervention des scriptlets : le script
+// des pages la signale une fois par adresse (une vidéo YouTube dont les
+// publicités ont été retirées).
+function countScriptlet(page: Electron.WebContents): void {
+  const blocked = blockedOn(page)
+  if (blocked.scriptlets >= MAX_COUNTED_SCRIPTLETS) return
+  blocked.scriptlets += 1
+  blocked.counts.ads += 1
+  scheduleCounter(page)
 }
 
 // Chaque requête d'une page passe ici avant de partir. La page elle-même
@@ -333,6 +364,8 @@ function onHeadersReceived(
 // Script de Ghostery ajouté aux pages (règles cosmétiques). Il n'expose rien
 // à la page : il tourne isolé, comme le script des mots de passe.
 const COSMETIC_PRELOAD = require.resolve('@ghostery/adblocker-electron-preload')
+// Script des scriptlets (src/preload/adblock-page.ts), isolé lui aussi.
+const SCRIPTLETS_PRELOAD = join(__dirname, '../preload/adblock-page.js')
 
 function filterRequests(webSession: Electron.Session): void {
   webSession.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, onBeforeRequest)
@@ -346,6 +379,7 @@ function filterRequests(webSession: Electron.Session): void {
 // session (src/main/web-session.ts).
 export function watchAdblock(webSession: Electron.Session): void {
   webSession.registerPreloadScript({ type: 'frame', filePath: COSMETIC_PRELOAD })
+  webSession.registerPreloadScript({ type: 'frame', filePath: SCRIPTLETS_PRELOAD })
   filterRequests(webSession)
 }
 
@@ -406,9 +440,9 @@ function pageOfEvent(event: Electron.IpcMainInvokeEvent): Electron.WebContents |
 }
 
 // Règles cosmétiques de la page : une feuille de style qui masque les
-// emplacements vides, et les scripts des listes (fermer un bandeau de
-// cookies…). L'adresse envoyée par le script est ignorée : seule compte
-// celle de la page, connue du main.
+// emplacements vides. Les scripts des listes arrivent par un autre chemin
+// (scriptletsFor), plus tôt. L'adresse envoyée par le script est ignorée :
+// seule compte celle de la page, connue du main.
 function injectCosmeticFilters(event: Electron.IpcMainInvokeEvent, features: unknown): void {
   const page = pageOfEvent(event)
   const url = page?.getURL() ?? ''
@@ -420,7 +454,7 @@ function injectCosmeticFilters(event: Electron.IpcMainInvokeEvent, features: unk
   // des éléments apparus dans la page.
   const isFirstRun = features === undefined
   if (!isFirstRun && !update) return
-  const { active, styles, scripts } = engine.getCosmeticsFilters({
+  const { active, styles } = engine.getCosmeticsFilters({
     url,
     hostname,
     domain,
@@ -428,18 +462,60 @@ function injectCosmeticFilters(event: Electron.IpcMainInvokeEvent, features: unk
     hrefs: update?.hrefs,
     ids: update?.ids,
     getBaseRules: isFirstRun,
-    getInjectionRules: isFirstRun,
+    getInjectionRules: false,
+    // Règles « étendues » (:has-text(), :upward()…) : le moteur les décrit,
+    // mais les appliquer demanderait de les évaluer dans la page à chaque
+    // changement du DOM. Les sélecteurs que Chromium comprend (:has()) sont,
+    // eux, dans la feuille de style.
     getExtendedRules: false,
     getRulesFromHostname: isFirstRun,
     getRulesFromDOM: !isFirstRun,
     callerContext: { frameId: event.frameId, processId: event.processId }
   })
-  if (!active) return
-  const report = (error: unknown): void => {
+  if (!active || styles.length === 0) return
+  page.insertCSS(styles, { cssOrigin: 'user' }).catch((error: unknown) => {
     console.error('Plume : règle cosmétique non appliquée', error)
+  })
+}
+
+// Domaines des cadres qui contiennent un document (le plus proche d'abord) :
+// certaines règles ne valent que dans une iframe d'un site donné.
+function ancestorsOf(frame: Electron.WebFrameMain): { hostname: string; domain: string }[] {
+  const ancestors: { hostname: string; domain: string }[] = []
+  for (let parent = frame.parent; parent; parent = parent.parent) {
+    const { hostname, domain } = Request.fromRawDetails({ url: parent.url, type: 'subFrame' })
+    if (hostname !== '') ancestors.push({ hostname, domain })
   }
-  if (styles.length > 0) page.insertCSS(styles, { cssOrigin: 'user' }).catch(report)
-  for (const script of scripts) page.executeJavaScript(script, true).catch(report)
+  return ancestors
+}
+
+// Scriptlets d'un document qui commence (onglet ou iframe), demandés par le
+// script des pages au tout début du document. Le niveau du bloqueur est
+// celui de l'onglet, comme pour les requêtes ; les règles, celles du
+// document (une vidéo YouTube intégrée reçoit celles de YouTube). Son
+// adresse est celle que connaît Chromium, pas celle que dirait le script.
+function scriptletsFor(event: Electron.IpcMainEvent): string[] {
+  const page = event.sender
+  const frame = event.senderFrame
+  if (!frame || isInterface(page)) return []
+  const url = frame.url
+  if (!url.startsWith('https:') && !url.startsWith('http:')) return []
+  const isMainFrame = frame === page.mainFrame
+  const engine = engineFor(page, isMainFrame ? url : page.getURL())
+  if (!engine) return []
+  const { hostname, domain } = Request.fromRawDetails({ url, type: 'mainFrame' })
+  const { active, scripts } = engine.getCosmeticsFilters({
+    url,
+    hostname,
+    domain,
+    ancestors: isMainFrame ? undefined : ancestorsOf(frame),
+    getBaseRules: false,
+    getInjectionRules: true,
+    getExtendedRules: false,
+    getRulesFromHostname: true,
+    getRulesFromDOM: false
+  })
+  return active ? scripts : []
 }
 
 // À appeler une seule fois au démarrage, après les réglages et avant les
@@ -458,6 +534,21 @@ export function setupAdblock(): void {
     const page = pageOfEvent(event)
     const engine = page ? engineFor(page) : null
     return engine?.config.enableMutationObserver ?? false
+  })
+  // Message synchrone : le document attend la réponse, qu'il faut donc
+  // toujours donner, même en cas d'erreur.
+  ipcMain.on(ADBLOCK_PAGE_CHANNELS.scriptlets, (event) => {
+    let scripts: string[] = []
+    try {
+      scripts = scriptletsFor(event)
+    } catch (error) {
+      console.error('Plume : scriptlets non préparés', error)
+    }
+    event.returnValue = scripts
+  })
+  ipcMain.on(ADBLOCK_PAGE_CHANNELS.scriptletApplied, (event) => {
+    const page = event.sender
+    if (!isInterface(page) && engineFor(page)) countScriptlet(page)
   })
   startAdblockLists(
     () => lists,

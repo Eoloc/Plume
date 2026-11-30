@@ -4,6 +4,17 @@
 // Le niveau global se règle dans les paramètres (Confidentialité) et par la
 // palette ; chaque site peut avoir son propre niveau.
 
+// Messages entre le script du bloqueur dans les pages (src/preload/adblock-page.ts)
+// et le main (src/main/adblock.ts), distincts de ceux des interfaces de Plume.
+export const ADBLOCK_PAGE_CHANNELS = {
+  // Synchrone, au tout début de chaque document : scripts des listes à
+  // exécuter dans la page (string[], vide si rien n'y est bloqué).
+  scriptlets: 'adblock-page:scriptlets',
+  // Un de ces scripts vient de retirer quelque chose de la page (données
+  // d'une publicité YouTube…) : le compteur l'ajoute aux publicités.
+  scriptletApplied: 'adblock-page:scriptlet-applied'
+} as const
+
 // « off » : bloqueur désactivé ; « standard » : publicités et traqueurs
 // connus, sans casser les sites courants ; « strict » : ajoute les nuisances
 // (bandeaux de cookies, pop-ups, widgets sociaux) et d'autres traqueurs.

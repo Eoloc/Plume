@@ -6,7 +6,9 @@
 // Ensuite, tout est gardé dans le dossier de données de Plume
 // (%APPDATA%\Plume\adblock sous Windows) : les listes elles-mêmes, et les
 // moteurs déjà préparés, rechargés en quelques millisecondes au démarrage,
-// même sans réseau. Les listes sont mises à jour une fois par jour.
+// même sans réseau. Les listes sont mises à jour une fois par jour, et
+// « uBlock – Quick fixes », qui suit au plus près les changements de YouTube,
+// toutes les six heures.
 //
 // Préparer un moteur (lire toutes les règles) prend près d'une seconde : un
 // thread à part s'en charge (src/main/adblock-worker.ts), sans figer l'interface.
@@ -26,50 +28,64 @@ import {
 import type { WorkerInput, WorkerOutput } from './adblock-engine'
 import createWorker from './adblock-worker?nodeWorker'
 
-// Copies des listes tenues par Ghostery, au format qu'attend son moteur.
-const GHOSTERY =
-  'https://raw.githubusercontent.com/ghostery/adblocker/master/packages/adblocker/assets'
-const UBLOCK = `${GHOSTERY}/ublock-origin`
+// Listes tenues par Ghostery sur son CDN : celles de uBlock Origin (uAssets)
+// et d'EasyList, reprises plusieurs fois par jour et mises au format
+// qu'attend son moteur (arguments des scriptlets encodés). Chaque liste y a
+// un fichier metadata.json, dont la dernière révision donne le fichier à jour.
+// La copie du dépôt GitHub de Ghostery, utilisée avant PLU-40, n'était plus
+// mise à jour : il lui manquait un tiers des correctifs YouTube récents.
+const GHOSTERY_CDN = 'https://cdn.ghostery.com/adblocker/resources'
 
-// Adresses de chaque liste ; une liste en plusieurs fichiers est réunie.
-const LIST_URLS: Readonly<Record<FilterListId, readonly string[]>> = {
-  easylist: [`${GHOSTERY}/easylist/easylist.txt`],
-  'liste-fr': ['https://easylist-downloads.adblockplus.org/liste_fr.txt'],
+// Fichier d'une liste : sur le CDN de Ghostery (par son nom) ou à une adresse.
+type ListSource = { cdn: string } | { url: string }
+
+const cdn = (name: string): ListSource => ({ cdn: name })
+
+// Fichiers de chaque liste ; une liste en plusieurs fichiers est réunie.
+const LIST_SOURCES: Readonly<Record<FilterListId, readonly ListSource[]>> = {
+  easylist: [cdn('easylist')],
+  'liste-fr': [{ url: 'https://easylist-downloads.adblockplus.org/liste_fr.txt' }],
   'ublock-filters': [
-    `${UBLOCK}/filters.txt`,
-    `${UBLOCK}/filters-2020.txt`,
-    `${UBLOCK}/filters-2021.txt`,
-    `${UBLOCK}/filters-2022.txt`,
-    `${UBLOCK}/filters-2023.txt`,
-    `${UBLOCK}/filters-2024.txt`,
-    `${UBLOCK}/filters-2025.txt`,
-    `${UBLOCK}/filters-2026.txt`
+    cdn('ublock-filters'),
+    cdn('ublock-filters-2020'),
+    cdn('ublock-filters-2021'),
+    cdn('ublock-filters-2022'),
+    cdn('ublock-filters-2023'),
+    cdn('ublock-filters-2024'),
+    cdn('ublock-filters-2025'),
+    cdn('ublock-filters-2026')
   ],
-  'ublock-unbreak': [`${UBLOCK}/unbreak.txt`],
-  'ublock-quick-fixes': [`${UBLOCK}/quick-fixes.txt`],
-  easyprivacy: [`${GHOSTERY}/easylist/easyprivacy.txt`],
-  'ublock-privacy': [`${UBLOCK}/privacy.txt`],
-  'peter-lowe': [`${GHOSTERY}/peter-lowe/serverlist.txt`],
-  'easylist-cookie': [`${GHOSTERY}/easylist/easylist-cookie.txt`],
-  'ublock-cookies': [`${UBLOCK}/annoyances-cookies.txt`],
-  'ublock-annoyances': [`${UBLOCK}/annoyances-others.txt`],
-  'fanboy-social': ['https://easylist.to/easylist/fanboy-social.txt']
+  'ublock-unbreak': [cdn('ublock-unbreak')],
+  'ublock-quick-fixes': [cdn('ublock-quick-fixes')],
+  easyprivacy: [cdn('easyprivacy')],
+  'ublock-privacy': [cdn('ublock-privacy')],
+  'peter-lowe': [cdn('plowe-0')],
+  'easylist-cookie': [cdn('easylist-cookie')],
+  'ublock-cookies': [cdn('ublock-annoyances-cookies')],
+  'ublock-annoyances': [cdn('ublock-annoyances-others')],
+  'fanboy-social': [{ url: 'https://easylist.to/easylist/fanboy-social.txt' }]
 }
 
 // Scripts et fichiers de remplacement de uBlock Origin, utilisés par certaines
 // règles (neutraliser un script de mesure d'audience sans casser la page…).
-const RESOURCES_URL = `${UBLOCK}/resources.json`
+const RESOURCES_SOURCE = cdn('ublock-resources-json')
 const RESOURCES_FILE = 'resources.json'
 
 // Mise à jour des listes : une fois par jour, vérifié toutes les heures
-// (Plume peut rester ouvert plusieurs jours).
+// (Plume peut rester ouvert plusieurs jours). Les listes fréquentes le sont
+// toutes les six heures : YouTube change souvent, et ses correctifs arrivent
+// d'abord dans « Quick fixes ».
 const UPDATE_INTERVAL_MS = 24 * 60 * 60 * 1000
+const FREQUENT_UPDATE_INTERVAL_MS = 6 * 60 * 60 * 1000
+const FREQUENT_LISTS: readonly FilterListId[] = ['ublock-quick-fixes']
 const CHECK_INTERVAL_MS = 60 * 60 * 1000
 // Au-delà, un téléchargement est abandonné (il sera retenté à la prochaine vérification).
 const DOWNLOAD_TIMEOUT_MS = 60_000
 
-// Version du format de cache.json, enregistrée dans le fichier lui-même.
-const CACHE_VERSION = 1
+// Version du format de cache.json, enregistrée dans le fichier lui-même. La
+// version 2 (PLU-40) change la source des listes et les réglages du moteur :
+// tout est téléchargé et préparé de nouveau.
+const CACHE_VERSION = 2
 
 // Moteurs prêts à l'emploi.
 export interface LoadedEngines {
@@ -79,14 +95,18 @@ export interface LoadedEngines {
   categories: Map<number, AdblockCategory>
 }
 
-// Ce que décrit cache.json : la dernière mise à jour réussie, et les listes
-// avec lesquelles les moteurs enregistrés ont été préparés.
+// Ce que décrit cache.json : la dernière mise à jour réussie (de toutes les
+// listes, et des listes fréquentes), et les listes avec lesquelles les
+// moteurs enregistrés ont été préparés.
 interface CacheInfo {
   updatedAt: number | null
+  frequentUpdatedAt: number | null
   builtWith: Record<BlockingLevel, FilterListId[]> | null
 }
 
-let cacheInfo: CacheInfo = { updatedAt: null, builtWith: null }
+const NO_CACHE: Readonly<CacheInfo> = { updatedAt: null, frequentUpdatedAt: null, builtWith: null }
+
+let cacheInfo: CacheInfo = { ...NO_CACHE }
 let isUpdating = false
 let hasFailed = false
 // Listes de chaque niveau, fournies par le bloqueur (startAdblockLists).
@@ -143,17 +163,20 @@ async function loadCacheInfo(): Promise<CacheInfo> {
   } catch {
     // Fichier abîmé : on repart de zéro.
   }
-  if (typeof data !== 'object' || data === null) return { updatedAt: null, builtWith: null }
-  const { version, engineVersion, updatedAt, builtWith } = data as Record<string, unknown>
+  if (typeof data !== 'object' || data === null) return { ...NO_CACHE }
+  const { version, engineVersion, updatedAt, frequentUpdatedAt, builtWith } = data as Record<
+    string,
+    unknown
+  >
+  if (version !== CACHE_VERSION) return { ...NO_CACHE }
   const built = builtWith as Record<string, unknown> | null | undefined
+  const dateOf = (value: unknown): number | null =>
+    typeof value === 'number' && Number.isFinite(value) ? value : null
   return {
-    updatedAt:
-      version === CACHE_VERSION && typeof updatedAt === 'number' && Number.isFinite(updatedAt)
-        ? updatedAt
-        : null,
+    updatedAt: dateOf(updatedAt),
+    frequentUpdatedAt: dateOf(frequentUpdatedAt),
     // Moteurs préparés par une autre version du moteur : à refaire.
     builtWith:
-      version === CACHE_VERSION &&
       engineVersion === ENGINE_VERSION &&
       isListArray(built?.['standard']) &&
       isListArray(built['strict'])
@@ -290,10 +313,27 @@ async function download(url: string): Promise<string> {
   return response.text()
 }
 
+// Dernière révision d'une liste du CDN de Ghostery (empreinte de son contenu).
+async function cdnRevision(name: string): Promise<string> {
+  const metadata: unknown = JSON.parse(await download(`${GHOSTERY_CDN}/${name}/metadata.json`))
+  const revisions = (metadata as { revisions?: unknown } | null)?.revisions
+  const revision: unknown = Array.isArray(revisions) ? revisions.at(-1) : undefined
+  if (typeof revision !== 'string' || !/^[0-9a-f]+$/.test(revision)) {
+    throw new Error(`${name} : révision introuvable sur le CDN de Ghostery`)
+  }
+  return revision
+}
+
+async function downloadSource(source: ListSource): Promise<string> {
+  if ('url' in source) return download(source.url)
+  const revision = await cdnRevision(source.cdn)
+  return download(`${GHOSTERY_CDN}/${source.cdn}/${revision}/list.txt`)
+}
+
 // Télécharge une liste (tous ses fichiers) et l'enregistre. Vrai si elle a
 // changé. En cas d'échec, la liste enregistrée reste en place.
 async function downloadList(id: FilterListId): Promise<boolean> {
-  const parts = await Promise.all(LIST_URLS[id].map(download))
+  const parts = await Promise.all(LIST_SOURCES[id].map(downloadSource))
   const text = parts.join('\n')
   if ((await readText(listPath(`${id}.txt`))) === text) return false
   await writeAtomic(listPath(`${id}.txt`), text)
@@ -301,7 +341,7 @@ async function downloadList(id: FilterListId): Promise<boolean> {
 }
 
 async function downloadResources(): Promise<boolean> {
-  const text = await download(RESOURCES_URL)
+  const text = await downloadSource(RESOURCES_SOURCE)
   if ((await readText(listPath(RESOURCES_FILE))) === text) return false
   await writeAtomic(listPath(RESOURCES_FILE), text)
   return true
@@ -312,15 +352,25 @@ function setUpdating(value: boolean): void {
   onStatus()
 }
 
-// Télécharge les listes utilisées (missingOnly : seulement celles qu'on n'a
-// pas encore), puis prépare de nouveau les moteurs si l'une d'elles a changé.
-async function updateLists(missingOnly: boolean): Promise<void> {
+// Listes à télécharger : « missing », seulement celles qu'on n'a pas encore ;
+// « frequent », les listes fréquentes ; « all », toutes.
+type UpdateScope = 'missing' | 'frequent' | 'all'
+
+// Télécharge les listes utilisées de cette portée, puis prépare de nouveau
+// les moteurs si l'une d'elles a changé.
+async function updateLists(scope: UpdateScope): Promise<void> {
   const used = usedLists()
   const missing = await Promise.all(
     used.map(async (id) => (await readText(listPath(`${id}.txt`))) === null)
   )
-  const targets = missingOnly ? used.filter((_id, index) => missing[index]) : used
-  const needsResources = !missingOnly || (await readText(listPath(RESOURCES_FILE))) === null
+  const targets =
+    scope === 'all'
+      ? used
+      : scope === 'frequent'
+        ? used.filter((id) => FREQUENT_LISTS.includes(id))
+        : used.filter((_id, index) => missing[index])
+  const needsResources =
+    scope === 'all' || (scope === 'missing' && (await readText(listPath(RESOURCES_FILE))) === null)
   if (targets.length === 0 && !needsResources) return
 
   setUpdating(true)
@@ -336,8 +386,10 @@ async function updateLists(missingOnly: boolean): Promise<void> {
         console.error('Plume : impossible de télécharger une liste de filtres', result.reason)
       }
     }
-    if (!missingOnly && !hasFailed) {
-      cacheInfo.updatedAt = Date.now()
+    if (scope !== 'missing' && !hasFailed) {
+      const now = Date.now()
+      if (scope === 'all') cacheInfo.updatedAt = now
+      cacheInfo.frequentUpdatedAt = now
       await saveCacheInfo()
     }
     const changed = results.some((result) => result.status === 'fulfilled' && result.value)
@@ -357,12 +409,20 @@ function enqueue(task: () => Promise<void>): Promise<void> {
   return queue
 }
 
-function isUpdateDue(): boolean {
-  return cacheInfo.updatedAt === null || Date.now() - cacheInfo.updatedAt >= UPDATE_INTERVAL_MS
+function isOlderThan(date: number | null, interval: number): boolean {
+  return date === null || Date.now() - date >= interval
+}
+
+// Mise à jour à faire maintenant : toutes les listes une fois par jour, les
+// listes fréquentes toutes les six heures, sinon seulement celles qui manquent.
+function dueScope(): UpdateScope {
+  if (isOlderThan(cacheInfo.updatedAt, UPDATE_INTERVAL_MS)) return 'all'
+  if (isOlderThan(cacheInfo.frequentUpdatedAt, FREQUENT_UPDATE_INTERVAL_MS)) return 'frequent'
+  return 'missing'
 }
 
 // Démarre les listes : recharge les moteurs enregistrés (ou les prépare),
-// puis télécharge ce qui manque ou a plus d'un jour. Rien n'est attendu :
+// puis télécharge ce qui manque ou n'est plus à jour. Rien n'est attendu :
 // Plume démarre pendant ce temps, et loaded est appelé dès que des moteurs
 // sont prêts, puis à chaque mise à jour.
 export function startAdblockLists(
@@ -378,10 +438,11 @@ export function startAdblockLists(
     const cached = await loadCachedEngines()
     if (cached) onEngines(cached)
     else await buildEngines()
-    await updateLists(!isUpdateDue())
+    await updateLists(dueScope())
   })
   setInterval(() => {
-    if (isUpdateDue() && !isUpdating) void enqueue(() => updateLists(false))
+    const scope = dueScope()
+    if (scope !== 'missing' && !isUpdating) void enqueue(() => updateLists(scope))
   }, CHECK_INTERVAL_MS).unref()
 }
 
@@ -389,7 +450,7 @@ export function startAdblockLists(
 // puis on prépare de nouveau les moteurs.
 export function rebuildAdblockEngines(): Promise<void> {
   return enqueue(async () => {
-    await updateLists(true)
+    await updateLists('missing')
     if (!cacheInfo.builtWith || !sameLists(cacheInfo.builtWith, levelLists())) {
       setUpdating(true)
       try {
@@ -403,7 +464,7 @@ export function rebuildAdblockEngines(): Promise<void> {
 
 // Mise à jour demandée depuis la palette ou les paramètres.
 export function updateAdblockLists(): Promise<void> {
-  return enqueue(() => updateLists(false))
+  return enqueue(() => updateLists('all'))
 }
 
 export function adblockListsStatus(): {

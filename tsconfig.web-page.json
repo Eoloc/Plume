@@ -1,7 +1,7 @@
 {
-  // Scripts des pages web (src/preload/web.ts, src/preload/chrome-page.ts) :
-  // ils tournent dans la page (DOM) et n'utilisent d'Electron que ipcRenderer
-  // et contextBridge.
+  // Scripts des pages web (src/preload/web.ts, src/preload/chrome-page.ts,
+  // src/preload/adblock-page.ts) : ils tournent dans la page (DOM) et
+  // n'utilisent d'Electron que ipcRenderer, contextBridge et webFrame.
   "compilerOptions": {
     "composite": true,
     "target": "ES2023",
@@ -18,5 +18,10 @@
     "esModuleInterop": true,
     "skipLibCheck": true
   },
-  "include": ["src/preload/web.ts", "src/preload/chrome-page.ts", "src/shared/**/*"]
+  "include": [
+    "src/preload/web.ts",
+    "src/preload/chrome-page.ts",
+    "src/preload/adblock-page.ts",
+    "src/shared/**/*"
+  ]
 }
