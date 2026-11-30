@@ -11,7 +11,7 @@
 // Sécurité : comme tout preload, il s'exécute dans un monde isolé
 // (contextIsolation) et sandboxé. La page partage le DOM avec lui, mais ne
 // voit ni ses variables ni ipcRenderer, et il ne lui expose rien (aucun
-// contextBridge). Il n'est chargé que dans le document principal de la page,
+// contextBridge). Il n'agit que dans le document principal de la page,
 // jamais dans une iframe : aucun formulaire d'un autre site intégré à la page
 // ne peut être rempli. Seuls les gestes réels de l'utilisateur comptent
 // (event.isTrusted) : un script de la page ne peut pas simuler un clic pour se
@@ -231,84 +231,92 @@ function fill(message: FillMessage): void {
   if (password) fillInput(password, message.password)
 }
 
-// Clic : dans un champ de connexion, la liste des comptes s'affiche dessous ;
-// ailleurs, elle disparaît. Un clic sur un bouton d'envoi signale le formulaire.
-window.addEventListener(
-  'click',
-  (event) => {
-    if (!event.isTrusted || !(event.target instanceof Element)) return
-    const form = loginFormFor(event.target)
-    if (form && event.target instanceof HTMLInputElement) {
-      showAccounts(event.target, false)
-      return
-    }
-    if (event.target !== activeField) hideAccounts()
-    const button = event.target.closest(
-      'button, input[type="submit"], input[type="image"], [role="button"]'
-    )
-    const sent = button ? formOfButton(button) : null
-    if (sent) submit(sent)
-  },
-  true
-)
+// Suit les champs de connexion de la page.
+function watchLoginForms(): void {
+  // Clic : dans un champ de connexion, la liste des comptes s'affiche dessous ;
+  // ailleurs, elle disparaît. Un clic sur un bouton d'envoi signale le formulaire.
+  window.addEventListener(
+    'click',
+    (event) => {
+      if (!event.isTrusted || !(event.target instanceof Element)) return
+      const form = loginFormFor(event.target)
+      if (form && event.target instanceof HTMLInputElement) {
+        showAccounts(event.target, false)
+        return
+      }
+      if (event.target !== activeField) hideAccounts()
+      const button = event.target.closest(
+        'button, input[type="submit"], input[type="image"], [role="button"]'
+      )
+      const sent = button ? formOfButton(button) : null
+      if (sent) submit(sent)
+    },
+    true
+  )
 
-window.addEventListener(
-  'keydown',
-  (event) => {
-    if (!event.isTrusted) return
-    const form = loginFormFor(event.target)
-    if (!form || !(event.target instanceof HTMLInputElement)) return
-    if (event.key === 'ArrowDown' && !event.altKey && !event.ctrlKey && !event.shiftKey) {
-      showAccounts(event.target, true)
-    } else if (event.key === 'Escape') {
-      hideAccounts()
-    } else if (event.key === 'Enter') {
-      submit(form)
-    }
-  },
-  true
-)
+  window.addEventListener(
+    'keydown',
+    (event) => {
+      if (!event.isTrusted) return
+      const form = loginFormFor(event.target)
+      if (!form || !(event.target instanceof HTMLInputElement)) return
+      if (event.key === 'ArrowDown' && !event.altKey && !event.ctrlKey && !event.shiftKey) {
+        showAccounts(event.target, true)
+      } else if (event.key === 'Escape') {
+        hideAccounts()
+      } else if (event.key === 'Enter') {
+        submit(form)
+      }
+    },
+    true
+  )
 
-// Saisie dans le champ : la liste s'efface, comme dans Chrome.
-window.addEventListener(
-  'input',
-  (event) => {
-    if (event.isTrusted && event.target === activeField) hideAccounts()
-  },
-  true
-)
+  // Saisie dans le champ : la liste s'efface, comme dans Chrome.
+  window.addEventListener(
+    'input',
+    (event) => {
+      if (event.isTrusted && event.target === activeField) hideAccounts()
+    },
+    true
+  )
 
-window.addEventListener(
-  'submit',
-  (event) => {
-    if (!event.isTrusted || !(event.target instanceof HTMLFormElement)) return
-    const field = [...event.target.querySelectorAll('input')].find(
-      (input) => isVisible(input) && (isPasswordInput(input) || hasAutocomplete(input, 'username'))
-    )
-    const form = field ? loginFormOf(field) : null
-    if (form) submit(form)
-  },
-  true
-)
+  window.addEventListener(
+    'submit',
+    (event) => {
+      if (!event.isTrusted || !(event.target instanceof HTMLFormElement)) return
+      const field = [...event.target.querySelectorAll('input')].find(
+        (input) =>
+          isVisible(input) && (isPasswordInput(input) || hasAutocomplete(input, 'username'))
+      )
+      const form = field ? loginFormOf(field) : null
+      if (form) submit(form)
+    },
+    true
+  )
 
-// Le clavier part sur un autre champ de la page : la liste disparaît. S'il
-// part vers la liste elle-même (une autre vue de Plume), la page n'a plus le
-// focus et la liste reste.
-window.addEventListener(
-  'focusout',
-  (event) => {
-    if (event.target !== activeField) return
-    setTimeout(() => {
-      if (document.hasFocus() && document.activeElement !== activeField) hideAccounts()
-    }, 0)
-  },
-  true
-)
+  // Le clavier part sur un autre champ de la page : la liste disparaît. S'il
+  // part vers la liste elle-même (une autre vue de Plume), la page n'a plus le
+  // focus et la liste reste.
+  window.addEventListener(
+    'focusout',
+    (event) => {
+      if (event.target !== activeField) return
+      setTimeout(() => {
+        if (document.hasFocus() && document.activeElement !== activeField) hideAccounts()
+      }, 0)
+    },
+    true
+  )
 
-// La page défile ou change de taille : le champ bouge, la liste disparaît.
-window.addEventListener('scroll', hideAccounts, { capture: true, passive: true })
-window.addEventListener('resize', hideAccounts, { passive: true })
+  // La page défile ou change de taille : le champ bouge, la liste disparaît.
+  window.addEventListener('scroll', hideAccounts, { capture: true, passive: true })
+  window.addEventListener('resize', hideAccounts, { passive: true })
 
-ipcRenderer.on(WEB_PAGE_CHANNELS.fill, (_event, message: FillMessage) => {
-  fill(message)
-})
+  ipcRenderer.on(WEB_PAGE_CHANNELS.fill, (_event, message: FillMessage) => {
+    fill(message)
+  })
+}
+
+// Iframes comprises, les scripts des pages sont chargés dans chaque document
+// (src/main/tabs.ts) : celui-ci n'agit que dans le document principal.
+if (window === window.top) watchLoginForms()

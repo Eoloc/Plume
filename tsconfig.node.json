@@ -18,5 +18,5 @@
   },
   "include": ["electron.vite.config.ts", "src/main/**/*", "src/preload/**/*", "src/shared/**/*"],
   // Les scripts des pages web tournent dans la page : tsconfig.web-page.json.
-  "exclude": ["src/preload/web.ts", "src/preload/chrome-page.ts"]
+  "exclude": ["src/preload/web.ts", "src/preload/chrome-page.ts", "src/preload/adblock-page.ts"]
 }
