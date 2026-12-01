@@ -10,7 +10,12 @@ import { setupExtensions, watchExtensionsWindow } from './extensions'
 import { setupBookmarks } from './bookmarks'
 import { setupBrowserImport } from './browser-import'
 import { setupDownloads } from './downloads'
-import { registerCommands, watchShortcuts, watchZoomWheel } from './commands'
+import {
+  registerCommands,
+  watchDevToolsShortcuts,
+  watchShortcuts,
+  watchZoomWheel
+} from './commands'
 import { watchContextMenu } from './context-menu'
 import { attachFindBar, registerFindBar } from './find-bar'
 import { interfacePreferences, loadInterfacePage } from './interface-page'
@@ -62,13 +67,14 @@ if (!app.isPackaged) {
 const isFirstInstance = app.requestSingleInstanceLock()
 if (!isFirstInstance) app.quit()
 
-// Hors version installée, F12 ouvre les outils de développement de l'interface
-// qui a le clavier (cadre de la fenêtre, barre, palette, recherche…) dans une fenêtre
-// séparée : la console permet d'essayer l'API window.plume.
-// Ce n'est pas une fonctionnalité de Plume, juste une aide au développement.
+// Hors version installée, Maj+F12 ouvre les outils de développement de
+// l'interface qui a le clavier (cadre de la fenêtre, barre, palette,
+// recherche…) dans une fenêtre séparée : la console permet d'essayer l'API
+// window.plume. Ce n'est pas une fonctionnalité de Plume, juste une aide au
+// développement ; F12 seul ouvre ceux de la page (commande page.inspect).
 function watchDevToolsKey(webContents: Electron.WebContents): void {
   webContents.on('before-input-event', (event, input) => {
-    if (input.type !== 'keyDown' || input.key !== 'F12') return
+    if (input.type !== 'keyDown' || input.key !== 'F12' || !input.shift) return
     event.preventDefault()
     if (webContents.isDevToolsOpened()) webContents.closeDevTools()
     else webContents.openDevTools({ mode: 'detach' })
@@ -111,11 +117,16 @@ function createWindow(isPrivate = false): BrowserWindow {
   registerInterface(window, window.webContents)
   watchWindowState(window)
   // Les raccourcis du registre de commandes marchent dans les interfaces
-  // (cadre, barre, palette) comme dans les pages. Le menu du clic droit et le
-  // zoom à la molette ne concernent que les pages web, pas le cadre de la fenêtre.
-  const tabs = attachTabs(window, (webContents) => {
+  // (cadre, barre, palette) comme dans les pages, et en partie dans les
+  // outils de développement des pages. Le menu du clic droit et le zoom à la
+  // molette ne concernent que les pages web, pas le cadre de la fenêtre.
+  const tabs = attachTabs(window, (webContents, kind) => {
+    if (kind === 'devtools') {
+      watchDevToolsShortcuts(window, webContents)
+      return
+    }
     watchShortcuts(window, webContents)
-    if (webContents !== window.webContents) {
+    if (kind === 'page') {
       watchContextMenu(window, webContents)
       watchZoomWheel(window, webContents)
     }

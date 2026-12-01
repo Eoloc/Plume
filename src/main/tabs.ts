@@ -50,6 +50,11 @@
 // les onglets archivés. Une fenêtre privée n'a pas d'espaces : un seul groupe
 // d'onglets, dans sa session privée.
 //
+// Outils de développement (src/main/devtools.ts) : ceux d'une page
+// appartiennent à son onglet. Ancrés, ils prennent une part de la place de
+// l'onglet (à droite ou en bas de sa page, y compris dans une vue partagée)
+// et ne s'affichent qu'avec lui ; fermer l'onglet les ferme.
+//
 // Extensions (src/main/extensions.ts) : hors navigation privée, chaque page
 // est signalée aux extensions de sa session, ainsi que l'onglet affiché
 // (chrome.tabs). Une extension peut à son tour ouvrir, afficher ou fermer un
@@ -70,9 +75,11 @@ import {
   clampSplitRatio,
   CONTENT_INSET,
   CONTENT_RADIUS,
+  dockDevTools,
   SPLIT_DEFAULT_RATIO,
   SPLIT_MIN_WIDTH,
   type Bounds,
+  type DevToolsLayout,
   type PageLayout
 } from '../shared/layout'
 import { NO_BLOCKED } from '../shared/adblock'
@@ -82,6 +89,14 @@ import { DEFAULT_ZOOM } from '../shared/zoom'
 import { adblockLevelOf, blockedCounts, isAdblockPaused, isAdblockReplaced } from './adblock'
 import { archiveDelayMs, archiveTabs } from './archive'
 import { recordBookmarkFavicon } from './bookmarks'
+import {
+  DevTools,
+  devToolsSize,
+  openWindowDevTools,
+  setDevToolsSize,
+  toggleWindowDevTools,
+  type DevToolsPanel
+} from './devtools'
 import { selectExtensionTab, trackExtensionTab } from './extensions'
 import { recordFavicon, recordTitle, recordVisit } from './history'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
@@ -131,6 +146,8 @@ interface Tab {
   // Dernière fois que l'onglet a été affiché, ou qu'il a cessé de l'être
   // (Date.now()) : de là part le délai d'archivage.
   lastActiveAt: number
+  // Outils de développement de la page, null s'ils sont fermés.
+  devtools: DevTools | null
 }
 
 // Onglet fermé, de quoi le rouvrir tel qu'il était.
@@ -181,9 +198,13 @@ interface CreateTabOptions {
   openerId: TabId | null
 }
 
-// Appelée pour la fenêtre puis pour chaque nouvelle page : de quoi y brancher
-// les raccourcis clavier.
-type WebContentsListener = (webContents: Electron.WebContents) => void
+// Appelée pour l'interface de la fenêtre (frame), pour chaque nouvelle page,
+// puis pour les outils de développement de chaque page à leur ouverture : de
+// quoi y brancher les raccourcis clavier.
+type WebContentsListener = (
+  webContents: Electron.WebContents,
+  kind: 'frame' | 'page' | 'devtools'
+) => void
 
 // Interface posée sur une page (la barre de recherche dans la page) qui peut
 // prendre le clavier à sa place : renvoie l'interface qui doit le recevoir,
@@ -236,7 +257,7 @@ export class TabManager {
         })
 
     // Interface de la fenêtre (barre de titre, onglets…).
-    onWebContents(window.webContents)
+    onWebContents(window.webContents, 'frame')
     // Elle dessine la carte des pages dès son chargement.
     window.webContents.on('did-finish-load', () => {
       this.sendPageLayout()
@@ -254,7 +275,10 @@ export class TabManager {
       if (archiveTimer) clearInterval(archiveTimer)
       stopWatchingSpaces?.()
       for (const group of this.groups) {
-        for (const tab of group.tabs) tab.view.webContents.close()
+        for (const tab of group.tabs) {
+          tab.devtools?.close()
+          tab.view.webContents.close()
+        }
         group.tabs.length = 0
       }
     })
@@ -308,7 +332,7 @@ export class TabManager {
     this.pageBounds = bounds
     const shown = this.shownTabs()
     for (const tab of this.tabs) {
-      if (isFinal || shown.includes(tab)) tab.view.setBounds(this.boundsOf(tab))
+      if (isFinal || shown.includes(tab)) this.placeTab(tab)
     }
     this.notifyLayout()
   }
@@ -337,10 +361,24 @@ export class TabManager {
   // Emplacement des pages affichées, pour la carte que le cadre dessine dessous.
   getPageLayout(): PageLayout {
     const shown = this.shownTabs()
-    if (shown.length < 2) return { pages: [this.pageBounds], activeIndex: null }
+    const devtools = shown.flatMap((tab): DevToolsLayout[] => {
+      const docked = this.dockedLayout(tab)
+      return docked ? [{ bounds: docked.devtools, dock: docked.dock }] : []
+    })
+    const [first] = shown
+    if (shown.length < 2) {
+      return {
+        pages: [first ? this.boundsOf(first) : this.pageBounds],
+        slots: [this.pageBounds],
+        activeIndex: null,
+        devtools
+      }
+    }
     return {
       pages: shown.map((tab) => this.boundsOf(tab)),
-      activeIndex: shown.findIndex((tab) => tab.id === this.activeTabId)
+      slots: shown.map((tab) => this.slotOf(tab)),
+      activeIndex: shown.findIndex((tab) => tab.id === this.activeTabId),
+      devtools
     }
   }
 
@@ -475,7 +513,7 @@ export class TabManager {
     })
     view.setVisible(false)
     const { webContents } = view
-    this.onWebContents(webContents)
+    this.onWebContents(webContents, 'page')
     // Un lien « nouvel onglet » d'une fenêtre surgissante ouvre un onglet,
     // à côté de celui de la page qui l'a fait naître.
     watchPopups(this.window, webContents, (url) => {
@@ -580,6 +618,117 @@ export class TabManager {
     return this.pageBounds
   }
 
+  // Outils de développement de la page affichée (F12) : ouvre ceux de
+  // l'onglet actif, à la place choisie dans les paramètres, ou les ferme.
+  // Ceux d'un aperçu s'ouvrent dans une fenêtre à part.
+  toggleDevTools(): void {
+    if (this.preview) {
+      toggleWindowDevTools(this.preview.page)
+      return
+    }
+    const tab = this.getActiveTab()
+    if (!tab?.hasPage) return
+    const page = tab.view.webContents
+    if (tab.devtools) {
+      tab.devtools.close()
+      this.focusActive()
+    } else if (page.isDevToolsOpened()) {
+      // Outils ouverts par Electron dans une fenêtre, quand la page était un aperçu.
+      page.closeDevTools()
+    } else {
+      this.openDevTools(tab)
+    }
+  }
+
+  // « Inspecter » (clic droit) : ouvre les outils sur l'élément situé à ce
+  // point de la page affichée. L'élément est désigné avant que la page ne
+  // rétrécisse pour faire de la place aux outils.
+  inspectElement(x: number, y: number): void {
+    if (this.preview) {
+      openWindowDevTools(this.preview.page)
+      this.preview.page.inspectElement(x, y)
+      return
+    }
+    const tab = this.getActiveTab()
+    if (!tab?.hasPage) return
+    if (tab.devtools) {
+      tab.view.webContents.inspectElement(x, y)
+      tab.devtools.focus()
+    } else {
+      this.openDevTools(tab, (page) => {
+        page.inspectElement(x, y)
+      })
+    }
+  }
+
+  // Ouvre les outils de la page affichée (s'ils ne le sont pas) sur la
+  // console, ou part à la sélection d'un élément de la page.
+  showDevTools(panel: DevToolsPanel): void {
+    if (this.preview) {
+      openWindowDevTools(this.preview.page, panel)
+      return
+    }
+    const tab = this.getActiveTab()
+    if (!tab?.hasPage) return
+    if (!tab.devtools) this.openDevTools(tab)
+    tab.devtools?.show(panel)
+  }
+
+  // Raccourci des outils de développement pressé dans les outils eux-mêmes
+  // (webContents) : il agit sur leur page, même si son onglet n'est pas
+  // l'onglet actif (outils dans une fenêtre à part).
+  runInDevTools(webContents: Electron.WebContents, action: 'toggle' | DevToolsPanel): void {
+    const tab = this.tabOfDevTools(webContents)
+    if (!tab?.devtools) return
+    if (action !== 'toggle') {
+      tab.devtools.show(action)
+      return
+    }
+    tab.devtools.close()
+    if (tab.id === this.activeTabId) this.focusActive()
+  }
+
+  // Vrai si ce sont les outils d'une page de la fenêtre, ancrés à côté
+  // d'elle ; faux dans une fenêtre à part.
+  isDockedDevTools(webContents: Electron.WebContents): boolean {
+    return this.tabOfDevTools(webContents)?.devtools?.isDocked ?? false
+  }
+
+  // La place des outils a changé dans les paramètres : les outils ouverts
+  // de chaque onglet la prennent tout de suite.
+  applyDevToolsDock(): void {
+    const dock = getSettings().devToolsDock
+    const shown = this.shownTabs()
+    for (const tab of this.allTabs()) {
+      const { devtools } = tab
+      if (!devtools) continue
+      devtools.setDock(dock)
+      if (shown.includes(tab)) {
+        this.placeTab(tab)
+        devtools.view.setVisible(devtools.isDocked)
+      }
+    }
+    this.notifyLayout()
+  }
+
+  // Nouvelle taille des outils ancrés, en tirant l'écart entre la page et
+  // ses outils : ceux de l'onglet actif s'il en a, sinon ceux de l'autre
+  // page de la vue partagée. Elle est retenue pour toutes les pages.
+  resizeDevTools(size: number): void {
+    const shown = this.shownTabs()
+    const tab =
+      shown.find((other) => other.id === this.activeTabId && this.dockedLayout(other)) ??
+      shown.find((other) => this.dockedLayout(other))
+    const docked = tab && this.dockedLayout(tab)
+    if (!tab || !docked) return
+    // La taille retenue reste dans les limites de la place de l'onglet.
+    const { devtools } = dockDevTools(this.slotOf(tab), docked.dock, size)
+    const clamped = docked.dock === 'right' ? devtools.width : devtools.height
+    if (!setDevToolsSize(docked.dock, clamped)) return
+    for (const other of shown) this.placeTab(other)
+    this.notifyLayout()
+  }
+
   // Emplacement dans la fenêtre d'une page affichée (celle de l'onglet actif,
   // ou l'autre page de sa vue partagée), null pour une page qui ne l'est pas.
   getShownPageBounds(webContents: Electron.WebContents): Bounds | null {
@@ -603,6 +752,7 @@ export class TabManager {
       return
     }
     if (remember) this.rememberClosed(group, tab, index - this.pinnedCount(group))
+    tab.devtools?.close()
 
     // Un onglet fermé quitte sa vue partagée : l'autre onglet reprend toute la place.
     const isShown = group === this.current
@@ -677,7 +827,7 @@ export class TabManager {
     const clamped = clampSplitRatio(ratio)
     if (clamped === split.ratio) return
     split.ratio = clamped
-    for (const tab of this.shownTabs()) tab.view.setBounds(this.boundsOf(tab))
+    for (const tab of this.shownTabs()) this.placeTab(tab)
     this.notifyLayout()
     // L'état envoyé aux interfaces ne change pas ; la session, si.
     for (const listener of this.stateListeners) listener()
@@ -910,7 +1060,8 @@ export class TabManager {
       pinnedUrl: null,
       usesCamera: false,
       usesMicrophone: false,
-      lastActiveAt: Date.now()
+      lastActiveAt: Date.now(),
+      devtools: null
     }
     // Un onglet ouvert par un lien se place juste après celui qui l'a ouvert,
     // ou en tête des onglets non épinglés s'il vient d'un onglet épinglé ;
@@ -950,11 +1101,14 @@ export class TabManager {
     for (const tab of [...before, ...shown]) tab.lastActiveAt = now
     for (const tab of shown) {
       this.loadPendingHistory(tab)
-      tab.view.setBounds(this.boundsOf(tab))
+      this.placeTab(tab)
       tab.view.setVisible(tab.hasPage)
+      if (tab.devtools?.isDocked) tab.devtools.view.setVisible(true)
     }
     for (const tab of before) {
-      if (!shown.includes(tab)) tab.view.setVisible(false)
+      if (shown.includes(tab)) continue
+      tab.view.setVisible(false)
+      if (tab.devtools?.isDocked) tab.devtools.view.setVisible(false)
     }
     const active = this.getActiveTab()
     if (active && !this.isPrivate) selectExtensionTab(active.view.webContents)
@@ -987,9 +1141,68 @@ export class TabManager {
     return tab.hasPage && !this.splitOf(tab.id)
   }
 
-  // Emplacement de la page d'un onglet : toute la place, ou sa part de la vue
-  // partagée. L'écart entre les deux pages est celui du cadre autour d'elles.
+  // Emplacement de la page d'un onglet : sa place, moins celle de ses outils
+  // de développement s'ils sont ancrés à côté d'elle.
   private boundsOf(tab: Tab): Bounds {
+    return this.dockedLayout(tab)?.page ?? this.slotOf(tab)
+  }
+
+  // Partage de la place d'un onglet entre sa page et ses outils de
+  // développement ancrés ; null si ses outils sont fermés ou dans une fenêtre.
+  private dockedLayout(
+    tab: Tab
+  ): { page: Bounds; devtools: Bounds; dock: DevToolsLayout['dock'] } | null {
+    const dock = tab.devtools?.dock
+    if (dock === undefined || dock === 'window') return null
+    return { ...dockDevTools(this.slotOf(tab), dock, devToolsSize(dock)), dock }
+  }
+
+  // Place la page d'un onglet et, s'ils sont ancrés, ses outils de développement.
+  private placeTab(tab: Tab): void {
+    const docked = this.dockedLayout(tab)
+    tab.view.setBounds(docked?.page ?? this.slotOf(tab))
+    if (docked) tab.devtools?.view.setBounds(docked.devtools)
+  }
+
+  // Ouvre les outils de développement d'un onglet, à la place choisie dans
+  // les paramètres. beforeLayout agit sur la page avant qu'elle ne rétrécisse
+  // pour leur faire de la place.
+  private openDevTools(tab: Tab, beforeLayout?: (page: Electron.WebContents) => void): void {
+    const page = tab.view.webContents
+    const devtools = new DevTools(page, this.window, getSettings().devToolsDock, () => {
+      if (tab.devtools !== devtools) return
+      tab.devtools = null
+      // La page reprend toute la place de son onglet.
+      this.updateTabLayout(tab)
+    })
+    tab.devtools = devtools
+    this.onWebContents(devtools.webContents, 'devtools')
+    // Un clic dans les outils de l'autre page d'une vue partagée fait de son
+    // onglet l'onglet actif, comme un clic dans la page.
+    devtools.webContents.on('before-mouse-event', (_event, mouse) => {
+      if (mouse.type !== 'mouseDown' || tab.id === this.activeTabId) return
+      if (this.shownTabs().includes(tab)) this.select(tab.id, false)
+    })
+    beforeLayout?.(page)
+    this.updateTabLayout(tab)
+  }
+
+  // Les outils d'un onglet s'ouvrent ou se ferment : s'il est affiché, sa
+  // page et ses outils sont replacés, et le cadre redessine leurs cartes.
+  private updateTabLayout(tab: Tab): void {
+    if (this.window.isDestroyed() || !this.shownTabs().includes(tab)) return
+    this.placeTab(tab)
+    if (tab.devtools?.isDocked) tab.devtools.view.setVisible(true)
+    this.notifyLayout()
+  }
+
+  private tabOfDevTools(webContents: Electron.WebContents): Tab | undefined {
+    return this.allTabs().find((tab) => tab.devtools?.webContents === webContents)
+  }
+
+  // Place d'un onglet : toute la place des pages, ou sa part de la vue
+  // partagée. L'écart entre les deux pages est celui du cadre autour d'elles.
+  private slotOf(tab: Tab): Bounds {
     const split = this.splitOf(tab.id)
     if (!split) return this.pageBounds
     const { x, y, width, height } = this.pageBounds
@@ -1204,7 +1417,10 @@ export class TabManager {
         return history ? [{ history, favicon: tab.favicon }] : []
       })
     )
-    for (const tab of group.tabs) this.destroyPage(tab.view)
+    for (const tab of group.tabs) {
+      tab.devtools?.close()
+      this.destroyPage(tab.view)
+    }
     this.groups.splice(this.groups.indexOf(group), 1)
   }
 
@@ -1216,6 +1432,8 @@ export class TabManager {
     group.webSession = profileSession(profile)
     const isShown = group === this.current
     for (const tab of group.tabs) {
+      // Les outils de développement de l'ancienne page se ferment avec elle.
+      tab.devtools?.close()
       const history = getHistory(tab)
       const old = tab.view
       tab.view = this.createPage(group)

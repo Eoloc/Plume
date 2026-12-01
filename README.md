@@ -28,6 +28,11 @@ npm run dev
 
 Une fenêtre Plume s'ouvre ; les modifications de l'interface sont rechargées automatiquement.
 
+Outils de développement : **F12** (ou Ctrl+Maj+I) ouvre ceux de la page, ancrés à droite ; leur
+place se règle dans Paramètres > Avancé ou depuis la palette (« Outils de développement à droite /
+en bas / dans une fenêtre »). En développement, **Maj+F12** ouvre ceux de l'interface de Plume qui
+a le clavier (barre, palette, paramètres…), dans une fenêtre à part.
+
 ## Installer Plume
 
 ```powershell

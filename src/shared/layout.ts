@@ -57,6 +57,54 @@ export function clampSplitRatio(ratio: number): number {
   return Math.min(SPLIT_MAX_RATIO, Math.max(SPLIT_MIN_RATIO, ratio))
 }
 
+// Outils de développement d'une page (F12) : ancrés à droite ou en bas de la
+// page de leur onglet, séparés d'elle par l'écart du cadre (CONTENT_INSET)
+// qu'on tire pour changer leur taille, ou dans une fenêtre à part. En vue
+// partagée, ils prennent sur la part de leur onglet.
+export type DevToolsDock = 'right' | 'bottom' | 'window'
+
+export const DEVTOOLS_DOCKS: readonly DevToolsDock[] = ['right', 'bottom', 'window']
+
+export const DEFAULT_DEVTOOLS_DOCK: DevToolsDock = 'right'
+
+export function isDevToolsDock(value: unknown): value is DevToolsDock {
+  return DEVTOOLS_DOCKS.includes(value as DevToolsDock)
+}
+
+// Taille des outils ancrés, en pixels : largeur à droite, hauteur en bas.
+// Les outils gardent au moins DEVTOOLS_MIN_SIZE pixels et la page au moins
+// DEVTOOLS_PAGE_MIN_SIZE, si la place le permet.
+export const DEVTOOLS_DEFAULT_WIDTH = 480
+export const DEVTOOLS_DEFAULT_HEIGHT = 320
+export const DEVTOOLS_MIN_SIZE = 200
+export const DEVTOOLS_PAGE_MIN_SIZE = 200
+// Limite d'une taille enregistrée (un écran très large), avant toute fenêtre.
+export const DEVTOOLS_MAX_SIZE = 4000
+
+// Partage la place d'un onglet (slot) entre sa page et ses outils ancrés,
+// qui prennent `size` pixels à droite ou en bas, dans les limites ci-dessus.
+export function dockDevTools(
+  slot: Bounds,
+  dock: Exclude<DevToolsDock, 'window'>,
+  size: number
+): { page: Bounds; devtools: Bounds } {
+  const { x, y, width, height } = slot
+  const available = Math.max(0, (dock === 'right' ? width : height) - CONTENT_INSET)
+  const min = Math.min(DEVTOOLS_MIN_SIZE, available / 2)
+  const max = Math.max(min, available - Math.min(DEVTOOLS_PAGE_MIN_SIZE, available / 2))
+  const tools = Math.round(Math.min(max, Math.max(min, size)))
+  const page = available - tools
+  return dock === 'right'
+    ? {
+        page: { x, y, width: page, height },
+        devtools: { x: x + page + CONTENT_INSET, y, width: tools, height }
+      }
+    : {
+        page: { x, y, width, height: page },
+        devtools: { x, y: y + page + CONTENT_INSET, width, height: tools }
+      }
+}
+
 // Place ajoutée à la barre quand elle flotte au-dessus de la page, pour que
 // son ombre (--shadow-bar-floating) ne soit pas coupée.
 export const BAR_SHADOW_SIZE = 24
@@ -144,9 +192,20 @@ export interface Bounds {
 export interface PageLayout {
   // Une seule page, ou deux côte à côte en vue partagée, de gauche à droite.
   pages: Bounds[]
+  // Place de chacune de ces pages avec ses outils de développement ancrés
+  // (la même que la page sans eux) : c'est elle que partage la vue partagée.
+  slots: Bounds[]
   // Vue partagée : position dans pages de celle de l'onglet actif, qui a le
   // clavier ; null pour une seule page.
   activeIndex: number | null
+  // Outils de développement ancrés à côté d'une page affichée (au plus un
+  // par page), avec le bord où ils se trouvent.
+  devtools: DevToolsLayout[]
+}
+
+export interface DevToolsLayout {
+  bounds: Bounds
+  dock: Exclude<DevToolsDock, 'window'>
 }
 
 // Popup d'une extension (src/main/extensions.ts) : elle s'ouvre au coin de la

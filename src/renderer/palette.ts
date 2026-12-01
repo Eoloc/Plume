@@ -64,6 +64,7 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   archivedTabs: 'Onglets archivés',
   archiveDelay: 'Archiver les onglets inactifs après…',
   adblockLevel: 'Niveau du bloqueur de publicités',
+  devToolsDock: 'Position des outils de développement',
   spaces: "Aller à l'espace…",
   spaceName: "Nom de l'espace",
   spaceProfile: 'Profil : choisir ou saisir un nouveau nom',
