@@ -17,6 +17,9 @@ export interface ImportSource {
   // Nombre de favoris qui ne sont pas encore dans Plume (les mêmes adresses
   // ne sont pas importées deux fois).
   newBookmarkCount: number
+  // Nombre de favoris de la grille de Plume que ce profil range dans ses
+  // dossiers : la commande « Ranger les favoris importés » les y range aussi.
+  gridBookmarkCount: number
   // Vrai si le profil a un historique.
   hasHistory: boolean
 }

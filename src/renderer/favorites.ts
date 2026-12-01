@@ -1,5 +1,7 @@
 // Favoris de la barre, comme dans Arc : une grille d'icônes en haut de la
-// barre latérale, une rangée d'icônes dans la barre horizontale. Un clic ouvre
+// barre latérale, une rangée d'icônes dans la barre horizontale. Elle ne
+// montre que les favoris qu'on y met soi-même ; les dossiers (favoris
+// importés, rangés) sont dans le panneau Favoris (src/renderer/bookmarks.ts). Un clic ouvre
 // le favori (son onglet s'il est déjà ouvert), le clic du milieu l'ouvre dans
 // un nouvel onglet, le clic droit affiche son menu (renommer, changer
 // l'adresse, retirer). On réordonne les favoris en les glissant, et un onglet
@@ -11,7 +13,12 @@
 // seulement (technique FLIP, comme dans tab-bar.ts).
 
 import { formatAddress } from '../shared/address'
-import { bookmarkName, type Bookmark, type BookmarkId } from '../shared/bookmarks'
+import {
+  bookmarkName,
+  type Bookmark,
+  type BookmarkId,
+  type BookmarksState
+} from '../shared/bookmarks'
 import type { TabId, TabsState } from '../shared/ipc'
 import { pinnedZoneStart } from './tab-bar'
 import { listAxis, type TabDropTarget } from './tab-drag'
@@ -240,7 +247,7 @@ export function setupFavorites(bar: HTMLElement): Favorites {
     current.item.classList.remove('is-dragging')
     // Déposé à une autre place, le favori y reste jusqu'à la nouvelle liste du main.
     if (isDropped && current.to !== current.from) {
-      commands.run('bookmark.move', { id: current.id, index: current.to })
+      commands.run('bookmark.move', { id: current.id, parent: 'grid', index: current.to })
     } else {
       for (const item of current.items) item.style.transform = ''
     }
@@ -375,8 +382,12 @@ export function setupFavorites(bar: HTMLElement): Favorites {
   tabs.onStateChange(onTabsChange)
   void tabs.getState().then(onTabsChange)
 
-  bookmarks.onStateChange(render)
-  void bookmarks.getState().then(render)
+  // Les dossiers ne s'affichent que dans le panneau Favoris.
+  const onBookmarksChange = (bookmarksState: BookmarksState): void => {
+    render(bookmarksState.grid)
+  }
+  bookmarks.onStateChange(onBookmarksChange)
+  void bookmarks.getState().then(onBookmarksChange)
 
   return { dropTarget }
 }

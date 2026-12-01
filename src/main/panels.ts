@@ -1,6 +1,6 @@
 // Panneaux de l'interface côté main : la page des paramètres (settings.html),
-// la page historique (history.html), celle des téléchargements
-// (downloads.html), le petit panneau du bloqueur de publicités
+// la page historique (history.html), celle des favoris (bookmarks.html),
+// celle des téléchargements (downloads.html), le petit panneau du bloqueur de publicités
 // (adblock.html) et le menu des extensions (extensions.html), accrochés au
 // coin de la page. Ce sont des pages de l'interface de
 // Plume, pas des sites : comme la palette, chacune s'affiche dans sa propre
@@ -10,7 +10,7 @@
 //
 // Les vues sont créées dès l'ouverture de la fenêtre puis simplement affichées
 // ou masquées. Comme pour la palette, le main ouvre un panneau (Ctrl+,,
-// Ctrl+H, Ctrl+J) et c'est lui qui se ferme (Échap, clic à côté) puis le prévient,
+// Ctrl+H, Ctrl+Maj+O, Ctrl+J) et c'est lui qui se ferme (Échap, clic à côté) puis le prévient,
 // une fois effacé. Un seul panneau est ouvert à la fois.
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
@@ -20,11 +20,13 @@ import { registerInterface, windowFromEvent } from './ipc-guard'
 import { getPrivateSession } from './private-window'
 import { getTabManager } from './tabs'
 
-export type PanelName = 'settings' | 'history' | 'downloads' | 'adblock' | 'extensions'
+export type PanelName =
+  'settings' | 'history' | 'bookmarks' | 'downloads' | 'adblock' | 'extensions'
 
 const PANEL_PAGES: Readonly<Record<PanelName, InterfacePage>> = {
   settings: 'settings.html',
   history: 'history.html',
+  bookmarks: 'bookmarks.html',
   downloads: 'downloads.html',
   adblock: 'adblock.html',
   extensions: 'extensions.html'
@@ -148,6 +150,7 @@ export class Panels {
     this.panels = {
       settings: new Panel(window, PANEL_PAGES.settings),
       history: new Panel(window, PANEL_PAGES.history),
+      bookmarks: new Panel(window, PANEL_PAGES.bookmarks),
       downloads: new Panel(window, PANEL_PAGES.downloads),
       adblock: new Panel(window, PANEL_PAGES.adblock),
       extensions: new Panel(window, PANEL_PAGES.extensions)
@@ -158,7 +161,7 @@ export class Panels {
     return Object.values(this.panels).map((panel) => panel.webContents)
   }
 
-  // Ctrl+,, Ctrl+H ou Ctrl+J : ouvre le panneau, ou le ferme s'il est ouvert.
+  // Ctrl+,, Ctrl+H, Ctrl+Maj+O ou Ctrl+J : ouvre le panneau, ou le ferme s'il est ouvert.
   toggle(name: PanelName): void {
     const panel = this.panels[name]
     if (panel.isShown) panel.requestClose()

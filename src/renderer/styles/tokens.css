@@ -287,6 +287,14 @@
   --history-width: 680px;
   --history-height: 640px;
 
+  /* Panneau Favoris : arborescence, décalage par niveau de dossier. */
+  --bookmarks-width: 680px;
+  --bookmarks-height: 640px;
+  --bookmarks-indent: 20px;
+  --bookmarks-chevron-size: 16px;
+  --bookmarks-rename-width: 320px;
+  --bookmarks-dragging-opacity: 0.4;
+
   /* Téléchargements : page (Ctrl+J), lignes de la liste, barres de progression. */
   --downloads-width: 700px;
   --downloads-height: 560px;
