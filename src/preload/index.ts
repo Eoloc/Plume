@@ -1,8 +1,8 @@
 // Preload : seul pont entre le renderer (le cadre de la fenêtre, la barre, la
 // palette, la recherche dans la page, les demandes d'autorisation, la liste
 // des comptes sous un champ de connexion, le voile de l'aperçu d'un lien et
-// les panneaux : paramètres, historique, téléchargements, bloqueur de
-// publicités, menu des extensions) et le main. Il s'exécute isolé (contextIsolation) et
+// les panneaux : paramètres, historique, favoris, téléchargements, bloqueur
+// de publicités, menu des extensions) et le main. Il s'exécute isolé (contextIsolation) et
 // sandboxé, et n'expose via contextBridge que le strict nécessaire : jamais
 // ipcRenderer lui-même. Il n'est chargé que dans ces interfaces : les pages
 // web n'y ont jamais accès (elles ont leur propre script, src/preload/web.ts,
@@ -26,7 +26,7 @@ import {
 import type { AboutState } from '../shared/about'
 import type { AdblockState } from '../shared/adblock'
 import type { ArchivedTab } from '../shared/archive'
-import type { Bookmark } from '../shared/bookmarks'
+import type { BookmarksState } from '../shared/bookmarks'
 import type { ImportSource } from '../shared/browser-import'
 import type { Download } from '../shared/downloads'
 import type { ExtensionsState } from '../shared/extensions'
@@ -46,7 +46,7 @@ interface MainEvents {
   [IPC_CHANNELS.settingsStateChanged]: Settings
   [IPC_CHANNELS.panelRequest]: PanelRequest
   [IPC_CHANNELS.archiveStateChanged]: ArchivedTab[]
-  [IPC_CHANNELS.bookmarksStateChanged]: Bookmark[]
+  [IPC_CHANNELS.bookmarksStateChanged]: BookmarksState
   [IPC_CHANNELS.downloadsStateChanged]: Download[]
   [IPC_CHANNELS.findRequest]: FindRequest
   [IPC_CHANNELS.permissionsStateChanged]: SitePermissions[]
@@ -137,7 +137,7 @@ const api: PlumeApi = {
     onStateChange: (listener) => subscribe(IPC_CHANNELS.archiveStateChanged, listener)
   },
   bookmarks: {
-    getState: () => ipcRenderer.invoke(IPC_CHANNELS.bookmarksGetState) as Promise<Bookmark[]>,
+    getState: () => ipcRenderer.invoke(IPC_CHANNELS.bookmarksGetState) as Promise<BookmarksState>,
     onStateChange: (listener) => subscribe(IPC_CHANNELS.bookmarksStateChanged, listener)
   },
   downloads: {

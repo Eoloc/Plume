@@ -18,7 +18,11 @@ import {
   type AdblockLevel
 } from '../shared/adblock'
 import type { ArchivedTabId } from '../shared/archive'
-import { MAX_BOOKMARK_TITLE_LENGTH, type BookmarkId } from '../shared/bookmarks'
+import {
+  MAX_BOOKMARK_TITLE_LENGTH,
+  type BookmarkId,
+  type BookmarkParent
+} from '../shared/bookmarks'
 import { isImportContent, MAX_IMPORT_SOURCE_ID_LENGTH } from '../shared/browser-import'
 import { COMMANDS, isCommandId, type CommandArgs, type CommandId } from '../shared/commands'
 import type { DownloadId } from '../shared/downloads'
@@ -54,14 +58,21 @@ import { takeArchivedTab } from './archive'
 import { getBar, type Bar } from './bar'
 import {
   addBookmark,
+  confirmClearGrid,
+  createBookmarkFolder,
+  deleteBookmarkFolder,
   findBookmark,
+  findPinnedBookmark,
   getBookmark,
+  getBookmarkFolder,
   moveBookmark,
   openBookmark,
+  openBookmarkFolder,
   removeBookmark,
+  togglePinnedBookmark,
   updateBookmark
 } from './bookmarks'
-import { importFromBrowser } from './browser-import'
+import { importFromBrowser, tidyImportedBookmarks } from './browser-import'
 import {
   checkDownloadFiles,
   chooseDownloadFolder,
@@ -273,10 +284,24 @@ function isBookmarkAdd(arg: unknown): arg is CommandArgs['bookmark.add'] {
   return isTabId(tabId) && isIndex(index)
 }
 
+// La grille, la racine des favoris (null) ou un dossier ; le main vérifie
+// ensuite que le dossier existe.
+function isBookmarkParent(arg: unknown): arg is BookmarkParent {
+  return arg === 'grid' || arg === null || isBookmarkId(arg)
+}
+
+function isFolderParent(arg: unknown): arg is BookmarkId | null {
+  return arg === null || isBookmarkId(arg)
+}
+
 function isBookmarkMove(arg: unknown): arg is CommandArgs['bookmark.move'] {
   if (typeof arg !== 'object' || arg === null) return false
-  const { id, index } = arg as Record<string, unknown>
-  return isBookmarkId(id) && isIndex(index)
+  const { id, parent, index } = arg as Record<string, unknown>
+  return isBookmarkId(id) && isBookmarkParent(parent) && isIndex(index)
+}
+
+function isImportSourceId(arg: unknown): arg is string {
+  return typeof arg === 'string' && arg.length <= MAX_IMPORT_SOURCE_ID_LENGTH
 }
 
 // Un nouveau nom, ou une nouvelle adresse qui doit être une page web.
@@ -296,11 +321,7 @@ function isBookmarkUpdate(arg: unknown): arg is CommandArgs['bookmark.update'] {
 function isImportRun(arg: unknown): arg is CommandArgs['import.run'] {
   if (typeof arg !== 'object' || arg === null) return false
   const { sourceId, content } = arg as Record<string, unknown>
-  return (
-    typeof sourceId === 'string' &&
-    sourceId.length <= MAX_IMPORT_SOURCE_ID_LENGTH &&
-    isImportContent(content)
-  )
+  return isImportSourceId(sourceId) && isImportContent(content)
 }
 
 // Favori visé par une commande : celui donné, sinon celui de la page affichée.
@@ -919,21 +940,23 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       updateSettings({ recordHistory: !getSettings().recordHistory })
     }
   },
-  // Les favoris sont communs à toutes les fenêtres.
+  // Les favoris sont communs à toutes les fenêtres. Ctrl+D ne touche qu'à la
+  // grille : une page déjà rangée dans un dossier y reste.
   'bookmark.toggle': {
     isValidArg: isNothing,
     run: ({ tabs }) => {
       const page = tabs.getTabState()
       if (!page) return
-      const existing = findBookmark(page.url)
+      const existing = findPinnedBookmark(page.url)
       if (existing) removeBookmark(existing.id)
       else addBookmark(page)
     }
   },
   'bookmark.list': {
     isValidArg: isNothing,
-    run: ({ palette }) => {
-      palette.toggle('bookmarks')
+    run: ({ palette, panels }) => {
+      palette.requestClose()
+      panels.toggle('bookmarks')
     }
   },
   'bookmark.open': {
@@ -951,8 +974,14 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   },
   'bookmark.move': {
     isValidArg: isBookmarkMove,
-    run: (_context, { id, index }) => {
-      moveBookmark(id, index)
+    run: (_context, { id, parent, index }) => {
+      moveBookmark(id, parent, index)
+    }
+  },
+  'bookmark.togglePin': {
+    isValidArg: isBookmarkId,
+    run: (_context, id) => {
+      togglePinnedBookmark(id)
     }
   },
   'bookmark.remove': {
@@ -985,25 +1014,103 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   },
   // Menu natif de Windows : il s'affiche par-dessus les pages, là où un menu
   // dessiné dans la barre serait coupé par les bords de sa vue (barre
-  // horizontale). Chaque entrée lance une commande du registre.
+  // horizontale). Chaque entrée lance une commande du registre. Celui d'un
+  // dossier (panneau Favoris) a ses propres entrées.
   'bookmark.menu': {
     isValidArg: isBookmarkId,
     run: ({ window }, id) => {
-      if (!getBookmark(id)) return
       const entry = (
-        commandId: 'bookmark.rename' | 'bookmark.editUrl' | 'bookmark.remove'
+        commandId:
+          | 'bookmark.rename'
+          | 'bookmark.editUrl'
+          | 'bookmark.togglePin'
+          | 'bookmark.remove'
+          | 'bookmark.openFolder'
+          | 'bookmark.renameFolder'
+          | 'bookmark.deleteFolder'
       ): Electron.MenuItemConstructorOptions => ({
         label: COMMANDS[commandId].label,
         click: () => {
           if (!window.isDestroyed()) runCommand(window, commandId, id)
         }
       })
+      if (getBookmarkFolder(id)) {
+        Menu.buildFromTemplate([
+          entry('bookmark.openFolder'),
+          entry('bookmark.renameFolder'),
+          { type: 'separator' },
+          entry('bookmark.deleteFolder')
+        ]).popup({ window })
+        return
+      }
+      if (!getBookmark(id)) return
       Menu.buildFromTemplate([
         entry('bookmark.rename'),
         entry('bookmark.editUrl'),
+        entry('bookmark.togglePin'),
         { type: 'separator' },
         entry('bookmark.remove')
       ]).popup({ window })
+    }
+  },
+  // Comme pour un nouvel espace, la palette demande tout de suite son nom.
+  'bookmark.newFolder': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      const id = createBookmarkFolder(null)
+      if (id !== null) palette.open('bookmarkTitle', id)
+    }
+  },
+  'bookmark.createFolder': {
+    isValidArg: isFolderParent,
+    run: (_context, parent) => {
+      createBookmarkFolder(parent)
+    }
+  },
+  'bookmark.renameFolder': {
+    isValidArg: isBookmarkId,
+    run: ({ palette }, id) => {
+      if (getBookmarkFolder(id)) palette.open('bookmarkTitle', id)
+    }
+  },
+  'bookmark.deleteFolder': {
+    isValidArg: isBookmarkId,
+    run: ({ window }, id) => {
+      void deleteBookmarkFolder(window, id)
+    }
+  },
+  'bookmark.openFolder': {
+    isValidArg: optional(isBookmarkId),
+    run: ({ window, tabs, palette, panels }, id) => {
+      if (id === undefined) {
+        palette.toggle('bookmarkFolders')
+        return
+      }
+      panels.requestClose()
+      void openBookmarkFolder(window, tabs, id)
+    }
+  },
+  'bookmark.tidyImported': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('tidySources')
+    }
+  },
+  // Le panneau Favoris s'ouvre ensuite, sur les favoris rangés.
+  'bookmark.tidyFrom': {
+    isValidArg: isImportSourceId,
+    run: ({ window }, sourceId) => {
+      void tidyImportedBookmarks(sourceId).then((count) => {
+        if (count > 0 && !window.isDestroyed()) getPanels(window)?.open('bookmarks')
+      })
+    }
+  },
+  'bookmark.clearGrid': {
+    isValidArg: isNothing,
+    run: ({ window }) => {
+      void confirmClearGrid(window).then((isCleared) => {
+        if (isCleared && !window.isDestroyed()) getPanels(window)?.open('bookmarks')
+      })
     }
   },
   'import.browser': {
@@ -1012,14 +1119,17 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       palette.toggle('importSources')
     }
   },
-  // Les favoris importés apparaissent dans la grille au fil de l'import ;
-  // l'historique, lui, ne se voit pas : la page historique s'ouvre une fois
-  // qu'il est importé, avec les pages de l'autre navigateur.
+  // Les favoris importés vont dans un dossier du panneau Favoris, et
+  // l'historique ne se voit pas : une fois l'import fini, le panneau Favoris
+  // s'ouvre sur les favoris importés, ou la page historique sur les pages de
+  // l'autre navigateur.
   'import.run': {
     isValidArg: isImportRun,
     run: ({ window }, { sourceId, content }) => {
-      void importFromBrowser(sourceId, content).then((hasHistory) => {
-        if (hasHistory && !window.isDestroyed()) getPanels(window)?.open('history')
+      void importFromBrowser(sourceId, content).then((result) => {
+        if (window.isDestroyed()) return
+        if (result.bookmarks > 0) getPanels(window)?.open('bookmarks')
+        else if (result.history) getPanels(window)?.open('history')
       })
     }
   },

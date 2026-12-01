@@ -30,7 +30,15 @@ import { DatabaseSync, type SQLOutputValue } from 'node:sqlite'
 import { setImmediate as nextTurn } from 'node:timers/promises'
 import type { BrowserId, ImportContent, ImportSource } from '../shared/browser-import'
 import { IPC_CHANNELS } from '../shared/ipc'
-import { importBookmarks, isNewBookmarkUrl, type ImportedBookmark } from './bookmarks'
+import {
+  importBookmarks,
+  isNewBookmarkUrl,
+  MAX_FOLDER_DEPTH,
+  pinnedUrls,
+  tidyPinnedBookmarks,
+  type ImportedBookmark,
+  type ImportedNode
+} from './bookmarks'
 import { importHistory, type ImportedPage } from './history'
 import { windowFromEvent } from './ipc-guard'
 
@@ -76,8 +84,20 @@ const ARC_MAC_USER_DATA = ['Arc', 'User Data']
 const ARC_MAC_SIDEBAR = ['Arc', 'StorableSidebar.json']
 
 // Dossiers de favoris de Chromium : la barre de favoris, « Autres favoris »
-// et les favoris du téléphone (synchronisés).
-const BOOKMARK_ROOTS = ['bookmark_bar', 'other', 'synced']
+// et les favoris du téléphone (synchronisés), avec le nom de leur dossier
+// dans Plume.
+const BOOKMARK_ROOTS: readonly { key: string; name: string }[] = [
+  { key: 'bookmark_bar', name: 'Barre de favoris' },
+  { key: 'other', name: 'Autres favoris' },
+  { key: 'synced', name: 'Favoris du mobile' }
+]
+
+// Nom d'un dossier sans nom chez l'autre navigateur, et du dossier d'un
+// espace d'Arc sans nom.
+const UNNAMED_FOLDER = 'Dossier'
+const UNNAMED_SPACE = 'Espace'
+// Barre latérale d'Arc dont on n'a pas reconnu les espaces : ses liens, à plat.
+const ARC_SIDEBAR_FOLDER = 'Barre latérale'
 
 // Dates de Chromium : des microsecondes depuis le 1er janvier 1601. Celles de
 // Plume : des millisecondes depuis le 1er janvier 1970. Écart entre les deux
@@ -99,13 +119,19 @@ const HISTORY_BATCH_SIZE = 500
 // sinon la plus grande.
 const FAVICON_SIZE = 32
 
+// Favoris d'un profil, dans l'ordre de l'autre navigateur, sans leur icône :
+// ceux de sa grille (seulement chez Arc) et son arborescence.
+interface SourceBookmarks {
+  grid: ImportedBookmark[]
+  folders: ImportedNode[]
+}
+
 // Profil trouvé, avec ce qu'il faut pour l'importer.
 interface FoundProfile {
   source: ImportSource
   // Dossier du profil.
   dir: string
-  // Favoris du profil, dans l'ordre de l'autre navigateur, sans leur icône.
-  bookmarks: { url: string; title: string }[]
+  bookmarks: SourceBookmarks
 }
 
 // Dossier où les navigateurs rangent leurs profils : %LOCALAPPDATA% sous
@@ -141,41 +167,120 @@ function asString(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }
 
-// Favoris d'un fichier Bookmarks de Chromium : les liens de tous les dossiers,
-// à plat (les favoris de Plume n'ont pas de dossiers), dans l'ordre des dossiers.
-function chromiumBookmarks(data: unknown): { url: string; title: string }[] {
-  const found: { url: string; title: string }[] = []
-  const visit = (node: unknown): void => {
-    const record = asRecord(node)
-    if (!record) return
-    if (record['type'] === 'url') {
-      found.push({ url: asString(record['url']), title: asString(record['name']) })
-    } else if (Array.isArray(record['children'])) {
-      for (const child of record['children']) visit(child)
-    }
-  }
-  const roots = asRecord(asRecord(data)?.['roots'])
-  for (const root of BOOKMARK_ROOTS) visit(roots?.[root])
-  return found
+function asArray(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : []
 }
 
-// Favoris et onglets épinglés de la barre latérale d'Arc, de tous ses espaces.
-// Le fichier liste ses éléments à la suite (identifiant, puis élément) : seuls
-// ceux qui portent un onglet (adresse enregistrée) sont des liens.
-function arcBookmarks(data: unknown): { url: string; title: string }[] {
-  const containers = asRecord(asRecord(data)?.['sidebar'])?.['containers']
-  if (!Array.isArray(containers)) return []
-  return containers.flatMap((container) => {
-    const items = asRecord(container)?.['items']
-    if (!Array.isArray(items)) return []
-    return items.flatMap((item) => {
-      const record = asRecord(item)
-      const tab = asRecord(asRecord(record?.['data'])?.['tab'])
-      const url = asString(tab?.['savedURL'])
-      if (url === '') return []
-      return [{ url, title: asString(record?.['title']) || asString(tab?.['savedTitle']) }]
-    })
+function isFolder(node: ImportedNode): node is Exclude<ImportedNode, ImportedBookmark> {
+  return 'children' in node
+}
+
+// Liens d'une arborescence, à plat, dans l'ordre.
+function flattenLinks(nodes: readonly ImportedNode[]): ImportedBookmark[] {
+  return nodes.flatMap((node) => (isFolder(node) ? flattenLinks(node.children) : [node]))
+}
+
+// Favori ou dossier d'un fichier Bookmarks de Chromium ; null pour un
+// élément inconnu, ou un dossier trop profond.
+function chromiumNode(node: unknown, depth: number): ImportedNode | null {
+  const record = asRecord(node)
+  if (!record) return null
+  if (record['type'] === 'url') {
+    return { url: asString(record['url']), title: asString(record['name']), favicon: null }
+  }
+  if (record['type'] !== 'folder' || depth >= MAX_FOLDER_DEPTH) return null
+  return {
+    name: asString(record['name']) || UNNAMED_FOLDER,
+    children: chromiumNodes(record['children'], depth + 1)
+  }
+}
+
+function chromiumNodes(children: unknown, depth: number): ImportedNode[] {
+  return asArray(children).flatMap((child) => {
+    const node = chromiumNode(child, depth)
+    return node ? [node] : []
   })
+}
+
+// Favoris d'un fichier Bookmarks de Chromium, avec leurs dossiers : un dossier
+// par racine (barre de favoris, autres favoris, favoris du mobile) qui
+// contient quelque chose.
+function chromiumBookmarks(data: unknown): ImportedNode[] {
+  const roots = asRecord(asRecord(data)?.['roots'])
+  return BOOKMARK_ROOTS.flatMap(({ key, name }) => {
+    const children = chromiumNodes(asRecord(roots?.[key])?.['children'], 1)
+    return children.length > 0 ? [{ name, children }] : []
+  })
+}
+
+// Favoris de la barre latérale d'Arc. Le fichier liste ses éléments à la
+// suite (identifiant, puis élément) ; chacun connaît ses enfants
+// (childrenIds). Un élément qui porte un onglet (adresse enregistrée) est un
+// lien, les autres des dossiers. Les favoris de la grille d'Arc (conteneur
+// « topApps ») restent dans la grille ; les onglets épinglés de chaque espace
+// (son conteneur « pinned ») vont dans un dossier du nom de l'espace, avec
+// leurs dossiers. Les onglets non épinglés, éphémères chez Arc, ne sont pas
+// importés.
+function arcBookmarks(data: unknown): SourceBookmarks {
+  const items = new Map<string, Record<string, unknown>>()
+  const spaces: Record<string, unknown>[] = []
+  for (const container of asArray(asRecord(asRecord(data)?.['sidebar'])?.['containers'])) {
+    const record = asRecord(container)
+    for (const item of asArray(record?.['items'])) {
+      const itemRecord = asRecord(item)
+      const id = asString(itemRecord?.['id'])
+      if (itemRecord && id !== '') items.set(id, itemRecord)
+    }
+    for (const space of asArray(record?.['spaces'])) {
+      const spaceRecord = asRecord(space)
+      if (spaceRecord) spaces.push(spaceRecord)
+    }
+  }
+  // Lien porté par un élément ; null pour un dossier ou un conteneur.
+  const linkOf = (item: Record<string, unknown>): ImportedBookmark | null => {
+    const tab = asRecord(asRecord(item['data'])?.['tab'])
+    const url = asString(tab?.['savedURL'])
+    if (url === '') return null
+    return { url, title: asString(item['title']) || asString(tab?.['savedTitle']), favicon: null }
+  }
+  const childNodes = (item: Record<string, unknown>, depth: number): ImportedNode[] =>
+    asArray(item['childrenIds']).flatMap((childId): ImportedNode[] => {
+      const child = items.get(asString(childId))
+      if (!child) return []
+      const link = linkOf(child)
+      if (link) return [link]
+      if (depth >= MAX_FOLDER_DEPTH) return []
+      return [
+        { name: asString(child['title']) || UNNAMED_FOLDER, children: childNodes(child, depth + 1) }
+      ]
+    })
+
+  const grid: ImportedBookmark[] = []
+  for (const item of items.values()) {
+    const type = asRecord(asRecord(asRecord(item['data'])?.['itemContainer'])?.['containerType'])
+    if (type && 'topApps' in type) grid.push(...flattenLinks(childNodes(item, 1)))
+  }
+  const folders: ImportedNode[] = []
+  for (const space of spaces) {
+    // containerIDs : ["pinned", <conteneur épinglé>, "unpinned", <conteneur>].
+    const ids = asArray(space['containerIDs'])
+    const pinned = ids.indexOf('pinned')
+    const container = pinned >= 0 ? items.get(asString(ids[pinned + 1])) : undefined
+    if (!container) continue
+    const children = childNodes(container, 1)
+    if (children.length > 0) {
+      folders.push({ name: asString(space['title']) || UNNAMED_SPACE, children })
+    }
+  }
+  // Organisation non reconnue (autre version d'Arc) : tous les liens, à plat.
+  if (grid.length === 0 && folders.length === 0) {
+    const links = [...items.values()].flatMap((item) => {
+      const link = linkOf(item)
+      return link ? [link] : []
+    })
+    if (links.length > 0) folders.push({ name: ARC_SIDEBAR_FOLDER, children: links })
+  }
+  return { grid, folders }
 }
 
 // Dossiers de profils d'un dossier « User Data », avec leur nom : ceux que
@@ -204,18 +309,27 @@ async function findBrowserProfiles(
   browser: BrowserId,
   browserName: string,
   userData: string,
-  extraBookmarks: { url: string; title: string }[] = []
+  extraBookmarks: SourceBookmarks = { grid: [], folders: [] }
 ): Promise<FoundProfile[]> {
   const found: FoundProfile[] = []
+  const pinned = pinnedUrls()
   for (const [index, { dir, name }] of (await listProfiles(userData)).entries()) {
-    const bookmarks = [
-      ...(index === 0 ? extraBookmarks : []),
-      ...chromiumBookmarks(await readJson(join(dir, 'Bookmarks')))
-    ]
+    const bookmarks: SourceBookmarks = {
+      grid: index === 0 ? extraBookmarks.grid : [],
+      folders: [
+        ...(index === 0 ? extraBookmarks.folders : []),
+        ...chromiumBookmarks(await readJson(join(dir, 'Bookmarks')))
+      ]
+    }
+    const folderUrls = new Set(flattenLinks(bookmarks.folders).map(({ url }) => url))
     const hasHistory = await exists(join(dir, 'History'))
     // Les adresses déjà dans Plume, ou en double, ne comptent pas.
-    const newUrls = new Set(bookmarks.map(({ url }) => url).filter(isNewBookmarkUrl))
-    if (newUrls.size === 0 && !hasHistory) continue
+    const newUrls = new Set(
+      [...bookmarks.grid.map(({ url }) => url), ...folderUrls].filter(isNewBookmarkUrl)
+    )
+    // Favoris de la grille de Plume que ce profil range dans ses dossiers.
+    const gridBookmarkCount = [...pinned].filter((url) => folderUrls.has(url)).length
+    if (newUrls.size === 0 && !hasHistory && gridBookmarkCount === 0) continue
     found.push({
       source: {
         id: `${browser}:${basename(dir)}`,
@@ -223,6 +337,7 @@ async function findBrowserProfiles(
         browserName,
         profileName: name,
         newBookmarkCount: newUrls.size,
+        gridBookmarkCount,
         hasHistory
       },
       dir,
@@ -321,18 +436,30 @@ async function readFavicons(dir: string, urls: readonly string[]): Promise<Map<s
   return favicons
 }
 
-async function importProfileBookmarks(profile: FoundProfile): Promise<void> {
-  const wanted = profile.bookmarks.filter(({ url }) => isNewBookmarkUrl(url))
-  const favicons = await readFavicons(
-    profile.dir,
-    wanted.map(({ url }) => url)
+// Dossier de Plume où vont les favoris d'un profil : « Importés de Brave (Personne 1) ».
+function importFolderName(source: ImportSource): string {
+  return `Importés de ${source.browserName} (${source.profileName})`
+}
+
+// Importe les favoris d'un profil, avec leur icône. Renvoie le nombre de
+// favoris ajoutés.
+async function importProfileBookmarks(profile: FoundProfile): Promise<number> {
+  const { grid, folders } = profile.bookmarks
+  const wanted = [...grid, ...flattenLinks(folders)]
+    .map(({ url }) => url)
+    .filter((url) => isNewBookmarkUrl(url))
+  const favicons = await readFavicons(profile.dir, [...new Set(wanted)])
+  const withFavicon = (nodes: readonly ImportedNode[]): ImportedNode[] =>
+    nodes.map((node) =>
+      isFolder(node)
+        ? { ...node, children: withFavicon(node.children) }
+        : { ...node, favicon: favicons.get(node.url) ?? null }
+    )
+  return importBookmarks(
+    importFolderName(profile.source),
+    grid.map((bookmark) => ({ ...bookmark, favicon: favicons.get(bookmark.url) ?? null })),
+    withFavicon(folders)
   )
-  const imported: ImportedBookmark[] = wanted.map(({ url, title }) => ({
-    url,
-    title,
-    favicon: favicons.get(url) ?? null
-  }))
-  importBookmarks(imported)
 }
 
 function asNumber(value: SQLOutputValue | undefined): number | null {
@@ -392,35 +519,51 @@ async function importProfileHistory(profile: FoundProfile): Promise<void> {
 // Un seul import à la fois : un second lancé pendant le premier est ignoré.
 let isImporting = false
 
+// Ce qu'un import a ajouté : le nombre de favoris, et s'il y a eu de l'historique.
+export interface ImportResult {
+  bookmarks: number
+  history: boolean
+}
+
 // Importe les favoris et/ou l'historique d'un profil trouvé sur le PC.
-// Renvoie vrai si de l'historique a été importé.
 export async function importFromBrowser(
   sourceId: string,
   content: ImportContent
-): Promise<boolean> {
-  if (isImporting) return false
+): Promise<ImportResult> {
+  const result: ImportResult = { bookmarks: 0, history: false }
+  if (isImporting) return result
   isImporting = true
   try {
     const profile = (await findProfiles()).find(({ source }) => source.id === sourceId)
-    if (!profile) return false
+    if (!profile) return result
     if (content !== 'history') {
       try {
-        await importProfileBookmarks(profile)
+        result.bookmarks = await importProfileBookmarks(profile)
       } catch (error) {
         console.error(`Plume : impossible d'importer les favoris de ${sourceId}`, error)
       }
     }
-    if (content === 'bookmarks' || !profile.source.hasHistory) return false
+    if (content === 'bookmarks' || !profile.source.hasHistory) return result
     try {
       await importProfileHistory(profile)
-      return true
+      result.history = true
     } catch (error) {
       console.error(`Plume : impossible d'importer l'historique de ${sourceId}`, error)
-      return false
     }
+    return result
   } finally {
     isImporting = false
   }
+}
+
+// Range les favoris de la grille venus d'un profil (importés quand les
+// favoris n'avaient pas encore de dossiers) : le navigateur est relu, et
+// chaque favori de la grille qu'il range dans un dossier rejoint ce dossier,
+// dans le dossier « Importés de… » du profil. Renvoie le nombre de favoris rangés.
+export async function tidyImportedBookmarks(sourceId: string): Promise<number> {
+  const profile = (await findProfiles()).find(({ source }) => source.id === sourceId)
+  if (!profile) return 0
+  return tidyPinnedBookmarks(importFolderName(profile.source), profile.bookmarks.folders)
 }
 
 // À appeler une seule fois au démarrage.

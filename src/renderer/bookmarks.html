@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Même politique de sécurité que l'historique : seuls les scripts et styles de
+         l'application ; images web permises pour les icônes des sites. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; img-src 'self' data: https: http:"
+    />
+    <title>Favoris</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/base.css" />
+    <link rel="stylesheet" href="./styles/bookmarks.css" />
+  </head>
+  <body>
+    <!-- Page transparente posée sur toute la fenêtre : un voile et le panneau des
+         favoris. Elle reste masquée par le main tant qu'elle est fermée. -->
+    <div class="bookmarks" id="bookmarks">
+      <div class="bookmarks__panel" role="dialog" aria-modal="true" aria-label="Favoris">
+        <div class="bookmarks__search">
+          <span class="bookmarks__search-icon" aria-hidden="true"></span>
+          <input
+            class="bookmarks__input"
+            type="text"
+            role="combobox"
+            placeholder="Rechercher dans les favoris"
+            aria-label="Rechercher dans les favoris"
+            aria-controls="bookmarks-tree"
+            aria-expanded="true"
+            aria-autocomplete="list"
+            autocomplete="off"
+            spellcheck="false"
+            maxlength="2048"
+          />
+          <button class="bookmarks__new-folder" type="button">Nouveau dossier</button>
+        </div>
+        <!-- Grille de la barre et dossiers, remplis par bookmarks.ts. -->
+        <div class="bookmarks__tree" id="bookmarks-tree" role="tree" aria-label="Favoris"></div>
+        <p class="bookmarks__empty" hidden></p>
+        <footer class="bookmarks__footer" aria-hidden="true">
+          <span><kbd>↑</kbd><kbd>↓</kbd> choisir</span>
+          <span><kbd>←</kbd><kbd>→</kbd> replier, déplier</span>
+          <span><kbd>Entrée</kbd> ouvrir</span>
+          <span><kbd>Alt</kbd><kbd>Entrée</kbd> en arrière-plan</span>
+          <span><kbd>F2</kbd> renommer</span>
+          <span><kbd>Maj</kbd><kbd>Suppr</kbd> supprimer</span>
+          <span><kbd>Échap</kbd> fermer</span>
+        </footer>
+      </div>
+    </div>
+    <script type="module" src="./bookmarks.ts"></script>
+  </body>
+</html>

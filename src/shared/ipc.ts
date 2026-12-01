@@ -4,7 +4,7 @@
 import type { AboutState } from './about'
 import type { AdblockLevel, AdblockState, BlockedCounts } from './adblock'
 import type { ArchivedTab } from './archive'
-import type { Bookmark, BookmarkId } from './bookmarks'
+import type { BookmarkId, BookmarksState } from './bookmarks'
 import type { ImportSource } from './browser-import'
 import type { CommandId, CommandRunArgs, PaletteMenu } from './commands'
 import type { Download } from './downloads'
@@ -186,29 +186,32 @@ export interface TabsApi {
 // Contenu de la palette à son ouverture : « search » (Ctrl+K) part d'un champ
 // vide, « address » (Ctrl+L) de l'adresse de la page, sélectionnée ;
 // « newTab » (Ctrl+T) ouvre l'adresse saisie dans un nouvel onglet. Une liste
-// de choix (PaletteMenu) n'affiche que ses commandes. « bookmarks » n'affiche
-// que les favoris ; « bookmarkTitle » et « bookmarkUrl » partent du nom ou de
-// l'adresse d'un favori, à modifier. « splitWith » n'affiche que les onglets
+// de choix (PaletteMenu) n'affiche que ses commandes. « bookmarkTitle » et
+// « bookmarkUrl » partent du nom ou de l'adresse d'un favori (ou du nom d'un
+// dossier), à modifier ; « bookmarkFolders » propose les dossiers de favoris à
+// ouvrir en entier. « splitWith » n'affiche que les onglets
 // qu'on peut afficher à côté de l'onglet actif (vue partagée). « archivedTabs »
 // n'affiche que les onglets archivés. « spaces » n'affiche que les espaces ;
 // « spaceName » part du nom de l'espace affiché, à modifier ; « spaceProfile »
 // propose les profils de l'espace affiché, ou d'en créer un. « importSources »
-// propose les profils des autres navigateurs du PC et ce qu'on peut en importer.
+// propose les profils des autres navigateurs du PC et ce qu'on peut en importer ;
+// « tidySources » ceux dont des favoris sont dans la grille, pour les ranger.
 // « sitePasswords » propose les comptes enregistrés du site affiché.
 // « extensionInstall » attend l'adresse d'une extension du Chrome Web Store.
 export type PaletteMode =
   | 'search'
   | 'address'
   | 'newTab'
-  | 'bookmarks'
   | 'bookmarkTitle'
   | 'bookmarkUrl'
+  | 'bookmarkFolders'
   | 'splitWith'
   | 'archivedTabs'
   | 'spaces'
   | 'spaceName'
   | 'spaceProfile'
   | 'importSources'
+  | 'tidySources'
   | 'sitePasswords'
   | 'extensionInstall'
   | PaletteMenu
@@ -331,12 +334,12 @@ export interface ArchiveApi {
   onStateChange: (listener: (state: ArchivedTab[]) => void) => () => void
 }
 
-// Favoris, exposés par le preload, dans l'ordre de la grille. Pour les
+// Favoris, exposés par le preload : la grille et les dossiers. Pour les
 // modifier, l'interface passe par les commandes (bookmark.toggle, bookmark.move…).
 export interface BookmarksApi {
-  getState: () => Promise<Bookmark[]>
+  getState: () => Promise<BookmarksState>
   // Renvoie une fonction qui annule l'abonnement.
-  onStateChange: (listener: (state: Bookmark[]) => void) => () => void
+  onStateChange: (listener: (state: BookmarksState) => void) => () => void
 }
 
 // Téléchargements, exposés par le preload, du plus récent au plus ancien.
