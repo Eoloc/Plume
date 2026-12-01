@@ -13,7 +13,7 @@ import type { ExtensionId } from './extensions'
 import type { PasswordId, PasswordPromptAnswer } from './passwords'
 import type { HistoryClearPeriod, HistoryEntryId } from './history'
 import type { TabId } from './ipc'
-import type { TabPosition } from './layout'
+import type { DevToolsDock, TabPosition } from './layout'
 import type {
   PermissionAnswer,
   PermissionKind,
@@ -92,6 +92,20 @@ export interface CommandArgs {
   // Ouvre ou ferme les outils de développement de la page ; avec un point de
   // la page (« Inspecter » au clic droit), les ouvre sur l'élément situé là.
   'page.inspect': { x: number; y: number } | undefined
+  // Ouvre les outils de développement de la page sur la console, ou y passe
+  // s'ils sont déjà ouverts.
+  'devtools.console': undefined
+  // Ouvre les outils de développement de la page et part à la sélection
+  // d'un élément de la page (clic sur l'élément à inspecter).
+  'devtools.inspectElement': undefined
+  // Ouvre la palette sur les places des outils de développement.
+  'devtools.dock': undefined
+  'devtools.dockRight': undefined
+  'devtools.dockBottom': undefined
+  'devtools.dockWindow': undefined
+  // Nouvelle taille des outils ancrés, en pixels (en tirant l'écart entre la
+  // page et les outils) ; le main la ramène entre ses limites.
+  'devtools.resize': number
   // Ouvre la barre de recherche dans la page de l'onglet actif, ou y redonne
   // le clavier si elle est déjà ouverte.
   'find.open': undefined
@@ -378,6 +392,7 @@ export type PaletteMenu =
   | 'historyClear'
   | 'archiveDelay'
   | 'adblockLevel'
+  | 'devToolsDock'
 
 // Commande qui fait partie d'une liste de choix, avec la valeur qu'elle choisit :
 // la palette s'en sert pour marquer le choix actuel.
@@ -390,6 +405,7 @@ export type CommandChoice =
   | { menu: 'historyClear'; value: HistoryClearPeriod }
   | { menu: 'archiveDelay'; value: ArchiveDelay }
   | { menu: 'adblockLevel'; value: AdblockLevel }
+  | { menu: 'devToolsDock'; value: DevToolsDock }
 
 export interface CommandInfo {
   // Nom affiché à l'utilisateur (infobulles, palette).
@@ -623,10 +639,52 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['source', 'html', 'développeur', 'page'],
     shortcuts: ['CmdOrCtrl+U']
   },
+  // Outils de développement, comme dans Chrome : F12 et Ctrl+Maj+I les
+  // ouvrent ou les ferment, Ctrl+Maj+J sur la console, Ctrl+Maj+C pour
+  // désigner un élément de la page. Sous macOS, Cmd remplace Ctrl.
   'page.inspect': {
     label: 'Outils de développement',
     keywords: ['inspecter', 'devtools', 'console', 'développeur', 'élément', 'page'],
-    shortcuts: ['CmdOrCtrl+Shift+I']
+    shortcuts: ['F12', 'CmdOrCtrl+Shift+I']
+  },
+  'devtools.console': {
+    label: 'Console JavaScript',
+    keywords: ['outils de développement', 'devtools', 'développeur', 'javascript', 'page'],
+    shortcuts: ['CmdOrCtrl+Shift+J']
+  },
+  'devtools.inspectElement': {
+    label: 'Inspecter un élément de la page',
+    keywords: ['outils de développement', 'devtools', 'sélectionner', 'développeur', 'html'],
+    shortcuts: ['CmdOrCtrl+Shift+C']
+  },
+  'devtools.dock': {
+    label: 'Position des outils de développement',
+    keywords: ['devtools', 'ancrer', 'droite', 'bas', 'fenêtre', 'développeur'],
+    shortcuts: []
+  },
+  'devtools.dockRight': {
+    label: 'Outils de développement à droite',
+    keywords: ['devtools', 'ancrer', 'position', 'côté', 'développeur'],
+    shortcuts: [],
+    choice: { menu: 'devToolsDock', value: 'right' }
+  },
+  'devtools.dockBottom': {
+    label: 'Outils de développement en bas',
+    keywords: ['devtools', 'ancrer', 'position', 'dessous', 'développeur'],
+    shortcuts: [],
+    choice: { menu: 'devToolsDock', value: 'bottom' }
+  },
+  'devtools.dockWindow': {
+    label: 'Outils de développement dans une fenêtre',
+    keywords: ['devtools', 'détacher', 'séparée', 'position', 'développeur'],
+    shortcuts: [],
+    choice: { menu: 'devToolsDock', value: 'window' }
+  },
+  'devtools.resize': {
+    label: 'Redimensionner les outils de développement',
+    keywords: ['largeur', 'hauteur', 'taille', 'séparateur', 'devtools'],
+    shortcuts: [],
+    hiddenInPalette: true
   },
   'find.open': {
     label: 'Rechercher dans la page',

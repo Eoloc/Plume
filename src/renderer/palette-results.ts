@@ -188,9 +188,17 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'navigation.forward': '',
   'navigation.reload': '',
   'navigation.stop': '',
-  // Code source, outils de développement.
+  // Code source, outils de développement : console, pointeur (sélectionner
+  // un élément), places des outils (à droite, en bas, dans une fenêtre).
   'page.viewSource': '',
   'page.inspect': '',
+  'devtools.console': '',
+  'devtools.inspectElement': '',
+  'devtools.dock': '',
+  'devtools.dockRight': '',
+  'devtools.dockBottom': '',
+  'devtools.dockWindow': '',
+  'devtools.resize': '',
   // Recherche dans la page : loupe, flèches, fermer.
   'find.open': '',
   'find.next': '',
@@ -478,6 +486,9 @@ function isAvailable(
     case 'navigation.stop':
       return active?.isLoading ?? false
     case 'find.open':
+    case 'page.inspect':
+    case 'devtools.console':
+    case 'devtools.inspectElement':
       return active !== undefined && active.url !== ''
     // Toute page ouverte se zoome, dans la limite des paliers.
     case 'zoom.in':
@@ -945,7 +956,8 @@ export function isMenu(mode: PaletteMode): mode is PaletteMenu {
     mode === 'searchEngine' ||
     mode === 'historyClear' ||
     mode === 'archiveDelay' ||
-    mode === 'adblockLevel'
+    mode === 'adblockLevel' ||
+    mode === 'devToolsDock'
   )
 }
 
@@ -987,6 +999,8 @@ function isCurrentChoice(choice: CommandChoice | undefined, current: CurrentStat
       return choice.value === settings?.archiveDelay
     case 'adblockLevel':
       return choice.value === settings?.adblockLevel
+    case 'devToolsDock':
+      return choice.value === settings?.devToolsDock
     default:
       return false
   }

@@ -48,7 +48,8 @@ html:root {
 
 /* Carte de la page : la WebContentsView du main se pose exactement dessus
    (main.ts la place à chaque déplacement). Elle donne son ombre à la page et
-   reste visible tant qu'aucune page n'est ouverte. */
+   reste visible tant qu'aucune page n'est ouverte. Les outils de
+   développement ancrés (.page--devtools) ont la même carte. */
 .page {
   position: fixed;
   border-radius: var(--content-radius);
@@ -78,7 +79,8 @@ html:root {
 }
 
 /* Écart entre les deux pages d'une vue partagée : on le tire pour changer
-   leur part. Au survol, un trait discret montre qu'on peut le tirer. */
+   leur part. Au survol, un trait discret montre qu'on peut le tirer. De même
+   pour l'écart entre une page et ses outils de développement ancrés. */
 .split-handle {
   position: fixed;
   cursor: col-resize;
@@ -98,15 +100,34 @@ html:root {
   transition: opacity var(--duration-fast) var(--ease-standard);
 }
 
+/* Écart entre une page et ses outils de développement ancrés en bas : la
+   poignée est horizontale, et son trait aussi. */
+.split-handle[aria-orientation='horizontal'] {
+  cursor: row-resize;
+}
+
+.split-handle[aria-orientation='horizontal']::after {
+  top: calc(50% - var(--resize-line-width) / 2);
+  left: 50%;
+  width: var(--split-handle-length);
+  height: var(--resize-line-width);
+  transform: translateX(-50%);
+}
+
 .split-handle:hover::after,
-.is-resizing .split-handle::after {
+.split-handle.is-dragging::after {
   opacity: 1;
 }
 
-/* Pendant qu'on tire la poignée, le curseur reste le même partout. */
+/* Pendant qu'on tire une poignée, le curseur reste le même partout. */
 .is-resizing,
 .is-resizing * {
   cursor: col-resize;
+}
+
+.is-resizing-rows,
+.is-resizing-rows * {
+  cursor: row-resize;
 }
 
 /* Bande au-dessus de la page : elle sert de poignée pour déplacer la fenêtre
