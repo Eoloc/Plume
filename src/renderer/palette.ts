@@ -6,21 +6,31 @@
 // - Échap : fermer.
 // Ouverte par Ctrl+T, elle ouvre l'adresse ou la recherche dans un nouvel
 // onglet ; ouverte sur une liste de choix, elle n'affiche que ses commandes ;
-// ouverte pour renommer un favori ou changer son adresse, elle part de son nom
-// ou de son adresse, et Entrée enregistre le texte saisi. Ouverte sur les
+// ouverte pour renommer un favori (ou un dossier) ou changer son adresse, elle
+// part de son nom ou de son adresse, et Entrée enregistre le texte saisi.
+// Ouverte sur les dossiers de favoris, Entrée ouvre tous ceux du dossier
+// choisi. Ouverte sur les
 // onglets archivés, elle n'affiche qu'eux : Entrée ou un clic en rouvre un.
 // Ouverte sur les espaces, elle les affiche avec leur raccourci ; ouverte
 // pour renommer l'espace, elle part de son nom ; ouverte sur les profils, le
 // texte saisi crée un nouveau profil s'il n'existe pas encore. Ouverte sur
 // l'import depuis un autre navigateur, elle demande au main les profils
-// trouvés sur le PC et les affiche dès sa réponse. Ouverte sur les mots de
+// trouvés sur le PC et les affiche dès sa réponse (de même pour ranger les
+// favoris importés dans la grille). Ouverte sur les mots de
 // passe du site (icône clé de l'adresse), elle propose de remplir la page
 // avec un de ses comptes ou de copier son mot de passe.
 // Les pages de l'historique qui contiennent le texte saisi sont demandées au
 // main à chaque frappe ; elles s'ajoutent à la liste dès sa réponse.
 
 import type { ArchivedTab } from '../shared/archive'
-import type { Bookmark, BookmarkId } from '../shared/bookmarks'
+import {
+  findBookmarkNode,
+  isBookmarkFolder,
+  listBookmarks,
+  listFolders,
+  type BookmarkId,
+  type BookmarksState
+} from '../shared/bookmarks'
 import type { ImportSource } from '../shared/browser-import'
 import type { Download } from '../shared/downloads'
 import type { HistoryEntry } from '../shared/history'
@@ -28,8 +38,14 @@ import type { ExtensionsState } from '../shared/extensions'
 import type { PasswordsState } from '../shared/passwords'
 import type { FrameState, PaletteMode, PaletteRequest, TabsState } from '../shared/ipc'
 import type { Settings } from '../shared/settings'
-import { commandShortcutText } from './commands'
-import { buildResults, splitCandidates, suggestsPages, type PaletteResult } from './palette-results'
+import {
+  buildResults,
+  splitCandidates,
+  suggestsPages,
+  tidyCandidates,
+  type BookmarkLists,
+  type PaletteResult
+} from './palette-results'
 
 const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   search: 'Rechercher, saisir une adresse ou une commande',
@@ -41,9 +57,9 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   windowControlsStyle: 'Style des contrôles de fenêtre',
   searchEngine: 'Moteur de recherche',
   historyClear: "Effacer l'historique : choisir la période",
-  bookmarks: 'Favoris',
   bookmarkTitle: 'Nom du favori (vide : nom du site)',
   bookmarkUrl: 'Adresse du favori',
+  bookmarkFolders: 'Ouvrir tous les favoris du dossier…',
   splitWith: 'Diviser la vue avec…',
   archivedTabs: 'Onglets archivés',
   archiveDelay: 'Archiver les onglets inactifs après…',
@@ -52,12 +68,13 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   spaceName: "Nom de l'espace",
   spaceProfile: 'Profil : choisir ou saisir un nouveau nom',
   importSources: 'Importer depuis un autre navigateur',
+  tidySources: 'Ranger les favoris importés : choisir le navigateur',
   sitePasswords: 'Mots de passe de ce site',
   extensionInstall: 'Coller l’adresse d’une extension du Chrome Web Store'
 }
 
-// « Afficher les favoris » sans aucun favori : la palette dit comment en ajouter.
-const NO_BOOKMARKS_PLACEHOLDER = `Aucun favori : ${commandShortcutText('bookmark.toggle')} ajoute la page affichée`
+// Renommer un dossier de favoris : il garde toujours un nom.
+const FOLDER_NAME_PLACEHOLDER = 'Nom du dossier'
 
 // « Onglets archivés » sans aucun onglet archivé.
 const NO_ARCHIVED_TABS_PLACEHOLDER =
@@ -68,6 +85,8 @@ const NO_ARCHIVED_TABS_PLACEHOLDER =
 const IMPORT_SEARCHING_PLACEHOLDER = 'Recherche des navigateurs installés…'
 const NO_IMPORT_SOURCES_PLACEHOLDER =
   'Aucun navigateur à importer : Chrome, Edge, Brave et Arc sont cherchés'
+// Ranger les favoris importés, sans navigateur dont des favoris sont dans la grille.
+const NO_TIDY_SOURCES_PLACEHOLDER = 'Aucun favori de la grille ne vient d’un navigateur installé'
 
 // « Diviser la vue avec… » sans autre onglet à afficher à côté.
 const NO_SPLIT_TABS_PLACEHOLDER = 'Aucun autre onglet à afficher à côté'
@@ -189,14 +208,18 @@ function setupPalette(): void {
   let frameState: FrameState | null = null
   let settingsState: Settings | null = null
   let mode: PaletteMode = 'search'
-  let bookmarksState: Bookmark[] = []
+  let bookmarksState: BookmarksState = { grid: [], folders: [] }
+  // Les mêmes, à plat, avec leur dossier : recalculés à chaque changement.
+  let bookmarkLists: BookmarkLists = { entries: [], folders: [] }
   let archivedState: ArchivedTab[] = []
   let downloadsState: Download[] = []
   let passwordsState: PasswordsState | null = null
   let extensionsState: ExtensionsState | null = null
-  // Favori à renommer ou dont l'adresse change (bookmarkTitle, bookmarkUrl).
+  // Favori ou dossier à renommer, ou favori dont l'adresse change
+  // (bookmarkTitle, bookmarkUrl).
   let editedId: BookmarkId | null = null
-  // Profils des autres navigateurs (importSources), demandés à chaque ouverture.
+  // Profils des autres navigateurs (importSources, tidySources), demandés à
+  // chaque ouverture.
   let importSources: ImportSource[] = []
   // Pages de l'historique trouvées pour le texte saisi.
   let historyEntries: readonly HistoryEntry[] = []
@@ -236,9 +259,9 @@ function setupPalette(): void {
         extensions: extensionsState
       },
       historyEntries,
-      bookmarksState,
+      bookmarkLists,
       archivedState,
-      bookmarksState.find(({ id }) => id === editedId) ?? null,
+      editedId === null ? null : findBookmarkNode(bookmarksState, editedId),
       importSources
     )
     list.replaceChildren(...results.map(renderResult))
@@ -276,26 +299,33 @@ function setupPalette(): void {
     mode = request.mode
     editedId = request.bookmarkId
     const active = tabsState.tabs.find(({ id }) => id === tabsState.activeTabId)
-    const edited = bookmarksState.find(({ id }) => id === editedId)
+    const edited = editedId === null ? null : findBookmarkNode(bookmarksState, editedId)
+    const isFolder = edited !== null && isBookmarkFolder(edited)
     const space = frameState?.spaces.find(({ id }) => id === frameState?.activeSpaceId)
     input.value =
       mode === 'address'
         ? (active?.url ?? '')
         : mode === 'bookmarkTitle'
-          ? (edited?.title ?? '')
+          ? edited === null
+            ? ''
+            : isBookmarkFolder(edited)
+              ? edited.name
+              : edited.title
           : mode === 'bookmarkUrl'
-            ? (edited?.url ?? '')
+            ? edited === null || isBookmarkFolder(edited)
+              ? ''
+              : edited.url
             : mode === 'spaceName'
               ? (space?.name ?? '')
               : ''
     input.placeholder =
-      mode === 'bookmarks' && bookmarksState.length === 0
-        ? NO_BOOKMARKS_PLACEHOLDER
+      mode === 'bookmarkTitle' && isFolder
+        ? FOLDER_NAME_PLACEHOLDER
         : mode === 'splitWith' && splitCandidates(tabsState).length === 0
           ? NO_SPLIT_TABS_PLACEHOLDER
           : mode === 'archivedTabs' && archivedState.length === 0
             ? NO_ARCHIVED_TABS_PLACEHOLDER
-            : mode === 'importSources'
+            : mode === 'importSources' || mode === 'tidySources'
               ? IMPORT_SEARCHING_PLACEHOLDER
               : PLACEHOLDERS[mode]
     // L'adresse de la page (Ctrl+L) n'est qu'un point de départ : la liste
@@ -304,7 +334,7 @@ function setupPalette(): void {
     historyEntries = []
     importSources = []
     update(false)
-    if (mode === 'importSources') loadImportSources()
+    if (mode === 'importSources' || mode === 'tidySources') loadImportSources()
     // Une liste de choix s'ouvre sur le choix actuel.
     const current = results.findIndex((result) => result.isCurrent)
     if (current > 0) select(current)
@@ -327,8 +357,15 @@ function setupPalette(): void {
       .then((sources) => {
         if (!isOpen || openId !== request) return
         importSources = sources
-        input.placeholder =
-          sources.length > 0 ? PLACEHOLDERS.importSources : NO_IMPORT_SOURCES_PLACEHOLDER
+        if (mode === 'tidySources') {
+          input.placeholder =
+            tidyCandidates(sources).length > 0
+              ? PLACEHOLDERS.tidySources
+              : NO_TIDY_SOURCES_PLACEHOLDER
+        } else {
+          input.placeholder =
+            sources.length > 0 ? PLACEHOLDERS.importSources : NO_IMPORT_SOURCES_PLACEHOLDER
+        }
         update(false)
       })
   }
@@ -386,6 +423,12 @@ function setupPalette(): void {
         break
       case 'bookmarkUpdate':
         commands.run('bookmark.update', action.update)
+        break
+      case 'bookmarkFolder':
+        commands.run('bookmark.openFolder', action.id)
+        break
+      case 'tidy':
+        commands.run('bookmark.tidyFrom', action.sourceId)
         break
       case 'space':
         commands.run('space.activate', action.id)
@@ -483,8 +526,9 @@ function setupPalette(): void {
   settings.onStateChange(onSettingsChange)
   void settings.getState().then(onSettingsChange)
 
-  const onBookmarksChange = (state: Bookmark[]): void => {
+  const onBookmarksChange = (state: BookmarksState): void => {
     bookmarksState = state
+    bookmarkLists = { entries: listBookmarks(state), folders: listFolders(state) }
     if (isOpen) update(true)
   }
   bookmarks.onStateChange(onBookmarksChange)

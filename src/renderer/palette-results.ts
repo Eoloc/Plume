@@ -1,23 +1,35 @@
 // Résultats de la palette pour un texte saisi : l'adresse à ouvrir, la
-// recherche web, les favoris (en priorité), les onglets ouverts, les onglets
-// fermés récemment, les onglets archivés, les pages de l'historique et les
-// commandes du registre, classés par pertinence ; ou, pour
+// recherche web, les favoris (en priorité, avec leur dossier), les onglets
+// ouverts, les onglets fermés récemment, les onglets archivés, les pages de
+// l'historique et les commandes du registre, classés par pertinence ; ou, pour
 // une liste de choix (position des onglets, couleur de l'espace, thème, moteur
 // de recherche, période à effacer de l'historique, délai d'archivage), ses
-// seules commandes ; pour « Afficher les favoris », les seuls favoris ; pour
-// « Onglets archivés », les seuls onglets archivés ; pour renommer un favori
-// ou changer son adresse, le nouveau nom ou la nouvelle adresse ; pour
+// seules commandes ; pour « Ouvrir tous les favoris du dossier », les
+// dossiers de favoris ; pour « Onglets archivés », les seuls onglets
+// archivés ; pour renommer un favori (ou un dossier) ou changer son adresse,
+// le nouveau nom ou la nouvelle adresse ; pour
 // « Diviser la vue avec… », les onglets à afficher à côté ; pour « Aller à
 // l'espace… », les espaces ; pour renommer l'espace, son nouveau nom ; pour
 // « Profil de l'espace… », les profils ; pour « Importer depuis un autre
 // navigateur », les profils trouvés et ce qu'on peut en importer ; pour
+// « Ranger les favoris importés », ceux dont des favoris sont dans la grille ; pour
 // « Mots de passe de ce site », ses comptes à remplir ou à copier. Taper le
 // nom d'un site enregistré propose aussi de copier son mot de passe. Ce module
 // ne fait que calculer la liste ; palette.ts l'affiche.
 
 import { formatAddress, isWebUrl, resolveAddress, searchUrl } from '../shared/address'
 import type { ArchivedTab } from '../shared/archive'
-import { bookmarkName, type Bookmark } from '../shared/bookmarks'
+import {
+  bookmarkName,
+  countBookmarks,
+  formatBookmarkCount,
+  formatBookmarkPath,
+  isBookmarkFolder,
+  type Bookmark,
+  type BookmarkEntry,
+  type BookmarkNode,
+  type FolderEntry
+} from '../shared/bookmarks'
 import type { ImportContent, ImportSource } from '../shared/browser-import'
 import {
   COMMANDS,
@@ -83,8 +95,12 @@ export type PaletteAction =
   | { type: 'url'; url: string }
   // Favori : son onglet, ou son adresse dans un nouvel onglet (Alt+Entrée).
   | { type: 'bookmark'; id: Bookmark['id']; url: string }
-  // Nouveau nom ou nouvelle adresse d'un favori.
+  // Nouveau nom ou nouvelle adresse d'un favori (nouveau nom d'un dossier).
   | { type: 'bookmarkUpdate'; update: CommandArgs['bookmark.update'] }
+  // Dossier dont tous les favoris s'ouvrent.
+  | { type: 'bookmarkFolder'; id: Bookmark['id'] }
+  // Profil d'un autre navigateur dont les favoris de la grille rejoignent leurs dossiers.
+  | { type: 'tidy'; sourceId: string }
   // Espace à afficher, nouveau nom ou nouveau profil de l'espace affiché
   // (null : le profil commun).
   | { type: 'space'; id: SpaceId }
@@ -226,11 +242,21 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'bookmark.open': '',
   'bookmark.add': '',
   'bookmark.move': '',
+  'bookmark.togglePin': '',
   'bookmark.remove': '',
   'bookmark.rename': '',
   'bookmark.editUrl': '',
   'bookmark.update': '',
   'bookmark.menu': '',
+  // Dossiers : nouveau dossier, renommer, supprimer, ouvrir, ranger, vider la grille.
+  'bookmark.newFolder': '',
+  'bookmark.createFolder': '',
+  'bookmark.renameFolder': '',
+  'bookmark.deleteFolder': '',
+  'bookmark.openFolder': '',
+  'bookmark.tidyImported': '',
+  'bookmark.tidyFrom': '',
+  'bookmark.clearGrid': '',
   // Import : une flèche qui entre dans un plateau.
   'import.browser': ICON_IMPORT,
   'import.run': ICON_IMPORT,
@@ -326,8 +352,9 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
 }
 const ICON_GLOBE = ''
 const ICON_SEARCH = ''
-// Favori, nouvelle adresse.
+// Favori, dossier de favoris, nouvelle adresse.
 const ICON_STAR = ''
+const ICON_FOLDER = ''
 const ICON_LINK = ''
 const ICON_ARCHIVE = ''
 
@@ -387,6 +414,12 @@ function downloadTarget(id: CommandId, downloads: readonly Download[]): Download
   return action ? defaultDownload(action, downloads) : null
 }
 
+// Favoris, pour la palette : tous, avec leur dossier, et les dossiers.
+export interface BookmarkLists {
+  entries: readonly BookmarkEntry[]
+  folders: readonly FolderEntry[]
+}
+
 // Une commande n'est proposée que si elle peut agir maintenant : pas de « Page
 // précédente » sans historique, ni de « Fermer l'onglet » sans onglet, ni de
 // « Renommer le favori » si la page n'est pas un favori, ni de « Mettre en
@@ -396,7 +429,7 @@ function isAvailable(
   id: CommandId,
   state: TabsState,
   active: TabState | undefined,
-  bookmarks: readonly Bookmark[],
+  bookmarks: BookmarkLists,
   current: CurrentState
 ): boolean {
   const { downloads } = current
@@ -495,7 +528,16 @@ function isAvailable(
       return (current.extensions?.extensions ?? []).some(({ enabled }) => enabled)
     case 'bookmark.rename':
     case 'bookmark.editUrl':
-      return active !== undefined && bookmarks.some(({ url }) => url === active.url)
+      return (
+        active !== undefined &&
+        bookmarks.entries.some(({ bookmark }) => bookmark.url === active.url)
+      )
+    case 'bookmark.openFolder':
+      return bookmarks.folders.length > 0
+    // Ranger ou vider la grille : il faut des favoris dans la grille.
+    case 'bookmark.tidyImported':
+    case 'bookmark.clearGrid':
+      return bookmarks.entries.some(({ isPinned }) => isPinned)
     case 'download.clearList':
       return downloads.some((download) => !isActiveDownload(download))
     default:
@@ -782,6 +824,48 @@ function buildImportResults(text: string, sources: readonly ImportSource[]): Pal
     .map(({ result }) => result)
 }
 
+// Profils dont des favoris sont dans la grille de Plume : « Ranger les
+// favoris importés » les range dans le dossier « Importés de… » du profil.
+export function tidyCandidates(sources: readonly ImportSource[]): ImportSource[] {
+  return sources.filter(({ gridBookmarkCount }) => gridBookmarkCount > 0)
+}
+
+function tidyResult(source: ImportSource, matches: readonly number[] = []): PaletteResult {
+  return {
+    action: { type: 'tidy', sourceId: source.id },
+    icon: ICON_FOLDER,
+    iconColor: null,
+    favicon: null,
+    title: `${source.browserName} : ranger ${formatBookmarkCount(source.gridBookmarkCount)}`,
+    matches,
+    detail: `${source.profileName} · dans leurs dossiers, hors de la grille`,
+    shortcut: [],
+    badge: '',
+    isCurrent: false
+  }
+}
+
+// « Ranger les favoris importés » : un choix par profil, filtré par le texte saisi.
+function buildTidyResults(text: string, sources: readonly ImportSource[]): PaletteResult[] {
+  const candidates = tidyCandidates(sources)
+  if (text === '') return candidates.map((source) => tidyResult(source))
+  const folded = fold(text)
+  return candidates
+    .flatMap((source) => {
+      const result = tidyResult(source)
+      const match = fuzzyMatch(folded, `${result.title} ${source.profileName}`)
+      if (!match) return []
+      return [
+        {
+          score: match.score,
+          result: tidyResult(source, titleMatches(match.positions, result.title))
+        }
+      ]
+    })
+    .sort((a, b) => b.score - a.score)
+    .map(({ result }) => result)
+}
+
 function passwordResult(
   entry: SavedPassword,
   action: 'fill' | 'copy',
@@ -991,7 +1075,12 @@ function historyResult(entry: HistoryEntry, matches: readonly number[]): Palette
   }
 }
 
-function bookmarkResult(bookmark: Bookmark, matches: readonly number[] = []): PaletteResult {
+// Un favori rangé dans un dossier montre son chemin avant son adresse.
+function bookmarkResult(
+  { bookmark, path }: BookmarkEntry,
+  matches: readonly number[] = []
+): PaletteResult {
+  const address = formatAddress(bookmark.url)
   return {
     action: { type: 'bookmark', id: bookmark.id, url: bookmark.url },
     icon: ICON_STAR,
@@ -999,7 +1088,7 @@ function bookmarkResult(bookmark: Bookmark, matches: readonly number[] = []): Pa
     favicon: bookmark.favicon,
     title: bookmarkName(bookmark),
     matches,
-    detail: formatAddress(bookmark.url),
+    detail: path.length > 0 ? `${formatBookmarkPath(path)} · ${address}` : address,
     shortcut: [],
     badge: 'Favori',
     isCurrent: false
@@ -1033,27 +1122,64 @@ function buildMenuResults(text: string, menu: PaletteMenu, current: CurrentState
   return scored.sort((a, b) => b.score - a.score).map(({ result }) => result)
 }
 
-// Favoris dont le nom ou l'adresse contient le texte, avec leur score.
+// Favoris dont le nom, l'adresse ou le dossier contient le texte, avec leur
+// score. Une adresse gardée deux fois (dans la grille et dans un dossier)
+// n'est proposée qu'une fois : celle de la grille, qui vient en premier.
 function matchBookmarks(
   folded: string,
-  bookmarks: readonly Bookmark[]
+  entries: readonly BookmarkEntry[]
 ): { result: PaletteResult; score: number }[] {
-  return bookmarks.flatMap((bookmark) => {
+  const seen = new Set<string>()
+  return entries.flatMap((entry) => {
+    const { bookmark, path } = entry
+    if (seen.has(bookmark.url)) return []
     const name = bookmarkName(bookmark)
-    const match = fuzzyMatch(folded, `${name} ${formatAddress(bookmark.url)}`)
+    const match = fuzzyMatch(folded, `${name} ${formatAddress(bookmark.url)} ${path.join(' ')}`)
     if (!match) return []
+    seen.add(bookmark.url)
     return [
-      { score: match.score, result: bookmarkResult(bookmark, titleMatches(match.positions, name)) }
+      { score: match.score, result: bookmarkResult(entry, titleMatches(match.positions, name)) }
     ]
   })
 }
 
-// « Afficher les favoris » : les favoris, dans l'ordre de la grille, ou ceux
-// qui contiennent le texte saisi.
-function buildBookmarkResults(text: string, bookmarks: readonly Bookmark[]): PaletteResult[] {
-  if (text === '') return bookmarks.map((bookmark) => bookmarkResult(bookmark))
-  return matchBookmarks(fold(text), bookmarks)
+function folderResult(
+  { folder, path }: FolderEntry,
+  matches: readonly number[] = []
+): PaletteResult {
+  const count = formatBookmarkCount(countBookmarks(folder.children))
+  return {
+    action: { type: 'bookmarkFolder', id: folder.id },
+    icon: ICON_FOLDER,
+    iconColor: null,
+    favicon: null,
+    title: folder.name,
+    matches,
+    detail: path.length > 0 ? `${formatBookmarkPath(path)} · ${count}` : count,
+    shortcut: [],
+    badge: '',
+    isCurrent: false
+  }
+}
+
+// « Ouvrir tous les favoris du dossier » : les dossiers, dans l'ordre, ou
+// ceux dont le nom ou le chemin contient le texte saisi.
+function buildFolderResults(text: string, folders: readonly FolderEntry[]): PaletteResult[] {
+  if (text === '') return folders.slice(0, MAX_RESULTS).map((entry) => folderResult(entry))
+  const folded = fold(text)
+  return folders
+    .flatMap((entry) => {
+      const match = fuzzyMatch(folded, `${entry.folder.name} ${entry.path.join(' ')}`)
+      if (!match) return []
+      return [
+        {
+          score: match.score,
+          result: folderResult(entry, titleMatches(match.positions, entry.folder.name))
+        }
+      ]
+    })
     .sort((a, b) => b.score - a.score)
+    .slice(0, MAX_RESULTS)
     .map(({ result }) => result)
 }
 
@@ -1080,13 +1206,31 @@ function buildArchivedResults(text: string, archived: readonly ArchivedTab[]): P
 
 // Renommer un favori ou changer son adresse : un seul résultat, le nouveau nom
 // ou la nouvelle adresse. Un nom vide rend au favori le nom du site ; une
-// adresse doit en être une (pas de recherche).
+// adresse doit en être une (pas de recherche). Un dossier, lui, se renomme
+// seulement, et garde toujours un nom.
 function buildEditResults(
   text: string,
   mode: 'bookmarkTitle' | 'bookmarkUrl',
-  bookmark: Bookmark,
+  bookmark: BookmarkNode,
   current: CurrentState
 ): PaletteResult[] {
+  if (isBookmarkFolder(bookmark)) {
+    if (mode !== 'bookmarkTitle' || text === '') return []
+    return [
+      {
+        action: { type: 'bookmarkUpdate', update: { id: bookmark.id, title: text } },
+        icon: ICON_RENAME,
+        iconColor: null,
+        favicon: null,
+        title: text,
+        matches: [],
+        detail: 'Renommer le dossier',
+        shortcut: [],
+        badge: '',
+        isCurrent: false
+      }
+    ]
+  }
   if (mode === 'bookmarkTitle') {
     return [
       {
@@ -1124,22 +1268,24 @@ function buildEditResults(
 
 // history : pages de l'historique qui contiennent le texte saisi, classées
 // par le main. archived : onglets archivés, du plus récent au plus ancien.
-// edited : le favori à renommer ou dont l'adresse change (bookmarkTitle, bookmarkUrl).
-// importSources : les profils des autres navigateurs (importSources).
+// edited : le favori ou le dossier à renommer, ou le favori dont l'adresse
+// change (bookmarkTitle, bookmarkUrl). importSources : les profils des autres
+// navigateurs (importSources, tidySources).
 export function buildResults(
   query: string,
   mode: PaletteMode,
   state: TabsState,
   current: CurrentState,
   history: readonly HistoryEntry[],
-  bookmarks: readonly Bookmark[],
+  bookmarks: BookmarkLists,
   archived: readonly ArchivedTab[],
-  edited: Bookmark | null,
+  edited: BookmarkNode | null,
   importSources: readonly ImportSource[]
 ): PaletteResult[] {
   const text = query.trim()
   if (isMenu(mode)) return buildMenuResults(text, mode, current)
-  if (mode === 'bookmarks') return buildBookmarkResults(text, bookmarks)
+  if (mode === 'bookmarkFolders') return buildFolderResults(text, bookmarks.folders)
+  if (mode === 'tidySources') return buildTidyResults(text, importSources)
   if (mode === 'archivedTabs') return buildArchivedResults(text, archived)
   if (mode === 'splitWith') return buildSplitResults(text, state)
   if (mode === 'spaces') return buildSpaceResults(text, current)
@@ -1214,7 +1360,9 @@ export function buildResults(
   // Les favoris en priorité, sauf celui de la page affichée et celui de
   // l'adresse saisie (déjà proposée).
   const folded = fold(text)
-  const shown = bookmarks.filter(({ url }) => url !== active?.url && url !== address)
+  const shown = bookmarks.entries.filter(
+    ({ bookmark }) => bookmark.url !== active?.url && bookmark.url !== address
+  )
   for (const { result, score } of matchBookmarks(folded, shown)) {
     scored.push({
       score:
@@ -1227,7 +1375,7 @@ export function buildResults(
 
   // Les onglets par titre et adresse (sauf ceux d'un favori : le favori mène
   // à son onglet), les commandes par libellé et mots-clés.
-  const bookmarkUrls = new Set(bookmarks.map(({ url }) => url))
+  const bookmarkUrls = new Set(bookmarks.entries.map(({ bookmark }) => bookmark.url))
   for (const tab of otherTabs) {
     if (bookmarkUrls.has(tab.url)) continue
     const match = fuzzyMatch(folded, `${tab.title} ${formatAddress(tab.url)}`)

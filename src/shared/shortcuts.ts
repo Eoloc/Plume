@@ -18,6 +18,7 @@ type ShortcutKey =
   | 'K'
   | 'L'
   | 'N'
+  | 'O'
   | 'R'
   | 'S'
   | 'T'
