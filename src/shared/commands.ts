@@ -6,7 +6,7 @@
 
 import type { AdblockLevel, BlockingLevel, FilterListId } from './adblock'
 import type { ArchivedTabId } from './archive'
-import type { BookmarkId } from './bookmarks'
+import type { BookmarkId, BookmarkParent } from './bookmarks'
 import type { ImportContent } from './browser-import'
 import type { DownloadId } from './downloads'
 import type { ExtensionId } from './extensions'
@@ -165,14 +165,17 @@ export interface CommandArgs {
   'history.toggleRecording': undefined
   // Ajoute la page de l'onglet actif aux favoris, ou l'en retire si elle y est déjà.
   'bookmark.toggle': undefined
-  // Ouvre la palette sur les favoris.
+  // Ouvre le panneau Favoris (grille et dossiers), ou le ferme s'il est déjà ouvert.
   'bookmark.list': undefined
   // Favori à ouvrir : son onglet s'il est déjà ouvert, sinon un nouvel onglet.
   'bookmark.open': BookmarkId
   // Onglet glissé dans la grille des favoris, et sa position dans la grille.
   'bookmark.add': { tabId: TabId; index: number }
-  // Favori à déplacer et sa nouvelle position dans la grille (0 : en premier).
-  'bookmark.move': { id: BookmarkId; index: number }
+  // Favori ou dossier à déplacer, la liste où il va (la grille, la racine ou
+  // un dossier) et sa nouvelle position dans cette liste (0 : en premier).
+  'bookmark.move': { id: BookmarkId; parent: BookmarkParent; index: number }
+  // Favori à épingler dans la grille, ou à en retirer (il reste dans les favoris).
+  'bookmark.togglePin': BookmarkId
   // Favori à retirer, à renommer ou dont l'adresse change ; par défaut, celui
   // de la page affichée. Renommer et changer l'adresse ouvrent la palette, qui
   // envoie ensuite bookmark.update.
@@ -181,8 +184,27 @@ export interface CommandArgs {
   'bookmark.editUrl': BookmarkId | undefined
   // Nouveau nom ou nouvelle adresse d'un favori.
   'bookmark.update': { id: BookmarkId; title: string } | { id: BookmarkId; url: string }
-  // Menu du clic droit sur un favori.
+  // Menu du clic droit sur un favori ou un dossier.
   'bookmark.menu': BookmarkId
+  // Crée un dossier à la racine des favoris et ouvre la palette pour le nommer.
+  'bookmark.newFolder': undefined
+  // Crée un dossier dans ce dossier (null : à la racine), sans le nommer :
+  // le panneau Favoris le renomme sur place.
+  'bookmark.createFolder': BookmarkId | null
+  // Dossier à renommer (dans la palette) ou à supprimer avec son contenu.
+  'bookmark.renameFolder': BookmarkId
+  'bookmark.deleteFolder': BookmarkId
+  // Dossier dont les favoris s'ouvrent dans de nouveaux onglets ; sans
+  // dossier, la palette propose de le choisir.
+  'bookmark.openFolder': BookmarkId | undefined
+  // Ouvre la palette sur les navigateurs dont des favoris sont dans la
+  // grille, pour les ranger dans leurs dossiers.
+  'bookmark.tidyImported': undefined
+  // Profil d'un autre navigateur (identifiant donné par le main) dont les
+  // favoris de la grille rejoignent leurs dossiers.
+  'bookmark.tidyFrom': string
+  // Range tous les favoris de la grille dans un dossier, après confirmation.
+  'bookmark.clearGrid': undefined
   // Ouvre la palette sur les profils des autres navigateurs du PC (Chrome,
   // Edge, Brave, Arc) et ce qu'on peut en importer.
   'import.browser': undefined
@@ -854,8 +876,8 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   },
   'bookmark.list': {
     label: 'Afficher les favoris',
-    keywords: ['favori', 'marque-page', 'signet', 'sites', 'liste'],
-    shortcuts: []
+    keywords: ['favori', 'marque-page', 'signet', 'sites', 'liste', 'dossiers', 'gérer'],
+    shortcuts: ['CmdOrCtrl+Shift+O']
   },
   'bookmark.open': {
     label: 'Ouvrir le favori',
@@ -872,6 +894,12 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'bookmark.move': {
     label: 'Déplacer le favori',
     keywords: ['favori', 'réordonner', 'glisser'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'bookmark.togglePin': {
+    label: 'Épingler dans la grille / Retirer de la grille',
+    keywords: ['favori', 'grille', 'barre', 'épingler'],
     shortcuts: [],
     hiddenInPalette: true
   },
@@ -902,6 +930,50 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['favori', 'clic droit'],
     shortcuts: [],
     hiddenInPalette: true
+  },
+  'bookmark.newFolder': {
+    label: 'Nouveau dossier de favoris',
+    keywords: ['favori', 'dossier', 'créer', 'ranger', 'organiser'],
+    shortcuts: []
+  },
+  'bookmark.createFolder': {
+    label: 'Nouveau dossier',
+    keywords: ['favori', 'dossier', 'créer'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'bookmark.renameFolder': {
+    label: 'Renommer le dossier',
+    keywords: ['favori', 'dossier', 'nom', 'modifier'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'bookmark.deleteFolder': {
+    label: 'Supprimer le dossier',
+    keywords: ['favori', 'dossier', 'supprimer'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'bookmark.openFolder': {
+    label: 'Ouvrir tous les favoris du dossier',
+    keywords: ['favori', 'dossier', 'onglets', 'tout ouvrir'],
+    shortcuts: []
+  },
+  'bookmark.tidyImported': {
+    label: 'Ranger les favoris importés',
+    keywords: ['favori', 'grille', 'dossier', 'importer', 'brave', 'chrome', 'edge', 'trier'],
+    shortcuts: []
+  },
+  'bookmark.tidyFrom': {
+    label: 'Ranger les favoris du navigateur',
+    keywords: ['favori', 'grille', 'dossier'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'bookmark.clearGrid': {
+    label: 'Vider la grille des favoris',
+    keywords: ['favori', 'grille', 'barre', 'ranger', 'dossier', 'désencombrer'],
+    shortcuts: []
   },
   'import.browser': {
     label: 'Importer depuis un autre navigateur',

@@ -1,0 +1,337 @@
+/* Panneau Favoris : voile sur toute la fenêtre et panneau centré, du même
+   style que l'historique (history.css) et la palette. */
+
+.bookmarks {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+}
+
+/* Fermé : rien n'est dessiné. Le main masque la vue juste après. */
+.bookmarks:not(.is-open) {
+  visibility: hidden;
+}
+
+.bookmarks::before {
+  position: absolute;
+  inset: 0;
+  background: var(--color-backdrop);
+  content: '';
+}
+
+/* Animation d'ouverture : seules l'opacité et la transformation changent. */
+.bookmarks.is-open::before {
+  animation: bookmarks-fade-in var(--duration-normal) var(--ease-out);
+}
+
+.bookmarks.is-open .bookmarks__panel {
+  animation: bookmarks-panel-enter var(--duration-normal) var(--ease-out);
+}
+
+/* Hauteur fixe : le panneau ne change pas de taille quand on déplie un dossier. */
+.bookmarks__panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: var(--bookmarks-width);
+  height: min(var(--bookmarks-height), 100%);
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-palette-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-palette-bg);
+  box-shadow: var(--shadow-palette);
+}
+
+.bookmarks__search {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--palette-input-height);
+  padding: 0 var(--space-3) 0 var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-palette-border);
+}
+
+.bookmarks__search-icon::before {
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-palette);
+  content: '\E721';
+}
+
+.bookmarks__input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-palette-input);
+}
+
+.bookmarks__input::placeholder {
+  color: var(--color-text-muted);
+}
+
+/* « Nouveau dossier » : discret, texte seul jusqu'au survol. */
+.bookmarks__new-folder {
+  flex-shrink: 0;
+  height: var(--control-size);
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-family);
+  font-size: var(--font-size-address);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.bookmarks__new-folder:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.bookmarks__new-folder:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+.bookmarks__tree {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-2);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.bookmarks__empty {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--color-text-muted);
+  text-align: center;
+}
+
+/* Une ligne : décalée selon sa profondeur dans l'arborescence (--depth,
+   posée par bookmarks.ts). */
+.bookmark-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--palette-row-height);
+  padding: 0 var(--space-1) 0 calc(var(--space-2) + var(--depth, 0) * var(--bookmarks-indent));
+  border-radius: var(--radius-control);
+  cursor: default;
+}
+
+.bookmark-row.is-selected {
+  background: var(--color-palette-selected);
+}
+
+/* Flèche d'un dossier : tournée vers le bas quand il est déplié. */
+.bookmark-row__chevron {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--bookmarks-chevron-size);
+  height: var(--bookmarks-chevron-size);
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-small);
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.bookmark-row.is-expanded .bookmark-row__chevron {
+  transform: rotate(90deg);
+}
+
+.bookmark-row__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--tab-icon-size);
+  height: var(--tab-icon-size);
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+}
+
+.bookmark-row__favicon {
+  width: var(--tab-icon-size);
+  height: var(--tab-icon-size);
+  object-fit: contain;
+}
+
+.bookmark-row__text {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-left: var(--space-1);
+  white-space: nowrap;
+}
+
+.bookmark-row__title,
+.bookmark-row__detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bookmark-row__title {
+  flex: 0 1 auto;
+}
+
+.bookmark-row__detail {
+  flex: 1 1 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+/* Renommage sur place : le champ prend la place du nom. */
+.bookmark-row__rename {
+  flex: 0 1 var(--bookmarks-rename-width);
+  min-width: 0;
+  height: var(--control-size);
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-small);
+  outline: none;
+  background: var(--color-control-hover);
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: inherit;
+}
+
+/* Renommer, supprimer : visibles seulement sur la ligne survolée ou choisie. */
+.bookmark-row__action {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--tab-close-size);
+  height: var(--tab-close-size);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-small);
+  outline: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon);
+  opacity: 0;
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+
+.bookmark-row.is-selected .bookmark-row__action {
+  opacity: 1;
+}
+
+.bookmark-row__action:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+/* Glisser-déposer : la ligne saisie s'estompe ; un trait avant ou après une
+   ligne, ou la ligne d'un dossier entourée, montre où elle sera déposée. */
+.bookmarks.is-dragging .bookmark-row.is-selected:not(.is-drop-inside) {
+  background: transparent;
+}
+
+.bookmarks.is-dragging .bookmark-row__action {
+  opacity: 0;
+}
+
+.bookmark-row.is-dragging {
+  opacity: var(--bookmarks-dragging-opacity);
+}
+
+.bookmark-row::after {
+  position: absolute;
+  right: var(--space-2);
+  left: calc(var(--space-2) + var(--depth, 0) * var(--bookmarks-indent));
+  height: var(--drop-indicator-width);
+  border-radius: var(--drop-indicator-width);
+  background: var(--color-drop-indicator);
+  opacity: 0;
+  content: '';
+}
+
+.bookmark-row.is-drop-before::after {
+  top: calc(-1 * var(--drop-indicator-width) / 2);
+  opacity: 1;
+}
+
+.bookmark-row.is-drop-after::after {
+  bottom: calc(-1 * var(--drop-indicator-width) / 2);
+  opacity: 1;
+}
+
+.bookmark-row.is-drop-inside {
+  background: var(--color-palette-selected);
+  box-shadow: inset 0 0 0 var(--drop-indicator-width) var(--color-drop-indicator);
+}
+
+.bookmarks__footer {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border-top: var(--border-width) solid var(--color-palette-border);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--kbd-size);
+  height: var(--kbd-size);
+  margin-right: var(--space-1);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-small);
+  background: var(--color-kbd-bg);
+  color: var(--color-text-muted);
+  font-family: var(--font-family);
+  font-size: var(--font-size-small);
+}
+
+@keyframes bookmarks-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes bookmarks-panel-enter {
+  from {
+    opacity: 0;
+    transform: scale(var(--palette-enter-scale));
+  }
+}
+
+/* Mouvements réduits demandés par le système : ni animation, ni fondu. */
+@media (prefers-reduced-motion: reduce) {
+  .bookmarks.is-open::before,
+  .bookmarks.is-open .bookmarks__panel {
+    animation: none;
+  }
+
+  .bookmark-row__chevron,
+  .bookmark-row__action {
+    transition: none;
+  }
+}
