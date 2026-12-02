@@ -310,6 +310,10 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
   )
   const listTarget = createZoneTarget(list, false, (position) => position >= listStart())
 
+  // Un clic sur un onglet l'affiche, sauf s'il l'est déjà.
+  const activate = (id: TabId): void => {
+    if (id !== activeTabId) commands.run('tab.activate', id)
+  }
   // Glissé au milieu d'un onglet, un onglet forme une vue partagée avec lui.
   const split = (id: TabId, target: TabId): void => {
     commands.run('split.merge', { id, target })
@@ -317,6 +321,7 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
   const pinnedDrag = setupTabDrag(
     pinnedZone,
     {
+      activate,
       move: (id, index) => {
         commands.run('tab.move', { id, index, pinned: true })
       },
@@ -328,6 +333,7 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
   const listDrag = setupTabDrag(
     list,
     {
+      activate,
       move: (id, index) => {
         commands.run('tab.move', { id, index, pinned: false })
       },
@@ -502,15 +508,13 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
     event.target instanceof Element && event.target.closest('.tab__close') !== null
 
   for (const zone of [pinnedZone, list]) {
-    // L'onglet s'active dès l'appui du bouton, comme dans Chrome : le
-    // changement paraît instantané. Le bouton fermer, lui, agit au clic.
+    // Le clic gauche, qui affiche l'onglet, est géré avec le glisser-déposer
+    // (tab-drag.ts) : saisir un onglet pour le déplacer ne l'affiche pas.
+    // Clic du milieu : pas de défilement automatique, l'onglet se ferme au relâchement.
     zone.addEventListener('mousedown', (event) => {
-      const id = tabIdFromEvent(event, '.tab, .tab-group')
-      if (id === null) return
-      // Clic du milieu : pas de défilement automatique, l'onglet se ferme au relâchement.
-      if (event.button === 1) event.preventDefault()
-      if (event.button !== 0 || isOnCloseButton(event)) return
-      if (id !== activeTabId) commands.run('tab.activate', id)
+      if (event.button === 1 && tabIdFromEvent(event, '.tab, .tab-group') !== null) {
+        event.preventDefault()
+      }
     })
 
     zone.addEventListener('click', (event) => {
