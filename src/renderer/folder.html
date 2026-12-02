@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Même politique de sécurité que le panneau Favoris : seuls les scripts et
+         styles de l'application ; images web permises pour les icônes des sites. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; img-src 'self' data: https: http:"
+    />
+    <title>Dossier</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/base.css" />
+    <link rel="stylesheet" href="./styles/folder.css" />
+  </head>
+  <body>
+    <!-- Page transparente posée sur toute la fenêtre : la liste déroulante d'un
+         dossier de la grille des favoris, accrochée sous sa tuile (barre
+         horizontale). Un clic à côté la ferme. -->
+    <div class="folder-panel" id="folder">
+      <div class="folder-panel__card" role="dialog" aria-modal="true" tabindex="-1">
+        <header class="folder-panel__header">
+          <button
+            class="folder-panel__back"
+            type="button"
+            aria-label="Dossier parent"
+            title="Dossier parent (←)"
+          ></button>
+          <h1 class="folder-panel__title"></h1>
+        </header>
+        <!-- Favoris et sous-dossiers, remplis par folder.ts. -->
+        <div class="folder-panel__list" role="listbox"></div>
+        <p class="folder-panel__empty" hidden>Dossier vide : glissez-y un favori ou un onglet</p>
+        <p class="folder-panel__out-hint">Lâcher hors du dossier : retour dans la grille</p>
+      </div>
+    </div>
+    <script type="module" src="./folder.ts"></script>
+  </body>
+</html>
