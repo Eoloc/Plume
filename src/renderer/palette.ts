@@ -13,7 +13,7 @@
 // onglets archivés, elle n'affiche qu'eux : Entrée ou un clic en rouvre un.
 // Ouverte sur les profils (les espaces du code), elle les affiche avec leur
 // raccourci ; ouverte pour un nouveau profil, Entrée le crée avec le nom
-// saisi ; ouverte pour renommer le profil, elle part de son nom ; ouverte sur
+// saisi, puis elle propose sa couleur ; ouverte pour renommer le profil, elle part de son nom ; ouverte sur
 // ses connexions, le texte saisi en crée de nouvelles si elles n'existent pas
 // encore. Ouverte sur
 // l'import depuis un autre navigateur, elle demande au main les profils
