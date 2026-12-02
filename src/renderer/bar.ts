@@ -1,12 +1,15 @@
 // Point d'entrée de la barre (bar.html) : contrôles de la fenêtre, navigation,
-// adresse (et boutons des extensions), favoris, onglets, téléchargements, mise
-// à jour de Plume et espaces. Le main l'affiche dans sa propre vue, sur le bord choisi.
+// profil affiché, adresse (et boutons des extensions), favoris, onglets (et
+// glissement d'un profil à l'autre), téléchargements, mise à jour de Plume et
+// pastilles des profils. Le main l'affiche dans sa propre vue, sur le bord choisi.
 
 import { setupBarLayout } from './bar-layout'
 import { setupDownloadIndicator } from './download-indicator'
 import { setupExtensionButtons } from './extension-buttons'
 import { setupFavorites } from './favorites'
 import { setupNavigation } from './navigation'
+import { setupProfileSwitcher } from './profile-switcher'
+import { setupSpaceSwipe } from './space-swipe'
 import { setupSpaceSwitcher } from './space-switcher'
 import { setupTabBar } from './tab-bar'
 import { setupUpdateIndicator } from './update-indicator'
@@ -19,9 +22,11 @@ if (!bar) throw new Error('Élément #bar introuvable')
 setupWindowControls(bar)
 setupBarLayout(bar)
 setupNavigation(bar)
+setupProfileSwitcher(bar)
 setupExtensionButtons(bar)
 const favorites = setupFavorites(bar)
 setupTabBar(bar, favorites.dropTarget)
+setupSpaceSwipe(bar)
 setupDownloadIndicator(bar)
 setupUpdateIndicator(bar)
 setupSpaceSwitcher(bar)

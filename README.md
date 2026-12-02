@@ -152,6 +152,23 @@ npm run build:mac   # sur un Mac seulement : image disque dist/Plume-<version>-u
 npm run preview     # compile puis lance la version compilée
 ```
 
+## Profils
+
+Comme dans Dia, chaque profil a ses onglets, sa couleur et ses connexions aux sites (cookies
+séparés : on peut être connecté à deux comptes d'un même site, un par profil).
+
+- **Changer de profil** : cliquer sur son nom en haut de la barre (menu des profils), sur les
+  flèches ‹ › qui l'entourent au survol, glisser à deux doigts vers la gauche ou la droite sur
+  les onglets (barre latérale), ou Ctrl+Maj+Alt+← / →, Ctrl+1 à Ctrl+9.
+- **Nouveau profil** : menu du nom, ou palette (Ctrl+K) « Nouveau profil » ; on saisit son
+  nom, puis sa couleur (celle proposée d'office est présélectionnée : Entrée suffit), et il
+  s'ouvre avec ses propres connexions.
+- **Paramètres des profils** : la liste des profils, et pour celui qui est affiché, son nom, sa
+  couleur, ses connexions (communes, séparées ou partagées avec un autre profil) et sa suppression.
+
+Dans le code, un profil est un espace (`src/shared/spaces.ts`) ; son champ `profile` est sa
+session Chromium (ses « connexions »).
+
 ## Extensions du Chrome Web Store
 
 Plume installe les extensions **Manifest V3** du [Chrome Web Store](https://chromewebstore.google.com) :

@@ -100,6 +100,156 @@
   flex-direction: row-reverse;
 }
 
+/* Profil affiché (profile-switcher.ts), façon Dia : pastille et nom sous
+   l'en-tête de la barre latérale, flèches ‹ › de part et d'autre au survol.
+   Le nom repose sur une légère teinte de la couleur du profil. */
+.profile {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.profile[hidden] {
+  display: none;
+}
+
+.profile__name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: var(--control-size);
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--profile-swatch) var(--profile-tint), transparent);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-tab);
+  font-weight: var(--font-weight-medium);
+  text-align: left;
+  -webkit-app-region: no-drag;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.profile__name:hover {
+  background: color-mix(in srgb, var(--profile-swatch) var(--profile-tint-hover), transparent);
+}
+
+.profile__name:active {
+  background: color-mix(in srgb, var(--profile-swatch) var(--profile-tint), transparent);
+}
+
+.profile__name:focus-visible {
+  outline: var(--border-width) solid var(--color-focus-ring);
+}
+
+.profile__dot {
+  flex-shrink: 0;
+  width: var(--space-dot-size);
+  height: var(--space-dot-size);
+  border-radius: 50%;
+  background: var(--profile-swatch);
+}
+
+.profile__label,
+.profile__connections {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Connexions d'un autre nom que le profil : à la suite, plus discrètes. */
+.profile__connections {
+  flex-shrink: 1;
+  color: var(--color-text-muted);
+  font-weight: normal;
+}
+
+.profile__connections::before {
+  content: '· ';
+}
+
+.profile__connections[hidden] {
+  display: none;
+}
+
+/* Flèches ‹ › : seulement avec plusieurs profils, visibles au survol du nom
+   ou d'une flèche ; celle qui ne mène nulle part reste effacée. */
+.profile__step {
+  display: none;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--profile-step-width);
+  height: var(--control-size);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon);
+  opacity: 0;
+  -webkit-app-region: no-drag;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard);
+}
+
+.profile.has-several .profile__step {
+  display: grid;
+}
+
+.profile:hover .profile__step:not(:disabled),
+.profile__step:focus-visible {
+  opacity: 1;
+}
+
+.profile__step:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.profile__step:active {
+  background: var(--color-control-pressed);
+}
+
+.profile__step:disabled {
+  pointer-events: none;
+}
+
+.profile__step:focus-visible {
+  outline: var(--border-width) solid var(--color-focus-ring);
+}
+
+/* Chevrons Segoe Fluent Icons. */
+.profile__step[data-step='previous']::after {
+  content: '\E76B';
+}
+
+.profile__step[data-step='next']::after {
+  content: '\E76C';
+}
+
+/* Barre horizontale : le profil vient juste après les contrôles de la
+   fenêtre, avant la navigation (l'en-tête y est « display: contents »). */
+:root[data-orientation='horizontal'] .window-controls {
+  order: -2;
+}
+
+:root[data-orientation='horizontal'] .profile {
+  order: -1;
+  max-width: var(--profile-max-width);
+}
+
+:root[data-orientation='horizontal'] .profile__name {
+  flex: 0 1 auto;
+}
+
 /* Emplacements des favoris (favorites.css) et des onglets épinglés
    (tab-bar.css) : rien ne s'affiche tant qu'ils sont vides. */
 .bar__favorites {
@@ -138,8 +288,8 @@
   height: var(--separator-length);
 }
 
-/* Espaces (space-switcher.ts) : une rangée de pastilles, en bas de la barre
-   latérale, tout au bout de la barre horizontale. Invisible avec un seul espace. */
+/* Profils (space-switcher.ts) : une rangée de pastilles, en bas de la barre
+   latérale, tout au bout de la barre horizontale. Invisible avec un seul profil. */
 .bar__spaces {
   display: flex;
   flex-shrink: 0;

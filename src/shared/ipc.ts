@@ -191,9 +191,11 @@ export interface TabsApi {
 // dossier), à modifier ; « bookmarkFolders » propose les dossiers de favoris à
 // ouvrir en entier. « splitWith » n'affiche que les onglets
 // qu'on peut afficher à côté de l'onglet actif (vue partagée). « archivedTabs »
-// n'affiche que les onglets archivés. « spaces » n'affiche que les espaces ;
-// « spaceName » part du nom de l'espace affiché, à modifier ; « spaceProfile »
-// propose les profils de l'espace affiché, ou d'en créer un. « importSources »
+// n'affiche que les onglets archivés. « spaces » n'affiche que les profils
+// (les espaces du code) ; « spaceNew » attend le nom d'un nouveau profil ;
+// « spaceName » part du nom du profil affiché, à modifier ; « spaceProfile »
+// propose les connexions (sessions) du profil affiché, ou d'en créer de
+// nouvelles. « importSources »
 // propose les profils des autres navigateurs du PC et ce qu'on peut en importer ;
 // « tidySources » ceux dont des favoris sont dans la grille, pour les ranger.
 // « sitePasswords » propose les comptes enregistrés du site affiché.
@@ -208,6 +210,7 @@ export type PaletteMode =
   | 'splitWith'
   | 'archivedTabs'
   | 'spaces'
+  | 'spaceNew'
   | 'spaceName'
   | 'spaceProfile'
   | 'importSources'
@@ -303,7 +306,7 @@ export type PanelRequest =
   | { type: 'close' }
 
 // Section des paramètres qu'une commande peut ouvrir directement.
-export type SettingsSection = 'passwords' | 'privacy' | 'extensions' | 'about'
+export type SettingsSection = 'profiles' | 'passwords' | 'privacy' | 'extensions' | 'about'
 
 // Panneau de l'interface (paramètres, historique, téléchargements), exposé par
 // le preload. Comme la palette, chaque panneau s'affiche dans sa propre vue,
