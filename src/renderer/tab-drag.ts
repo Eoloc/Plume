@@ -17,6 +17,9 @@
 // défile, couperait l'onglet qui en sort : une copie flottante, posée sur la
 // barre, suit alors la souris, pendant que l'onglet attend estompé à sa place.
 // Le dépôt est confié à la cible.
+//
+// Saisir un onglet pour le déplacer ne l'affiche pas : seul un clic (relâché
+// sans avoir glissé) l'active. Un onglet pas encore chargé le reste.
 
 import type { TabId } from '../shared/ipc'
 
@@ -53,8 +56,10 @@ export interface TabDropTarget {
   drop: (id: TabId, ghost: HTMLElement) => boolean
 }
 
-// Ce que le dépôt dans la liste demande au main.
+// Ce que le clic et le dépôt dans la liste demandent au main.
 export interface TabDropActions {
+  // Relâché sans avoir glissé : l'onglet visé s'affiche.
+  activate: (id: TabId) => void
   // Nouvelle place, comptée en onglets parmi ceux de la liste.
   move: (id: TabId, index: number) => void
   // Vue partagée avec l'onglet visé.
@@ -431,12 +436,15 @@ export function setupTabDrag(
     update(drag)
   })
 
+  // Relâché sans avoir glissé : c'est un clic, l'onglet s'affiche. Pour une
+  // vue partagée saisie par son cadre, l'onglet que celui-ci désigne.
   list.addEventListener('pointerup', (event) => {
-    if (drag?.pointerId === event.pointerId) finish(true)
+    if (drag?.pointerId !== event.pointerId) return
+    const { item, isStarted } = drag
+    finish(true)
+    if (!isStarted) actions.activate(Number(item.dataset['tabId']))
   })
-  // Glissement interrompu par le système (perte de la souris, Alt+Tab…). La
-  // perte du clavier, elle, ne l'interrompt pas : cliquer un onglet inactif
-  // donne justement le clavier à sa page, au moment où le glissement commence.
+  // Glissement interrompu par le système (perte de la souris, Alt+Tab…).
   list.addEventListener('pointercancel', () => {
     finish(false)
   })
