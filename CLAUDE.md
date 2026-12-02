@@ -55,7 +55,7 @@ Plume doit rester aussi simple qu'Arc et Dia. Pour chaque nouvel élément d'int
 - **Pas de page blanche.** Ctrl+T ouvre la palette ; l'onglet n'est créé qu'une fois l'adresse ou la recherche choisie.
 - **Beaucoup d'air, typographie soignée, animations courtes.** Côté interface, on n'anime que `transform` et `opacity` ; côté main, les vues sont déplacées image par image.
 - **Les réglages d'apparence sont des commandes** (position des onglets, couleur, thème) : mémorisés et appliqués dès le démarrage, sans flash.
-- **Espaces, comme dans Arc.** Chaque espace a ses onglets (épinglés compris), sa couleur de cadre et, au besoin, son profil (session `persist:<profil>` : cookies et connexions séparés). Ctrl+1 à Ctrl+9 passent de l'un à l'autre ; la barre n'affiche leurs pastilles qu'à partir de deux espaces. Un nouvel élément lié aux onglets doit tenir compte de l'espace affiché.
+- **Profils, façon Dia et Arc.** Côté utilisateur, on dit toujours « profil » (PLU-43) ; dans le code, c'est un espace (`src/shared/spaces.ts`), et son champ `profile` est sa session (`persist:<profil>`), appelée « connexions » dans l'interface. Chaque profil a ses onglets (épinglés compris), sa couleur de cadre et ses connexions ; « Nouveau profil » lui en donne de séparées, après avoir demandé son nom puis sa couleur. Son nom est en haut de la barre (un clic ouvre le menu des profils, ‹ › au survol) ; on passe de l'un à l'autre aussi par un glissement à deux doigts sur les onglets (barre latérale), Ctrl+Maj+Alt+← / → et Ctrl+1 à Ctrl+9 ; la barre n'affiche les pastilles qu'à partir de deux profils. Un nouvel élément lié aux onglets doit tenir compte du profil affiché.
 
 ## Règles de travail
 - Une pull request par ticket, ciblant `main`.
@@ -85,7 +85,7 @@ Montée de version :
 - **Téléchargements** : un fichier, pause et reprise, annulation, « Afficher dans le dossier ».
 - **Autorisations** : caméra, micro, position, notifications (demande, choix mémorisé, paramètres).
 - **Navigation privée** : Ctrl+Maj+N, rien d'enregistré après fermeture.
-- **Espaces** : changer d'espace (Ctrl+1…9), profil séparé (connexions distinctes).
+- **Profils** : changer de profil (nom en haut de la barre, ‹ ›, glissement à deux doigts, Ctrl+1…9), connexions séparées (deux comptes distincts sur un même site).
 - **Connexion Google** : accounts.google.com accepte l'adresse e-mail (pas de « navigateur non sécurisé »), « Se connecter avec Google » d'un autre site (fenêtre surgissante qui se ferme seule) ; voir « Connexion Google » dans le README.
 - **Mots de passe, bloqueur de publicités, extensions** : enregistrement et remplissage, compteur du bloqueur, une extension installée depuis le Chrome Web Store.
 - **À propos de Plume** : les nouvelles versions s'affichent, « Electron est à jour ».

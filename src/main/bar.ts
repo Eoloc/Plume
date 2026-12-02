@@ -162,6 +162,11 @@ export class Bar {
     return this.view.webContents
   }
 
+  // Emplacement de la vue de la barre dans la fenêtre.
+  get bounds(): Electron.Rectangle {
+    return this.view.getBounds()
+  }
+
   getState(): FrameState {
     const isPrivate = isPrivateWindow(this.window)
     const space = this.tabs.getSpace()

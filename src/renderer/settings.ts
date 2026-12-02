@@ -3,6 +3,8 @@
 // elle-même : chaque bouton lance une commande du registre, et la page suit
 // les réglages que le main lui renvoie.
 // Clavier : Tab pour passer d'un réglage à l'autre, ← → pour choisir, Échap pour fermer.
+// La section « Profils » (settings-profiles.ts) liste les profils et gère
+// celui qui est affiché ; « Paramètres des profils » ouvre la page sur elle.
 // La section « Autorisations » liste les choix mémorisés de chaque site ;
 // ouverte par « Autorisations de ce site », la page montre en tête le site de
 // la page affichée, avec toutes ses autorisations. La section « Mots de
@@ -44,6 +46,7 @@ import { setupAboutSettings } from './settings-about'
 import { setupAdblockSettings } from './settings-adblock'
 import { setupExtensionSettings } from './settings-extensions'
 import { setupPasswordSettings } from './settings-passwords'
+import { setupProfileSettings } from './settings-profiles'
 
 // Listes de choix affichées dans la page, et le réglage dont chacune dépend.
 type SettingsMenu =
@@ -255,6 +258,7 @@ function setupSettings(): void {
     const menu = group.dataset['menu']
     if (isSettingsMenu(menu)) renderMenu(group, menu)
   }
+  const profileSettings = setupProfileSettings(panel)
   const passwordSettings = setupPasswordSettings(panel)
   const adblockSettings = setupAdblockSettings(panel)
   const extensionSettings = setupExtensionSettings(panel)
@@ -346,13 +350,14 @@ function setupSettings(): void {
     root.classList.add('is-open')
     focusedSite = request.site
     renderSites()
+    profileSettings.open(request.section === 'profiles')
     passwordSettings.open(request.section === 'passwords')
     adblockSettings.open(request.section === 'privacy')
     extensionSettings.open(request.section === 'extensions')
     aboutSettings.open(request.section === 'about')
     const card = sitesList.querySelector<HTMLElement>('.site-permission.is-focused')
     if (request.section !== null) {
-      // « Mots de passe », « Confidentialité », « Extensions », « À propos » :
+      // « Profils », « Mots de passe », « Confidentialité », « Extensions », « À propos » :
       // la section a pris le clavier.
     } else if (card) {
       // « Autorisations de ce site » : la page s'ouvre sur le site, qui prend le clavier.
