@@ -11,9 +11,11 @@
 // Ouverte sur les dossiers de favoris, Entrée ouvre tous ceux du dossier
 // choisi. Ouverte sur les
 // onglets archivés, elle n'affiche qu'eux : Entrée ou un clic en rouvre un.
-// Ouverte sur les espaces, elle les affiche avec leur raccourci ; ouverte
-// pour renommer l'espace, elle part de son nom ; ouverte sur les profils, le
-// texte saisi crée un nouveau profil s'il n'existe pas encore. Ouverte sur
+// Ouverte sur les profils (les espaces du code), elle les affiche avec leur
+// raccourci ; ouverte pour un nouveau profil, Entrée le crée avec le nom
+// saisi ; ouverte pour renommer le profil, elle part de son nom ; ouverte sur
+// ses connexions, le texte saisi en crée de nouvelles si elles n'existent pas
+// encore. Ouverte sur
 // l'import depuis un autre navigateur, elle demande au main les profils
 // trouvés sur le PC et les affiche dès sa réponse (de même pour ranger les
 // favoris importés dans la grille). Ouverte sur les mots de
@@ -52,7 +54,7 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   address: 'Saisir une adresse ou rechercher',
   newTab: 'Nouvel onglet : saisir une adresse ou rechercher',
   tabPosition: 'Position des onglets',
-  spaceColor: "Couleur de l'espace",
+  spaceColor: 'Couleur du profil',
   theme: 'Thème',
   windowControlsStyle: 'Style des contrôles de fenêtre',
   searchEngine: 'Moteur de recherche',
@@ -65,9 +67,10 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   archiveDelay: 'Archiver les onglets inactifs après…',
   adblockLevel: 'Niveau du bloqueur de publicités',
   devToolsDock: 'Position des outils de développement',
-  spaces: "Aller à l'espace…",
-  spaceName: "Nom de l'espace",
-  spaceProfile: 'Profil : choisir ou saisir un nouveau nom',
+  spaces: 'Aller au profil…',
+  spaceNew: 'Nouveau profil : saisir son nom',
+  spaceName: 'Nom du profil',
+  spaceProfile: 'Connexions du profil : choisir ou saisir un nouveau nom',
   importSources: 'Importer depuis un autre navigateur',
   tidySources: 'Ranger les favoris importés : choisir le navigateur',
   sitePasswords: 'Mots de passe de ce site',
@@ -433,6 +436,9 @@ function setupPalette(): void {
         break
       case 'space':
         commands.run('space.activate', action.id)
+        break
+      case 'spaceNew':
+        commands.run('space.create', action.name)
         break
       case 'spaceName':
         commands.run('space.setName', action.name)

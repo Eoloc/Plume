@@ -211,6 +211,13 @@
   --space-dot-inactive-scale: 0.75;
   --opacity-space-inactive: 0.45;
   --space-enter-offset: 24px;
+  /* Profil affiché en haut de la barre : part de sa couleur qui teinte le
+     fond du nom (au repos, au survol), largeur des flèches ‹ › et largeur
+     maximale dans la barre horizontale. */
+  --profile-tint: 14%;
+  --profile-tint-hover: 22%;
+  --profile-step-width: 20px;
+  --profile-max-width: 200px;
 
   /* Palette de commandes */
   --palette-width: 640px;

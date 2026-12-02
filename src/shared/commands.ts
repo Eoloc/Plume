@@ -337,13 +337,23 @@ export interface CommandArgs {
   'bar.positionRight': undefined
   'bar.positionTop': undefined
   'bar.positionBottom': undefined
-  // Crée un espace, l'affiche et ouvre la palette pour le nommer.
+  // Espaces, appelés « profils » dans l'interface (src/shared/spaces.ts).
+  // Ouvre la palette pour nommer un nouveau profil, qui envoie ensuite space.create.
   'space.new': undefined
-  // Ouvre la palette sur les espaces.
+  // Nom du nouveau profil : il est créé avec ses propres connexions, et s'affiche.
+  'space.create': string
+  // Ouvre la palette sur les profils.
   'space.list': undefined
-  // Espace à afficher.
+  // Ouvre le menu des profils : à ce point de la barre (sous le nom du profil
+  // affiché, en pixels dans la vue de la barre), ou sous la souris.
+  'space.menu': { x: number; y: number } | undefined
+  // Profil à afficher.
   'space.activate': SpaceId
-  // Affiche le premier espace, le deuxième… (Ctrl+1 à Ctrl+9).
+  // Profil suivant ou précédent dans l'ordre de la barre (boutons ‹ ›,
+  // glissement à deux doigts sur les onglets).
+  'space.next': undefined
+  'space.previous': undefined
+  // Affiche le premier profil, le deuxième… (Ctrl+1 à Ctrl+9).
   'space.go1': undefined
   'space.go2': undefined
   'space.go3': undefined
@@ -353,17 +363,20 @@ export interface CommandArgs {
   'space.go7': undefined
   'space.go8': undefined
   'space.go9': undefined
-  // Ouvre la palette pour renommer l'espace affiché, qui envoie ensuite space.setName.
+  // Ouvre la palette pour renommer le profil affiché, qui envoie ensuite space.setName.
   'space.rename': undefined
-  // Nouveau nom de l'espace affiché.
+  // Nouveau nom du profil affiché.
   'space.setName': string
-  // Ouvre la palette sur les profils de l'espace affiché.
+  // Ouvre la palette sur les connexions (session) du profil affiché.
   'space.profile': undefined
-  // Nouveau profil de l'espace affiché ; null : le profil commun.
+  // Nouvelles connexions du profil affiché : le nom d'une session ; null : les
+  // connexions communes.
   'space.setProfile': string | null
-  // Supprime l'espace affiché ; ses onglets rejoignent les onglets archivés.
+  // Supprime le profil affiché ; ses onglets rejoignent les onglets archivés.
   'space.delete': undefined
-  // Ouvre la palette sur les couleurs de l'espace.
+  // Ouvre les paramètres sur la section « Profils ».
+  'space.settings': undefined
+  // Ouvre la palette sur les couleurs du profil.
   'space.color': undefined
   'space.colorGray': undefined
   'space.colorBlue': undefined
@@ -1459,109 +1472,139 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: [],
     choice: { menu: 'tabPosition', value: 'bottom' }
   },
-  // Espaces, comme dans Arc : des groupes d'onglets séparés, chacun avec ses
-  // épinglés, sa couleur et son profil. Ctrl+1 à Ctrl+9 passent de l'un à
-  // l'autre ; « Aller à l'espace… » les affiche avec leur raccourci.
+  // Profils, façon Dia et Arc : chacun a ses onglets (épinglés compris), sa
+  // couleur et ses connexions aux sites. Le code les appelle « espaces » ;
+  // leurs connexions, « profil » (session). Ctrl+1 à Ctrl+9 passent de l'un à
+  // l'autre ; « Aller au profil… » les affiche avec leur raccourci.
   'space.new': {
-    label: 'Nouvel espace',
-    keywords: ['créer', 'ajouter', 'groupe', 'onglets', 'workspace', 'space'],
+    label: 'Nouveau profil',
+    keywords: ['créer', 'ajouter', 'espace', 'compte', 'personne', 'workspace', 'space', 'profile'],
     shortcuts: []
   },
-  'space.list': {
-    label: "Aller à l'espace…",
-    keywords: ['changer', 'basculer', 'espaces', 'groupe', 'workspace', 'space'],
-    shortcuts: []
-  },
-  'space.activate': {
-    label: "Aller à l'espace",
-    keywords: ['espace', 'changer'],
+  'space.create': {
+    label: 'Créer le profil',
+    keywords: ['profil', 'nom'],
     shortcuts: [],
     hiddenInPalette: true
   },
+  'space.list': {
+    label: 'Aller au profil…',
+    keywords: ['changer', 'basculer', 'profils', 'espace', 'workspace', 'space', 'profile'],
+    shortcuts: []
+  },
+  'space.menu': {
+    label: 'Menu des profils',
+    keywords: ['profil', 'changer'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'space.activate': {
+    label: 'Aller au profil',
+    keywords: ['profil', 'changer'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  // Ctrl+Alt+← et → (proposés par le ticket, comme dans Arc) sont déjà pris
+  // par les panneaux de la vue partagée : on y ajoute Maj.
+  'space.next': {
+    label: 'Profil suivant',
+    keywords: ['changer', 'basculer', 'droite', 'espace', 'space', 'profile'],
+    shortcuts: ['CmdOrCtrl+Shift+Alt+ArrowRight']
+  },
+  'space.previous': {
+    label: 'Profil précédent',
+    keywords: ['changer', 'basculer', 'gauche', 'espace', 'space', 'profile'],
+    shortcuts: ['CmdOrCtrl+Shift+Alt+ArrowLeft']
+  },
   'space.go1': {
-    label: "Aller à l'espace 1",
-    keywords: ['espace', 'changer', 'basculer'],
+    label: 'Aller au profil 1',
+    keywords: ['profil', 'espace', 'changer', 'basculer'],
     shortcuts: ['CmdOrCtrl+1'],
     hiddenInPalette: true
   },
   'space.go2': {
-    label: "Aller à l'espace 2",
-    keywords: ['espace', 'changer', 'basculer'],
+    label: 'Aller au profil 2',
+    keywords: ['profil', 'espace', 'changer', 'basculer'],
     shortcuts: ['CmdOrCtrl+2'],
     hiddenInPalette: true
   },
   'space.go3': {
-    label: "Aller à l'espace 3",
-    keywords: ['espace', 'changer', 'basculer'],
+    label: 'Aller au profil 3',
+    keywords: ['profil', 'espace', 'changer', 'basculer'],
     shortcuts: ['CmdOrCtrl+3'],
     hiddenInPalette: true
   },
   'space.go4': {
-    label: "Aller à l'espace 4",
-    keywords: ['espace', 'changer', 'basculer'],
+    label: 'Aller au profil 4',
+    keywords: ['profil', 'espace', 'changer', 'basculer'],
     shortcuts: ['CmdOrCtrl+4'],
     hiddenInPalette: true
   },
   'space.go5': {
-    label: "Aller à l'espace 5",
-    keywords: ['espace', 'changer', 'basculer'],
+    label: 'Aller au profil 5',
+    keywords: ['profil', 'espace', 'changer', 'basculer'],
     shortcuts: ['CmdOrCtrl+5'],
     hiddenInPalette: true
   },
   'space.go6': {
-    label: "Aller à l'espace 6",
-    keywords: ['espace', 'changer', 'basculer'],
+    label: 'Aller au profil 6',
+    keywords: ['profil', 'espace', 'changer', 'basculer'],
     shortcuts: ['CmdOrCtrl+6'],
     hiddenInPalette: true
   },
   'space.go7': {
-    label: "Aller à l'espace 7",
-    keywords: ['espace', 'changer', 'basculer'],
+    label: 'Aller au profil 7',
+    keywords: ['profil', 'espace', 'changer', 'basculer'],
     shortcuts: ['CmdOrCtrl+7'],
     hiddenInPalette: true
   },
   'space.go8': {
-    label: "Aller à l'espace 8",
-    keywords: ['espace', 'changer', 'basculer'],
+    label: 'Aller au profil 8',
+    keywords: ['profil', 'espace', 'changer', 'basculer'],
     shortcuts: ['CmdOrCtrl+8'],
     hiddenInPalette: true
   },
   'space.go9': {
-    label: "Aller à l'espace 9",
-    keywords: ['espace', 'changer', 'basculer'],
+    label: 'Aller au profil 9',
+    keywords: ['profil', 'espace', 'changer', 'basculer'],
     shortcuts: ['CmdOrCtrl+9'],
     hiddenInPalette: true
   },
   'space.rename': {
-    label: "Renommer l'espace",
-    keywords: ['nom', 'modifier', 'espace', 'space'],
+    label: 'Renommer le profil',
+    keywords: ['nom', 'modifier', 'espace', 'profile'],
     shortcuts: []
   },
   'space.setName': {
-    label: "Nommer l'espace",
-    keywords: ['espace', 'nom'],
+    label: 'Nommer le profil',
+    keywords: ['profil', 'nom'],
     shortcuts: [],
     hiddenInPalette: true
   },
   'space.profile': {
-    label: "Profil de l'espace…",
-    keywords: ['session', 'cookies', 'connexions', 'comptes', 'séparer', 'espace', 'profile'],
+    label: 'Connexions du profil…',
+    keywords: ['session', 'cookies', 'comptes', 'séparer', 'partager', 'communes', 'profil'],
     shortcuts: []
   },
   'space.setProfile': {
-    label: "Changer le profil de l'espace",
-    keywords: ['espace', 'profil'],
+    label: 'Changer les connexions du profil',
+    keywords: ['profil', 'connexions', 'session'],
     shortcuts: [],
     hiddenInPalette: true
   },
   'space.delete': {
-    label: "Supprimer l'espace",
-    keywords: ['retirer', 'fermer', 'espace', 'space'],
+    label: 'Supprimer le profil',
+    keywords: ['retirer', 'fermer', 'espace', 'profile'],
+    shortcuts: []
+  },
+  'space.settings': {
+    label: 'Paramètres des profils',
+    keywords: ['profils', 'réglages', 'options', 'gérer', 'espaces', 'connexions'],
     shortcuts: []
   },
   'space.color': {
     label: 'Changer de couleur',
-    keywords: ['teinte', 'espace', 'cadre', 'fenêtre', 'apparence', 'thème'],
+    keywords: ['teinte', 'profil', 'espace', 'cadre', 'fenêtre', 'apparence', 'thème'],
     shortcuts: []
   },
   'space.colorGray': {

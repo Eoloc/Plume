@@ -391,8 +391,86 @@
   color: var(--color-danger);
 }
 
+/* Profils (settings-profiles.ts) : une ligne par profil, avec sa pastille,
+   son nom, ses connexions et son raccourci ; celui qui est affiché est en relief. */
+.profile-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.profile-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--color-field-bg);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-address);
+  text-align: left;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.profile-row:hover {
+  background: var(--color-field-bg-hover);
+}
+
+.profile-row.is-active {
+  background: color-mix(in srgb, var(--profile-swatch) var(--profile-tint-hover), transparent);
+}
+
+.profile-row:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+.profile-row__dot {
+  flex-shrink: 0;
+  width: var(--space-dot-size);
+  height: var(--space-dot-size);
+  border-radius: 50%;
+  background: var(--profile-swatch);
+}
+
+.profile-row__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.profile-row__name,
+.profile-row__detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-row__name {
+  font-weight: var(--font-weight-medium);
+}
+
+.profile-row__detail,
+.profile-row__shortcut {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.profile-row__shortcut {
+  flex-shrink: 0;
+}
+
+.settings__section[hidden] {
+  display: none;
+}
+
 /* Mots de passe, Confidentialité, Extensions : la section prend le clavier
    quand on l'ouvre directement. */
+[data-profiles-section],
 [data-passwords-section],
 [data-privacy-section],
 [data-extensions-section] {

@@ -423,6 +423,14 @@
   animation: space-enter var(--duration-space) var(--ease-out);
 }
 
+/* Glissement à deux doigts abandonné (space-swipe.ts) : les onglets, qui
+   suivaient les doigts, reviennent en place. */
+.is-swipe-returning {
+  transition:
+    transform var(--duration-normal) var(--ease-out),
+    opacity var(--duration-normal) var(--ease-out);
+}
+
 @keyframes space-enter {
   from {
     opacity: 0;
@@ -448,5 +456,9 @@
 
   .is-space-entering {
     animation: none;
+  }
+
+  .is-swipe-returning {
+    transition: none;
   }
 }

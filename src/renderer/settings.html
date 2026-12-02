@@ -75,6 +75,51 @@
           </div>
         </section>
 
+        <!-- Profils (les espaces du code), remplis par settings-profiles.ts
+             (commande « Paramètres des profils ») : un clic sur un profil
+             l'affiche ; les boutons agissent sur le profil affiché. Absente
+             d'une fenêtre privée, qui n'a pas de profils. -->
+        <section
+          class="settings__section"
+          aria-labelledby="settings-profiles"
+          tabindex="-1"
+          data-profiles-section
+        >
+          <h2 class="settings__section-title" id="settings-profiles">Profils</h2>
+          <div class="setting">
+            <div class="setting__text">
+              <span class="setting__label">Vos profils</span>
+              <span class="setting__hint" data-profiles-hint></span>
+            </div>
+            <div class="profile-list" role="list" data-profiles></div>
+          </div>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label" data-profiles-current></span>
+              <span class="setting__hint" data-profiles-connections></span>
+            </div>
+            <div class="setting__actions">
+              <button class="button" type="button" data-command="space.rename">Renommer</button>
+              <button class="button" type="button" data-command="space.color">Couleur</button>
+              <button class="button" type="button" data-command="space.profile">Connexions</button>
+              <button class="button button--danger" type="button" data-command="space.delete">
+                Supprimer
+              </button>
+            </div>
+          </div>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label">Nouveau profil</span>
+              <span class="setting__hint"
+                >Ses propres onglets, sa couleur et ses connexions aux sites.</span
+              >
+            </div>
+            <div class="setting__actions">
+              <button class="button" type="button" data-command="space.new">Créer…</button>
+            </div>
+          </div>
+        </section>
+
         <section class="settings__section" aria-labelledby="settings-tabs">
           <h2 class="settings__section-title" id="settings-tabs">Onglets</h2>
           <div class="setting">
