@@ -161,7 +161,8 @@ séparés : on peut être connecté à deux comptes d'un même site, un par prof
   flèches ‹ › qui l'entourent au survol, glisser à deux doigts vers la gauche ou la droite sur
   les onglets (barre latérale), ou Ctrl+Maj+Alt+← / →, Ctrl+1 à Ctrl+9.
 - **Nouveau profil** : menu du nom, ou palette (Ctrl+K) « Nouveau profil » ; on saisit son
-  nom, et il s'ouvre avec ses propres connexions.
+  nom, puis sa couleur (celle proposée d'office est présélectionnée : Entrée suffit), et il
+  s'ouvre avec ses propres connexions.
 - **Paramètres des profils** : la liste des profils, et pour celui qui est affiché, son nom, sa
   couleur, ses connexions (communes, séparées ou partagées avec un autre profil) et sa suppression.
 

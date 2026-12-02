@@ -340,7 +340,8 @@ export interface CommandArgs {
   // Espaces, appelés « profils » dans l'interface (src/shared/spaces.ts).
   // Ouvre la palette pour nommer un nouveau profil, qui envoie ensuite space.create.
   'space.new': undefined
-  // Nom du nouveau profil : il est créé avec ses propres connexions, et s'affiche.
+  // Nom du nouveau profil : il est créé avec ses propres connexions, s'affiche,
+  // puis la palette propose sa couleur.
   'space.create': string
   // Ouvre la palette sur les profils.
   'space.list': undefined

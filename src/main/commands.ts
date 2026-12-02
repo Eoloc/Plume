@@ -427,9 +427,13 @@ function goToNeighborSpace(step: 1 | -1): CommandHandler<undefined> {
 }
 
 // Nouvelle couleur de l'espace affiché.
-function colorSpace(tabs: TabManager, color: SpaceColorId): void {
+// Un profil encore sans page (qu'on vient de créer) ouvre ensuite la palette,
+// pour y saisir la première adresse.
+function colorSpace({ tabs, palette }: CommandContext, color: SpaceColorId): void {
   const space = tabs.getSpace()
-  if (space) updateSpace(space.id, { color })
+  if (!space) return
+  updateSpace(space.id, { color })
+  if (!tabs.getActiveTab()?.hasPage) palette.open('search')
 }
 
 // Un profil : null (le profil commun) ou un nom qui en est un.
@@ -1575,13 +1579,16 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       if (tabs.getSpace()) palette.toggle('spaceNew')
     }
   },
-  // Le nouveau profil a ses propres connexions et s'affiche tout de suite ;
-  // sans page, la palette s'ouvre pour la première adresse.
+  // Le nouveau profil a ses propres connexions et s'affiche tout de suite. La
+  // palette propose ensuite sa couleur : celle choisie d'office est
+  // présélectionnée, Entrée suffit. Une fois la couleur choisie, elle se
+  // rouvre pour la première adresse (colorSpace).
   'space.create': {
     isValidArg: isSpaceName,
     run: (context, name) => {
       if (!context.tabs.getSpace()) return
       showSpace(context, createSpace(name).id)
+      context.palette.open('spaceColor')
     }
   },
   'space.list': {
@@ -1715,38 +1722,38 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   },
   'space.colorGray': {
     isValidArg: isNothing,
-    run: ({ tabs }) => {
-      colorSpace(tabs, 'gray')
+    run: (context) => {
+      colorSpace(context, 'gray')
     }
   },
   'space.colorBlue': {
     isValidArg: isNothing,
-    run: ({ tabs }) => {
-      colorSpace(tabs, 'blue')
+    run: (context) => {
+      colorSpace(context, 'blue')
     }
   },
   'space.colorGreen': {
     isValidArg: isNothing,
-    run: ({ tabs }) => {
-      colorSpace(tabs, 'green')
+    run: (context) => {
+      colorSpace(context, 'green')
     }
   },
   'space.colorViolet': {
     isValidArg: isNothing,
-    run: ({ tabs }) => {
-      colorSpace(tabs, 'violet')
+    run: (context) => {
+      colorSpace(context, 'violet')
     }
   },
   'space.colorRose': {
     isValidArg: isNothing,
-    run: ({ tabs }) => {
-      colorSpace(tabs, 'rose')
+    run: (context) => {
+      colorSpace(context, 'rose')
     }
   },
   'space.colorAmber': {
     isValidArg: isNothing,
-    run: ({ tabs }) => {
-      colorSpace(tabs, 'amber')
+    run: (context) => {
+      colorSpace(context, 'amber')
     }
   }
 }
