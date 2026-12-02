@@ -1,6 +1,7 @@
 // Restauration de session : les onglets ouverts de chaque espace (avec leur
 // historique de navigation), leur ordre, l'onglet actif, les vues partagées
-// et l'espace affiché sont enregistrés dans le fichier
+// l'espace affiché et le dernier espace affiché de chaque profil sont
+// enregistrés dans le fichier
 // session.json du dossier de données de Plume (%APPDATA%\Plume sous Windows),
 // puis rouverts au démarrage suivant, si le réglage « Restaurer la session »
 // est activé (src/main/index.ts). Les onglets épinglés, eux, sont toujours
@@ -15,8 +16,8 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isFaviconUrl, isWebUrl } from '../shared/address'
 import { clampSplitRatio } from '../shared/layout'
-import type { SpaceId } from '../shared/spaces'
-import { getSpace, getSpaces, isSpaceId } from './spaces'
+import type { ProfileId, SpaceId } from '../shared/spaces'
+import { getSpace, getSpaces, isProfileId, isSpaceId } from './spaces'
 import type { TabManager } from './tabs'
 
 // Version du format du fichier. La version 1, d'avant les espaces, n'avait
@@ -79,6 +80,9 @@ export interface SavedSession {
   spaces: SavedSpaceTabs[]
   // Espace affiché dans la fenêtre.
   activeSpaceId: SpaceId
+  // Dernier espace affiché de chaque profil : revenir au profil le rouvre.
+  // Absent des sessions enregistrées avant les profils (PLU-45).
+  activeSpaceByProfile: { profileId: ProfileId; spaceId: SpaceId }[]
 }
 
 function sessionPath(): string {
@@ -107,7 +111,7 @@ export function pinnedTabsOnly(session: SavedSession): SavedSession {
     })
     return pinned.length > 0 ? [{ spaceId, tabs: pinned, activeIndex: 0, splits: [] }] : []
   })
-  return { spaces, activeSpaceId: session.activeSpaceId }
+  return { ...session, spaces }
 }
 
 // Enregistre la session des onglets d'une fenêtre à chaque changement.
@@ -161,7 +165,8 @@ function parseSession(data: unknown): SavedSession | null {
     const tabs = parseTabs(data)
     return {
       spaces: tabs ? [{ spaceId: firstSpaceId, ...tabs }] : [],
-      activeSpaceId: firstSpaceId
+      activeSpaceId: firstSpaceId,
+      activeSpaceByProfile: []
     }
   }
   if (data['version'] !== SESSION_VERSION || !Array.isArray(data['spaces'])) return null
@@ -179,8 +184,21 @@ function parseSession(data: unknown): SavedSession | null {
   return {
     spaces,
     activeSpaceId:
-      isSpaceId(activeSpaceId) && getSpace(activeSpaceId) ? activeSpaceId : firstSpaceId
+      isSpaceId(activeSpaceId) && getSpace(activeSpaceId) ? activeSpaceId : firstSpaceId,
+    activeSpaceByProfile: parseActiveSpaces(data['activeSpaceByProfile'])
   }
+}
+
+// Dernier espace affiché de chaque profil ; un espace qui n'est plus dans ce
+// profil est ignoré.
+function parseActiveSpaces(data: unknown): SavedSession['activeSpaceByProfile'] {
+  if (!Array.isArray(data)) return []
+  return data.flatMap((entry: unknown) => {
+    if (!isRecord(entry)) return []
+    const { profileId, spaceId } = entry
+    if (!isProfileId(profileId) || !isSpaceId(spaceId)) return []
+    return getSpace(spaceId)?.profileId === profileId ? [{ profileId, spaceId }] : []
+  })
 }
 
 // Onglets d'un espace ; null s'il n'a aucun onglet valide. Un onglet invalide

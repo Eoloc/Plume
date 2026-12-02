@@ -54,6 +54,7 @@ import {
   type VaultStatus
 } from '../shared/passwords'
 import { formatSite, siteOrigin } from '../shared/permissions'
+import { sessionKey } from '../shared/spaces'
 import {
   WEB_PAGE_CHANNELS,
   type FieldRect,
@@ -88,7 +89,7 @@ import {
 } from './password-vault'
 import { isPrivateWindow } from './private-window'
 import { getTabManager } from './tabs'
-import { profileVaultKey, sessionProfileKey } from './web-session'
+import { sessionProfileKey } from './web-session'
 
 // Une connexion envoyée plus tôt que ce délai ne déclenche plus l'invite.
 const SUBMISSION_TIMEOUT_MS = 60_000
@@ -181,7 +182,8 @@ function windowOfPage(page: Electron.WebContents): Electron.BrowserWindow | null
 // Coffre du profil de l'espace affiché dans une fenêtre, null pour une fenêtre privée.
 function windowVault(window: Electron.BrowserWindow): string | null {
   if (isPrivateWindow(window)) return null
-  return profileVaultKey(getTabManager(window)?.getSpace()?.profile ?? null)
+  const profile = getTabManager(window)?.getProfile()
+  return profile ? sessionKey(profile.session) : null
 }
 
 // Vérifie l'expéditeur d'un message du script des pages : le document
@@ -541,7 +543,7 @@ export function answerPasswordPrompt(
 // Coffre du profil de l'espace affiché, tel que les interfaces le reçoivent.
 async function passwordsState(window: Electron.BrowserWindow): Promise<PasswordsState> {
   const vault = windowVault(window)
-  const profile = getTabManager(window)?.getSpace()?.profile ?? null
+  const profile = getTabManager(window)?.getProfile()?.name ?? null
   if (vault === null) return { status: 'private', profile: null, entries: [], neverSaved: [] }
   const status = await vaultStatus(vault)
   if (status !== 'ready') return { status, profile, entries: [], neverSaved: [] }

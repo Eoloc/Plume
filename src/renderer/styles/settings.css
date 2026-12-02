@@ -392,7 +392,8 @@
 }
 
 /* Profils (settings-profiles.ts) : une ligne par profil, avec sa pastille,
-   son nom, ses connexions et son raccourci ; celui qui est affiché est en relief. */
+   son nom et son nombre d'espaces, puis une ligne par espace, en retrait, avec
+   son raccourci ; le profil et l'espace affichés sont en relief. */
 .profile-list {
   display: flex;
   flex-direction: column;
@@ -413,6 +414,12 @@
   font-size: var(--font-size-address);
   text-align: left;
   transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.profile-row--space {
+  margin-left: var(--space-4);
+  padding-top: var(--space-1);
+  padding-bottom: var(--space-1);
 }
 
 .profile-row:hover {

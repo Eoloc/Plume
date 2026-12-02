@@ -92,7 +92,7 @@ export interface ExtensionInfo {
 export interface ExtensionsState {
   // Faux dans une fenêtre privée : aucune extension n'y fonctionne.
   available: boolean
-  // Nom du profil ; null pour le profil commun.
+  // Nom du profil affiché ; null dans une fenêtre privée.
   profile: string | null
   // Extensions installées, par nom.
   extensions: ExtensionInfo[]

@@ -11,11 +11,10 @@
 // Ouverte sur les dossiers de favoris, Entrée ouvre tous ceux du dossier
 // choisi. Ouverte sur les
 // onglets archivés, elle n'affiche qu'eux : Entrée ou un clic en rouvre un.
-// Ouverte sur les profils (les espaces du code), elle les affiche avec leur
-// raccourci ; ouverte pour un nouveau profil, Entrée le crée avec le nom
-// saisi, puis elle propose sa couleur ; ouverte pour renommer le profil, elle part de son nom ; ouverte sur
-// ses connexions, le texte saisi en crée de nouvelles si elles n'existent pas
-// encore. Ouverte sur
+// Ouverte sur les espaces du profil affiché, elle les affiche avec leur
+// raccourci ; ouverte pour un nouvel espace (ou un nouveau profil), Entrée le
+// crée avec le nom saisi, puis elle propose sa couleur ; ouverte pour
+// renommer l'espace (ou le profil), elle part de son nom. Ouverte sur
 // l'import depuis un autre navigateur, elle demande au main les profils
 // trouvés sur le PC et les affiche dès sa réponse (de même pour ranger les
 // favoris importés dans la grille). Ouverte sur les mots de
@@ -54,7 +53,8 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   address: 'Saisir une adresse ou rechercher',
   newTab: 'Nouvel onglet : saisir une adresse ou rechercher',
   tabPosition: 'Position des onglets',
-  spaceColor: 'Couleur du profil',
+  spaceColor: 'Couleur de l’espace',
+  profileColor: 'Couleur du profil',
   theme: 'Thème',
   windowControlsStyle: 'Style des contrôles de fenêtre',
   searchEngine: 'Moteur de recherche',
@@ -67,10 +67,13 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   archiveDelay: 'Archiver les onglets inactifs après…',
   adblockLevel: 'Niveau du bloqueur de publicités',
   devToolsDock: 'Position des outils de développement',
-  spaces: 'Aller au profil…',
-  spaceNew: 'Nouveau profil : saisir son nom',
-  spaceName: 'Nom du profil',
-  spaceProfile: 'Connexions du profil : choisir ou saisir un nouveau nom',
+  spaces: 'Aller à l’espace…',
+  spaceNew: 'Nouvel espace : saisir son nom',
+  spaceName: 'Nom de l’espace',
+  spaceMove: 'Déplacer l’espace vers le profil…',
+  profiles: 'Aller au profil…',
+  profileNew: 'Nouveau profil : saisir son nom',
+  profileName: 'Nom du profil',
   importSources: 'Importer depuis un autre navigateur',
   tidySources: 'Ranger les favoris importés : choisir le navigateur',
   sitePasswords: 'Mots de passe de ce site',
@@ -306,6 +309,7 @@ function setupPalette(): void {
     const edited = editedId === null ? null : findBookmarkNode(bookmarksState, editedId)
     const isFolder = edited !== null && isBookmarkFolder(edited)
     const space = frameState?.spaces.find(({ id }) => id === frameState?.activeSpaceId)
+    const profile = frameState?.profiles.find(({ id }) => id === frameState?.activeProfileId)
     input.value =
       mode === 'address'
         ? (active?.url ?? '')
@@ -321,7 +325,9 @@ function setupPalette(): void {
               : edited.url
             : mode === 'spaceName'
               ? (space?.name ?? '')
-              : ''
+              : mode === 'profileName'
+                ? (profile?.name ?? '')
+                : ''
     input.placeholder =
       mode === 'bookmarkTitle' && isFolder
         ? FOLDER_NAME_PLACEHOLDER
@@ -443,8 +449,17 @@ function setupPalette(): void {
       case 'spaceName':
         commands.run('space.setName', action.name)
         break
-      case 'spaceProfile':
-        commands.run('space.setProfile', action.profile)
+      case 'spaceMove':
+        commands.run('space.move', action.profileId)
+        break
+      case 'profile':
+        commands.run('profile.activate', action.id)
+        break
+      case 'profileNew':
+        commands.run('profile.create', action.name)
+        break
+      case 'profileName':
+        commands.run('profile.setName', action.name)
         break
       case 'import':
         commands.run('import.run', action.run)

@@ -1,28 +1,38 @@
-// Espaces de la barre, comme dans Arc : une pastille par espace, de sa
-// couleur, en bas de la barre latérale (à droite des onglets dans la barre
-// horizontale). Celle de l'espace affiché est pleine, les autres s'effacent ;
-// un clic passe à l'espace (Ctrl+1 à Ctrl+9 au clavier). Avec un seul espace,
-// rien ne s'affiche.
+// Espaces du profil affiché, comme dans Arc :
+// - en haut des onglets de la barre latérale, le nom de l'espace affiché,
+//   discret (il suit les onglets quand on glisse d'un espace à l'autre,
+//   space-swipe.ts). La barre horizontale, déjà chargée, ne l'affiche pas :
+//   les pastilles et la teinte du cadre y suffisent ;
+// - une pastille par espace, de sa couleur, en bas de la barre latérale (à
+//   droite des onglets dans la barre horizontale). Celle de l'espace affiché
+//   est pleine, les autres s'effacent ; un clic passe à l'espace (Ctrl+1 à
+//   Ctrl+9 au clavier), son nom s'affiche au survol. Avec un seul espace
+//   dans le profil, pas de pastilles.
 
 import type { FrameState } from '../shared/ipc'
 import { SPACE_COLORS } from '../shared/space-colors'
-import { SPACE_SHORTCUT_COUNT } from '../shared/spaces'
+import { SPACE_SHORTCUT_COUNT, spacesOfProfile } from '../shared/spaces'
 import { spaceCommand, withShortcut } from './commands'
 
 export function setupSpaceSwitcher(bar: HTMLElement): void {
   const { commands, frame } = window.plume
 
   const container = bar.querySelector<HTMLElement>('.bar__spaces')
-  if (!container) throw new Error('Emplacement des espaces introuvable')
+  const spaceName = bar.querySelector<HTMLElement>('.bar__space-name')
+  if (!container || !spaceName) throw new Error('Emplacement des espaces introuvable')
 
   // Espaces affichés : on ne refait les pastilles que s'ils changent.
   let renderedKey = ''
 
-  const render = ({ spaces, activeSpaceId }: FrameState): void => {
+  const render = ({ spaces: allSpaces, activeProfileId, activeSpaceId }: FrameState): void => {
+    const spaces = spacesOfProfile(allSpaces, activeProfileId)
     const key = JSON.stringify([spaces, activeSpaceId])
     if (key === renderedKey) return
     renderedKey = key
+    const active = spaces.find(({ id }) => id === activeSpaceId)
     container.hidden = spaces.length < 2
+    spaceName.hidden = active === undefined
+    spaceName.textContent = active?.name ?? ''
     container.replaceChildren(
       ...spaces.map((space, position) => {
         const button = document.createElement('button')

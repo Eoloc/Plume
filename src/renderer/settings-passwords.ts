@@ -79,7 +79,7 @@ const ENCRYPTION_NOTE = IS_MAC
 function summaryOf(state: PasswordsState): string {
   if (state.status !== 'ready') return VAULT_STATUS_MESSAGES[state.status]
   const count = state.entries.length
-  const profile = state.profile === null ? 'profil commun' : `profil ${state.profile}`
+  const profile = state.profile === null ? 'ce profil' : `profil ${state.profile}`
   if (count === 0) {
     return `Aucun pour l'instant (${profile}) : Plume propose d'enregistrer ceux que vous saisissez sur les sites.`
   }
