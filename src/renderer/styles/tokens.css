@@ -56,6 +56,11 @@
   /* Favoris de la barre, et trait qui montre où un onglet glissé sera déposé. */
   --color-favorite-bg: rgb(255 255 255 / 6%);
   --color-favorite-bg-hover: rgb(255 255 255 / 11%);
+  /* Cadre d'un dossier de la grille déplié sous sa rangée, et case d'un
+     favori sans icône dans la miniature d'un dossier. */
+  --color-favorite-folder-bg: rgb(255 255 255 / 4%);
+  --color-favorite-folder-border: rgb(255 255 255 / 7%);
+  --color-favorite-mini: rgb(255 255 255 / 16%);
   --color-drop-indicator: rgb(255 255 255 / 55%);
   /* Copie flottante d'un onglet glissé vers les favoris : opaque, au-dessus des tuiles. */
   --color-ghost-bg: #2c2c33;
@@ -206,6 +211,14 @@
   --drop-indicator-width: 2px;
   /* Taille de départ d'un nouveau favori (il grandit jusqu'à 1). */
   --favorite-enter-scale: 0.6;
+  /* Dossier de la grille : miniatures des icônes de ses premiers favoris
+     (barre latérale, barre horizontale), et liste déroulante de la barre
+     horizontale (folder.css). */
+  --favorite-preview-size: 12px;
+  --favorite-preview-size-small: 9px;
+  --favorite-preview-gap: 2px;
+  --folder-panel-width: 300px;
+  --folder-panel-max-height: 360px;
 
   /* Espaces : pastilles de la barre (celles des autres espaces, plus petites
      et effacées), et décalage d'où arrivent les onglets d'un autre espace. */
@@ -365,6 +378,9 @@
     --shadow-tab-dragging: 0 2px 8px rgb(0 0 0 / 14%);
     --color-favorite-bg: rgb(0 0 0 / 5%);
     --color-favorite-bg-hover: rgb(0 0 0 / 8%);
+    --color-favorite-folder-bg: rgb(0 0 0 / 3%);
+    --color-favorite-folder-border: rgb(0 0 0 / 7%);
+    --color-favorite-mini: rgb(0 0 0 / 14%);
     --color-drop-indicator: rgb(0 0 0 / 40%);
     --color-ghost-bg: #ffffff;
     --shadow-bar-floating: 0 4px 16px rgb(0 0 0 / 16%), 0 0 0 1px rgb(0 0 0 / 6%);

@@ -1,6 +1,7 @@
 /* Favoris de la barre, comme dans Arc : une grille de tuiles en haut de la
-   barre latérale, une rangée d'icônes dans la barre horizontale. Le conteneur
-   (.bar__favorites, bar.css) ne s'affiche que s'il contient des favoris. */
+   barre latérale, une rangée d'icônes dans la barre horizontale, avec les
+   dossiers de la grille (favorites.ts). Le conteneur (.bar__favorites,
+   bar.css) ne s'affiche que s'il contient des favoris. */
 
 :root[data-orientation='vertical'] .bar__favorites:not(:empty) {
   display: grid;
@@ -109,6 +110,175 @@
 .favorite.is-drop-before::after,
 .favorite.is-drop-after::after {
   opacity: 1;
+}
+
+/* Favori ou onglet lâché au milieu d'un dossier (il y entre), ou d'un favori
+   (ils forment un dossier) : un contour, comme pour la vue partagée des
+   onglets ; la tuile glissée s'estompe au-dessus. */
+.favorite.is-drop-into,
+.favorite.is-group-target {
+  box-shadow: inset 0 0 0 var(--split-focus-width) var(--color-drop-indicator);
+}
+
+:root:has(.favorite.is-drop-into, .favorite.is-group-target) .favorite.is-dragging {
+  opacity: var(--opacity-disabled);
+}
+
+/* Dossier de la grille : les icônes de ses premiers favoris en miniature,
+   deux par deux ; vide, une icône de dossier. Son nom s'affiche au survol. */
+.favorite--folder::before {
+  content: '\E8B7';
+}
+
+.favorite--folder.has-previews::before {
+  content: none;
+}
+
+.favorite__previews {
+  display: grid;
+  grid-template-columns: repeat(2, var(--favorite-preview-size));
+  gap: var(--favorite-preview-gap);
+}
+
+.favorite__previews:empty {
+  display: none;
+}
+
+.favorite__mini {
+  display: grid;
+  place-items: center;
+  width: var(--favorite-preview-size);
+  height: var(--favorite-preview-size);
+  border-radius: var(--radius-small);
+  background: var(--color-favorite-mini);
+}
+
+.favorite__mini.has-favicon {
+  background: transparent;
+}
+
+.favorite__mini img {
+  display: none;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.favorite__mini.has-favicon img {
+  display: block;
+}
+
+:root[data-orientation='horizontal'] .favorite__previews {
+  grid-template-columns: repeat(2, var(--favorite-preview-size-small));
+}
+
+:root[data-orientation='horizontal'] .favorite__mini {
+  width: var(--favorite-preview-size-small);
+  height: var(--favorite-preview-size-small);
+}
+
+/* Dossier ouvert : sa tuile reste marquée tant que son cadre est déplié. */
+.favorite--folder.is-open {
+  background: var(--color-favorite-bg-hover);
+}
+
+/* Cadre d'un dossier déplié sous sa rangée (barre latérale), sur toute la
+   largeur de la grille, comme dans Arc. */
+.favorite-folder {
+  display: flex;
+  flex-direction: column;
+  grid-column: 1 / -1;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: var(--border-width) solid var(--color-favorite-folder-border);
+  border-radius: var(--radius-control);
+  background: var(--color-favorite-folder-bg);
+  -webkit-app-region: no-drag;
+  transition: transform var(--duration-normal) var(--ease-out);
+}
+
+.favorite-folder__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: 0 var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.favorite-folder__back {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--tab-close-size);
+  height: var(--tab-close-size);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon);
+}
+
+.favorite-folder__back::before {
+  content: '\E76B';
+}
+
+.favorite-folder__back:hover {
+  background: var(--color-favorite-bg-hover);
+  color: var(--color-text);
+}
+
+.favorite-folder__back[hidden] {
+  display: none;
+}
+
+.favorite-folder__title {
+  overflow: hidden;
+  line-height: var(--tab-close-size);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.favorite-folder__rename {
+  min-width: 0;
+  flex: 1;
+  height: var(--tab-close-size);
+  padding: 0 var(--space-1);
+  border: none;
+  border-radius: var(--radius-small);
+  outline: var(--border-width) solid var(--color-drop-indicator);
+  background: var(--color-favorite-bg);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.favorite-folder__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--favorite-min-width), 1fr));
+  gap: var(--space-1);
+}
+
+.favorite-folder__grid:empty {
+  display: none;
+}
+
+/* Les tuiles du cadre apparaissent avec lui : pas d'animation à part. */
+.favorite-folder .favorite {
+  animation: none;
+}
+
+.favorite-folder__empty {
+  margin: 0;
+  padding: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.favorite-folder__empty[hidden] {
+  display: none;
 }
 
 /* Nouveau favori : il grandit jusqu'à sa taille en apparaissant. */

@@ -1,7 +1,8 @@
 // Panneau Favoris : point d'entrée de bookmarks.html, affiché par le main dans
 // sa propre vue, au-dessus des pages (Ctrl+Maj+O). Il montre la grille de la
-// barre, comme un dossier, puis l'arborescence des dossiers (favoris importés,
-// rangés), repliable, et la filtre au fil de la frappe. Tout se fait au
+// barre, comme un dossier (avec ses propres dossiers), puis l'arborescence
+// des dossiers (favoris importés, rangés), repliable, et la filtre au fil de
+// la frappe. Tout se fait au
 // clavier, comme dans la palette et l'historique :
 // - taper : chercher ; ↑ ↓ (ou Tab, Maj+Tab) : choisir ; → ← : déplier, replier ;
 // - Entrée : ouvrir le favori (ou déplier le dossier) ; Alt+Entrée : l'ouvrir
@@ -9,8 +10,8 @@
 // - F2 : renommer sur place ; Maj+Suppr : supprimer ; Échap : fermer.
 // À la souris : clic pour ouvrir (ou déplier), clic du milieu ou Ctrl+clic
 // pour un onglet en arrière-plan, clic droit pour le menu, et glisser-déposer
-// pour ranger : d'un dossier à l'autre, vers la grille (le favori s'y
-// épingle) ou hors de la grille.
+// pour ranger : d'un dossier à l'autre, vers la grille (le favori ou le
+// dossier s'y épingle) ou hors de la grille.
 // Le panneau ne modifie rien lui-même : il passe par les commandes du registre,
 // et se met à jour quand le main lui envoie les nouveaux favoris.
 
@@ -85,7 +86,7 @@ interface Drag {
   row: Row
   start: { x: number; y: number }
   isStarted: boolean
-  // Un dossier ne peut aller ni dans la grille, ni en lui-même.
+  // Un dossier ne peut pas aller en lui-même.
   forbidden: Set<BookmarkId>
   drop: Drop | null
   // Dossier replié survolé, et le moment où il se dépliera.
@@ -181,7 +182,7 @@ function renderRow(
   detail.className = 'bookmark-row__detail'
   if (node === null) {
     title.textContent = GRID_LABEL
-    detail.textContent = formatBookmarkCount(state.grid.length)
+    detail.textContent = formatBookmarkCount(countBookmarks(state.grid))
   } else if (isBookmarkFolder(node)) {
     title.textContent = node.name
     const count = formatBookmarkCount(countBookmarks(node.children))
@@ -255,22 +256,10 @@ function setupBookmarks(): void {
 
   const isSearch = (): boolean => input.value.trim() !== ''
 
-  // Lignes de l'arborescence : la grille, puis les dossiers et favoris de la
-  // racine, avec le contenu des dossiers dépliés.
+  // Lignes de l'arborescence : la grille (et ses dossiers), puis les dossiers
+  // et favoris de la racine, avec le contenu des dossiers dépliés.
   const treeRows = (): Row[] => {
     const list: Row[] = [{ key: GRID_KEY, node: null, depth: 0, parent: null, index: -1, path: [] }]
-    if (expanded.has(GRID_KEY)) {
-      state.grid.forEach((bookmark, index) => {
-        list.push({
-          key: keyOf(bookmark.id),
-          node: bookmark,
-          depth: 1,
-          parent: 'grid',
-          index,
-          path: []
-        })
-      })
-    }
     const visit = (nodes: readonly BookmarkNode[], parent: BookmarkParent, depth: number): void => {
       nodes.forEach((node, index) => {
         list.push({ key: keyOf(node.id), node, depth, parent, index, path: [] })
@@ -279,6 +268,7 @@ function setupBookmarks(): void {
         }
       })
     }
+    if (expanded.has(GRID_KEY)) visit(state.grid, 'grid', 1)
     visit(state.folders, null, 0)
     return list
   }
@@ -355,10 +345,6 @@ function setupBookmarks(): void {
 
   // Déplie les dossiers qui contiennent un favori ou un dossier, pour le montrer.
   const reveal = (id: BookmarkId): void => {
-    if (state.grid.some((bookmark) => bookmark.id === id)) {
-      expanded.add(GRID_KEY)
-      return
-    }
     const visit = (nodes: readonly BookmarkNode[], ancestors: string[]): boolean =>
       nodes.some((node) => {
         if (node.id === id) {
@@ -367,7 +353,7 @@ function setupBookmarks(): void {
         }
         return isBookmarkFolder(node) && visit(node.children, [...ancestors, keyOf(node.id)])
       })
-    visit(state.folders, [])
+    if (!visit(state.grid, [GRID_KEY])) visit(state.folders, [])
   }
 
   const toggleFolder = (row: Row | undefined, isOpenWanted?: boolean): void => {
@@ -470,12 +456,13 @@ function setupBookmarks(): void {
     field.select()
   }
 
-  // « Nouveau dossier » : dans le dossier choisi, sinon à la racine ; il se
-  // renomme dès que le main l'a créé.
+  // « Nouveau dossier » : dans le dossier choisi (ou la grille), sinon à la
+  // racine ; il se renomme dès que le main l'a créé.
   const createFolder = (): void => {
     const row = isSearch() ? undefined : rows[selected]
-    const parent = row?.node && isBookmarkFolder(row.node) ? row.node.id : null
-    if (parent !== null) expanded.add(keyOf(parent))
+    const parent: BookmarkParent =
+      row?.key === GRID_KEY ? 'grid' : row?.node && isBookmarkFolder(row.node) ? row.node.id : null
+    if (parent !== null) expanded.add(parent === 'grid' ? GRID_KEY : keyOf(parent))
     input.value = ''
     awaitedFolderAfter = maxId(state)
     commands.run('bookmark.createFolder', parent)
@@ -546,9 +533,8 @@ function setupBookmarks(): void {
     const rowIndex = element ? Number(element.dataset['index']) : -1
     const row = rows[rowIndex]
     if (!element || !row || row.key === current.row.key) return null
-    const isFolderDragged = current.row.node !== null && isBookmarkFolder(current.row.node)
     const allows = (parent: BookmarkParent): boolean =>
-      parent === 'grid' ? !isFolderDragged : parent === null || !current.forbidden.has(parent)
+      parent === 'grid' || parent === null || !current.forbidden.has(parent)
     const { node } = row
     if (node === null) {
       return allows('grid')
