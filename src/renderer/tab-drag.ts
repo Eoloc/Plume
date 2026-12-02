@@ -6,6 +6,12 @@
 // position part au main par la commande tab.move ; la liste n'est réordonnée
 // qu'à la réception du nouvel état, comme pour tout autre changement.
 //
+// Comme dans Arc, un onglet lâché au milieu d'un autre forme une vue partagée
+// avec lui (commande split.merge) ; près de ses bords, il se range avant ou
+// après lui. Une vue partagée occupe une seule place de la liste (un cadre,
+// .tab-group, avec ses deux onglets) : saisie par son cadre, elle se déplace
+// en entier ; saisi seul, un de ses onglets la quitte.
+//
 // Un onglet peut aussi être glissé hors de la liste, sur une cible (la grille
 // des favoris, l'autre zone d'onglets : épinglés ou non). La liste, qui
 // défile, couperait l'onglet qui en sort : une copie flottante, posée sur la
@@ -23,6 +29,13 @@ const DRAG_THRESHOLD = 4
 // Vitesse maximale du défilement automatique, en fraction de la taille d'un
 // onglet par image.
 const MAX_SCROLL_STEP = 0.25
+// Part de la taille d'un onglet, depuis chacun de ses bords, où lâcher
+// l'onglet glissé le range avant ou après lui ; entre les deux, au milieu, il
+// forme une vue partagée avec lui.
+const SPLIT_EDGE = 0.25
+// Forme de la copie flottante d'un onglet qui quitte sa vue partagée, tant
+// qu'il ne survole aucune cible : un onglet de toute la largeur (tab-bar.css).
+const HALF_GHOST_CLASS = 'tab-ghost--tab'
 
 // Cible où déposer un onglet en dehors de la liste.
 export interface TabDropTarget {
@@ -30,8 +43,9 @@ export interface TabDropTarget {
   // l'onglet va devenir (classe CSS, tab-bar.css).
   ghostClass: string
   // Vrai si la souris (coordonnées dans la page) est au-dessus de la cible ;
-  // la cible montre alors où l'onglet serait déposé.
-  hover: (x: number, y: number) => boolean
+  // la cible montre alors où l'onglet serait déposé. canSplit : l'onglet
+  // glissé peut former une vue partagée avec un onglet de la cible.
+  hover: (x: number, y: number, canSplit: boolean) => boolean
   // La souris a quitté la cible, ou le glissement est abandonné.
   leave: () => void
   // Renvoie vrai si la cible garde la copie flottante : l'onglet va la
@@ -39,26 +53,52 @@ export interface TabDropTarget {
   drop: (id: TabId, ghost: HTMLElement) => boolean
 }
 
+// Ce que le dépôt dans la liste demande au main.
+export interface TabDropActions {
+  // Nouvelle place, comptée en onglets parmi ceux de la liste.
+  move: (id: TabId, index: number) => void
+  // Vue partagée avec l'onglet visé.
+  split: (id: TabId, target: TabId) => void
+}
+
 interface Drag {
   pointerId: number
   axis: Axis
+  // Onglet saisi ; pour une vue partagée, l'un de ses onglets.
   id: TabId
   item: HTMLElement
-  // Onglets de la liste, dans l'ordre, au moment où le bouton a été enfoncé.
+  // Un onglet d'une vue partagée, saisi seul : il la quitte. Il ne glisse
+  // pas dans la liste : sa copie flottante le montre déjà hors de sa vue
+  // partagée, et sa zone (ownTarget) montre où il sera déposé.
+  isHalf: boolean
+  // L'onglet saisi peut former une vue partagée (un onglet qui affiche une page).
+  canSplit: boolean
+  // Places de la liste (onglets et vues partagées), dans l'ordre, et le
+  // début et la taille de chacune le long de la liste, au moment où le bouton
+  // a été enfoncé.
   items: HTMLElement[]
-  // Position de départ de l'onglet saisi, puis celle où il serait déposé.
+  starts: number[]
+  sizes: number[]
+  // Décalage des places que l'élément saisi dépasse : sa taille et l'espacement.
+  shift: number
+  // Taille de la plus petite place : la bande où la liste défile toute seule.
+  edge: number
+  // Position de départ de l'élément saisi, puis celle où il serait déposé.
   from: number
   to: number
-  // Distance entre le début de deux onglets voisins (taille + espacement).
-  slot: number
+  // Onglet au milieu duquel l'onglet saisi serait déposé (vue partagée).
+  splitWith: HTMLElement | null
   start: number
   startScroll: number
   pointer: number
   // Position de la souris dans la page.
   client: { x: number; y: number }
-  // Cible survolée, et copie flottante de l'onglet tant qu'il y en a une.
+  // Cibles possibles, cible survolée, et copie flottante de l'onglet tant
+  // qu'il y en a une (ghostClass : sa forme).
+  targets: readonly TabDropTarget[]
   target: TabDropTarget | null
   ghost: HTMLElement | null
+  ghostClass: string | null
   // Faux tant que la souris n'a pas dépassé DRAG_THRESHOLD.
   isStarted: boolean
   // Boucle du défilement automatique (requestAnimationFrame).
@@ -68,6 +108,9 @@ interface Drag {
 export interface TabDrag {
   // Abandonne le glissement en cours : les onglets reviennent à leur place.
   cancel: () => void
+  // Le main a répondu au dépôt sans rien déplacer (dépôt refusé) : les
+  // onglets restés décalés reviennent à leur place.
+  settle: () => void
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -77,6 +120,30 @@ function clamp(value: number, min: number, max: number): number {
 // Direction actuelle de la liste, d'après sa mise en page (la barre peut changer de position).
 export function listAxis(list: HTMLElement): Axis {
   return getComputedStyle(list).flexDirection.startsWith('row') ? 'x' : 'y'
+}
+
+// Places d'une zone d'onglets : onglets seuls et vues partagées.
+export function listSlots(zone: HTMLElement): HTMLElement[] {
+  return Array.from(zone.querySelectorAll<HTMLElement>(':scope > .tab, :scope > .tab-group'))
+}
+
+// Onglets d'une place : l'onglet lui-même, ou les deux d'une vue partagée.
+export function slotTabs(slot: HTMLElement): HTMLElement[] {
+  return slot.classList.contains('tab')
+    ? [slot]
+    : Array.from(slot.querySelectorAll<HTMLElement>(':scope > .tab'))
+}
+
+// Vrai si une place est un onglet seul qui affiche une page : on peut
+// former une vue partagée avec lui.
+export function canSplitWith(slot: HTMLElement): boolean {
+  return slot.classList.contains('tab') && slot.classList.contains('has-page')
+}
+
+// Vrai si `position`, le long de la liste, tombe au milieu d'une place qui
+// commence à `start` et mesure `size`, loin de ses bords.
+export function isOverMiddle(position: number, start: number, size: number): boolean {
+  return position >= start + size * SPLIT_EDGE && position <= start + size * (1 - SPLIT_EDGE)
 }
 
 // Décale un élément de `offset` pixels le long de la liste (0 : le remet en place).
@@ -117,30 +184,48 @@ function fadeOut(ghost: HTMLElement): void {
   }
 }
 
-// targets : les cibles hors de la liste, par ordre de priorité.
+// Montre l'onglet avec lequel l'onglet saisi formerait une vue partagée (null : aucun).
+function markSplit(current: Drag, element: HTMLElement | null): void {
+  if (current.splitWith === element) return
+  current.splitWith?.classList.remove('is-split-target')
+  element?.classList.add('is-split-target')
+  current.splitWith = element
+}
+
+// targets : les cibles hors de la liste, par ordre de priorité. ownTarget :
+// la liste vue comme une cible, pour un onglet qui quitte sa vue partagée.
 export function setupTabDrag(
   list: HTMLElement,
-  onDrop: (id: TabId, index: number) => void,
-  targets: readonly TabDropTarget[]
+  actions: TabDropActions,
+  targets: readonly TabDropTarget[],
+  ownTarget: TabDropTarget
 ): TabDrag {
   let drag: Drag | null = null
+  // Places restées décalées après un dépôt, en attendant la réponse du main.
+  let dropped: HTMLElement[] = []
 
   // Au-dessus d'une cible, la copie flottante suit la souris, et les onglets
   // reprennent leur place dans la liste. Renvoie faux ailleurs.
   const updateOverTarget = (current: Drag): boolean => {
     const { client } = current
     // La première cible survolée l'emporte ; les autres retirent leur marque.
-    const target = targets.find((candidate) => candidate.hover(client.x, client.y)) ?? null
-    for (const other of targets) if (other !== target) other.leave()
-    if (target !== current.target) {
+    const target =
+      current.targets.find((candidate) => candidate.hover(client.x, client.y, current.canSplit)) ??
+      null
+    for (const other of current.targets) if (other !== target) other.leave()
+    current.target = target
+    // Un onglet qui quitte sa vue partagée garde sa copie, même hors des cibles.
+    const ghostClass = target?.ghostClass ?? (current.isHalf ? HALF_GHOST_CLASS : null)
+    if (ghostClass !== current.ghostClass) {
       current.ghost?.remove()
-      current.target = target
-      current.ghost = target
-        ? createGhost(current.item, list.parentElement ?? list, target.ghostClass)
+      current.ghostClass = ghostClass
+      current.ghost = ghostClass
+        ? createGhost(current.item, list.parentElement ?? list, ghostClass)
         : null
-      current.item.classList.toggle('is-over-target', target !== null)
+      current.item.classList.toggle('is-over-target', current.ghost !== null)
       for (const item of current.items) translate(item, 0, current.axis)
       current.to = current.from
+      markSplit(current, null)
     }
     if (!current.ghost) return false
     // La copie est centrée sous la souris.
@@ -150,26 +235,46 @@ export function setupTabDrag(
     return true
   }
 
-  // Place l'onglet saisi sous la souris (sans sortir de la liste) et écarte
-  // les onglets situés entre sa position de départ et celle visée.
+  // Place l'élément saisi sous la souris (sans sortir de la liste). Au
+  // milieu d'un onglet, rien d'autre ne bouge : cet onglet est mis en
+  // évidence. Sinon, les places situées entre la position de départ et celle
+  // visée s'écartent.
   const update = (current: Drag): void => {
-    const { axis, items, from, slot } = current
     if (updateOverTarget(current)) return
-    const scrolled = scrollOf(list, axis) - current.startScroll
-    const offset = clamp(
-      current.pointer - current.start + scrolled,
-      -from * slot,
-      (items.length - 1 - from) * slot
-    )
+    const { axis, items, from, starts, sizes } = current
+    // Position de la souris dans la liste telle qu'elle était au départ.
+    const position = current.pointer + scrollOf(list, axis) - current.startScroll
+    const first = starts[0] ?? 0
+    const last = (starts[starts.length - 1] ?? 0) + (sizes[sizes.length - 1] ?? 0)
+    const start = starts[from] ?? 0
+    const offset = clamp(position - current.start, first - start, last - (sizes[from] ?? 0) - start)
     translate(current.item, offset, axis)
 
-    const to = clamp(Math.round(from + offset / slot), 0, items.length - 1)
+    const splitWith = current.canSplit
+      ? (items.find(
+          (item, index) =>
+            index !== from &&
+            canSplitWith(item) &&
+            isOverMiddle(position, starts[index] ?? 0, sizes[index] ?? 0)
+        ) ?? null)
+      : null
+    markSplit(current, splitWith)
+
+    // Une place est dépassée quand la souris passe son milieu.
+    let to = from
+    if (!splitWith) {
+      items.forEach((_, index) => {
+        const middle = (starts[index] ?? 0) + (sizes[index] ?? 0) / 2
+        if (index > from && position > middle) to = Math.max(to, index)
+        else if (index < from && position < middle) to = Math.min(to, index)
+      })
+    }
     if (to === current.to) return
     current.to = to
     items.forEach((item, index) => {
       if (item === current.item) return
-      if (from < index && index <= to) translate(item, -slot, axis)
-      else if (to <= index && index < from) translate(item, slot, axis)
+      if (from < index && index <= to) translate(item, -current.shift, axis)
+      else if (to <= index && index < from) translate(item, current.shift, axis)
       else translate(item, 0, axis)
     })
   }
@@ -179,13 +284,14 @@ export function setupTabDrag(
   const autoScroll = (current: Drag): void => {
     const rect = list.getBoundingClientRect()
     const [low, high] = current.axis === 'x' ? [rect.left, rect.right] : [rect.top, rect.bottom]
-    const edge = current.slot
+    const { edge } = current
     const depth =
       current.pointer < low + edge
         ? current.pointer - (low + edge)
         : Math.max(0, current.pointer - (high - edge))
-    // Au-dessus de la cible, la liste ne défile pas.
-    if (depth !== 0 && !current.ghost) {
+    // Au-dessus d'une autre cible, la liste ne défile pas.
+    const isOverList = !current.ghost || current.target === ownTarget
+    if (depth !== 0 && isOverList) {
       const before = scrollOf(list, current.axis)
       const step = clamp(depth / edge, -1, 1) * edge * MAX_SCROLL_STEP
       if (current.axis === 'x') list.scrollLeft += step
@@ -206,8 +312,20 @@ export function setupTabDrag(
     autoScroll(current)
   }
 
-  // Termine le glissement. Déposé à une autre place, l'onglet y reste décalé
-  // jusqu'au nouvel état du main ; sinon tout revient en place en douceur.
+  // Nouvelle place de l'élément saisi, comptée en onglets : ceux des places
+  // qui le précèdent une fois déposé.
+  const dropIndex = (current: Drag): number =>
+    current.items
+      .filter((item) => item !== current.item)
+      .slice(0, current.to)
+      .reduce((count, item) => count + slotTabs(item).length, 0)
+
+  const resetItems = (items: readonly HTMLElement[], axis: Axis): void => {
+    for (const item of items) translate(item, 0, axis)
+  }
+
+  // Termine le glissement. Déposé à une autre place, l'élément y reste
+  // décalé jusqu'au nouvel état du main ; sinon tout revient en place en douceur.
   const finish = (isDropped: boolean): void => {
     const current = drag
     drag = null
@@ -218,23 +336,28 @@ export function setupTabDrag(
     }
     list.classList.remove('is-dragging')
     current.item.classList.remove('is-dragging')
+    const { ghost, target, splitWith } = current
+    markSplit(current, null)
 
-    const { ghost, target } = current
-    if (ghost && target) {
+    if (ghost) {
       // Déposé sur une cible : l'onglet, lui, est resté à sa place. Si la
       // cible garde la copie, il y attend estompé que le nouvel état le range.
-      if (!isDropped) {
-        target.leave()
+      if (!isDropped || !target) {
+        target?.leave()
         ghost.remove()
         current.item.classList.remove('is-over-target')
       } else if (!target.drop(current.id, ghost)) {
         fadeOut(ghost)
         current.item.classList.remove('is-over-target')
       }
+    } else if (isDropped && splitWith) {
+      dropped = current.items
+      actions.split(current.id, Number(splitWith.dataset['tabId']))
     } else if (isDropped && current.to !== current.from) {
-      onDrop(current.id, current.to)
+      dropped = current.items
+      actions.move(current.id, dropIndex(current))
     } else {
-      for (const item of current.items) translate(item, 0, current.axis)
+      resetItems(current.items, current.axis)
     }
   }
 
@@ -242,35 +365,49 @@ export function setupTabDrag(
     if (event.button !== 0 || drag || !(event.target instanceof Element)) return
     // Le bouton fermer garde son clic.
     if (event.target.closest('.tab__close')) return
-    const item = event.target.closest<HTMLElement>('.tab')
-    const items = Array.from(list.querySelectorAll<HTMLElement>(':scope > .tab'))
-    const from = item ? items.indexOf(item) : -1
-    const [first, second] = items
-    // Même seul, un onglet peut être glissé vers la cible.
-    if (!item || from === -1 || !first) return
+    // Un onglet seul, un onglet d'une vue partagée, ou le cadre de celle-ci.
+    const tab = event.target.closest<HTMLElement>('.tab')
+    const group = event.target.closest<HTMLElement>('.tab-group')
+    const isHalf = tab !== null && group !== null && tab.parentElement === group
+    const item = isHalf ? tab : (tab ?? group)
+    const items = listSlots(list)
+    const slot = isHalf ? group : item
+    const from = slot ? items.indexOf(slot) : -1
+    // Même seul, un onglet peut être glissé vers une cible.
+    if (!item || from === -1) return
 
     const axis = listAxis(list)
-    // Distance entre deux onglets voisins ; avec un seul onglet, sa taille.
-    const firstSize = axis === 'x' ? first.offsetWidth : first.offsetHeight
+    const rects = items.map((element) => element.getBoundingClientRect())
+    const starts = rects.map((rect) => (axis === 'x' ? rect.left : rect.top))
+    const sizes = rects.map((rect) => (axis === 'x' ? rect.width : rect.height))
+    const style = getComputedStyle(list)
+    const gap = parseFloat(axis === 'x' ? style.columnGap : style.rowGap) || 0
+    const isGroup = item === group
     drag = {
       pointerId: event.pointerId,
       axis,
-      id: Number(item.dataset['tabId']),
+      id: Number((isGroup ? slotTabs(item)[0] : item)?.dataset['tabId']),
       item,
+      isHalf,
+      canSplit: !isGroup && item.classList.contains('has-page'),
       items,
+      starts,
+      sizes,
+      shift: (sizes[from] ?? 0) + gap,
+      edge: Math.min(...sizes),
       from,
       to: from,
-      slot: !second
-        ? firstSize
-        : axis === 'x'
-          ? second.offsetLeft - first.offsetLeft
-          : second.offsetTop - first.offsetTop,
+      splitWith: null,
       start: pointerOf(event, axis),
       startScroll: scrollOf(list, axis),
       pointer: pointerOf(event, axis),
       client: { x: event.clientX, y: event.clientY },
+      // Une vue partagée entière ne se déplace que dans sa zone. Un onglet
+      // qui la quitte peut aussi revenir dans sa zone.
+      targets: isGroup ? [] : isHalf ? [ownTarget, ...targets] : targets,
       target: null,
       ghost: null,
+      ghostClass: null,
       isStarted: false,
       frame: null
     }
@@ -283,12 +420,14 @@ export function setupTabDrag(
       finish(false)
       return
     }
+    const moved = Math.hypot(event.clientX - drag.client.x, event.clientY - drag.client.y)
     drag.pointer = pointerOf(event, drag.axis)
-    drag.client = { x: event.clientX, y: event.clientY }
     if (!drag.isStarted) {
-      if (Math.abs(drag.pointer - drag.start) < DRAG_THRESHOLD) return
+      // Dans toutes les directions : un onglet sort de sa vue partagée par le côté.
+      if (moved < DRAG_THRESHOLD) return
       start(drag)
     }
+    drag.client = { x: event.clientX, y: event.clientY }
     update(drag)
   })
 
@@ -308,6 +447,12 @@ export function setupTabDrag(
   return {
     cancel: () => {
       finish(false)
+      dropped = []
+    },
+    settle: () => {
+      if (drag?.isStarted) return
+      resetItems(dropped, listAxis(list))
+      dropped = []
     }
   }
 }

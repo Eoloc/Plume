@@ -159,18 +159,131 @@
   box-shadow: var(--shadow-tab-active);
 }
 
-/* Vue partagée : l'onglet affiché à côté de l'onglet actif est légèrement marqué. */
-.tab.is-beside {
-  background: var(--color-tab-beside);
+/* Vue partagée : ses deux onglets côte à côte, dans un même cadre qui
+   n'occupe qu'une place de la barre, comme dans Arc. Le fond du cadre
+   (::before) apparaît en fondu ; quand la vue partagée est affichée, il prend
+   l'aspect de l'onglet actif. La marge du cadre permet de le saisir pour
+   déplacer la vue partagée entière. */
+.tab-group {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--tab-gap);
+  height: var(--tab-height);
+  padding: var(--tab-group-inset);
+  border-radius: var(--radius-control);
+  cursor: default;
+  -webkit-app-region: no-drag;
+  transition: transform var(--duration-normal) var(--ease-out);
+}
+
+.tab-group::before {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--color-tab-group);
+  content: '';
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+  animation: tab-group-enter var(--duration-normal) var(--ease-standard);
+}
+
+.tab-group.is-active::before {
+  background: var(--color-tab-active);
+  box-shadow: var(--shadow-tab-active);
+}
+
+.tab-group > .tab {
+  flex: 1 1 0;
+  min-width: 0;
+  height: auto;
+  border-radius: var(--radius-small);
+}
+
+/* Dans la vue partagée affichée, l'onglet qui a le clavier reste repérable. */
+.tab-group > .tab.is-active {
+  background: var(--color-control-hover);
+  box-shadow: none;
+}
+
+:root[data-orientation='horizontal'] .tab-group {
+  flex: 0 1 calc(2 * var(--tab-max-width));
+  min-width: calc(2 * var(--tab-min-width));
+  height: var(--control-size);
+}
+
+:root[data-orientation='horizontal'] .tab-group > .tab {
+  flex: 1 1 0;
+  min-width: 0;
+  height: auto;
+}
+
+/* Épinglés de la barre horizontale : deux icônes dans le cadre. */
+:root[data-orientation='horizontal'] .bar__pinned .tab-group {
+  flex: none;
+  min-width: 0;
+}
+
+:root[data-orientation='horizontal'] .bar__pinned .tab-group > .tab {
+  flex: none;
+  width: calc(var(--control-size) - 2 * var(--tab-group-inset));
+}
+
+/* Onglet au milieu duquel l'onglet glissé formerait une vue partagée : un
+   contour et l'icône de la vue partagée (tab-drag.ts). */
+.tab.is-split-target {
+  box-shadow: inset 0 0 0 var(--split-focus-width) var(--color-drop-indicator);
+}
+
+.tab__split-hint {
+  display: none;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--tab-close-size);
+  height: var(--tab-close-size);
+  color: var(--color-text);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon);
+}
+
+.tab__split-hint::before {
+  content: '\E89A';
+}
+
+.tab.is-split-target .tab__split-hint {
+  display: grid;
+}
+
+/* L'onglet glissé (ou sa copie flottante) s'estompe au-dessus de cet onglet,
+   qui reste visible dessous. */
+:root:has(.tab.is-split-target) :is(.tab.is-dragging, .tab.tab-ghost) {
+  opacity: var(--opacity-disabled);
+}
+
+.tab.is-split-target .tab__close,
+:root[data-orientation='horizontal'] .bar__pinned .tab.is-split-target .tab__split-hint {
+  display: none;
 }
 
 /* Glisser-déposer : l'onglet saisi suit la souris sans délai, au-dessus des
-   autres, légèrement soulevé. */
+   autres, légèrement soulevé. Son fond opaque cache l'onglet qu'il survole
+   (au milieu duquel il formerait une vue partagée). */
 .tab.is-dragging {
   z-index: 1;
-  background: var(--color-tab-active);
+  background: var(--color-ghost-bg);
   box-shadow: var(--shadow-tab-dragging);
   transition: box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.tab-group.is-dragging {
+  z-index: 1;
+  transition: none;
+}
+
+.tab-group.is-dragging::before {
+  background: var(--color-ghost-bg);
+  box-shadow: var(--shadow-tab-dragging);
 }
 
 /* Onglet glissé hors de sa zone (vers les favoris, ou d'une zone d'onglets
@@ -196,7 +309,7 @@
   min-width: 0;
 }
 
-.tab-ghost .tab__close {
+.tab-ghost :is(.tab__close, .tab__split-hint) {
   display: none;
 }
 
@@ -243,10 +356,11 @@
   opacity: 0;
 }
 
-/* Onglet glissé d'une zone à l'autre : un trait, au bord de l'onglet le plus
-   proche, montre où il sera placé. Il est dessiné à l'intérieur de l'onglet :
-   la liste, qui défile, couperait ce qui dépasse. */
-.tab::after {
+/* Onglet glissé d'une zone à l'autre, ou hors de sa vue partagée : un
+   trait, au bord de la place la plus proche, montre où il sera placé. Il est
+   dessiné à l'intérieur de la place : la liste, qui défile, couperait ce qui
+   dépasse. */
+:is(.tab, .tab-group)::after {
   position: absolute;
   top: 0;
   right: var(--space-2);
@@ -260,12 +374,12 @@
   transition: opacity var(--duration-fast) var(--ease-standard);
 }
 
-.tab.is-drop-after::after {
+:is(.tab, .tab-group).is-drop-after::after {
   top: auto;
   bottom: 0;
 }
 
-:root[data-orientation='horizontal'] .tab::after {
+:root[data-orientation='horizontal'] :is(.tab, .tab-group)::after {
   top: var(--space-1);
   right: auto;
   bottom: var(--space-1);
@@ -274,13 +388,13 @@
   height: auto;
 }
 
-:root[data-orientation='horizontal'] .tab.is-drop-after::after {
+:root[data-orientation='horizontal'] :is(.tab, .tab-group).is-drop-after::after {
   right: 0;
   left: auto;
 }
 
-.tab.is-drop-before::after,
-.tab.is-drop-after::after {
+:is(.tab, .tab-group).is-drop-before::after,
+:is(.tab, .tab-group).is-drop-after::after {
   opacity: 1;
 }
 
@@ -410,6 +524,12 @@
   }
 }
 
+@keyframes tab-group-enter {
+  from {
+    opacity: 0;
+  }
+}
+
 @keyframes tab-ghost-lift {
   from {
     opacity: 0;
@@ -454,6 +574,11 @@
     animation: none;
   }
 
+  .tab-group {
+    transition: none;
+  }
+
+  .tab-group::before,
   .is-space-entering {
     animation: none;
   }
