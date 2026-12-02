@@ -2,7 +2,7 @@
 // la palette, la recherche dans la page, les demandes d'autorisation, la
 // liste des comptes sous un champ de connexion, le voile de l'aperçu d'un
 // lien et les panneaux (paramètres, historique, favoris, téléchargements,
-// bloqueur de publicités, menu des extensions).
+// bloqueur de publicités, menu des extensions, dossier de la grille).
 
 import { join } from 'node:path'
 import { app, session } from 'electron'
@@ -21,6 +21,7 @@ export type InterfacePage =
   | 'downloads.html'
   | 'adblock.html'
   | 'extensions.html'
+  | 'folder.html'
 
 let interfaceSession: Electron.Session | null = null
 

@@ -7,6 +7,7 @@
 import type { AdblockLevel, BlockingLevel, FilterListId } from './adblock'
 import type { ArchivedTabId } from './archive'
 import type { BookmarkId, BookmarkParent } from './bookmarks'
+import type { Bounds } from './layout'
 import type { ImportContent } from './browser-import'
 import type { DownloadId } from './downloads'
 import type { ExtensionId } from './extensions'
@@ -191,12 +192,14 @@ export interface CommandArgs {
   'bookmark.list': undefined
   // Favori à ouvrir : son onglet s'il est déjà ouvert, sinon un nouvel onglet.
   'bookmark.open': BookmarkId
-  // Onglet glissé dans la grille des favoris, et sa position dans la grille.
-  'bookmark.add': { tabId: TabId; index: number }
+  // Onglet glissé dans la grille des favoris, et sa position dans la grille
+  // ou, s'il est lâché sur un dossier de la grille, dans ce dossier (folder).
+  'bookmark.add': { tabId: TabId; index: number; folder?: BookmarkId }
   // Favori ou dossier à déplacer, la liste où il va (la grille, la racine ou
   // un dossier) et sa nouvelle position dans cette liste (0 : en premier).
   'bookmark.move': { id: BookmarkId; parent: BookmarkParent; index: number }
-  // Favori à épingler dans la grille, ou à en retirer (il reste dans les favoris).
+  // Favori ou dossier à épingler dans la grille, ou à en retirer (il reste
+  // dans les favoris).
   'bookmark.togglePin': BookmarkId
   // Favori à retirer, à renommer ou dont l'adresse change ; par défaut, celui
   // de la page affichée. Renommer et changer l'adresse ouvrent la palette, qui
@@ -210,9 +213,23 @@ export interface CommandArgs {
   'bookmark.menu': BookmarkId
   // Crée un dossier à la racine des favoris et ouvre la palette pour le nommer.
   'bookmark.newFolder': undefined
-  // Crée un dossier dans ce dossier (null : à la racine), sans le nommer :
-  // le panneau Favoris le renomme sur place.
-  'bookmark.createFolder': BookmarkId | null
+  // Crée un dossier dans ce dossier (null : à la racine, 'grid' : dans la
+  // grille), sans le nommer : le panneau Favoris le renomme sur place.
+  'bookmark.createFolder': BookmarkParent
+  // Crée un dossier à la fin de la grille et ouvre la palette pour le nommer.
+  'bookmark.newGridFolder': undefined
+  // Dossier du panneau à ajouter à la grille ; sans dossier, la palette
+  // propose de le choisir.
+  'bookmark.pinFolder': BookmarkId | undefined
+  // Favori (id) lâché au milieu d'un autre (target) : un dossier les réunit.
+  'bookmark.group': { id: BookmarkId; target: BookmarkId }
+  // Dossier de la grille à montrer sous sa tuile (barre horizontale), et la
+  // place de la tuile dans la vue de la barre.
+  'bookmark.showFolder': { id: BookmarkId; anchor: Bounds }
+  // Ouvre la palette sur l'aperçu du rangement de la grille par site.
+  'bookmark.tidyBySite': undefined
+  // Site (domaine) dont les favoris de la grille rejoignent un dossier ; null : tous.
+  'bookmark.groupBySite': string | null
   // Dossier à renommer (dans la palette) ou à supprimer avec son contenu.
   'bookmark.renameFolder': BookmarkId
   'bookmark.deleteFolder': BookmarkId
@@ -1065,6 +1082,48 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'bookmark.createFolder': {
     label: 'Nouveau dossier',
     keywords: ['favori', 'dossier', 'créer'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'bookmark.newGridFolder': {
+    label: 'Nouveau dossier dans la grille',
+    keywords: ['favori', 'dossier', 'grille', 'barre', 'créer', 'ranger', 'organiser'],
+    shortcuts: []
+  },
+  'bookmark.pinFolder': {
+    label: 'Ajouter le dossier à la grille',
+    keywords: ['favori', 'dossier', 'grille', 'barre', 'épingler'],
+    shortcuts: []
+  },
+  'bookmark.group': {
+    label: 'Réunir les favoris dans un dossier',
+    keywords: ['favori', 'dossier', 'glisser'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'bookmark.showFolder': {
+    label: 'Afficher le dossier',
+    keywords: ['favori', 'dossier', 'grille'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'bookmark.tidyBySite': {
+    label: 'Ranger la grille par site',
+    keywords: [
+      'favori',
+      'grille',
+      'dossier',
+      'site',
+      'domaine',
+      'regrouper',
+      'trier',
+      'désencombrer'
+    ],
+    shortcuts: []
+  },
+  'bookmark.groupBySite': {
+    label: 'Regrouper les favoris du site',
+    keywords: ['favori', 'grille', 'dossier', 'site'],
     shortcuts: [],
     hiddenInPalette: true
   },

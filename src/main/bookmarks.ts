@@ -1,5 +1,6 @@
 // Favoris (src/shared/bookmarks.ts) : la grille d'icônes en haut de la barre,
-// comme dans Arc, et l'arborescence de dossiers du panneau Favoris, communes
+// comme dans Arc, avec ses dossiers, et l'arborescence de dossiers du panneau
+// Favoris, communes
 // à toutes les fenêtres. Les commandes du registre les ajoutent, les
 // déplacent, les modifient et les ouvrent (src/main/commands.ts) ; les
 // interfaces reçoivent l'état complet à chaque changement.
@@ -8,15 +9,18 @@
 // (%APPDATA%\Plume sous Windows), en JSON mis en forme, lisible et facile à
 // reprendre ailleurs :
 //   {
-//     "version": 2,
-//     "grid": [{ "title": "…", "url": "https://…", "favicon": "…" }],
+//     "version": 3,
+//     "grid": [{ "title": "…", "url": "https://…", "favicon": "…" },
+//       { "name": "Travail", "children": [{ "title": "…", "url": "…", "favicon": null }] }],
 //     "folders": [{ "name": "Importés de Brave (Personne 1)", "children": [
 //       { "name": "Barre de favoris", "children": [{ "title": "…", "url": "…", "favicon": null }] }
 //     ] }]
 //   }
-// Un favori a une adresse (url), un dossier des enfants (children). La
-// version 1 du fichier n'avait que la grille ("bookmarks") : elle est migrée
-// au démarrage, après une copie de l'ancien fichier (bookmarks.v1.json).
+// Un favori a une adresse (url), un dossier des enfants (children). Les
+// anciennes versions sont migrées au démarrage, après une copie de l'ancien
+// fichier : la version 1 n'avait que la grille ("bookmarks", copie
+// bookmarks.v1.json), la version 2 une grille sans dossiers (copie
+// bookmarks.v2.json), qui se lit telle quelle.
 // Les favoris changent rarement (Ctrl+D, glisser-déposer, import) : le
 // fichier est réécrit en entier à chaque changement.
 
@@ -26,7 +30,9 @@ import { join } from 'node:path'
 import { isFaviconUrl, isWebUrl } from '../shared/address'
 import {
   countBookmarks,
+  flattenBookmarks,
   formatBookmarkCount,
+  gridSiteGroups,
   isBookmarkFolder,
   MAX_BOOKMARK_TITLE_LENGTH,
   NEW_FOLDER_NAME,
@@ -43,10 +49,8 @@ import { writeSettings } from './settings-file'
 import type { TabManager } from './tabs'
 
 const BOOKMARKS_FILE = 'bookmarks.json'
-// Copie du fichier d'avant les dossiers, faite une seule fois à sa migration.
-const BOOKMARKS_V1_BACKUP = 'bookmarks.v1.json'
 // Version du format du fichier, enregistrée dans le fichier lui-même.
-const BOOKMARKS_VERSION = 2
+const BOOKMARKS_VERSION = 3
 // Au-delà, l'icône (une image data: peut être longue) n'est pas gardée : le
 // fichier reste lisible.
 const MAX_FAVICON_LENGTH = 32_768
@@ -116,9 +120,18 @@ function readNodes(list: unknown[], depth: number): BookmarkNode[] {
   })
 }
 
-// Favoris de la grille lus dans le fichier : les dossiers n'y ont pas leur place.
-function readGrid(list: unknown[]): Bookmark[] {
-  return readNodes(list, MAX_FOLDER_DEPTH).flatMap((node) => (isBookmarkFolder(node) ? [] : [node]))
+// Ancienne version du fichier : les favoris lus sont enregistrés tout de
+// suite dans la version actuelle, après une copie de l'ancien fichier
+// (bookmarks.v<version>.json). Sans copie, l'ancien fichier reste tel quel
+// jusqu'au prochain changement : rien ne se perd.
+function migrate(migrated: BookmarksState, version: number): BookmarksState {
+  try {
+    copyFileSync(bookmarksPath(), bookmarksPath(`bookmarks.v${String(version)}.json`))
+    save(migrated)
+  } catch (error) {
+    console.error(`Plume : impossible de copier ${BOOKMARKS_FILE} avant sa migration`, error)
+  }
+  return migrated
 }
 
 // Le fichier vient du disque (et a pu être modifié à la main) : on vérifie
@@ -136,25 +149,19 @@ function loadBookmarks(): BookmarksState {
   try {
     const data = JSON.parse(text) as Record<string, unknown> | null
     const version = data?.['version']
-    // Version 1 : la grille seule. Elle devient la grille de la version 2,
-    // enregistrée tout de suite, après une copie de l'ancien fichier (sans
-    // copie, l'ancien fichier reste tel quel jusqu'au prochain changement).
+    // Version 1 : la grille seule, qui devient la grille.
     if (version === 1 && Array.isArray(data?.['bookmarks'])) {
-      const migrated = { grid: readGrid(data['bookmarks']), folders: [] }
-      try {
-        copyFileSync(bookmarksPath(), bookmarksPath(BOOKMARKS_V1_BACKUP))
-        save(migrated)
-      } catch (error) {
-        console.error(`Plume : impossible de copier ${BOOKMARKS_FILE} avant sa migration`, error)
-      }
-      return migrated
+      return migrate({ grid: readNodes(data['bookmarks'], 0), folders: [] }, 1)
     }
     const grid = data?.['grid']
     const folders = data?.['folders']
-    if (version !== BOOKMARKS_VERSION || !Array.isArray(grid) || !Array.isArray(folders)) {
+    const isKnown = version === 2 || version === BOOKMARKS_VERSION
+    if (!isKnown || !Array.isArray(grid) || !Array.isArray(folders)) {
       throw new Error('Format de fichier inconnu')
     }
-    return { grid: readGrid(grid), folders: readNodes(folders, 0) }
+    const loaded = { grid: readNodes(grid, 0), folders: readNodes(folders, 0) }
+    // Version 2 : même forme, mais une grille sans dossiers.
+    return version === 2 ? migrate(loaded, 2) : loaded
   } catch (error) {
     console.error(`Plume : ${BOOKMARKS_FILE} illisible, copié dans ${BOOKMARKS_FILE}.bak`, error)
     try {
@@ -194,29 +201,32 @@ function commit(): void {
 }
 
 // Emplacement d'un favori ou d'un dossier : la liste qui le contient
-// (siblings), le parent de cette liste et sa position dans la liste.
+// (siblings), le parent de cette liste et sa position dans la liste. inGrid :
+// il est dans la grille, ou dans l'un de ses dossiers.
 interface Location {
   node: BookmarkNode
   siblings: BookmarkNode[]
   parent: BookmarkParent
   index: number
+  inGrid: boolean
 }
 
 function locate(id: BookmarkId): Location | null {
-  const pinned = state.grid.findIndex((bookmark) => bookmark.id === id)
-  const pinnedNode = state.grid[pinned]
-  if (pinnedNode) return { node: pinnedNode, siblings: state.grid, parent: 'grid', index: pinned }
-  const visit = (siblings: BookmarkNode[], parent: BookmarkParent): Location | null => {
+  const visit = (
+    siblings: BookmarkNode[],
+    parent: BookmarkParent,
+    inGrid: boolean
+  ): Location | null => {
     for (const [index, node] of siblings.entries()) {
-      if (node.id === id) return { node, siblings, parent, index }
+      if (node.id === id) return { node, siblings, parent, index, inGrid }
       if (isBookmarkFolder(node)) {
-        const found = visit(node.children, node.id)
+        const found = visit(node.children, node.id, inGrid)
         if (found) return found
       }
     }
     return null
   }
-  return visit(state.folders, null)
+  return visit(state.grid, 'grid', true) ?? visit(state.folders, null, false)
 }
 
 // Liste d'un parent ; null pour un dossier qui n'existe pas.
@@ -227,14 +237,14 @@ function childrenOf(parent: BookmarkParent): BookmarkNode[] | null {
   return folder && isBookmarkFolder(folder) ? folder.children : null
 }
 
-// Favoris d'une liste, sous-dossiers compris, dans l'ordre.
-function allBookmarksOf(nodes: readonly BookmarkNode[]): Bookmark[] {
-  return nodes.flatMap((node) => (isBookmarkFolder(node) ? allBookmarksOf(node.children) : [node]))
+// Tous les favoris, ceux de la grille (et de ses dossiers) d'abord.
+function allBookmarks(): Bookmark[] {
+  return [...flattenBookmarks(state.grid), ...flattenBookmarks(state.folders)]
 }
 
-// Tous les favoris, ceux de la grille d'abord.
-function allBookmarks(): Bookmark[] {
-  return [...state.grid, ...allBookmarksOf(state.folders)]
+// Favoris posés dans la grille même, hors de ses dossiers.
+function gridBookmarks(): Bookmark[] {
+  return state.grid.flatMap((node) => (isBookmarkFolder(node) ? [] : [node]))
 }
 
 export function getBookmark(id: BookmarkId): Bookmark | null {
@@ -247,10 +257,15 @@ export function getBookmarkFolder(id: BookmarkId): BookmarkFolder | null {
   return node && isBookmarkFolder(node) ? node : null
 }
 
-// Favori de la grille dont l'adresse est exactement celle de la page, null
-// s'il n'y en a pas.
+// Favori de la grille (ou de l'un de ses dossiers) dont l'adresse est
+// exactement celle de la page, null s'il n'y en a pas.
 export function findPinnedBookmark(url: string): Bookmark | null {
-  return state.grid.find((bookmark) => bookmark.url === url) ?? null
+  return flattenBookmarks(state.grid).find((bookmark) => bookmark.url === url) ?? null
+}
+
+// Vrai si le favori ou le dossier est dans la grille, ou dans l'un de ses dossiers.
+export function isInGrid(id: BookmarkId): boolean {
+  return locate(id)?.inGrid ?? false
 }
 
 // Favori dont l'adresse est exactement celle de la page, celui de la grille
@@ -259,23 +274,25 @@ export function findBookmark(url: string): Bookmark | null {
   return allBookmarks().find((bookmark) => bookmark.url === url) ?? null
 }
 
-// Ajoute la page d'un onglet à la grille, à la position `index` (à la fin
-// par défaut). Si elle y est déjà, son favori est déplacé là. Une page déjà
-// rangée dans un dossier y reste : la grille en reçoit un autre favori.
-export function addBookmark(page: TabState, index = state.grid.length): void {
-  if (!isBookmarkUrl(page.url)) return
+// Ajoute la page d'un onglet à la grille, ou à l'un de ses dossiers
+// (`parent`), à la position `index` (à la fin par défaut). Si elle est déjà
+// dans la grille, son favori est déplacé là. Une page déjà rangée dans un
+// dossier du panneau y reste : la grille en reçoit un autre favori.
+export function addBookmark(
+  page: TabState,
+  parent: 'grid' | BookmarkId = 'grid',
+  index = Number.MAX_SAFE_INTEGER
+): void {
+  const target = childrenOf(parent)
+  if (!isBookmarkUrl(page.url) || !target) return
   const existing = findPinnedBookmark(page.url)
   if (existing) {
-    moveBookmark(existing.id, 'grid', index)
+    moveBookmark(existing.id, parent, index)
     return
   }
   // Une page sans titre a pour titre son adresse : le favori n'en garde pas.
   const title = page.title === page.url ? '' : page.title
-  state.grid.splice(
-    Math.min(index, state.grid.length),
-    0,
-    createBookmark(page.url, title, page.favicon)
-  )
+  target.splice(Math.min(index, target.length), 0, createBookmark(page.url, title, page.favicon))
   commit()
 }
 
@@ -300,9 +317,9 @@ export function isNewBookmarkUrl(url: unknown): url is string {
   return isBookmarkUrl(url) && !findBookmark(url)
 }
 
-// Adresses des favoris de la grille.
+// Adresses des favoris posés dans la grille (hors de ses dossiers).
 export function pinnedUrls(): Set<string> {
-  return new Set(state.grid.map(({ url }) => url))
+  return new Set(gridBookmarks().map(({ url }) => url))
 }
 
 // Ajoute des dossiers à une liste : un dossier du même nom qu'un dossier déjà
@@ -365,14 +382,15 @@ export function importBookmarks(
 // Range dans le dossier folderName les favoris de la grille qui viennent d'un
 // autre navigateur : ceux dont l'adresse est dans son arborescence (folders)
 // y prennent la même place, et quittent la grille. Ils gardent leur nom et
-// leur icône. Renvoie le nombre de favoris rangés.
+// leur icône. Les dossiers de la grille ne sont pas touchés. Renvoie le
+// nombre de favoris rangés.
 export function tidyPinnedBookmarks(folderName: string, folders: readonly ImportedNode[]): number {
   // Une adresse en double dans la grille : seul le premier favori est rangé.
   const pinned = new Map<string, Bookmark>()
-  for (const bookmark of state.grid) {
+  for (const bookmark of gridBookmarks()) {
     if (!pinned.has(bookmark.url)) pinned.set(bookmark.url, bookmark)
   }
-  const moved = new Set<Bookmark>()
+  const moved = new Set<BookmarkNode>()
   const toNodes = (nodes: readonly ImportedNode[], depth: number): BookmarkNode[] =>
     nodes.flatMap((node): BookmarkNode[] => {
       if (isImportedFolder(node)) {
@@ -387,10 +405,56 @@ export function tidyPinnedBookmarks(folderName: string, folders: readonly Import
     })
   const children = toNodes(folders, 1)
   if (moved.size === 0) return 0
-  state.grid = state.grid.filter((bookmark) => !moved.has(bookmark))
+  state.grid = state.grid.filter((node) => !moved.has(node))
   mergeNodes(state.folders, [createFolderNode(folderName, children)])
   commit()
   return moved.size
+}
+
+// « Ranger la grille par site » : les favoris d'un site (domain), ou de tous
+// les sites (null), posés dans la grille passent dans un dossier de la
+// grille nommé d'après le site (gridSiteGroups, src/shared/bookmarks.ts). Le
+// dossier prend la place du premier d'entre eux ; un dossier de la grille du
+// même nom (un rangement précédent) les reçoit à la fin. Renvoie le nombre
+// de favoris rangés.
+export function tidyGridBySite(domain: string | null): number {
+  const groups = gridSiteGroups(state.grid).filter(
+    (group) => domain === null || group.domain === domain
+  )
+  let moved = 0
+  for (const { domain: name, bookmarks } of groups) {
+    const members = new Set<BookmarkNode>(bookmarks)
+    const twin = state.grid.find(
+      (node): node is BookmarkFolder => isBookmarkFolder(node) && node.name === name
+    )
+    const folder = twin ?? createFolderNode(name)
+    folder.children.push(...bookmarks)
+    state.grid = state.grid.flatMap((node) => {
+      if (!members.has(node)) return [node]
+      return !twin && node === bookmarks[0] ? [folder] : []
+    })
+    moved += bookmarks.length
+  }
+  if (moved > 0) commit()
+  return moved
+}
+
+// Favori lâché au milieu d'un autre (src/renderer/favorites.ts) : un
+// « Nouveau dossier » prend la place du favori visé et les contient tous les
+// deux, le favori visé d'abord. Renvoie l'identifiant du dossier, null si
+// l'un des deux n'est pas un favori.
+export function groupBookmarks(id: BookmarkId, targetId: BookmarkId): BookmarkId | null {
+  const dragged = locate(id)
+  const target = locate(targetId)
+  if (!dragged || !target || id === targetId) return null
+  if (isBookmarkFolder(dragged.node) || isBookmarkFolder(target.node)) return null
+  dragged.siblings.splice(dragged.index, 1)
+  // Le favori glissé pouvait être avant le favori visé, dans la même liste.
+  const index = target.siblings.indexOf(target.node)
+  const folder = createFolderNode(NEW_FOLDER_NAME, [target.node, dragged.node])
+  target.siblings.splice(index, 1, folder)
+  commit()
+  return folder.id
 }
 
 // Vide la grille : tous ses favoris passent, dans le même ordre, dans le
@@ -421,16 +485,14 @@ function isInside(id: BookmarkId, ancestor: BookmarkFolder): boolean {
 
 // Déplace un favori ou un dossier à la position `index` de la liste de
 // `parent` (la grille, la racine ou un dossier) ; au-delà de la fin, il passe
-// en dernier. Un dossier ne va ni dans la grille ni dans lui-même. Même si
+// en dernier. Un dossier ne va pas dans lui-même. Même si
 // l'ordre n'a pas changé, les interfaces reçoivent l'état : c'est à sa
 // réception que la barre range le favori déposé.
 export function moveBookmark(id: BookmarkId, parent: BookmarkParent, index: number): void {
   const location = locate(id)
   if (!location) return
   const { node } = location
-  if (isBookmarkFolder(node)) {
-    if (parent === 'grid' || (parent !== null && isInside(parent, node))) return
-  }
+  if (isBookmarkFolder(node) && typeof parent === 'number' && isInside(parent, node)) return
   const target = childrenOf(parent)
   if (!target) return
   location.siblings.splice(location.index, 1)
@@ -438,18 +500,19 @@ export function moveBookmark(id: BookmarkId, parent: BookmarkParent, index: numb
   commit()
 }
 
-// Épingle un favori dans la grille (à la fin), ou le range hors de la grille,
-// à la fin de la racine de l'arborescence.
+// Épingle un favori ou un dossier dans la grille (à la fin), ou le retire de
+// la grille (ou de l'un de ses dossiers) : il passe à la fin de la racine de
+// l'arborescence, rien n'est supprimé.
 export function togglePinnedBookmark(id: BookmarkId): void {
   const location = locate(id)
-  if (!location || isBookmarkFolder(location.node)) return
-  if (location.parent === 'grid') moveBookmark(id, null, state.folders.length)
+  if (!location) return
+  if (location.inGrid) moveBookmark(id, null, state.folders.length)
   else moveBookmark(id, 'grid', state.grid.length)
 }
 
-// Crée un dossier vide à la fin de `parent` (la racine ou un dossier) ;
-// renvoie son identifiant, null si le parent n'existe pas.
-export function createBookmarkFolder(parent: BookmarkId | null): BookmarkId | null {
+// Crée un dossier vide à la fin de `parent` (la grille, la racine ou un
+// dossier) ; renvoie son identifiant, null si le parent n'existe pas.
+export function createBookmarkFolder(parent: BookmarkParent): BookmarkId | null {
   const target = childrenOf(parent)
   if (!target) return null
   const folder = createFolderNode(NEW_FOLDER_NAME)
@@ -525,7 +588,7 @@ export async function openBookmarkFolder(
 ): Promise<void> {
   const folder = getBookmarkFolder(id)
   if (!folder) return
-  const urls = allBookmarksOf(folder.children).map(({ url }) => url)
+  const urls = flattenBookmarks(folder.children).map(({ url }) => url)
   if (urls.length === 0) return
   if (urls.length > OPEN_ALL_CONFIRM_COUNT) {
     const { response } = await dialog.showMessageBox(window, {
@@ -567,16 +630,20 @@ export async function deleteBookmarkFolder(
   removeBookmark(id)
 }
 
-// Vide la grille après confirmation : ses favoris passent dans un dossier
-// « Grille du 30 novembre 2026 ». Renvoie vrai si la grille a été vidée.
+// Vide la grille après confirmation : ses favoris et ses dossiers passent
+// dans un dossier « Grille du 30 novembre 2026 ». Renvoie vrai si la grille a
+// été vidée.
 export async function confirmClearGrid(window: Electron.BrowserWindow): Promise<boolean> {
-  const count = state.grid.length
-  if (count === 0) return false
+  if (state.grid.length === 0) return false
+  const count = countBookmarks(state.grid)
   const date = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' }).format(new Date())
   const folderName = `Grille du ${date}`
   const { response } = await dialog.showMessageBox(window, {
     type: 'question',
-    message: `Ranger les ${formatBookmarkCount(count)} de la grille dans un dossier ?`,
+    message:
+      count > 0
+        ? `Ranger les ${formatBookmarkCount(count)} de la grille dans un dossier ?`
+        : 'Ranger la grille dans un dossier ?',
     detail: `Ils passent dans le dossier « ${folderName} » du panneau Favoris. Aucun favori n'est supprimé.`,
     buttons: ['Annuler', 'Ranger'],
     defaultId: 1,
