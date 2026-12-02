@@ -39,8 +39,12 @@ export interface CommandArgs {
   'tab.next': undefined
   'tab.previous': undefined
   // Onglet à déplacer, la zone où il va (pinned : les onglets épinglés, sinon
-  // les autres) et sa nouvelle position dans cette zone (0 : en haut).
-  'tab.move': { id: TabId; index: number; pinned: boolean }
+  // les autres) et sa nouvelle position dans cette zone (0 : en haut), comptée
+  // en onglets. Un onglet d'une vue partagée se déplace avec l'autre onglet
+  // de celle-ci, sauf s'il la quitte (leaveSplit).
+  'tab.move': { id: TabId; index: number; pinned: boolean; leaveSplit?: boolean }
+  // Menu du clic droit sur un onglet de la barre.
+  'tab.menu': TabId
   // Onglet à épingler, ou à désépingler s'il l'est déjà ; par défaut, l'onglet actif.
   'tab.togglePin': TabId | undefined
   // Ouvre la palette sur les onglets archivés.
@@ -70,8 +74,12 @@ export interface CommandArgs {
   'split.with': undefined
   // Onglet à afficher à droite de l'onglet actif (vue partagée).
   'split.open': TabId
-  // Quitte la vue partagée de l'onglet actif : il reprend toute la place.
-  'split.close': undefined
+  // Onglet (id) glissé sur un autre (target) dans la barre : vue partagée
+  // avec l'onglet visé à gauche et l'onglet glissé à droite.
+  'split.merge': { id: TabId; target: TabId }
+  // Quitte la vue partagée d'un onglet (par défaut, de l'onglet actif) :
+  // l'onglet actif reprend toute la place.
+  'split.close': TabId | undefined
   // Donne le clavier à la page de gauche ou de droite de la vue partagée.
   'split.focusLeft': undefined
   'split.focusRight': undefined
@@ -473,6 +481,12 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: [],
     hiddenInPalette: true
   },
+  'tab.menu': {
+    label: "Menu de l'onglet",
+    keywords: ['onglet', 'clic droit', 'tab'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
   // Comme dans Arc : l'onglet épinglé passe en haut de la barre, survit au
   // redémarrage et n'est pas fermé par Ctrl+W.
   'tab.togglePin': {
@@ -569,6 +583,13 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'split.open': {
     label: "Diviser la vue avec l'onglet",
     keywords: ['vue partagée', 'split', 'tab'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  // Comme dans Arc : un onglet glissé sur un autre dans la barre.
+  'split.merge': {
+    label: "Diviser la vue avec l'onglet glissé",
+    keywords: ['vue partagée', 'split', 'glisser', 'tab'],
     shortcuts: [],
     hiddenInPalette: true
   },

@@ -158,6 +158,7 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'tab.next': '',
   'tab.previous': '',
   'tab.move': '',
+  'tab.menu': '',
   // Punaise.
   'tab.togglePin': '',
   // Archivage : une boîte de rangement, un balai, une horloge pour le délai.
@@ -177,6 +178,7 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   // Vue partagée : deux pages, une seule page (la quitter), flèches gauche et droite.
   'split.with': '',
   'split.open': '',
+  'split.merge': '',
   'split.close': '',
   'split.focusLeft': '',
   'split.focusRight': '',

@@ -48,8 +48,8 @@
   --color-window-control-linux-bg: rgb(255 255 255 / 10%);
   /* Onglet actif de la barre */
   --color-tab-active: rgb(255 255 255 / 10%);
-  /* Onglet affiché à côté de l'onglet actif (vue partagée). */
-  --color-tab-beside: rgb(255 255 255 / 5%);
+  /* Cadre des deux onglets d'une vue partagée dans la barre. */
+  --color-tab-group: rgb(255 255 255 / 5%);
   --shadow-tab-active: none;
   /* Onglet saisi pendant un glisser-déposer */
   --shadow-tab-dragging: 0 2px 8px rgb(0 0 0 / 40%);
@@ -187,6 +187,8 @@
   /* Onglets */
   --tab-height: 32px;
   --tab-gap: 2px;
+  /* Marge entre le cadre d'une vue partagée et ses deux onglets : de quoi le saisir. */
+  --tab-group-inset: 3px;
   --tab-icon-size: 16px;
   --tab-close-size: 20px;
   /* Onglets de la barre horizontale. */
@@ -349,7 +351,7 @@
     --color-window-control-inactive: rgb(0 0 0 / 13%);
     --color-window-control-linux-bg: rgb(0 0 0 / 7%);
     --color-tab-active: #ffffff;
-    --color-tab-beside: rgb(255 255 255 / 55%);
+    --color-tab-group: rgb(255 255 255 / 55%);
     --shadow-tab-active: 0 1px 2px rgb(0 0 0 / 8%);
     --shadow-tab-dragging: 0 2px 8px rgb(0 0 0 / 14%);
     --color-favorite-bg: rgb(0 0 0 / 5%);
