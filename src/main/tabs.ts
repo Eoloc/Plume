@@ -468,6 +468,9 @@ export class TabManager {
         group.splits.push({ tabIds: [leftTab.id, rightTab.id], ratio })
       }
     }
+    // Sessions antérieures : les deux onglets d'une vue partagée n'y sont pas
+    // forcément voisins.
+    this.joinSplits(group)
     group.activeTabId = (restored[saved.activeIndex] ?? restored[0])?.id ?? null
   }
 
@@ -789,27 +792,59 @@ export class TabManager {
 
   // Affiche l'onglet à droite de l'onglet actif, dans une vue partagée. Les
   // deux onglets doivent afficher une page et ne faire partie d'aucune autre
-  // vue partagée. L'onglet actif garde le clavier.
+  // vue partagée. L'onglet actif garde le clavier. Dans la barre, l'autre
+  // onglet rejoint l'onglet actif, juste après lui, dans sa zone.
   openSplit(id: TabId): void {
     const active = this.getActiveTab()
     const other = this.tabs.find((tab) => tab.id === id)
     if (!active || !other || other === active) return
     if (!this.canSplit(active) || !this.canSplit(other)) return
+    if (!alignPin(other, isPinned(active))) return
     const shownBefore = this.shownTabs()
     this.splits.push({ tabIds: [active.id, other.id], ratio: SPLIT_DEFAULT_RATIO })
+    this.joinSplits(this.current)
     this.show(shownBefore)
     this.scheduleNotify()
   }
 
-  // Quitte la vue partagée de l'onglet actif : il reprend toute la place,
-  // l'autre onglet reste ouvert.
-  closeSplit(): void {
-    const split = this.activeSplit()
+  // Onglet glissé sur un autre dans la barre : les deux forment une vue
+  // partagée, l'onglet visé à gauche, l'onglet glissé à droite, et celle-ci
+  // s'affiche aussitôt, le clavier à l'onglet glissé. L'onglet glissé quitte
+  // d'abord sa vue partagée s'il en a une, et prend la zone de l'onglet visé
+  // (épinglé ou non). L'onglet visé ne doit faire partie d'aucune vue partagée.
+  mergeSplit(id: TabId, targetId: TabId): void {
+    // Même si rien ne change, l'interface reçoit l'état : c'est à sa
+    // réception qu'elle range l'onglet déposé.
+    this.scheduleNotify()
+    const tab = this.tabs.find((other) => other.id === id)
+    const target = this.tabs.find((other) => other.id === targetId)
+    if (!tab || !target || tab === target) return
+    if (!tab.hasPage || !this.canSplit(target)) return
+    if (!alignPin(tab, isPinned(target))) return
+    const shownBefore = this.shownTabs()
+    const previous = this.splitOf(tab.id)
+    if (previous) this.splits.splice(this.splits.indexOf(previous), 1)
+    this.splits.push({ tabIds: [target.id, tab.id], ratio: SPLIT_DEFAULT_RATIO })
+    this.joinSplits(this.current)
+    this.activeTabId = tab.id
+    this.show(shownBefore)
+    this.focusActive()
+    this.updateWindowTitle()
+  }
+
+  // Quitte la vue partagée d'un onglet (par défaut, de l'onglet actif) :
+  // l'onglet actif reprend toute la place, l'autre onglet reste ouvert.
+  closeSplit(id = this.activeTabId): void {
+    const split = id === null ? undefined : this.splitOf(id)
     if (!split) return
     const shownBefore = this.shownTabs()
     this.splits.splice(this.splits.indexOf(split), 1)
     this.show(shownBefore)
     this.scheduleNotify()
+  }
+
+  isInSplit(id: TabId): boolean {
+    return this.splitOf(id) !== undefined
   }
 
   // Donne le clavier à la page de gauche (0) ou de droite (1) de la vue
@@ -927,21 +962,27 @@ export class TabManager {
   // exemple après un glisser-déposer. Une position au-delà de la fin place
   // l'onglet en dernier. L'onglet actif ne change pas. Épingler un onglet
   // retient sa page comme page d'origine ; seule une page web s'épingle.
-  move(id: TabId, index: number, pinned: boolean): void {
+  // Un onglet d'une vue partagée se déplace avec l'autre onglet de celle-ci,
+  // sauf s'il la quitte (leaveSplit) : l'autre onglet reste alors à sa place.
+  move(id: TabId, index: number, pinned: boolean, leaveSplit = false): void {
     const tab = this.tabs.find((other) => other.id === id)
     if (!tab) return
     // Même si rien ne change, l'interface reçoit l'état : c'est à sa
     // réception qu'elle range l'onglet déposé.
     this.scheduleNotify()
-    if (pinned !== isPinned(tab)) {
-      const { url } = getTabState(tab)
-      if (pinned && !isWebUrl(url)) return
-      tab.pinnedUrl = pinned ? url : null
+    const split = leaveSplit ? undefined : this.splitOf(tab.id)
+    const moved = split ? this.tabs.filter((other) => split.tabIds.includes(other.id)) : [tab]
+    if (pinned && moved.some((other) => !isPinned(other) && !isWebUrl(getTabState(other).url))) {
+      return
     }
-    this.tabs.splice(this.tabs.indexOf(tab), 1)
+    if (leaveSplit) this.closeSplit(tab.id)
+    for (const other of moved) alignPin(other, pinned)
+    for (const other of moved) this.tabs.splice(this.tabs.indexOf(other), 1)
     const pinnedCount = this.pinnedCount()
     const [start, end] = pinned ? [0, pinnedCount] : [pinnedCount, this.tabs.length]
-    this.tabs.splice(start + Math.min(index, end - start), 0, tab)
+    this.tabs.splice(start + Math.min(index, end - start), 0, ...moved)
+    // Une position entre les deux onglets d'une autre vue partagée les séparerait.
+    this.joinSplits(this.current)
   }
 
   // Épingle un onglet (en dernier des épinglés) ou le désépingle (en tête des
@@ -1071,6 +1112,8 @@ export class TabManager {
     if (!opener) tabs.push(tab)
     else if (isPinned(opener)) tabs.splice(this.pinnedCount(group), 0, tab)
     else tabs.splice(tabs.indexOf(opener) + 1, 0, tab)
+    // Ouvert depuis l'onglet de gauche d'une vue partagée : après les deux.
+    this.joinSplits(group)
 
     this.watch(tab)
     return tab
@@ -1139,6 +1182,23 @@ export class TabManager {
   // entrer dans une vue partagée.
   private canSplit(tab: Tab): boolean {
     return tab.hasPage && !this.splitOf(tab.id)
+  }
+
+  // Les deux onglets d'une vue partagée n'occupent qu'une place dans la
+  // barre : celui de droite suit toujours celui de gauche, dans la même zone.
+  // Une vue partagée dont les onglets ne peuvent pas partager la zone (une
+  // page qui ne s'épingle pas, dans une session ancienne) est défaite.
+  private joinSplits(group: SpaceTabs): void {
+    const { tabs, splits } = group
+    for (const split of [...splits]) {
+      const [left, right] = split.tabIds.map((id) => tabs.find((tab) => tab.id === id))
+      if (!left || !right || !alignPin(right, isPinned(left))) {
+        splits.splice(splits.indexOf(split), 1)
+        continue
+      }
+      tabs.splice(tabs.indexOf(right), 1)
+      tabs.splice(tabs.indexOf(left) + 1, 0, right)
+    }
   }
 
   // Emplacement de la page d'un onglet : sa place, moins celle de ses outils
@@ -1579,6 +1639,17 @@ export function windowName(isPrivate: boolean): string {
 
 function isPinned(tab: Tab): boolean {
   return tab.pinnedUrl !== null
+}
+
+// Épingle ou désépingle un onglet, sans le déplacer. Épingler retient sa page
+// comme page d'origine ; renvoie faux pour une page qui ne s'épingle pas
+// (seule une page web s'épingle).
+function alignPin(tab: Tab, pinned: boolean): boolean {
+  if (isPinned(tab) === pinned) return true
+  const { url } = getTabState(tab)
+  if (pinned && !isWebUrl(url)) return false
+  tab.pinnedUrl = pinned ? url : null
+  return true
 }
 
 function getClosedTabState(closed: ClosedTab): ClosedTabState {

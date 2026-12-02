@@ -6,13 +6,23 @@
 // l'épingle ou le désépingle. Le main reste la seule source de vérité :
 // l'interface ne modifie jamais la liste elle-même, elle attend le nouvel état.
 // Au changement d'espace, les onglets du nouvel espace arrivent en glissant
-// depuis le côté où il se trouve dans la barre.
+// depuis le côté où il se trouve dans la barre. Les deux onglets d'une vue
+// partagée n'occupent qu'une place, côte à côte dans un même cadre, comme dans Arc.
 
 import type { FrameState, TabId, TabState, TabsState } from '../shared/ipc'
 import type { SpaceId } from '../shared/spaces'
 import { labelButton } from './commands'
 import { mediaUsage } from './navigation'
-import { listAxis, setupTabDrag, type Axis, type TabDropTarget } from './tab-drag'
+import {
+  canSplitWith,
+  isOverMiddle,
+  listAxis,
+  listSlots,
+  setupTabDrag,
+  slotTabs,
+  type Axis,
+  type TabDropTarget
+} from './tab-drag'
 
 // Éléments d'un onglet, gardés d'un rendu à l'autre : on ne met à jour que ce
 // qui change, sans recréer le DOM (pas de clignotement des icônes).
@@ -28,6 +38,39 @@ interface TabItem {
 interface Landing {
   id: TabId
   ghost: HTMLElement
+}
+
+// Place de la barre : un onglet seul, ou les deux onglets d'une vue partagée,
+// de gauche à droite.
+type Slot = [TabState] | [TabState, TabState]
+
+// Le main garde les deux onglets d'une vue partagée voisins, dans la même zone.
+function slotsOf(state: TabsState): Slot[] {
+  const slots: Slot[] = []
+  for (const tab of state.tabs) {
+    const previous = slots[slots.length - 1]
+    const left = previous?.length === 1 ? previous[0] : undefined
+    const isRight =
+      left !== undefined &&
+      left.isPinned === tab.isPinned &&
+      state.splits.some(([leftId, rightId]) => leftId === left.id && rightId === tab.id)
+    if (previous && isRight) previous.push(tab)
+    else slots.push([tab])
+  }
+  return slots
+}
+
+function slotKey(slot: Slot): string {
+  return slot.map(({ id }) => String(id)).join('+')
+}
+
+// Cadre d'une vue partagée : ses deux onglets côte à côte.
+function createGroup(): HTMLElement {
+  const group = document.createElement('div')
+  group.className = 'tab-group'
+  group.setAttribute('role', 'group')
+  group.setAttribute('aria-label', 'Vue partagée')
+  return group
 }
 
 function createTabItem(id: TabId): TabItem {
@@ -49,13 +92,19 @@ function createTabItem(id: TabId): TabItem {
   const title = document.createElement('span')
   title.className = 'tab__title'
 
+  // Icône de la vue partagée, quand un onglet glissé au milieu de celui-ci
+  // formerait une vue partagée avec lui.
+  const splitHint = document.createElement('span')
+  splitHint.className = 'tab__split-hint'
+  splitHint.setAttribute('aria-hidden', 'true')
+
   const close = document.createElement('button')
   close.className = 'tab__close'
   close.type = 'button'
   close.tabIndex = -1
   labelButton(close, 'tab.close')
 
-  root.append(icon, title, close)
+  root.append(icon, title, splitHint, close)
   const item: TabItem = { root, favicon, title, faviconUrl: null }
 
   // L'icône du site n'apparaît qu'une fois chargée : en cas d'erreur, l'icône
@@ -71,11 +120,11 @@ function createTabItem(id: TabId): TabItem {
   return item
 }
 
-// isBeside : l'onglet s'affiche à côté de l'onglet actif, dans sa vue partagée.
-function updateTabItem(item: TabItem, tab: TabState, isActive: boolean, isBeside: boolean): void {
+function updateTabItem(item: TabItem, tab: TabState, isActive: boolean): void {
   const { root } = item
   root.classList.toggle('is-active', isActive)
-  root.classList.toggle('is-beside', isBeside)
+  // Seul un onglet qui affiche une page peut entrer dans une vue partagée.
+  root.classList.toggle('has-page', tab.url !== '')
   root.classList.toggle('is-loading', tab.isLoading)
   // Caméra ou micro utilisés : un point coloré sur l'icône, même en arrière-plan.
   root.classList.toggle('is-capturing', tab.usesCamera || tab.usesMicrophone)
@@ -109,10 +158,6 @@ function middle(element: Element, axis: Axis): number {
   return along(axis, rect.left + rect.width / 2, rect.top + rect.height / 2)
 }
 
-function zoneItems(zone: HTMLElement): HTMLElement[] {
-  return Array.from(zone.querySelectorAll<HTMLElement>(':scope > .tab'))
-}
-
 // Début, le long de la barre, de l'espace des onglets épinglés : il s'étend
 // jusqu'à la liste des onglets. Sans onglet épinglé, il se réduit à la bande
 // du séparateur. Ce qui le précède revient aux favoris (favorites.ts).
@@ -141,7 +186,9 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
   labelButton(newTabButton, 'tab.new')
 
   const items = new Map<TabId, TabItem>()
-  // Disposition affichée : chaque onglet, du haut vers le bas, et sa zone.
+  // Cadres des vues partagées, par leurs onglets (slotKey).
+  const groups = new Map<string, HTMLElement>()
+  // Disposition affichée : chaque place, du haut vers le bas, et sa zone.
   let layout: string[] = []
   let activeTabId: TabId | null = null
   let landing: Landing | null = null
@@ -168,48 +215,82 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
     })
   }
 
-  // Cible où déposer un onglet venu de l'autre zone. Un trait, avant ou après
-  // l'onglet le plus proche, montre où il sera placé ; une zone vide le
-  // montre en soulignant le séparateur.
+  // Cible où déposer un onglet venu de l'autre zone, ou qui quitte sa vue
+  // partagée. Un trait, avant ou après la place la plus proche, montre où il
+  // sera placé ; une zone vide le montre en soulignant le séparateur. Au
+  // milieu d'un onglet, celui-ci est mis en évidence : l'onglet déposé
+  // formera une vue partagée avec lui, et prendra sa zone.
   const createZoneTarget = (
     zone: HTMLElement,
     pinned: boolean,
     isOver: (position: number) => boolean
   ): TabDropTarget => {
-    let dropIndex = 0
+    // Place avant laquelle l'onglet sera déposé.
+    let dropSlot = 0
     let mark: HTMLElement | null = null
+    let splitWith: HTMLElement | null = null
     const setMark = (element: HTMLElement | null, isAfter: boolean): void => {
       if (mark && mark !== element) mark.classList.remove('is-drop-before', 'is-drop-after')
       mark = element
       element?.classList.toggle('is-drop-before', !isAfter)
       element?.classList.toggle('is-drop-after', isAfter)
     }
+    const setSplit = (element: HTMLElement | null): void => {
+      if (splitWith && splitWith !== element) splitWith.classList.remove('is-split-target')
+      splitWith = element
+      element?.classList.add('is-split-target')
+    }
     const target: TabDropTarget = {
       ghostClass: pinned ? 'tab-ghost--pinned' : 'tab-ghost--tab',
-      hover: (x, y) => {
+      hover: (x, y, canSplit) => {
         const axis = listAxis(list)
         const pointer = along(axis, x, y)
         if (!isOver(pointer)) {
           target.leave()
           return false
         }
-        // L'onglet se placera avant le premier dont le milieu suit la souris.
-        const elements = zoneItems(zone)
+        const elements = listSlots(zone)
+        const over = canSplit
+          ? elements.find((element) => {
+              const rect = element.getBoundingClientRect()
+              const start = along(axis, rect.left, rect.top)
+              const size = along(axis, rect.width, rect.height)
+              return canSplitWith(element) && isOverMiddle(pointer, start, size)
+            })
+          : undefined
+        setSplit(over ?? null)
+        if (over) {
+          setMark(null, false)
+          separator.classList.remove('is-drop-target')
+          return true
+        }
+        // L'onglet se placera avant la première place dont le milieu suit la souris.
         const index = elements.findIndex((element) => middle(element, axis) > pointer)
-        dropIndex = index === -1 ? elements.length : index
-        setMark(elements[dropIndex] ?? elements[elements.length - 1] ?? null, index === -1)
+        dropSlot = index === -1 ? elements.length : index
+        setMark(elements[dropSlot] ?? elements[elements.length - 1] ?? null, index === -1)
         separator.classList.toggle('is-drop-target', elements.length === 0)
         return true
       },
       leave: () => {
         setMark(null, false)
+        setSplit(null)
         separator.classList.remove('is-drop-target')
       },
       drop: (id, ghost) => {
+        const split = splitWith
         target.leave()
         landing?.ghost.remove()
         landing = { id, ghost }
-        commands.run('tab.move', { id, index: dropIndex, pinned })
+        if (split) {
+          commands.run('split.merge', { id, target: Number(split.dataset['tabId']) })
+          return true
+        }
+        // Position comptée en onglets, sans l'onglet déposé (il peut venir de cette zone).
+        const index = listSlots(zone)
+          .slice(0, dropSlot)
+          .flatMap(slotTabs)
+          .filter((tab) => tab.dataset['tabId'] !== String(id)).length
+        commands.run('tab.move', { id, index, pinned, leaveSplit: true })
         return true
       }
     }
@@ -229,45 +310,65 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
   )
   const listTarget = createZoneTarget(list, false, (position) => position >= listStart())
 
+  // Glissé au milieu d'un onglet, un onglet forme une vue partagée avec lui.
+  const split = (id: TabId, target: TabId): void => {
+    commands.run('split.merge', { id, target })
+  }
   const pinnedDrag = setupTabDrag(
     pinnedZone,
-    (id, index) => {
-      commands.run('tab.move', { id, index, pinned: true })
+    {
+      move: (id, index) => {
+        commands.run('tab.move', { id, index, pinned: true })
+      },
+      split
     },
-    [listTarget, favorites]
+    [listTarget, favorites],
+    pinnedTarget
   )
   const listDrag = setupTabDrag(
     list,
-    (id, index) => {
-      commands.run('tab.move', { id, index, pinned: false })
+    {
+      move: (id, index) => {
+        commands.run('tab.move', { id, index, pinned: false })
+      },
+      split
     },
-    [pinnedTarget, favorites]
+    [pinnedTarget, favorites],
+    listTarget
   )
 
-  // Position à l'écran de chaque élément qui peut bouger (onglets, décalages
-  // en cours compris, et séparateur, que la zone des épinglés pousse).
+  // Position à l'écran de chaque élément qui peut bouger (onglets, cadres
+  // des vues partagées, décalages en cours compris, et séparateur, que la
+  // zone des épinglés pousse).
   const measure = (): Map<HTMLElement, DOMRect> =>
     new Map(
-      [separator, ...Array.from(items.values(), ({ root }) => root)].map((element) => [
-        element,
-        element.getBoundingClientRect()
-      ])
+      [separator, ...Array.from(items.values(), ({ root }) => root), ...groups.values()].map(
+        (element) => [element, element.getBoundingClientRect()]
+      )
     )
 
   // Les éléments qui ont changé de place glissent de leur ancienne position à
   // la nouvelle (technique FLIP) : chacun est d'abord décalé pour paraître ne
-  // pas avoir bougé, puis le décalage est retiré avec une transition.
+  // pas avoir bougé, puis le décalage est retiré avec une transition. Les
+  // deux onglets d'une vue partagée qui se forme glissent ainsi l'un vers
+  // l'autre ; ceux d'une vue partagée déplacée suivent simplement son cadre.
   const slideFrom = (before: Map<HTMLElement, DOMRect>): void => {
     for (const element of before.keys()) {
       element.style.transition = 'none'
       element.style.transform = ''
     }
     // Toutes les mesures d'abord, puis toutes les écritures : une seule mise en page.
-    const offsets = Array.from(before, ([element, rect]) => {
-      const after = element.getBoundingClientRect()
-      return { element, x: rect.left - after.left, y: rect.top - after.top }
-    })
-    for (const { element, x, y } of offsets) {
+    const offsets = new Map(
+      Array.from(before, ([element, rect]) => {
+        const after = element.getBoundingClientRect()
+        return [element, { x: rect.left - after.left, y: rect.top - after.top }]
+      })
+    )
+    for (const [element, offset] of offsets) {
+      // Un onglet d'une vue partagée glisse déjà avec son cadre.
+      const parent = element.parentElement ? offsets.get(element.parentElement) : undefined
+      const x = offset.x - (parent?.x ?? 0)
+      const y = offset.y - (parent?.y ?? 0)
       if (element.isConnected && (Math.abs(x) >= 0.5 || Math.abs(y) >= 0.5)) {
         element.style.transform = `translate(${String(x)}px, ${String(y)}px)`
       }
@@ -281,8 +382,9 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
   }
 
   const render = (state: TabsState): void => {
-    const nextLayout = state.tabs.map(
-      ({ id, isPinned }) => `${isPinned ? 'pinned' : 'tab'}:${String(id)}`
+    const slots = slotsOf(state)
+    const nextLayout = slots.map(
+      (slot) => `${slot[0].isPinned ? 'pinned' : 'tab'}:${slotKey(slot)}`
     )
     const isReordered = !isSameOrder(layout, nextLayout)
     // Autre espace : ses onglets arrivent ensemble, sans glisser chacun à sa place.
@@ -290,10 +392,14 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
     const isSpaceSwitch = previousSpaceId !== undefined && state.spaceId !== previousSpaceId
     spaceId = state.spaceId
     // Un onglet ouvert, fermé ou déplacé pendant un glissement l'interrompt :
-    // les positions calculées au départ ne correspondent plus.
+    // les positions calculées au départ ne correspondent plus. Un dépôt que
+    // le main a refusé laisse tout en place : les onglets décalés y reviennent.
     if (isReordered) {
       pinnedDrag.cancel()
       listDrag.cancel()
+    } else {
+      pinnedDrag.settle()
+      listDrag.settle()
     }
     const before = isReordered && !isSpaceSwitch ? measure() : null
     layout = nextLayout
@@ -320,26 +426,54 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
     }
 
     // Le main envoie les épinglés en tête : ils vont dans leur zone, les
-    // autres dans la liste.
-    const pinnedCount = state.tabs.filter(({ isPinned }) => isPinned).length
-    // Vue partagée affichée : l'autre onglet est lui aussi visible, à côté de l'onglet actif.
-    const activeSplit = state.splits.find((split) => split.some((id) => id === state.activeTabId))
-    state.tabs.forEach((tab, position) => {
-      let item = items.get(tab.id)
-      if (!item) {
-        item = createTabItem(tab.id)
-        // Ceux d'un autre espace n'ont pas leur propre animation d'apparition.
-        if (isSpaceSwitch) item.root.classList.add('is-entered')
-        items.set(tab.id, item)
+    // autres dans la liste. Une vue partagée prend une seule place, son cadre.
+    const positions = new Map([
+      [pinnedZone, 0],
+      [list, 0]
+    ])
+    const shownGroups = new Set<string>()
+    for (const slot of slots) {
+      const roots = slot.map((tab) => {
+        let item = items.get(tab.id)
+        if (!item) {
+          item = createTabItem(tab.id)
+          // Ceux d'un autre espace n'ont pas leur propre animation d'apparition.
+          if (isSpaceSwitch) item.root.classList.add('is-entered')
+          items.set(tab.id, item)
+        }
+        updateTabItem(item, tab, tab.id === state.activeTabId)
+        return item.root
+      })
+      let element = roots[0]
+      if (slot.length === 2) {
+        const key = slotKey(slot)
+        const group = groups.get(key) ?? createGroup()
+        groups.set(key, group)
+        shownGroups.add(key)
+        if (group.children[0] !== roots[0] || group.children[1] !== roots[1]) {
+          group.replaceChildren(...roots)
+        }
+        // La vue partagée affichée est mise en évidence comme un onglet actif.
+        const active = slot.find(({ id }) => id === state.activeTabId)
+        group.classList.toggle('is-active', active !== undefined)
+        // Un clic sur le cadre active l'onglet de gauche, sauf si la vue partagée est déjà affichée.
+        group.dataset['tabId'] = String((active ?? slot[0]).id)
+        element = group
       }
-      const isActive = tab.id === state.activeTabId
-      updateTabItem(item, tab, isActive, !isActive && activeSplit?.includes(tab.id) === true)
-      const zone = tab.isPinned ? pinnedZone : list
-      const index = tab.isPinned ? position : position - pinnedCount
+      if (!element) continue
+      const zone = slot[0].isPinned ? pinnedZone : list
+      const index = positions.get(zone) ?? 0
+      positions.set(zone, index + 1)
       // Un élément n'est déplacé que s'il n'est pas déjà à sa place.
       const current = zone.children[index] ?? null
-      if (current !== item.root) zone.insertBefore(item.root, current)
-    })
+      if (current !== element) zone.insertBefore(element, current)
+    }
+    // Les vues partagées défaites ou fermées : leurs onglets ont déjà trouvé leur place.
+    for (const [key, group] of groups) {
+      if (shownGroups.has(key)) continue
+      group.remove()
+      groups.delete(key)
+    }
     if (before) slideFrom(before)
     if (isSpaceSwitch) {
       list.scrollTop = 0
@@ -356,9 +490,11 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
     }
   }
 
-  const tabIdFromEvent = (event: MouseEvent): TabId | null => {
+  // Onglet visé par un clic ; selector '.tab, .tab-group' compte aussi le
+  // cadre d'une vue partagée, qui désigne l'un de ses onglets.
+  const tabIdFromEvent = (event: MouseEvent, selector = '.tab'): TabId | null => {
     if (!(event.target instanceof Element)) return null
-    const id = event.target.closest<HTMLElement>('.tab')?.dataset['tabId']
+    const id = event.target.closest<HTMLElement>(selector)?.dataset['tabId']
     return id === undefined ? null : Number(id)
   }
 
@@ -369,7 +505,7 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
     // L'onglet s'active dès l'appui du bouton, comme dans Chrome : le
     // changement paraît instantané. Le bouton fermer, lui, agit au clic.
     zone.addEventListener('mousedown', (event) => {
-      const id = tabIdFromEvent(event)
+      const id = tabIdFromEvent(event, '.tab, .tab-group')
       if (id === null) return
       // Clic du milieu : pas de défilement automatique, l'onglet se ferme au relâchement.
       if (event.button === 1) event.preventDefault()
@@ -386,6 +522,14 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
     zone.addEventListener('auxclick', (event) => {
       const id = tabIdFromEvent(event)
       if (id !== null && event.button === 1) commands.run('tab.close', id)
+    })
+
+    // Clic droit sur un onglet : son menu, affiché par le main.
+    zone.addEventListener('contextmenu', (event) => {
+      const id = tabIdFromEvent(event)
+      if (id === null) return
+      event.preventDefault()
+      commands.run('tab.menu', id)
     })
   }
 

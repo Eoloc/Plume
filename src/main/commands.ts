@@ -277,8 +277,14 @@ function isPasswordAnswer(arg: unknown): arg is CommandArgs['passwords.answer'] 
 
 function isTabMove(arg: unknown): arg is CommandArgs['tab.move'] {
   if (typeof arg !== 'object' || arg === null) return false
-  const { id, index, pinned } = arg as Record<string, unknown>
-  return isTabId(id) && isIndex(index) && isBoolean(pinned)
+  const { id, index, pinned, leaveSplit } = arg as Record<string, unknown>
+  return isTabId(id) && isIndex(index) && isBoolean(pinned) && optional(isBoolean)(leaveSplit)
+}
+
+function isSplitMerge(arg: unknown): arg is CommandArgs['split.merge'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { id, target } = arg as Record<string, unknown>
+  return isTabId(id) && isTabId(target)
 }
 
 function isBookmarkAdd(arg: unknown): arg is CommandArgs['bookmark.add'] {
@@ -480,8 +486,33 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   },
   'tab.move': {
     isValidArg: isTabMove,
-    run: ({ tabs }, { id, index, pinned }) => {
-      tabs.move(id, index, pinned)
+    run: ({ tabs }, { id, index, pinned, leaveSplit }) => {
+      tabs.move(id, index, pinned, leaveSplit)
+    }
+  },
+  // Menu natif, comme celui d'un favori : il s'affiche par-dessus les pages.
+  'tab.menu': {
+    isValidArg: isTabId,
+    run: ({ window, tabs }, id) => {
+      if (!tabs.getTabState(id)) return
+      const entry = (
+        commandId: 'split.close' | 'tab.togglePin' | 'tab.close'
+      ): Electron.MenuItemConstructorOptions => ({
+        label: COMMANDS[commandId].label,
+        click: () => {
+          if (!window.isDestroyed()) runCommand(window, commandId, id)
+        }
+      })
+      // « Quitter la vue partagée » seulement sur un onglet d'une vue partagée.
+      const split: Electron.MenuItemConstructorOptions[] = tabs.isInSplit(id)
+        ? [entry('split.close'), { type: 'separator' }]
+        : []
+      Menu.buildFromTemplate([
+        ...split,
+        entry('tab.togglePin'),
+        { type: 'separator' },
+        entry('tab.close')
+      ]).popup({ window })
     }
   },
   'tab.togglePin': {
@@ -580,10 +611,16 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       tabs.openSplit(id)
     }
   },
+  'split.merge': {
+    isValidArg: isSplitMerge,
+    run: ({ tabs }, { id, target }) => {
+      tabs.mergeSplit(id, target)
+    }
+  },
   'split.close': {
-    isValidArg: isNothing,
-    run: ({ tabs }) => {
-      tabs.closeSplit()
+    isValidArg: optional(isTabId),
+    run: ({ tabs }, id) => {
+      tabs.closeSplit(id)
     }
   },
   'split.focusLeft': {
