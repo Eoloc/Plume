@@ -40,9 +40,7 @@ function setupExtensionsMenu(): void {
   const render = (): void => {
     const state = extensionsState
     profileName.textContent =
-      state?.profile === null || state?.profile === undefined
-        ? 'Profil commun'
-        : `Profil « ${state.profile} »`
+      state?.profile === null || state?.profile === undefined ? '' : `Profil « ${state.profile} »`
     const shown = actionExtensions(state)
     const pinnedCount = shown.filter(({ pinned }) => pinned).length
     const focusedId = document.activeElement?.closest<HTMLElement>('[data-id]')?.dataset['id']

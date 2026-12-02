@@ -57,7 +57,7 @@ export const VAULT_STATUS_MESSAGES: Readonly<Record<Exclude<VaultStatus, 'ready'
 // Coffre du profil de l'espace affiché, envoyé aux interfaces de la fenêtre.
 export interface PasswordsState {
   status: VaultStatus
-  // Nom du profil du coffre ; null pour le profil commun.
+  // Nom du profil du coffre ; null dans une fenêtre privée.
   profile: string | null
   // Comptes, triés par site puis par identifiant.
   entries: SavedPassword[]

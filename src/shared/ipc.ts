@@ -15,7 +15,7 @@ import type { Bounds, PageLayout, TabPosition } from './layout'
 import type { PermissionPromptState, SitePermissions } from './permissions'
 import type { Settings, WindowControlsStyle } from './settings'
 import type { SpaceColorId } from './space-colors'
-import type { SpaceId, SpaceState } from './spaces'
+import type { ProfileId, ProfileState, SpaceId, SpaceState } from './spaces'
 import type { UpdateState } from './updates'
 
 export const IPC_CHANNELS = {
@@ -191,11 +191,12 @@ export interface TabsApi {
 // dossier), à modifier ; « bookmarkFolders » propose les dossiers de favoris à
 // ouvrir en entier. « splitWith » n'affiche que les onglets
 // qu'on peut afficher à côté de l'onglet actif (vue partagée). « archivedTabs »
-// n'affiche que les onglets archivés. « spaces » n'affiche que les profils
-// (les espaces du code) ; « spaceNew » attend le nom d'un nouveau profil ;
-// « spaceName » part du nom du profil affiché, à modifier ; « spaceProfile »
-// propose les connexions (sessions) du profil affiché, ou d'en créer de
-// nouvelles. « importSources »
+// n'affiche que les onglets archivés. « spaces » n'affiche que les espaces
+// du profil affiché ; « spaceNew » attend le nom d'un nouvel espace ;
+// « spaceName » part du nom de l'espace affiché, à modifier ; « spaceMove »
+// propose les profils vers lesquels déplacer l'espace affiché. De même,
+// « profiles », « profileNew » et « profileName » pour les profils.
+// « importSources »
 // propose les profils des autres navigateurs du PC et ce qu'on peut en importer ;
 // « tidySources » ceux dont des favoris sont dans la grille, pour les ranger.
 // « sitePasswords » propose les comptes enregistrés du site affiché.
@@ -212,7 +213,10 @@ export type PaletteMode =
   | 'spaces'
   | 'spaceNew'
   | 'spaceName'
-  | 'spaceProfile'
+  | 'spaceMove'
+  | 'profiles'
+  | 'profileNew'
+  | 'profileName'
   | 'importSources'
   | 'tidySources'
   | 'sitePasswords'
@@ -248,11 +252,17 @@ export interface BarState {
   isPeeking: boolean
 }
 
-// État du cadre de la fenêtre : la barre, les espaces et la couleur de
-// l'espace affiché.
+// État du cadre de la fenêtre : la barre, les profils et les espaces, et la
+// couleur de l'espace affiché.
 export interface FrameState {
   bar: BarState
-  // Espaces dans l'ordre de la barre ; aucun dans une fenêtre privée.
+  // Profils dans l'ordre de la barre ; aucun dans une fenêtre privée.
+  profiles: ProfileState[]
+  // Profil affiché (celui de l'espace affiché), null dans une fenêtre privée.
+  activeProfileId: ProfileId | null
+  // Espaces de tous les profils, dans l'ordre de la barre (ceux du premier
+  // profil, puis du deuxième…), chacun avec son profil ; aucun dans une
+  // fenêtre privée.
   spaces: SpaceState[]
   // Espace affiché, null dans une fenêtre privée.
   activeSpaceId: SpaceId | null

@@ -57,17 +57,17 @@
           <button class="icon-button" type="button" data-navigation="reload" disabled></button>
         </nav>
       </div>
-      <!-- Profil affiché, façon Dia : sa pastille et son nom, rempli par
-           profile-switcher.ts. Un clic ouvre le menu des profils ; les flèches,
-           visibles au survol, passent au profil précédent ou suivant. Sous l'en-tête
-           dans la barre latérale, juste après les contrôles de la fenêtre dans la
-           barre horizontale. Absent d'une fenêtre privée. -->
+      <!-- Profil affiché, comme dans Arc et Dia : sa pastille et son nom, rempli
+           par profile-switcher.ts. Un clic ouvre le menu des profils ; les flèches,
+           visibles au survol, et un glissement à deux doigts sur le nom passent au
+           profil précédent ou suivant. Sous l'en-tête dans la barre latérale, juste
+           après les contrôles de la fenêtre dans la barre horizontale. Absent d'une
+           fenêtre privée. -->
       <div class="profile" role="group" hidden>
         <button class="profile__step" type="button" tabindex="-1" data-step="previous"></button>
         <button class="profile__name" type="button">
           <span class="profile__dot" aria-hidden="true"></span>
           <span class="profile__label"></span>
-          <span class="profile__connections"></span>
         </button>
         <button class="profile__step" type="button" tabindex="-1" data-step="next"></button>
       </div>
@@ -106,8 +106,11 @@
           title="Navigation privée&#10;Ni historique ni onglets gardés ; cookies, cache et données des sites effacés à la fermeture de la fenêtre"
         ></span>
       </div>
-      <!-- Favoris, remplis par favorites.ts, et onglets épinglés, remplis par tab-bar.ts. -->
+      <!-- Favoris, remplis par favorites.ts, nom de l'espace affiché, rempli par
+           space-switcher.ts (barre latérale seulement), et onglets épinglés,
+           remplis par tab-bar.ts. -->
       <div class="bar__favorites" role="group" aria-label="Favoris"></div>
+      <div class="bar__space-name" aria-live="polite" hidden></div>
       <div class="bar__pinned" role="tablist" aria-label="Onglets épinglés"></div>
       <div class="bar__separator" role="separator"></div>
       <!-- Onglets ouverts, remplis par tab-bar.ts à partir de l'état du main. -->
@@ -136,9 +139,9 @@
           <span class="bar-indicator__progress"></span>
         </span>
       </button>
-      <!-- Une pastille par profil, remplie par space-switcher.ts ; invisible avec
-           un seul profil. -->
-      <div class="bar__spaces" role="tablist" aria-label="Profils" hidden></div>
+      <!-- Une pastille par espace du profil affiché, remplie par
+           space-switcher.ts ; invisible avec un seul espace. -->
+      <div class="bar__spaces" role="tablist" aria-label="Espaces" hidden></div>
       <!-- Bord à tirer pour changer la largeur de la barre latérale. -->
       <div class="bar__resize" aria-hidden="true"></div>
     </div>

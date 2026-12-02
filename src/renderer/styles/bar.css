@@ -100,9 +100,11 @@
   flex-direction: row-reverse;
 }
 
-/* Profil affiché (profile-switcher.ts), façon Dia : pastille et nom sous
-   l'en-tête de la barre latérale, flèches ‹ › de part et d'autre au survol.
-   Le nom repose sur une légère teinte de la couleur du profil. */
+/* Profil affiché (profile-switcher.ts), comme dans Arc et Dia : pastille et
+   nom sous l'en-tête de la barre latérale, flèches ‹ › de part et d'autre au
+   survol. Le nom repose sur une légère teinte de la couleur du profil ; il
+   suit un peu les doigts qui glissent dessus, et le nom d'un nouveau profil
+   arrive du côté de celui-ci. */
 .profile {
   display: flex;
   flex-shrink: 0;
@@ -132,7 +134,26 @@
   font-weight: var(--font-weight-medium);
   text-align: left;
   -webkit-app-region: no-drag;
-  transition: background-color var(--duration-fast) var(--ease-standard);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+.profile__name.is-entering {
+  animation: profile-enter var(--duration-space) var(--ease-out);
+}
+
+@keyframes profile-enter {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--profile-enter-direction, 1) * var(--profile-enter-offset)));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile__name.is-entering {
+    animation: none;
+  }
 }
 
 .profile__name:hover {
@@ -155,26 +176,10 @@
   background: var(--profile-swatch);
 }
 
-.profile__label,
-.profile__connections {
+.profile__label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* Connexions d'un autre nom que le profil : à la suite, plus discrètes. */
-.profile__connections {
-  flex-shrink: 1;
-  color: var(--color-text-muted);
-  font-weight: normal;
-}
-
-.profile__connections::before {
-  content: '· ';
-}
-
-.profile__connections[hidden] {
-  display: none;
 }
 
 /* Flèches ‹ › : seulement avec plusieurs profils, visibles au survol du nom
@@ -248,6 +253,24 @@
 
 :root[data-orientation='horizontal'] .profile__name {
   flex: 0 1 auto;
+}
+
+/* Nom de l'espace affiché (space-switcher.ts), comme dans Arc : discret, en
+   haut des onglets de la barre latérale. La barre horizontale ne l'affiche pas. */
+.bar__space-name {
+  flex-shrink: 0;
+  overflow: hidden;
+  padding: 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar__space-name[hidden],
+:root[data-orientation='horizontal'] .bar__space-name {
+  display: none;
 }
 
 /* Emplacements des favoris (favorites.css) et des onglets épinglés

@@ -31,6 +31,8 @@ type ShortcutKey =
   | 'PageDown'
   | 'ArrowLeft'
   | 'ArrowRight'
+  | 'ArrowUp'
+  | 'ArrowDown'
   | 'F3'
   | 'F5'
   | 'F12'
@@ -86,6 +88,8 @@ const DISPLAY_NAMES: Readonly<Record<string, string>> = {
   PageDown: 'Pg Suiv',
   ArrowLeft: '←',
   ArrowRight: '→',
+  ArrowUp: '↑',
+  ArrowDown: '↓',
   Plus: '+'
 }
 
@@ -100,6 +104,8 @@ const MAC_DISPLAY_NAMES: Readonly<Record<string, string>> = {
   PageDown: '⇟',
   ArrowLeft: '←',
   ArrowRight: '→',
+  ArrowUp: '↑',
+  ArrowDown: '↓',
   Plus: '+'
 }
 

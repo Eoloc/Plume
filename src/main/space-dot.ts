@@ -1,5 +1,5 @@
 // Pastille de la couleur d'un profil, pour le menu natif des profils
-// (commande space.menu) : comme dans la barre, celle du profil affiché est
+// (commande profile.menu) : comme dans la barre, celle du profil affiché est
 // pleine, les autres plus petites et estompées.
 //
 // Un menu natif n'affiche que des images bitmap : la pastille est dessinée
