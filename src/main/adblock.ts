@@ -1,6 +1,6 @@
 // Bloqueur de publicités et de traqueurs intégré (src/shared/adblock.ts),
-// actif par défaut, dans toutes les sessions : profil commun, profils des
-// espaces et fenêtres privées (src/main/web-session.ts).
+// actif par défaut, dans toutes les sessions : celles des profils et des
+// fenêtres privées (src/main/web-session.ts).
 //
 // Le moteur de filtrage est celui de Ghostery (@ghostery/adblocker), qui lit
 // les listes au format Adblock Plus / uBlock Origin. Les listes et les

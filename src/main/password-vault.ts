@@ -1,6 +1,6 @@
 // Coffres des mots de passe (src/shared/passwords.ts), un par profil
-// (src/main/spaces.ts) : les espaces d'un même profil partagent leurs
-// comptes, comme leurs cookies.
+// (src/main/spaces.ts) : les espaces d'un même profil partagent ses comptes,
+// comme ses cookies.
 //
 // Chiffrement : safeStorage d'Electron, qui s'appuie sur DPAPI sous Windows,
 // lié à la session Windows de l'utilisateur. Deux couches :
@@ -14,17 +14,17 @@
 // Chiffrer et déchiffrer sont asynchrones : le main ne se bloque jamais.
 //
 // Stockage : dans le dossier de données de Plume (%APPDATA%\Plume sous
-// Windows), passwords.vault pour le profil commun, passwords-<clé>.vault pour
-// un profil nommé. Une fois déchiffré, le contenu est :
+// Windows), passwords.vault pour le profil de la session par défaut,
+// passwords-<clé>.vault pour les autres. Une fois déchiffré, le contenu est :
 //   { "version": 1, "entries": [{ "origin": "https://github.com", "username": "alex",
 //     "password": "<mot de passe chiffré, en base64>", "createdAt": …, "updatedAt": …,
 //     "lastUsedAt": … }], "neverSaved": ["https://exemple.fr"] }
 //
-// Un coffre est désigné par la clé de son profil : '' pour le profil commun
-// (src/main/web-session.ts). Il est lu à sa première utilisation.
+// Un coffre est désigné par la clé de la session de son profil : '' pour la
+// session par défaut (src/main/web-session.ts). Il est lu à sa première utilisation.
 
 import { app, safeStorage } from 'electron'
-import { readFile, rename, writeFile } from 'node:fs/promises'
+import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   comparePasswords,
@@ -225,6 +225,21 @@ function findEntry(id: PasswordId): { key: string; vault: Vault; entry: StoredPa
     if (entry) return { key, vault, entry }
   }
   return null
+}
+
+// Profil supprimé : son coffre est effacé du disque, une fois ses
+// enregistrements en cours terminés.
+export async function deleteVault(key: string): Promise<void> {
+  await writes.get(key)
+  openings.delete(key)
+  vaults.delete(key)
+  writes.delete(key)
+  try {
+    await rm(vaultPath(key), { force: true })
+  } catch (error) {
+    console.error('Plume : coffre de mots de passe du profil non effacé', error)
+  }
+  for (const listener of listeners) listener()
 }
 
 // Appelée à chaque modification d'un coffre.

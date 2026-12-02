@@ -1,18 +1,21 @@
-// Espaces (src/shared/spaces.ts), comme dans Arc, appelés « profils » dans
-// l'interface (façon Dia) : leur liste, avec le nom, la couleur et le profil
-// de chacun, est enregistrée dans spaces.json, commune à toutes les fenêtres. Chaque fenêtre normale affiche un espace à la fois et
-// garde les onglets de chacun (src/main/tabs.ts) ; les onglets sont
-// enregistrés avec la session (src/main/session-store.ts). Les fenêtres
-// privées n'ont pas d'espaces.
+// Profils et espaces (src/shared/spaces.ts), comme dans Arc : leur liste est
+// enregistrée dans spaces.json, commune à toutes les fenêtres. Chaque fenêtre
+// normale affiche un profil et un espace de ce profil à la fois, et garde les
+// onglets de chaque espace (src/main/tabs.ts) ; les onglets sont enregistrés
+// avec la session (src/main/session-store.ts). Les fenêtres privées n'ont ni
+// profils ni espaces.
 //
-// Le profil d'un espace choisit la session Chromium de ses pages
-// (src/main/web-session.ts) : les espaces du profil commun partagent la
-// session par défaut, ceux d'un même profil nommé partagent la sienne.
+// La session d'un profil (src/main/web-session.ts) est celle des pages de tous
+// ses espaces : changer d'espace dans un profil garde les mêmes comptes
+// connectés, changer de profil change de connexions.
 //
 // Stockage : le fichier spaces.json du dossier de données de Plume
-// (%APPDATA%\Plume sous Windows), dans l'ordre de la barre :
-//   { "spaces": [{ "id": 1, "name": "Perso", "color": "gray", "profile": null }] }
+// (%APPDATA%\Plume sous Windows), au format décrit dans spaces-file.ts. À la
+// mise à jour depuis l'ancien format, une copie est gardée dans spaces.v1.json.
 
+import { copyFileSync, existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { app } from 'electron'
 import {
   DEFAULT_SPACE_COLOR,
   isSpaceColorId,
@@ -21,73 +24,88 @@ import {
 } from '../shared/space-colors'
 import {
   MAX_PROFILE_NAME_LENGTH,
-  MAX_SPACE_NAME_LENGTH,
-  profileKey,
+  sessionKey,
+  type ProfileId,
+  type ProfileState,
   type SpaceId,
   type SpaceState
 } from '../shared/spaces'
 import { readSettings, writeSettings } from './settings-file'
+import {
+  DEFAULT_NAME,
+  freeName,
+  isSessionName,
+  orderByProfile,
+  parseSpacesFile,
+  SPACES_VERSION
+} from './spaces-file'
+
+export { isProfileId, isProfileName, isSpaceId, isSpaceName } from './spaces-file'
 
 const SPACES_FILE = 'spaces.json'
+// Copie du fichier d'avant les profils (version 1), faite avant de le réécrire.
+const SPACES_V1_BACKUP = 'spaces.v1.json'
+// Copie d'un fichier illisible, gardée avant qu'un changement ne le remplace.
+const SPACES_UNREADABLE_BACKUP = 'spaces.illisible.json'
 // Avant les espaces, la couleur du cadre avait son propre fichier : elle
-// devient celle du premier espace.
+// devient celle du premier profil et de son espace.
 const OLD_COLOR_FILE = 'space.json'
-const FIRST_SPACE_NAME = 'Perso'
+// Nom de session d'un profil dont le nom ne contient ni lettre ni chiffre (« ★ »).
+const FALLBACK_SESSION_NAME = 'Profil'
 
+let profiles: ProfileState[] = []
 let spaces: SpaceState[] = []
+let nextProfileId = 1
 let nextSpaceId = 1
 const listeners = new Set<() => void>()
 
-export function isSpaceId(value: unknown): value is SpaceId {
-  return Number.isSafeInteger(value) && (value as number) > 0
+function dataPath(name: string): string {
+  return join(app.getPath('userData'), name)
 }
 
-// Un nom d'espace : du texte, pas seulement des espaces.
-export function isSpaceName(value: unknown): value is string {
-  return typeof value === 'string' && value.trim() !== '' && value.length <= MAX_SPACE_NAME_LENGTH
-}
-
-// Un nom de profil doit contenir au moins une lettre ou un chiffre : sa clé
-// nomme la session du profil sur le disque.
-export function isProfileName(value: unknown): value is string {
-  return (
-    typeof value === 'string' && value.length <= MAX_PROFILE_NAME_LENGTH && profileKey(value) !== ''
-  )
-}
-
-// Le fichier vient du disque : un espace invalide (ou en double) est ignoré.
-function parseSpaces(data: unknown): SpaceState[] {
-  if (!Array.isArray(data)) return []
-  const ids = new Set<SpaceId>()
-  return data.flatMap((item: unknown) => {
-    if (typeof item !== 'object' || item === null) return []
-    const { id, name, color, profile = null } = item as Record<string, unknown>
-    if (!isSpaceId(id) || ids.has(id) || !isSpaceName(name) || !isSpaceColorId(color)) return []
-    if (profile !== null && !isProfileName(profile)) return []
-    ids.add(id)
-    return [{ id, name: name.trim(), color, profile: typeof profile === 'string' ? profile : null }]
-  })
+// Copie un fichier du dossier de données, sans écraser une copie déjà faite.
+function backUp(name: string, copy: string): void {
+  try {
+    if (!existsSync(dataPath(copy))) copyFileSync(dataPath(name), dataPath(copy))
+  } catch (error) {
+    console.error(`Plume : impossible de copier ${name}`, error)
+  }
 }
 
 // À appeler une seule fois au démarrage, avant de créer la première fenêtre.
-// Sans fichier, Plume part d'un seul espace, de la couleur choisie avant les espaces.
+// Sans fichier (ou s'il est illisible), Plume part d'un profil « Perso » avec
+// un espace « Perso », de la couleur choisie avant les espaces.
 export function setupSpaces(): void {
-  spaces = parseSpaces(readSettings(SPACES_FILE)?.['spaces'])
-  if (spaces.length === 0) {
-    const color = readSettings(OLD_COLOR_FILE)?.['color']
-    spaces = [
-      {
-        id: 1,
-        name: FIRST_SPACE_NAME,
-        color: isSpaceColorId(color) ? color : DEFAULT_SPACE_COLOR,
-        profile: null
-      }
-    ]
+  const parsed = parseSpacesFile(readSettings(SPACES_FILE))
+  if (parsed) {
+    profiles = parsed.data.profiles
+    spaces = parsed.data.spaces
+    if (parsed.migrated) {
+      backUp(SPACES_FILE, SPACES_V1_BACKUP)
+      save()
+    }
+  } else {
+    if (existsSync(dataPath(SPACES_FILE))) backUp(SPACES_FILE, SPACES_UNREADABLE_BACKUP)
+    const saved = readSettings(OLD_COLOR_FILE)?.['color']
+    const color = isSpaceColorId(saved) ? saved : DEFAULT_SPACE_COLOR
+    profiles = [{ id: 1, name: DEFAULT_NAME, color, session: null }]
+    spaces = [{ id: 1, name: DEFAULT_NAME, color, profileId: 1 }]
   }
+  nextProfileId = Math.max(...profiles.map(({ id }) => id)) + 1
   nextSpaceId = Math.max(...spaces.map(({ id }) => id)) + 1
 }
 
-// Espaces dans l'ordre de la barre ; il y en a toujours au moins un.
+// Profils dans l'ordre de la barre ; il y en a toujours au moins un.
+export function getProfiles(): readonly ProfileState[] {
+  return profiles
+}
+
+export function getProfile(id: ProfileId): ProfileState | null {
+  return profiles.find((profile) => profile.id === id) ?? null
+}
+
+// Espaces dans l'ordre de la barre (ceux du premier profil, puis du
+// deuxième…) ; chaque profil en a toujours au moins un.
 export function getSpaces(): readonly SpaceState[] {
   return spaces
 }
@@ -96,8 +114,22 @@ export function getSpace(id: SpaceId): SpaceState | null {
   return spaces.find((space) => space.id === id) ?? null
 }
 
-// Appelée à chaque changement de la liste (espace créé, renommé, supprimé,
-// nouvelle couleur, nouveau profil) ; renvoie la fonction de désabonnement.
+export function getProfileSpaces(profileId: ProfileId): SpaceState[] {
+  return spaces.filter((space) => space.profileId === profileId)
+}
+
+// Nom de la session des pages d'un espace : celle de son profil.
+export function spaceSession(space: SpaceState): string | null {
+  return getProfile(space.profileId)?.session ?? null
+}
+
+// Profil dont la session a cette clé ('' : la session par défaut), s'il existe.
+export function profileOfSessionKey(key: string): ProfileState | null {
+  return profiles.find(({ session }) => sessionKey(session) === key) ?? null
+}
+
+// Appelée à chaque changement des profils ou des espaces (créé, renommé,
+// supprimé, déplacé, nouvelle couleur) ; renvoie la fonction de désabonnement.
 export function onSpacesChange(listener: () => void): () => void {
   listeners.add(listener)
   return () => {
@@ -105,69 +137,130 @@ export function onSpacesChange(listener: () => void): () => void {
   }
 }
 
+function save(): void {
+  writeSettings(SPACES_FILE, { version: SPACES_VERSION, profiles, spaces }, true)
+}
+
 function commit(): void {
-  writeSettings(SPACES_FILE, { spaces }, true)
+  spaces = orderByProfile({ profiles, spaces }).spaces
+  save()
   for (const listener of listeners) listener()
 }
 
-// Nouvel espace, en dernier : un nouveau profil, pour l'utilisateur, avec ce
-// nom et ses propres connexions (une session à lui, du même nom). Si une
-// session porte déjà ce nom, la sienne est numérotée (« Travail 2 ») : deux
-// profils créés ainsi ne partagent jamais leurs cookies. Il prend une couleur
-// que les autres n'ont pas encore, tant qu'il en reste. Le nom doit déjà être
-// vérifié (isSpaceName).
-export function createSpace(name: string): SpaceState {
-  const used = new Set(spaces.map(({ color }) => color))
+// Couleur que les autres n'ont pas encore, tant qu'il en reste.
+function freeColor(used: readonly { color: SpaceColorId }[]): SpaceColorId {
+  const taken = new Set(used.map(({ color }) => color))
   const colors = Object.keys(SPACE_COLORS) as SpaceColorId[]
-  const color =
-    colors.find((candidate) => candidate !== DEFAULT_SPACE_COLOR && !used.has(candidate)) ??
+  return (
+    colors.find((candidate) => candidate !== DEFAULT_SPACE_COLOR && !taken.has(candidate)) ??
     DEFAULT_SPACE_COLOR
+  )
+}
+
+// Nouveau profil, en dernier, avec un premier espace « Perso » de sa couleur.
+// Il a sa propre session, tirée de son nom : si une autre session porte déjà
+// ce nom, la sienne est numérotée (« Travail 2 ») ; deux profils ne partagent
+// jamais leurs cookies. Le nom doit déjà être vérifié (isProfileName).
+export function createProfile(name: string): { profile: ProfileState; space: SpaceState } {
+  const trimmed = name.trim()
+  const taken = new Set(profiles.map(({ session }) => sessionKey(session)))
+  const base = isSessionName(trimmed) ? trimmed : FALLBACK_SESSION_NAME
+  const profile: ProfileState = {
+    id: nextProfileId++,
+    name: trimmed,
+    color: freeColor(profiles),
+    session: freeName(base, taken, MAX_PROFILE_NAME_LENGTH)
+  }
+  const space: SpaceState = {
+    id: nextSpaceId++,
+    name: DEFAULT_NAME,
+    color: profile.color,
+    profileId: profile.id
+  }
+  profiles = [...profiles, profile]
+  spaces = [...spaces, space]
+  commit()
+  return { profile, space }
+}
+
+// Change le nom ou la couleur d'un profil ; sa session ne change jamais. Les
+// valeurs doivent déjà être vérifiées (c'est le rôle des commandes).
+export function updateProfile(
+  id: ProfileId,
+  changes: Partial<Pick<ProfileState, 'name' | 'color'>>
+): void {
+  const profile = getProfile(id)
+  if (!profile) return
+  const next = { ...profile, ...changes }
+  if (next.name === profile.name && next.color === profile.color) return
+  profiles = profiles.map((other) => (other.id === id ? next : other))
+  commit()
+}
+
+// Supprime un profil et ses espaces ; le dernier profil reste. Les fenêtres
+// qui l'affichaient passent à un autre profil et rangent les onglets de ses
+// espaces (src/main/tabs.ts). Renvoie le profil supprimé : ses données de
+// connexion restent à effacer (src/main/commands.ts).
+export function deleteProfile(id: ProfileId): ProfileState | null {
+  const profile = getProfile(id)
+  if (!profile || profiles.length < 2) return null
+  profiles = profiles.filter((other) => other.id !== id)
+  spaces = spaces.filter((space) => space.profileId !== id)
+  commit()
+  return profile
+}
+
+// Nouvel espace, en dernier dans son profil, d'une couleur que les autres
+// espaces de ce profil n'ont pas encore. Le nom doit déjà être vérifié
+// (isSpaceName).
+export function createSpace(profileId: ProfileId, name: string): SpaceState | null {
+  if (!getProfile(profileId)) return null
   const space: SpaceState = {
     id: nextSpaceId++,
     name: name.trim(),
-    color,
-    profile: newProfileName(name.trim())
+    color: freeColor(getProfileSpaces(profileId)),
+    profileId
   }
   spaces = [...spaces, space]
   commit()
   return space
 }
 
-// Nom de session libre, tiré du nom du profil. Un nom sans lettre ni chiffre
-// (« ★ ») ne donne pas de clé : la session s'appelle alors « Profil ».
-function newProfileName(name: string): string {
-  const keys = new Set(
-    spaces.flatMap(({ profile }) => (profile === null ? [] : [profileKey(profile)]))
-  )
-  const base = isProfileName(name) ? name : 'Profil'
-  let candidate = base
-  for (let number = 2; keys.has(profileKey(candidate)); number++) {
-    const suffix = ` ${String(number)}`
-    candidate = base.slice(0, MAX_PROFILE_NAME_LENGTH - suffix.length).trimEnd() + suffix
-  }
-  return candidate
-}
-
-// Change le nom, la couleur ou le profil d'un espace. Les valeurs doivent
-// déjà être vérifiées (c'est le rôle des commandes).
+// Change le nom ou la couleur d'un espace.
 export function updateSpace(
   id: SpaceId,
-  changes: Partial<Pick<SpaceState, 'name' | 'color' | 'profile'>>
+  changes: Partial<Pick<SpaceState, 'name' | 'color'>>
 ): void {
   const space = getSpace(id)
   if (!space) return
   const next = { ...space, ...changes }
-  if (next.name === space.name && next.color === space.color && next.profile === space.profile) {
-    return
-  }
+  if (next.name === space.name && next.color === space.color) return
   spaces = spaces.map((other) => (other.id === id ? next : other))
   commit()
 }
 
-// Supprime un espace ; le dernier reste. Les fenêtres qui l'affichaient
-// passent à un autre espace et rangent ses onglets (src/main/tabs.ts).
+// Vrai si l'espace est le dernier de son profil : il ne peut ni le quitter ni
+// être supprimé.
+export function isLastSpaceOfProfile(space: SpaceState): boolean {
+  return getProfileSpaces(space.profileId).length < 2
+}
+
+// Déplace un espace vers un autre profil, en dernier : ses pages se
+// rouvrent dans la session de celui-ci (src/main/tabs.ts).
+export function moveSpace(id: SpaceId, profileId: ProfileId): void {
+  const space = getSpace(id)
+  if (!space || space.profileId === profileId || !getProfile(profileId)) return
+  if (isLastSpaceOfProfile(space)) return
+  spaces = [...spaces.filter((other) => other.id !== id), { ...space, profileId }]
+  commit()
+}
+
+// Supprime un espace ; le dernier de son profil reste. Les fenêtres qui
+// l'affichaient passent à un autre espace du profil et rangent ses onglets
+// (src/main/tabs.ts).
 export function deleteSpace(id: SpaceId): void {
-  if (spaces.length < 2 || !getSpace(id)) return
-  spaces = spaces.filter((space) => space.id !== id)
+  const space = getSpace(id)
+  if (!space || isLastSpaceOfProfile(space)) return
+  spaces = spaces.filter((other) => other.id !== id)
   commit()
 }

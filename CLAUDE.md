@@ -55,7 +55,7 @@ Plume doit rester aussi simple qu'Arc et Dia. Pour chaque nouvel élément d'int
 - **Pas de page blanche.** Ctrl+T ouvre la palette ; l'onglet n'est créé qu'une fois l'adresse ou la recherche choisie.
 - **Beaucoup d'air, typographie soignée, animations courtes.** Côté interface, on n'anime que `transform` et `opacity` ; côté main, les vues sont déplacées image par image.
 - **Les réglages d'apparence sont des commandes** (position des onglets, couleur, thème) : mémorisés et appliqués dès le démarrage, sans flash.
-- **Profils, façon Dia et Arc.** Côté utilisateur, on dit toujours « profil » (PLU-43) ; dans le code, c'est un espace (`src/shared/spaces.ts`), et son champ `profile` est sa session (`persist:<profil>`), appelée « connexions » dans l'interface. Chaque profil a ses onglets (épinglés compris), sa couleur de cadre et ses connexions ; « Nouveau profil » lui en donne de séparées, après avoir demandé son nom puis sa couleur. Son nom est en haut de la barre (un clic ouvre le menu des profils, ‹ › au survol) ; on passe de l'un à l'autre aussi par un glissement à deux doigts sur les onglets (barre latérale), Ctrl+Maj+Alt+← / → et Ctrl+1 à Ctrl+9 ; la barre n'affiche les pastilles qu'à partir de deux profils. Un nouvel élément lié aux onglets doit tenir compte du profil affiché.
+- **Profils et espaces, comme dans Arc (PLU-45).** Chaque mot garde son sens, dans l'interface comme dans le code (`src/shared/spaces.ts`) : un **profil** (`ProfileState`) est une personne et ses connexions aux sites (sa session `persist:<clé>`, ses mots de passe, ses extensions), fixées à sa création ; un **espace** (`SpaceState`, avec son `profileId`) est un dossier d'onglets (épinglés compris) de ce profil, avec sa couleur de cadre. Le nom du profil est en haut de la barre (un clic ouvre le menu des profils ; ‹ ›, glissement à deux doigts sur le nom et Ctrl+Maj+Alt+↑ / ↓ changent de profil). Le glissement à deux doigts sur les onglets (barre latérale), les pastilles, Ctrl+Maj+Alt+← / → et Ctrl+1 à Ctrl+9 changent d'espace dans le profil affiché, jamais de profil. Un nouvel élément lié aux onglets doit tenir compte de l'espace et du profil affichés.
 
 ## Règles de travail
 - Une pull request par ticket, ciblant `main`.
@@ -85,7 +85,7 @@ Montée de version :
 - **Téléchargements** : un fichier, pause et reprise, annulation, « Afficher dans le dossier ».
 - **Autorisations** : caméra, micro, position, notifications (demande, choix mémorisé, paramètres).
 - **Navigation privée** : Ctrl+Maj+N, rien d'enregistré après fermeture.
-- **Profils** : changer de profil (nom en haut de la barre, ‹ ›, glissement à deux doigts, Ctrl+1…9), connexions séparées (deux comptes distincts sur un même site).
+- **Profils et espaces** : changer d'espace (glissement à deux doigts sur les onglets, pastilles, Ctrl+1…9) et de profil (nom en haut de la barre, ‹ ›, glissement sur le nom), connexions séparées entre profils (deux comptes distincts sur un même site), communes aux espaces d'un profil.
 - **Connexion Google** : accounts.google.com accepte l'adresse e-mail (pas de « navigateur non sécurisé »), « Se connecter avec Google » d'un autre site (fenêtre surgissante qui se ferme seule) ; voir « Connexion Google » dans le README.
 - **Mots de passe, bloqueur de publicités, extensions** : enregistrement et remplissage, compteur du bloqueur, une extension installée depuis le Chrome Web Store.
 - **À propos de Plume** : les nouvelles versions s'affichent, « Electron est à jour ».

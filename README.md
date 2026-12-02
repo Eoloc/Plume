@@ -152,22 +152,41 @@ npm run build:mac   # sur un Mac seulement : image disque dist/Plume-<version>-u
 npm run preview     # compile puis lance la version compilée
 ```
 
-## Profils
+## Profils et espaces
 
-Comme dans Dia, chaque profil a ses onglets, sa couleur et ses connexions aux sites (cookies
-séparés : on peut être connecté à deux comptes d'un même site, un par profil).
+Comme dans Arc, il y a deux niveaux :
 
+- un **profil** est une personne : son nom, sa couleur et ses connexions aux sites (cookies,
+  cache, stockage des sites, mots de passe enregistrés, extensions). On peut ainsi être connecté
+  à deux comptes d'un même site, un par profil ;
+- un **espace** est un dossier d'onglets du profil (Perso, Projets, Lecture…) : son nom, sa
+  couleur (celle du cadre de la fenêtre) et ses onglets, épinglés compris. Les espaces d'un même
+  profil partagent ses connexions.
+
+Il y a toujours au moins un profil, et au moins un espace par profil.
+
+- **Changer d'espace** (dans le profil affiché) : glisser à deux doigts vers la gauche ou la
+  droite sur les onglets (barre latérale), cliquer sur une pastille en bas de la barre,
+  Ctrl+Maj+Alt+← / →, Ctrl+1 à Ctrl+9, ou « Aller à l'espace… » dans la palette.
 - **Changer de profil** : cliquer sur son nom en haut de la barre (menu des profils), sur les
-  flèches ‹ › qui l'entourent au survol, glisser à deux doigts vers la gauche ou la droite sur
-  les onglets (barre latérale), ou Ctrl+Maj+Alt+← / →, Ctrl+1 à Ctrl+9.
-- **Nouveau profil** : menu du nom, ou palette (Ctrl+K) « Nouveau profil » ; on saisit son
-  nom, puis sa couleur (celle proposée d'office est présélectionnée : Entrée suffit), et il
-  s'ouvre avec ses propres connexions.
-- **Paramètres des profils** : la liste des profils, et pour celui qui est affiché, son nom, sa
-  couleur, ses connexions (communes, séparées ou partagées avec un autre profil) et sa suppression.
+  flèches ‹ › qui l'entourent au survol, glisser à deux doigts sur ce nom, Ctrl+Maj+Alt+↑ / ↓,
+  ou « Aller au profil… ». Le profil s'ouvre sur le dernier espace qu'on y a affiché.
+- **Nouvel espace** / **Nouveau profil** (palette, menu du nom) : on saisit son nom, puis sa
+  couleur. Un nouveau profil a ses propres connexions et un premier espace « Perso ».
+- **Déplacer l'espace vers le profil…** : l'espace et ses onglets passent dans un autre
+  profil ; ses pages se rouvrent avec les connexions de celui-ci.
+- **Supprimer le profil** : après confirmation, ses espaces disparaissent (leurs onglets
+  rejoignent les onglets archivés) et ses données de connexion sont effacées.
+- **Paramètres des profils** : les profils et leurs espaces, et de quoi les gérer.
 
-Dans le code, un profil est un espace (`src/shared/spaces.ts`) ; son champ `profile` est sa
-session Chromium (ses « connexions »).
+Les favoris, l'historique et les onglets archivés sont communs à tous les profils.
+
+Stockage : `%APPDATA%\Plume\spaces.json` (version 2 : profils, puis espaces avec leur
+`profileId`). Chaque profil garde une session Chromium fixée à sa création (`session`, son nom
+sur le disque) : le renommer ne déplace rien. Le profil créé avant PLU-45 utilise la session par
+défaut (`session: null`). À la mise à jour depuis l'ancien format (un espace = un profil,
+PLU-43), chaque session devient un profil avec ses espaces, sans toucher aux données ; une copie
+de l'ancien fichier est gardée dans `spaces.v1.json`.
 
 ## Extensions du Chrome Web Store
 
@@ -183,7 +202,7 @@ de l'adresse) ; on peut en épingler trois au plus à côté de lui.
 
 Fonctionnement et limites constatées (Electron 45) :
 
-- **Par profil** : chaque profil d'espace a ses propres extensions, rangées dans
+- **Par profil** : chaque profil a ses propres extensions (communes à ses espaces), rangées dans
   `%APPDATA%\Plume\Extensions\`. Leurs choix (désactivées, épinglées) sont dans
   `%APPDATA%\Plume\extensions.json`.
 - **Jamais en navigation privée**, et **jamais dans les pages de Plume** (barre, palette,
@@ -219,7 +238,7 @@ Fonctionnement et limites constatées (Electron 45) :
 
 Google refuse la connexion (« Ce navigateur ou cette application ne sont peut-être pas
 sécurisés ») dans ce qu'il prend pour une application qui embarque des pages web. Plume se
-présente donc comme Chrome, dans toutes les sessions (profil commun, profils, navigation privée) :
+présente donc comme Chrome, dans toutes les sessions (profils, navigation privée) :
 
 - **Identifiant du navigateur** (user agent) : celui de Chrome, au format réduit
   (`Chrome/<majeure>.0.0.0`), sans « Electron » ni « Plume » (`chromeUserAgent()`,

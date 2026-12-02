@@ -5,15 +5,15 @@
 // de son profil (src/main/extensions.ts).
 //
 // Une session Chromium regroupe tout ce qu'un site laisse derrière lui :
-// cookies (et donc les connexions aux sites), cache, stockage local. Les
-// espaces du profil commun partagent la session par défaut, enregistrée sur
-// le disque ; chaque profil nommé a la sienne, enregistrée à part
-// (src/main/spaces.ts) ; chaque fenêtre privée a la sienne, en mémoire
-// seulement (src/main/private-window.ts).
+// cookies (et donc les connexions aux sites), cache, stockage local. Chaque
+// profil (src/main/spaces.ts) a la sienne, enregistrée sur le disque et
+// partagée par tous ses espaces : la session par défaut pour le profil créé
+// avant les profils, une session à part pour les autres. Chaque fenêtre
+// privée a la sienne, en mémoire seulement (src/main/private-window.ts).
 
 import { join } from 'node:path'
 import { app, session } from 'electron'
-import { profileKey } from '../shared/spaces'
+import { sessionKey } from '../shared/spaces'
 import { watchAdblock } from './adblock'
 import { forgetPrivateDownloads, watchDownloads } from './downloads'
 import { profilesWithExtensions } from './extension-files'
@@ -22,9 +22,9 @@ import { checkPermission, handlePermissionRequest } from './permissions'
 import { forgetPrivateZoom } from './zoom'
 
 let nextPrivateSessionId = 1
-// Session de chaque profil nommé, par clé, préparée à sa première utilisation.
+// Session de chaque profil à part, par clé, préparée à sa première utilisation.
 const profileSessions = new Map<string, Electron.Session>()
-// Clé du profil de chaque session de pages : '' pour le profil commun. Les
+// Clé du profil de chaque session de pages : '' pour la session par défaut. Les
 // sessions privées n'y figurent pas.
 const sessionProfiles = new WeakMap<Electron.Session, string>()
 
@@ -89,17 +89,17 @@ export async function prepareExtensionSessions(): Promise<void> {
   await whenExtensionsLoaded()
 }
 
-// Session des pages d'un espace, selon son profil : la session par défaut
-// pour le profil commun (null), sinon celle du profil. Le préfixe
-// « persist: » l'enregistre sur le disque, dans son propre dossier : les
-// cookies, le cache et le stockage des sites d'un profil ne sont vus que par
-// les espaces de ce profil. Identifiant du navigateur, autorisations et
-// téléchargements sont suivis comme dans la session par défaut.
-export function profileSession(profile: string | null): Electron.Session {
-  return profile === null ? session.defaultSession : sessionForKey(profileKey(profile))
+// Session des pages d'un profil, d'après son nom de session
+// (ProfileState.session) : la session par défaut pour null, sinon la sienne.
+// Le préfixe « persist: » l'enregistre sur le disque, dans son propre
+// dossier : les cookies, le cache et le stockage des sites d'un profil ne
+// sont vus que par les espaces de ce profil. Identifiant du navigateur,
+// autorisations et téléchargements sont suivis comme dans la session par défaut.
+export function profileSession(name: string | null): Electron.Session {
+  return sessionForKey(sessionKey(name))
 }
 
-// Session d'un profil d'après sa clé ('' : le profil commun).
+// Session d'un profil d'après sa clé ('' : la session par défaut).
 function sessionForKey(key: string): Electron.Session {
   if (key === '') return session.defaultSession
   let webSession = profileSessions.get(key)
@@ -114,16 +114,24 @@ function sessionForKey(key: string): Electron.Session {
   return webSession
 }
 
-// Clé du profil d'une session de pages ('' pour le profil commun) : elle
+// Clé du profil d'une session de pages ('' pour la session par défaut) : elle
 // désigne aussi son coffre de mots de passe (src/main/password-vault.ts).
 // null pour une session privée, qui n'en a pas.
 export function sessionProfileKey(webSession: Electron.Session): string | null {
   return sessionProfiles.get(webSession) ?? null
 }
 
-// Clé d'un profil (null : le profil commun), comme sessionProfileKey.
-export function profileVaultKey(profile: string | null): string {
-  return profile === null ? '' : profileKey(profile)
+// Profil supprimé : sa session oublie tout ce que les sites y ont laissé
+// (cookies, stockage des sites, cache, mots de passe HTTP). Ses pages sont
+// déjà fermées. Les interfaces de Plume ont leur propre session
+// (src/main/interface-page.ts) : vider la session par défaut n'y touche pas.
+export async function clearProfileSession(name: string | null): Promise<void> {
+  const webSession = profileSession(name)
+  await Promise.all([
+    webSession.clearStorageData(),
+    webSession.clearCache(),
+    webSession.clearAuthCache()
+  ])
 }
 
 // Session d'une nouvelle fenêtre privée. Sans le préfixe « persist: », la

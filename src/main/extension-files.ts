@@ -43,8 +43,9 @@ function extensionsRoot(): string {
   return join(app.getPath('userData'), 'Extensions')
 }
 
-// Dossier des extensions d'un profil, par sa clé ('' : le profil commun).
-// Le préfixe évite qu'un profil nommé « commun » ne partage celui du profil commun.
+// Dossier des extensions d'un profil, par la clé de sa session ('' : la
+// session par défaut, dossier « commun »). Le préfixe évite qu'une session
+// nommée « commun » ne partage celui de la session par défaut.
 export function profileExtensionsPath(key: string): string {
   return join(extensionsRoot(), key === '' ? 'commun' : `profil-${key}`)
 }

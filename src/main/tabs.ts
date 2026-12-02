@@ -40,15 +40,16 @@
 // développement. Gardé en onglet, il devient un onglet comme les autres, sa
 // page telle quelle.
 //
-// Espaces (src/main/spaces.ts, comme dans Arc) : chaque espace a ses propres
-// onglets (épinglés compris), son onglet actif, ses onglets fermés et ses
-// vues partagées. La fenêtre affiche un espace à la fois ; en changer masque
-// les pages de l'un et affiche celles de l'autre, sans rien recharger. Les
-// pages d'un espace utilisent la session de son profil
-// (src/main/web-session.ts) ; un espace qui change de profil rouvre donc ses
-// pages dans la nouvelle session. Un espace supprimé range ses onglets dans
-// les onglets archivés. Une fenêtre privée n'a pas d'espaces : un seul groupe
-// d'onglets, dans sa session privée.
+// Profils et espaces (src/main/spaces.ts, comme dans Arc) : chaque espace a
+// ses propres onglets (épinglés compris), son onglet actif, ses onglets fermés
+// et ses vues partagées. La fenêtre affiche un espace à la fois, et donc son
+// profil ; en changer masque les pages de l'un et affiche celles de l'autre,
+// sans rien recharger. Pour chaque profil, elle retient le dernier espace
+// affiché : revenir au profil le rouvre. Les pages d'un espace utilisent la
+// session de son profil (src/main/web-session.ts) ; un espace déplacé vers un
+// autre profil rouvre donc ses pages dans la session de celui-ci. Un espace
+// supprimé range ses onglets dans les onglets archivés. Une fenêtre privée
+// n'a ni profil ni espace : un seul groupe d'onglets, dans sa session privée.
 //
 // Outils de développement (src/main/devtools.ts) : ceux d'une page
 // appartiennent à son onglet. Ancrés, ils prennent une part de la place de
@@ -58,7 +59,7 @@
 // Extensions (src/main/extensions.ts) : hors navigation privée, chaque page
 // est signalée aux extensions de sa session, ainsi que l'onglet affiché
 // (chrome.tabs). Une extension peut à son tour ouvrir, afficher ou fermer un
-// onglet ; il s'ouvre dans un espace du profil de l'extension.
+// onglet ; il s'ouvre dans l'espace affiché du profil de l'extension.
 
 import { join } from 'node:path'
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
@@ -84,7 +85,13 @@ import {
 } from '../shared/layout'
 import { NO_BLOCKED } from '../shared/adblock'
 import { isFaviconUrl, isSameSite, isWebUrl, resolveAddress } from '../shared/address'
-import { isSameProfile, type SpaceId, type SpaceState } from '../shared/spaces'
+import {
+  sessionKey,
+  type ProfileId,
+  type ProfileState,
+  type SpaceId,
+  type SpaceState
+} from '../shared/spaces'
 import { DEFAULT_ZOOM } from '../shared/zoom'
 import { adblockLevelOf, blockedCounts, isAdblockPaused, isAdblockReplaced } from './adblock'
 import { archiveDelayMs, archiveTabs } from './archive'
@@ -104,8 +111,17 @@ import { isPopup, watchPopups } from './popup-window'
 import { getPrivateSession } from './private-window'
 import { getSettings } from './settings'
 import type { SavedHistory, SavedSession, SavedTabs } from './session-store'
-import { getSpace, getSpaces, onSpacesChange } from './spaces'
-import { profileSession, profileVaultKey, sessionProfileKey } from './web-session'
+import {
+  getProfile,
+  getProfiles,
+  getProfileSpaces,
+  getSpace,
+  getSpaces,
+  onSpacesChange,
+  profileOfSessionKey,
+  spaceSession
+} from './spaces'
+import { profileSession, sessionProfileKey } from './web-session'
 import { siteZoom } from './zoom'
 
 const NEW_TAB_TITLE = 'Nouvel onglet'
@@ -172,8 +188,9 @@ interface Split {
 // espace (spaceId null), dans sa session privée.
 interface SpaceTabs {
   spaceId: SpaceId | null
-  // Profil de l'espace (null : profil commun) et session de ses pages.
-  profile: string | null
+  // Nom de session du profil de l'espace (ProfileState.session) et session
+  // de ses pages.
+  session: string | null
   webSession: Electron.Session
   tabs: Tab[]
   activeTabId: TabId | null
@@ -221,6 +238,8 @@ export class TabManager {
   // Onglets de chaque espace ouvert dans la fenêtre, et ceux de l'espace affiché.
   private readonly groups: SpaceTabs[] = []
   private current: SpaceTabs
+  // Dernier espace affiché de chaque profil.
+  private readonly activeSpaceByProfile = new Map<ProfileId, SpaceId>()
   private isNotifyScheduled = false
   private readonly stateListeners: (() => void)[] = []
   private readonly spaceListeners: (() => void)[] = []
@@ -249,6 +268,7 @@ export class TabManager {
       this.groups.push(this.current)
     } else {
       this.current = this.groupFor(firstSpace)
+      this.activeSpaceByProfile.set(firstSpace.profileId, firstSpace.id)
     }
     const stopWatchingSpaces = privateSession
       ? null
@@ -310,8 +330,14 @@ export class TabManager {
     return this.current.spaceId === null ? null : getSpace(this.current.spaceId)
   }
 
+  // Profil de l'espace affiché, null dans une fenêtre privée.
+  getProfile(): ProfileState | null {
+    const space = this.getSpace()
+    return space ? getProfile(space.profileId) : null
+  }
+
   // Appelée quand la fenêtre affiche un autre espace, ou que celui-ci change
-  // (nom, couleur).
+  // (nom, couleur, profil).
   onSpaceChange(listener: () => void): void {
     this.spaceListeners.push(listener)
   }
@@ -323,6 +349,21 @@ export class TabManager {
     const space = getSpace(id)
     if (this.isPrivate || !space || space.id === this.current.spaceId) return
     this.showGroup(this.groupFor(space))
+  }
+
+  // Affiche un autre profil, sur le dernier espace qu'on y a affiché.
+  switchProfile(id: ProfileId): void {
+    const space = this.isPrivate ? null : this.shownSpaceOf(id)
+    if (space) this.switchSpace(space.id)
+  }
+
+  // Espace à afficher pour un profil : le dernier affiché dans la fenêtre,
+  // s'il en fait toujours partie, sinon son premier.
+  private shownSpaceOf(profileId: ProfileId): SpaceState | null {
+    const remembered = this.activeSpaceByProfile.get(profileId)
+    const space = remembered === undefined ? null : getSpace(remembered)
+    if (space?.profileId === profileId) return space
+    return getProfileSpaces(profileId)[0] ?? null
   }
 
   // Place les pages. Pendant une animation de la barre (isFinal faux), seules
@@ -416,7 +457,11 @@ export class TabManager {
           }
         ]
       }),
-      activeSpaceId: this.current.spaceId ?? getSpaces()[0]?.id ?? 0
+      activeSpaceId: this.current.spaceId ?? getSpaces()[0]?.id ?? 0,
+      activeSpaceByProfile: [...this.activeSpaceByProfile].map(([profileId, spaceId]) => ({
+        profileId,
+        spaceId
+      }))
     }
   }
 
@@ -432,9 +477,17 @@ export class TabManager {
       const space = getSpace(saved.spaceId)
       if (space) this.restoreTabs(this.groupFor(space), saved)
     }
+    for (const { profileId, spaceId } of session.activeSpaceByProfile) {
+      if (getSpace(spaceId)?.profileId === profileId) {
+        this.activeSpaceByProfile.set(profileId, spaceId)
+      }
+    }
     const activeSpace = getSpace(session.activeSpaceId)
     const isSpaceChanged = activeSpace !== null && activeSpace.id !== this.current.spaceId
-    if (activeSpace) this.current = this.groupFor(activeSpace)
+    if (activeSpace) {
+      this.current = this.groupFor(activeSpace)
+      this.activeSpaceByProfile.set(activeSpace.profileId, activeSpace.id)
+    }
     // L'onglet actif s'affiche, avec l'autre onglet de sa vue partagée s'il en a une.
     const active = this.activeTabId
     this.activeTabId = null
@@ -554,20 +607,20 @@ export class TabManager {
   }
 
   // Onglet ouvert par une extension (chrome.tabs.create) : dans l'espace
-  // affiché s'il est du profil de l'extension (webSession), sinon dans un
-  // autre espace de ce profil. url peut être une page de l'extension
-  // (chrome-extension://…). Renvoie la page, null si aucun espace de la
-  // fenêtre n'a ce profil.
+  // affiché s'il est du profil de l'extension (webSession), sinon dans le
+  // dernier espace affiché de ce profil (ou son premier). url peut être une
+  // page de l'extension (chrome-extension://…). Renvoie la page, null si
+  // aucun profil n'a cette session.
   openInSession(
     webSession: Electron.Session,
     url: string | null,
     activate: boolean
   ): Electron.WebContents | null {
-    let group = this.groups.find((other) => other.webSession === webSession)
-    if (this.current.webSession === webSession) group = this.current
+    let group = this.current.webSession === webSession ? this.current : undefined
     const key = sessionProfileKey(webSession)
     if (!group && !this.isPrivate && key !== null) {
-      const space = getSpaces().find(({ profile }) => profileVaultKey(profile) === key)
+      const profile = profileOfSessionKey(key)
+      const space = profile ? this.shownSpaceOf(profile.id) : null
       if (space) group = this.groupFor(space)
     }
     if (!group) return null
@@ -1428,7 +1481,8 @@ export class TabManager {
   private groupFor(space: SpaceState): SpaceTabs {
     let group = this.groups.find(({ spaceId }) => spaceId === space.id)
     if (!group) {
-      group = createGroup(space.id, space.profile, profileSession(space.profile))
+      const session = spaceSession(space)
+      group = createGroup(space.id, session, profileSession(session))
       this.groups.push(group)
     }
     return group
@@ -1438,6 +1492,8 @@ export class TabManager {
   private showGroup(group: SpaceTabs): void {
     const shownBefore = this.shownTabs()
     this.current = group
+    const space = group.spaceId === null ? null : getSpace(group.spaceId)
+    if (space) this.activeSpaceByProfile.set(space.profileId, space.id)
     this.show(shownBefore)
     this.focusActive()
     this.updateWindowTitle()
@@ -1445,31 +1501,37 @@ export class TabManager {
     for (const listener of this.spaceListeners) listener()
   }
 
-  // La liste des espaces a changé. Un espace supprimé range ses onglets dans
-  // les onglets archivés (s'il était affiché, la fenêtre passe au premier
-  // espace) ; un espace qui change de profil rouvre ses pages dans la session
-  // du nouveau profil.
+  // Les profils ou les espaces ont changé. Un espace supprimé (seul, ou avec
+  // son profil) range ses onglets dans les onglets archivés ; s'il était
+  // affiché, la fenêtre passe à un autre espace du même profil, ou au premier
+  // profil. Un espace déplacé vers un autre profil rouvre ses pages dans la
+  // session de celui-ci.
   private syncSpaces(): void {
-    const spaces = getSpaces()
+    for (const [profileId, spaceId] of [...this.activeSpaceByProfile]) {
+      if (getSpace(spaceId)?.profileId !== profileId) this.activeSpaceByProfile.delete(profileId)
+    }
     for (const group of [...this.groups]) {
-      const space = spaces.find(({ id }) => id === group.spaceId)
+      const space = group.spaceId === null ? null : getSpace(group.spaceId)
       if (!space) {
         this.removeGroup(group)
-      } else if (!isSameProfile(space.profile, group.profile)) {
-        this.changeProfile(group, space.profile)
-      } else {
-        group.profile = space.profile
+        continue
       }
+      const session = spaceSession(space)
+      if (sessionKey(session) !== sessionKey(group.session)) this.changeProfile(group, session)
+      else group.session = session
     }
-    // Le nom ou la couleur de l'espace affiché a pu changer.
+    // Le nom ou la couleur de l'espace affiché (ou de son profil) a pu changer.
     for (const listener of this.spaceListeners) listener()
   }
 
   private removeGroup(group: SpaceTabs): void {
-    const [firstSpace] = getSpaces()
     if (group === this.current) {
-      if (!firstSpace) return
-      this.showGroup(this.groupFor(firstSpace))
+      // Le profil de l'espace, s'il existe encore (celui de sa session),
+      // sinon le premier profil.
+      const profile = profileOfSessionKey(sessionKey(group.session)) ?? getProfiles()[0]
+      const next = profile ? this.shownSpaceOf(profile.id) : null
+      if (!next) return
+      this.showGroup(this.groupFor(next))
     }
     archiveTabs(
       group.tabs.flatMap((tab) => {
@@ -1484,12 +1546,12 @@ export class TabManager {
     this.groups.splice(this.groups.indexOf(group), 1)
   }
 
-  // Nouveau profil d'un espace : une page ne peut pas changer de session, on
-  // lui en crée donc une nouvelle, qui rouvre son historique (comme au
-  // démarrage, seules les pages affichées se chargent tout de suite).
-  private changeProfile(group: SpaceTabs, profile: string | null): void {
-    group.profile = profile
-    group.webSession = profileSession(profile)
+  // Espace déplacé vers un autre profil : une page ne peut pas changer de
+  // session, on lui en crée donc une nouvelle, qui rouvre son historique
+  // (comme au démarrage, seules les pages affichées se chargent tout de suite).
+  private changeProfile(group: SpaceTabs, session: string | null): void {
+    group.session = session
+    group.webSession = profileSession(session)
     const isShown = group === this.current
     for (const tab of group.tabs) {
       // Les outils de développement de l'ancienne page se ferment avec elle.
@@ -1537,10 +1599,10 @@ export class TabManager {
 
 function createGroup(
   spaceId: SpaceId | null,
-  profile: string | null,
+  session: string | null,
   webSession: Electron.Session
 ): SpaceTabs {
-  return { spaceId, profile, webSession, tabs: [], activeTabId: null, closedTabs: [], splits: [] }
+  return { spaceId, session, webSession, tabs: [], activeTabId: null, closedTabs: [], splits: [] }
 }
 
 function getTabState(tab: Tab): TabState {
