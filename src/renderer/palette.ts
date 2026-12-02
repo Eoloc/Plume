@@ -26,6 +26,7 @@
 import type { ArchivedTab } from '../shared/archive'
 import {
   findBookmarkNode,
+  gridSiteGroups,
   isBookmarkFolder,
   listBookmarks,
   listFolders,
@@ -62,6 +63,8 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   bookmarkTitle: 'Nom du favori (vide : nom du site)',
   bookmarkUrl: 'Adresse du favori',
   bookmarkFolders: 'Ouvrir tous les favoris du dossier…',
+  bookmarkPinFolders: 'Ajouter le dossier à la grille…',
+  gridSites: 'Ranger la grille par site : choisir ce qui devient un dossier',
   splitWith: 'Diviser la vue avec…',
   archivedTabs: 'Onglets archivés',
   archiveDelay: 'Archiver les onglets inactifs après…',
@@ -94,6 +97,9 @@ const NO_IMPORT_SOURCES_PLACEHOLDER =
   'Aucun navigateur à importer : Chrome, Edge, Brave et Arc sont cherchés'
 // Ranger les favoris importés, sans navigateur dont des favoris sont dans la grille.
 const NO_TIDY_SOURCES_PLACEHOLDER = 'Aucun favori de la grille ne vient d’un navigateur installé'
+
+// « Ranger la grille par site » sans site qui ait assez de favoris dans la grille.
+const NO_GRID_SITES_PLACEHOLDER = 'Aucun site n’a au moins trois favoris dans la grille'
 
 // « Diviser la vue avec… » sans autre onglet à afficher à côté.
 const NO_SPLIT_TABS_PLACEHOLDER = 'Aucun autre onglet à afficher à côté'
@@ -217,7 +223,7 @@ function setupPalette(): void {
   let mode: PaletteMode = 'search'
   let bookmarksState: BookmarksState = { grid: [], folders: [] }
   // Les mêmes, à plat, avec leur dossier : recalculés à chaque changement.
-  let bookmarkLists: BookmarkLists = { entries: [], folders: [] }
+  let bookmarkLists: BookmarkLists = { entries: [], folders: [], siteGroups: [] }
   let archivedState: ArchivedTab[] = []
   let downloadsState: Download[] = []
   let passwordsState: PasswordsState | null = null
@@ -335,9 +341,11 @@ function setupPalette(): void {
           ? NO_SPLIT_TABS_PLACEHOLDER
           : mode === 'archivedTabs' && archivedState.length === 0
             ? NO_ARCHIVED_TABS_PLACEHOLDER
-            : mode === 'importSources' || mode === 'tidySources'
-              ? IMPORT_SEARCHING_PLACEHOLDER
-              : PLACEHOLDERS[mode]
+            : mode === 'gridSites' && bookmarkLists.siteGroups.length === 0
+              ? NO_GRID_SITES_PLACEHOLDER
+              : mode === 'importSources' || mode === 'tidySources'
+                ? IMPORT_SEARCHING_PLACEHOLDER
+                : PLACEHOLDERS[mode]
     // L'adresse de la page (Ctrl+L) n'est qu'un point de départ : la liste
     // s'affiche sans attendre l'historique, qui ne sert qu'une fois le texte modifié.
     historyRequest++
@@ -436,6 +444,12 @@ function setupPalette(): void {
         break
       case 'bookmarkFolder':
         commands.run('bookmark.openFolder', action.id)
+        break
+      case 'bookmarkPinFolder':
+        commands.run('bookmark.pinFolder', action.id)
+        break
+      case 'siteGroup':
+        commands.run('bookmark.groupBySite', action.domain)
         break
       case 'tidy':
         commands.run('bookmark.tidyFrom', action.sourceId)
@@ -550,7 +564,11 @@ function setupPalette(): void {
 
   const onBookmarksChange = (state: BookmarksState): void => {
     bookmarksState = state
-    bookmarkLists = { entries: listBookmarks(state), folders: listFolders(state) }
+    bookmarkLists = {
+      entries: listBookmarks(state),
+      folders: listFolders(state),
+      siteGroups: gridSiteGroups(state.grid)
+    }
     if (isOpen) update(true)
   }
   bookmarks.onStateChange(onBookmarksChange)

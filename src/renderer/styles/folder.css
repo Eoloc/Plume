@@ -1,0 +1,216 @@
+/* Panneau d'un dossier de la grille des favoris (barre horizontale) : une
+   liste déroulante sous la tuile du dossier, sans voile. folder.ts la place
+   (left, top) d'après la tuile. */
+
+.folder-panel {
+  position: fixed;
+  inset: 0;
+}
+
+/* Fermé : rien n'est dessiné. Le main masque la vue juste après. */
+.folder-panel:not(.is-open) {
+  visibility: hidden;
+}
+
+.folder-panel__card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: var(--folder-panel-width);
+  max-width: calc(100% - 2 * var(--space-2));
+  padding: var(--space-2);
+  border: var(--border-width) solid var(--color-palette-border);
+  border-radius: var(--radius-panel);
+  outline: none;
+  background: var(--color-palette-bg);
+  box-shadow: var(--shadow-permission-prompt);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-address);
+  transform-origin: top left;
+  transition: box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.folder-panel__card.is-above {
+  transform-origin: bottom left;
+}
+
+/* Apparition : seules l'opacité et la transformation changent. */
+.folder-panel.is-open .folder-panel__card {
+  animation: folder-panel-enter var(--duration-normal) var(--ease-out);
+}
+
+.folder-panel__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control-size);
+  padding: 0 var(--space-1);
+}
+
+.folder-panel__back {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--control-size);
+  height: var(--control-size);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+}
+
+.folder-panel__back::before {
+  content: '\E76B';
+}
+
+.folder-panel__back:hover {
+  background: var(--color-palette-selected);
+  color: var(--color-text);
+}
+
+.folder-panel__back[hidden] {
+  display: none;
+}
+
+.folder-panel__title {
+  overflow: hidden;
+  margin: 0;
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-panel__list {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--folder-panel-max-height);
+  overflow-y: auto;
+}
+
+.folder-panel__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--palette-row-height);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
+  cursor: default;
+}
+
+.folder-panel__row.is-selected {
+  background: var(--color-palette-selected);
+}
+
+.folder-panel__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--tab-icon-size);
+  height: var(--tab-icon-size);
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+}
+
+.folder-panel__icon img {
+  width: var(--tab-icon-size);
+  height: var(--tab-icon-size);
+  object-fit: contain;
+}
+
+.folder-panel__name {
+  overflow: hidden;
+  flex-shrink: 0;
+  max-width: 60%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* L'adresse (ou le nombre de favoris d'un sous-dossier), en retrait. */
+.folder-panel__detail {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-panel__empty,
+.folder-panel__out-hint {
+  margin: 0;
+  padding: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.folder-panel__empty[hidden] {
+  display: none;
+}
+
+/* Glisser-déposer : la ligne saisie s'estompe ; un trait montre sa nouvelle
+   place, un contour le sous-dossier où elle entrerait. */
+.folder-panel__row.is-dragging {
+  opacity: var(--opacity-disabled);
+}
+
+.folder-panel__row::after {
+  position: absolute;
+  right: var(--space-2);
+  left: var(--space-2);
+  height: var(--drop-indicator-width);
+  border-radius: var(--drop-indicator-width);
+  background: var(--color-drop-indicator);
+  opacity: 0;
+  content: '';
+}
+
+.folder-panel__row.is-drop-before::after {
+  top: calc(-1 * var(--drop-indicator-width) / 2);
+  opacity: 1;
+}
+
+.folder-panel__row.is-drop-after::after {
+  bottom: calc(-1 * var(--drop-indicator-width) / 2);
+  opacity: 1;
+}
+
+.folder-panel__row.is-drop-into {
+  box-shadow: inset 0 0 0 var(--split-focus-width) var(--color-drop-indicator);
+}
+
+/* Hors de la liste : la ligne retournera dans la grille, ce que dit l'indication. */
+.folder-panel__out-hint {
+  display: none;
+}
+
+.folder-panel.is-dragging .folder-panel__out-hint {
+  display: block;
+}
+
+.folder-panel__card.is-drop-out {
+  box-shadow:
+    var(--shadow-permission-prompt),
+    0 0 0 var(--split-focus-width) var(--color-drop-indicator);
+}
+
+@keyframes folder-panel-enter {
+  from {
+    opacity: 0;
+    transform: scale(var(--palette-enter-scale));
+  }
+}
+
+/* Mouvements réduits demandés par le système : pas d'animation. */
+@media (prefers-reduced-motion: reduce) {
+  .folder-panel.is-open .folder-panel__card {
+    animation: none;
+  }
+}

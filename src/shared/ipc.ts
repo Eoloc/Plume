@@ -189,7 +189,8 @@ export interface TabsApi {
 // de choix (PaletteMenu) n'affiche que ses commandes. « bookmarkTitle » et
 // « bookmarkUrl » partent du nom ou de l'adresse d'un favori (ou du nom d'un
 // dossier), à modifier ; « bookmarkFolders » propose les dossiers de favoris à
-// ouvrir en entier. « splitWith » n'affiche que les onglets
+// ouvrir en entier, « bookmarkPinFolders » ceux du panneau Favoris à ajouter
+// à la grille ; « gridSites » montre l'aperçu de « Ranger la grille par site ». « splitWith » n'affiche que les onglets
 // qu'on peut afficher à côté de l'onglet actif (vue partagée). « archivedTabs »
 // n'affiche que les onglets archivés. « spaces » n'affiche que les espaces
 // du profil affiché ; « spaceNew » attend le nom d'un nouvel espace ;
@@ -208,6 +209,8 @@ export type PaletteMode =
   | 'bookmarkTitle'
   | 'bookmarkUrl'
   | 'bookmarkFolders'
+  | 'bookmarkPinFolders'
+  | 'gridSites'
   | 'splitWith'
   | 'archivedTabs'
   | 'spaces'
@@ -312,8 +315,16 @@ export type PanelRequest =
       site: string | null
       section: SettingsSection | null
       page: Bounds
+      // Dossier de la grille à montrer sous sa tuile (panneau du dossier,
+      // barre horizontale), et la place de la tuile dans la fenêtre.
+      folder: FolderPanelRequest | null
     }
   | { type: 'close' }
+
+export interface FolderPanelRequest {
+  id: BookmarkId
+  anchor: Bounds
+}
 
 // Section des paramètres qu'une commande peut ouvrir directement.
 export type SettingsSection = 'profiles' | 'passwords' | 'privacy' | 'extensions' | 'about'

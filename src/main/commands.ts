@@ -26,7 +26,7 @@ import {
 import { isImportContent, MAX_IMPORT_SOURCE_ID_LENGTH } from '../shared/browser-import'
 import { COMMANDS, isCommandId, type CommandArgs, type CommandId } from '../shared/commands'
 import type { DownloadId } from '../shared/downloads'
-import type { DevToolsDock } from '../shared/layout'
+import type { Bounds, DevToolsDock } from '../shared/layout'
 import {
   extensionIdFromStore,
   isExtensionId,
@@ -66,10 +66,13 @@ import {
   findPinnedBookmark,
   getBookmark,
   getBookmarkFolder,
+  groupBookmarks,
+  isInGrid,
   moveBookmark,
   openBookmark,
   openBookmarkFolder,
   removeBookmark,
+  tidyGridBySite,
   togglePinnedBookmark,
   updateBookmark
 } from './bookmarks'
@@ -300,18 +303,42 @@ function isSplitMerge(arg: unknown): arg is CommandArgs['split.merge'] {
 
 function isBookmarkAdd(arg: unknown): arg is CommandArgs['bookmark.add'] {
   if (typeof arg !== 'object' || arg === null) return false
-  const { tabId, index } = arg as Record<string, unknown>
-  return isTabId(tabId) && isIndex(index)
+  const { tabId, index, folder } = arg as Record<string, unknown>
+  return isTabId(tabId) && isIndex(index) && optional(isBookmarkId)(folder)
+}
+
+function isBookmarkGroup(arg: unknown): arg is CommandArgs['bookmark.group'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { id, target } = arg as Record<string, unknown>
+  return isBookmarkId(id) && isBookmarkId(target)
+}
+
+// Place d'une tuile dans la vue de la barre : des nombres finis, une taille positive.
+function isAnchor(arg: unknown): arg is Bounds {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { x, y, width, height } = arg as Record<string, unknown>
+  return (
+    [x, y, width, height].every(Number.isFinite) &&
+    (width as number) >= 0 &&
+    (height as number) >= 0
+  )
+}
+
+function isShowFolder(arg: unknown): arg is CommandArgs['bookmark.showFolder'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { id, anchor } = arg as Record<string, unknown>
+  return isBookmarkId(id) && isAnchor(anchor)
+}
+
+// Domaine d'un site de la grille (le main vérifie qu'il en a assez de favoris), ou null : tous.
+function isSiteDomain(arg: unknown): arg is string | null {
+  return arg === null || (typeof arg === 'string' && arg.length <= MAX_ADDRESS_LENGTH)
 }
 
 // La grille, la racine des favoris (null) ou un dossier ; le main vérifie
 // ensuite que le dossier existe.
 function isBookmarkParent(arg: unknown): arg is BookmarkParent {
   return arg === 'grid' || arg === null || isBookmarkId(arg)
-}
-
-function isFolderParent(arg: unknown): arg is BookmarkId | null {
-  return arg === null || isBookmarkId(arg)
 }
 
 function isBookmarkMove(arg: unknown): arg is CommandArgs['bookmark.move'] {
@@ -1151,9 +1178,9 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   },
   'bookmark.add': {
     isValidArg: isBookmarkAdd,
-    run: ({ tabs }, { tabId, index }) => {
+    run: ({ tabs }, { tabId, index, folder }) => {
       const page = tabs.getTabState(tabId)
-      if (page) addBookmark(page, index)
+      if (page) addBookmark(page, folder ?? 'grid', index)
     }
   },
   'bookmark.move': {
@@ -1199,7 +1226,10 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   // Menu natif de Windows : il s'affiche par-dessus les pages, là où un menu
   // dessiné dans la barre serait coupé par les bords de sa vue (barre
   // horizontale). Chaque entrée lance une commande du registre. Celui d'un
-  // dossier (panneau Favoris) a ses propres entrées.
+  // dossier a ses propres entrées. Épingler ou retirer de la grille dit ce
+  // qu'il fera : un dossier retiré de la grille part à la racine du panneau
+  // Favoris, avec son contenu ; « Supprimer » le supprime avec son contenu,
+  // après confirmation.
   'bookmark.menu': {
     isValidArg: isBookmarkId,
     run: ({ window }, id) => {
@@ -1211,19 +1241,25 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
           | 'bookmark.remove'
           | 'bookmark.openFolder'
           | 'bookmark.renameFolder'
-          | 'bookmark.deleteFolder'
+          | 'bookmark.deleteFolder',
+        label: string = COMMANDS[commandId].label
       ): Electron.MenuItemConstructorOptions => ({
-        label: COMMANDS[commandId].label,
+        label,
         click: () => {
           if (!window.isDestroyed()) runCommand(window, commandId, id)
         }
       })
+      const pinLabel = isInGrid(id) ? 'Retirer de la grille' : 'Épingler dans la grille'
       if (getBookmarkFolder(id)) {
         Menu.buildFromTemplate([
           entry('bookmark.openFolder'),
           entry('bookmark.renameFolder'),
+          entry(
+            'bookmark.togglePin',
+            isInGrid(id) ? pinLabel : COMMANDS['bookmark.pinFolder'].label
+          ),
           { type: 'separator' },
-          entry('bookmark.deleteFolder')
+          entry('bookmark.deleteFolder', 'Supprimer avec son contenu')
         ]).popup({ window })
         return
       }
@@ -1231,7 +1267,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       Menu.buildFromTemplate([
         entry('bookmark.rename'),
         entry('bookmark.editUrl'),
-        entry('bookmark.togglePin'),
+        entry('bookmark.togglePin', pinLabel),
         { type: 'separator' },
         entry('bookmark.remove')
       ]).popup({ window })
@@ -1246,9 +1282,57 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     }
   },
   'bookmark.createFolder': {
-    isValidArg: isFolderParent,
+    isValidArg: isBookmarkParent,
     run: (_context, parent) => {
       createBookmarkFolder(parent)
+    }
+  },
+  'bookmark.newGridFolder': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      const id = createBookmarkFolder('grid')
+      if (id !== null) palette.open('bookmarkTitle', id)
+    }
+  },
+  'bookmark.pinFolder': {
+    isValidArg: optional(isBookmarkId),
+    run: ({ palette }, id) => {
+      if (id === undefined) palette.toggle('bookmarkPinFolders')
+      else if (getBookmarkFolder(id) && !isInGrid(id)) togglePinnedBookmark(id)
+    }
+  },
+  // La barre renomme le nouveau dossier sur place dès qu'il arrive.
+  'bookmark.group': {
+    isValidArg: isBookmarkGroup,
+    run: (_context, { id, target }) => {
+      groupBookmarks(id, target)
+    }
+  },
+  // Barre horizontale : le dossier s'ouvre dans un panneau, sous sa tuile
+  // (au-dessus si la barre est en bas). La place de la tuile est donnée
+  // dans la vue de la barre : on la ramène à la fenêtre.
+  'bookmark.showFolder': {
+    isValidArg: isShowFolder,
+    run: ({ bar, panels }, { id, anchor }) => {
+      if (!getBookmarkFolder(id)) return
+      const { x, y } = bar.bounds
+      panels.open('folder', null, null, {
+        id,
+        anchor: { ...anchor, x: anchor.x + x, y: anchor.y + y }
+      })
+    }
+  },
+  'bookmark.tidyBySite': {
+    isValidArg: isNothing,
+    run: ({ palette, panels }) => {
+      panels.requestClose()
+      palette.toggle('gridSites')
+    }
+  },
+  'bookmark.groupBySite': {
+    isValidArg: isSiteDomain,
+    run: (_context, domain) => {
+      tidyGridBySite(domain)
     }
   },
   'bookmark.renameFolder': {

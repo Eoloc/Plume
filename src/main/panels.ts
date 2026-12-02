@@ -2,7 +2,8 @@
 // la page historique (history.html), celle des favoris (bookmarks.html),
 // celle des téléchargements (downloads.html), le petit panneau du bloqueur de publicités
 // (adblock.html) et le menu des extensions (extensions.html), accrochés au
-// coin de la page. Ce sont des pages de l'interface de
+// coin de la page, et le contenu d'un dossier de la grille des favoris
+// (folder.html), sous sa tuile quand la barre est horizontale. Ce sont des pages de l'interface de
 // Plume, pas des sites : comme la palette, chacune s'affiche dans sa propre
 // WebContentsView, transparente, posée au-dessus des pages, et n'est jamais
 // chargée dans un onglet. Les pages web n'ont donc aucun moyen d'atteindre
@@ -14,14 +15,19 @@
 // une fois effacé. Un seul panneau est ouvert à la fois.
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
-import { IPC_CHANNELS, type PanelRequest, type SettingsSection } from '../shared/ipc'
+import {
+  IPC_CHANNELS,
+  type FolderPanelRequest,
+  type PanelRequest,
+  type SettingsSection
+} from '../shared/ipc'
 import { interfacePreferences, loadInterfacePage, type InterfacePage } from './interface-page'
 import { registerInterface, windowFromEvent } from './ipc-guard'
 import { getPrivateSession } from './private-window'
 import { getTabManager } from './tabs'
 
 export type PanelName =
-  'settings' | 'history' | 'bookmarks' | 'downloads' | 'adblock' | 'extensions'
+  'settings' | 'history' | 'bookmarks' | 'downloads' | 'adblock' | 'extensions' | 'folder'
 
 const PANEL_PAGES: Readonly<Record<PanelName, InterfacePage>> = {
   settings: 'settings.html',
@@ -29,7 +35,8 @@ const PANEL_PAGES: Readonly<Record<PanelName, InterfacePage>> = {
   bookmarks: 'bookmarks.html',
   downloads: 'downloads.html',
   adblock: 'adblock.html',
-  extensions: 'extensions.html'
+  extensions: 'extensions.html',
+  folder: 'folder.html'
 }
 
 // Couleur de fond transparente (#RRGGBBAA) : seuls le voile et le panneau
@@ -48,6 +55,7 @@ class Panel {
   // encore chargé.
   private pendingSite: string | null = null
   private pendingSection: SettingsSection | null = null
+  private pendingFolder: FolderPanelRequest | null = null
 
   constructor(window: BrowserWindow, page: InterfacePage) {
     this.window = window
@@ -74,7 +82,7 @@ class Panel {
 
     this.view.webContents.once('did-finish-load', () => {
       this.isReady = true
-      if (this.isPending) this.open(this.pendingSite, this.pendingSection)
+      if (this.isPending) this.open(this.pendingSite, this.pendingSection, this.pendingFolder)
     })
     loadInterfacePage(this.view.webContents, page)
   }
@@ -90,10 +98,15 @@ class Panel {
 
   // site : origine dont la page des paramètres montre les autorisations (ou
   // site dont le panneau du bloqueur montre le niveau) ; section : section
-  // des paramètres à montrer.
-  open(site: string | null, section: SettingsSection | null): void {
+  // des paramètres à montrer ; folder : dossier de la grille à montrer.
+  open(
+    site: string | null,
+    section: SettingsSection | null,
+    folder: FolderPanelRequest | null = null
+  ): void {
     this.pendingSite = site
     this.pendingSection = section
+    this.pendingFolder = folder
     if (!this.isReady) {
       this.isPending = true
       return
@@ -110,7 +123,7 @@ class Panel {
     this.view.webContents.focus()
     // Emplacement de la page, auquel s'accroche le panneau du bloqueur.
     const page = getTabManager(this.window)?.getPageArea() ?? { x: 0, y: 0, width: 0, height: 0 }
-    this.send({ type: 'open', openId: this.openId, site, section, page })
+    this.send({ type: 'open', openId: this.openId, site, section, page, folder })
   }
 
   // Demande au panneau de se fermer ; il répond par close().
@@ -153,7 +166,8 @@ export class Panels {
       bookmarks: new Panel(window, PANEL_PAGES.bookmarks),
       downloads: new Panel(window, PANEL_PAGES.downloads),
       adblock: new Panel(window, PANEL_PAGES.adblock),
-      extensions: new Panel(window, PANEL_PAGES.extensions)
+      extensions: new Panel(window, PANEL_PAGES.extensions),
+      folder: new Panel(window, PANEL_PAGES.folder)
     }
   }
 
@@ -172,14 +186,20 @@ export class Panels {
   // site ou une section). Un autre panneau ouvert se ferme. site : origine
   // dont la page des paramètres montre les autorisations (« Autorisations de
   // ce site »), ou site du panneau du bloqueur ; section : section des
-  // paramètres à montrer (« Mots de passe », « Confidentialité »).
-  open(name: PanelName, site: string | null = null, section: SettingsSection | null = null): void {
+  // paramètres à montrer (« Mots de passe », « Confidentialité ») ; folder :
+  // dossier de la grille à montrer (panneau du dossier).
+  open(
+    name: PanelName,
+    site: string | null = null,
+    section: SettingsSection | null = null,
+    folder: FolderPanelRequest | null = null
+  ): void {
     const panel = this.panels[name]
-    if (panel.isShown && site === null && section === null) return
+    if (panel.isShown && site === null && section === null && folder === null) return
     for (const other of Object.values(this.panels)) {
       if (other !== panel) other.requestClose()
     }
-    panel.open(site, section)
+    panel.open(site, section, folder)
   }
 
   // Vrai pour la page des paramètres de la fenêtre.

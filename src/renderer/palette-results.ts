@@ -5,7 +5,9 @@
 // une liste de choix (position des onglets, couleur de l'espace, thème, moteur
 // de recherche, période à effacer de l'historique, délai d'archivage), ses
 // seules commandes ; pour « Ouvrir tous les favoris du dossier », les
-// dossiers de favoris ; pour « Onglets archivés », les seuls onglets
+// dossiers de favoris ; pour « Ajouter le dossier à la grille », ceux du
+// panneau Favoris ; pour « Ranger la grille par site », l'aperçu des dossiers
+// à créer ; pour « Onglets archivés », les seuls onglets
 // archivés ; pour renommer un favori (ou un dossier) ou changer son adresse,
 // le nouveau nom ou la nouvelle adresse ; pour
 // « Diviser la vue avec… », les onglets à afficher à côté ; pour « Aller à
@@ -30,7 +32,8 @@ import {
   type Bookmark,
   type BookmarkEntry,
   type BookmarkNode,
-  type FolderEntry
+  type FolderEntry,
+  type SiteGroup
 } from '../shared/bookmarks'
 import type { ImportContent, ImportSource } from '../shared/browser-import'
 import {
@@ -102,6 +105,10 @@ export type PaletteAction =
   | { type: 'bookmarkUpdate'; update: CommandArgs['bookmark.update'] }
   // Dossier dont tous les favoris s'ouvrent.
   | { type: 'bookmarkFolder'; id: Bookmark['id'] }
+  // Dossier du panneau Favoris à ajouter à la grille.
+  | { type: 'bookmarkPinFolder'; id: Bookmark['id'] }
+  // Site dont les favoris de la grille rejoignent un dossier ; null : tous.
+  | { type: 'siteGroup'; domain: string | null }
   // Profil d'un autre navigateur dont les favoris de la grille rejoignent leurs dossiers.
   | { type: 'tidy'; sourceId: string }
   // Espace à afficher, nom d'un nouvel espace, nouveau nom de l'espace
@@ -275,6 +282,12 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'bookmark.tidyImported': '',
   'bookmark.tidyFrom': '',
   'bookmark.clearGrid': '',
+  'bookmark.newGridFolder': '',
+  'bookmark.pinFolder': '',
+  'bookmark.group': '',
+  'bookmark.showFolder': '',
+  'bookmark.tidyBySite': '',
+  'bookmark.groupBySite': '',
   // Import : une flèche qui entre dans un plateau.
   'import.browser': ICON_IMPORT,
   'import.run': ICON_IMPORT,
@@ -455,6 +468,8 @@ function downloadTarget(id: CommandId, downloads: readonly Download[]): Download
 export interface BookmarkLists {
   entries: readonly BookmarkEntry[]
   folders: readonly FolderEntry[]
+  // Sites de la grille à regrouper (« Ranger la grille par site »).
+  siteGroups: readonly SiteGroup[]
 }
 
 // Vrai s'il y a un élément après (step 1) ou avant (step -1) celui-ci dans la liste.
@@ -603,6 +618,10 @@ function isAvailable(
       )
     case 'bookmark.openFolder':
       return bookmarks.folders.length > 0
+    case 'bookmark.pinFolder':
+      return bookmarks.folders.some(({ isPinned }) => !isPinned)
+    case 'bookmark.tidyBySite':
+      return bookmarks.siteGroups.length > 0
     // Ranger ou vider la grille : il faut des favoris dans la grille.
     case 'bookmark.tidyImported':
     case 'bookmark.clearGrid':
@@ -1250,11 +1269,12 @@ function matchBookmarks(
 
 function folderResult(
   { folder, path }: FolderEntry,
-  matches: readonly number[] = []
+  matches: readonly number[] = [],
+  isPin = false
 ): PaletteResult {
   const count = formatBookmarkCount(countBookmarks(folder.children))
   return {
-    action: { type: 'bookmarkFolder', id: folder.id },
+    action: { type: isPin ? 'bookmarkPinFolder' : 'bookmarkFolder', id: folder.id },
     icon: ICON_FOLDER,
     iconColor: null,
     favicon: null,
@@ -1268,9 +1288,17 @@ function folderResult(
 }
 
 // « Ouvrir tous les favoris du dossier » : les dossiers, dans l'ordre, ou
-// ceux dont le nom ou le chemin contient le texte saisi.
-function buildFolderResults(text: string, folders: readonly FolderEntry[]): PaletteResult[] {
-  if (text === '') return folders.slice(0, MAX_RESULTS).map((entry) => folderResult(entry))
+// ceux dont le nom ou le chemin contient le texte saisi. isPin : « Ajouter le
+// dossier à la grille », seulement ceux du panneau Favoris.
+function buildFolderResults(
+  text: string,
+  entries: readonly FolderEntry[],
+  isPin = false
+): PaletteResult[] {
+  const folders = isPin ? entries.filter(({ isPinned }) => !isPinned) : entries
+  if (text === '') {
+    return folders.slice(0, MAX_RESULTS).map((entry) => folderResult(entry, [], isPin))
+  }
   const folded = fold(text)
   return folders
     .flatMap((entry) => {
@@ -1279,13 +1307,55 @@ function buildFolderResults(text: string, folders: readonly FolderEntry[]): Pale
       return [
         {
           score: match.score,
-          result: folderResult(entry, titleMatches(match.positions, entry.folder.name))
+          result: folderResult(entry, titleMatches(match.positions, entry.folder.name), isPin)
         }
       ]
     })
     .sort((a, b) => b.score - a.score)
     .slice(0, MAX_RESULTS)
     .map(({ result }) => result)
+}
+
+// « Ranger la grille par site » : l'aperçu, avant de valider. En tête, tout
+// ranger d'un coup (combien de dossiers, combien de favoris) ; puis chaque
+// dossier à créer, avec ses favoris, qu'on peut aussi ranger seul. Le texte
+// saisi filtre les sites.
+function buildSiteGroupResults(text: string, groups: readonly SiteGroup[]): PaletteResult[] {
+  const folded = fold(text)
+  const results = groups.flatMap((group) => {
+    const match = text === '' ? null : fuzzyMatch(folded, group.domain)
+    if (text !== '' && !match) return []
+    const names = group.bookmarks.map(bookmarkName).join(', ')
+    const result: PaletteResult = {
+      action: { type: 'siteGroup', domain: group.domain },
+      icon: ICON_FOLDER,
+      iconColor: null,
+      favicon: group.bookmarks[0]?.favicon ?? null,
+      title: group.domain,
+      matches: match ? titleMatches(match.positions, group.domain) : [],
+      detail: `${formatBookmarkCount(group.bookmarks.length)} : ${names}`,
+      shortcut: [],
+      badge: 'Dossier',
+      isCurrent: false
+    }
+    return [result]
+  })
+  if (text !== '' || groups.length === 0) return results.slice(0, MAX_RESULTS)
+  const count = groups.reduce((total, group) => total + group.bookmarks.length, 0)
+  const folders = groups.length > 1 ? `${String(groups.length)} dossiers` : 'un dossier'
+  const all: PaletteResult = {
+    action: { type: 'siteGroup', domain: null },
+    icon: ICON_FOLDER,
+    iconColor: null,
+    favicon: null,
+    title: `Tout ranger : ${formatBookmarkCount(count)} dans ${folders}`,
+    matches: [],
+    detail: `${String(count)} tuiles de la grille deviennent ${String(groups.length)}, rien n’est supprimé`,
+    shortcut: [],
+    badge: '',
+    isCurrent: false
+  }
+  return [all, ...results].slice(0, MAX_RESULTS)
 }
 
 // « Onglets archivés » : du plus récemment archivé au plus ancien, ou ceux dont
@@ -1390,6 +1460,8 @@ export function buildResults(
   const text = query.trim()
   if (isMenu(mode)) return buildMenuResults(text, mode, current)
   if (mode === 'bookmarkFolders') return buildFolderResults(text, bookmarks.folders)
+  if (mode === 'bookmarkPinFolders') return buildFolderResults(text, bookmarks.folders, true)
+  if (mode === 'gridSites') return buildSiteGroupResults(text, bookmarks.siteGroups)
   if (mode === 'tidySources') return buildTidyResults(text, importSources)
   if (mode === 'archivedTabs') return buildArchivedResults(text, archived)
   if (mode === 'splitWith') return buildSplitResults(text, state)
