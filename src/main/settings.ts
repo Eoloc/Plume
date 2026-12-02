@@ -1,6 +1,7 @@
 // Réglages de Plume (src/shared/settings.ts) : moteur de recherche, thème,
 // style des contrôles de la fenêtre, position des onglets, restauration de la session, historique,
-// téléchargements, archivage des onglets, niveau du bloqueur de publicités, mises à jour. Ils sont enregistrés dans le fichier settings.json du
+// téléchargements, archivage des onglets, niveau du bloqueur de publicités, mises à jour,
+// place des outils de développement. Ils sont enregistrés dans le fichier settings.json du
 // dossier de données de Plume (%APPDATA%\Plume sous Windows), communs à toutes
 // les fenêtres, et envoyés à toutes les interfaces à chaque changement. Les
 // interfaces ne les modifient que par les commandes du registre, dont le main
@@ -10,7 +11,7 @@ import { BrowserWindow, ipcMain } from 'electron'
 import { isAbsolute } from 'node:path'
 import { isAdblockLevel } from '../shared/adblock'
 import { IPC_CHANNELS } from '../shared/ipc'
-import { isTabPosition } from '../shared/layout'
+import { isDevToolsDock, isTabPosition } from '../shared/layout'
 import {
   DEFAULT_SETTINGS,
   isArchiveDelay,
@@ -48,7 +49,8 @@ function loadSettings(): Settings {
     askDownloadLocation,
     archiveDelay,
     adblockLevel,
-    autoInstallUpdates
+    autoInstallUpdates,
+    devToolsDock
   } = data
   return {
     searchEngine: isSearchEngineId(searchEngine) ? searchEngine : DEFAULT_SETTINGS.searchEngine,
@@ -71,7 +73,8 @@ function loadSettings(): Settings {
     autoInstallUpdates:
       typeof autoInstallUpdates === 'boolean'
         ? autoInstallUpdates
-        : DEFAULT_SETTINGS.autoInstallUpdates
+        : DEFAULT_SETTINGS.autoInstallUpdates,
+    devToolsDock: isDevToolsDock(devToolsDock) ? devToolsDock : DEFAULT_SETTINGS.devToolsDock
   }
 }
 

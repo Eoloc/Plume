@@ -3,7 +3,12 @@
 // une commande du registre : depuis la page des paramètres comme depuis la palette.
 
 import { DEFAULT_ADBLOCK_LEVEL, type AdblockLevel } from './adblock'
-import { DEFAULT_TAB_POSITION, type TabPosition } from './layout'
+import {
+  DEFAULT_DEVTOOLS_DOCK,
+  DEFAULT_TAB_POSITION,
+  type DevToolsDock,
+  type TabPosition
+} from './layout'
 
 export type SearchEngineId = 'google' | 'duckduckgo' | 'bing' | 'qwant' | 'ecosia'
 
@@ -83,6 +88,9 @@ export interface Settings {
   // installées au redémarrage. Faux : Plume prévient seulement
   // (src/main/updates.ts).
   autoInstallUpdates: boolean
+  // Place des outils de développement des pages (F12) : à droite ou en bas
+  // de la page, ou dans une fenêtre à part.
+  devToolsDock: DevToolsDock
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -96,5 +104,6 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   askDownloadLocation: false,
   archiveDelay: '12h',
   adblockLevel: DEFAULT_ADBLOCK_LEVEL,
-  autoInstallUpdates: true
+  autoInstallUpdates: true,
+  devToolsDock: DEFAULT_DEVTOOLS_DOCK
 }
