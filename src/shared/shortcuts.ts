@@ -10,6 +10,7 @@
 // en majuscules. « + » s'écrit Plus, puisqu'il sépare déjà les touches. On en
 // ajoute ici au besoin.
 type ShortcutKey =
+  | 'C'
   | 'D'
   | 'F'
   | 'H'
@@ -32,6 +33,7 @@ type ShortcutKey =
   | 'ArrowRight'
   | 'F3'
   | 'F5'
+  | 'F12'
   | ','
   | '['
   | ']'

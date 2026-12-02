@@ -14,12 +14,13 @@
 // « Extensions » ouvre la page sur elle. La section « À propos »
 // (settings-about.ts) donne les versions de Plume, d'Electron et de Chromium,
 // et l'état de la mise à jour de Plume ; la commande « À propos de Plume »
-// ouvre la page sur elle.
+// ouvre la page sur elle. La section « Avancé » règle la place des outils de
+// développement des pages (F12).
 
 import { ADBLOCK_LEVEL_LABELS } from '../shared/adblock'
 import { COMMANDS, isCommandId, type CommandChoice, type CommandId } from '../shared/commands'
 import type { PanelRequest } from '../shared/ipc'
-import type { TabPosition } from '../shared/layout'
+import type { DevToolsDock, TabPosition } from '../shared/layout'
 import {
   formatSite,
   isPermissionKind,
@@ -46,7 +47,13 @@ import { setupPasswordSettings } from './settings-passwords'
 
 // Listes de choix affichées dans la page, et le réglage dont chacune dépend.
 type SettingsMenu =
-  'theme' | 'windowControlsStyle' | 'tabPosition' | 'searchEngine' | 'archiveDelay' | 'adblockLevel'
+  | 'theme'
+  | 'windowControlsStyle'
+  | 'tabPosition'
+  | 'searchEngine'
+  | 'archiveDelay'
+  | 'adblockLevel'
+  | 'devToolsDock'
 
 const MENU_SETTINGS = {
   theme: 'theme',
@@ -54,7 +61,8 @@ const MENU_SETTINGS = {
   tabPosition: 'tabPosition',
   searchEngine: 'searchEngine',
   archiveDelay: 'archiveDelay',
-  adblockLevel: 'adblockLevel'
+  adblockLevel: 'adblockLevel',
+  devToolsDock: 'devToolsDock'
 } as const satisfies Record<SettingsMenu, keyof Settings>
 
 function isSettingsMenu(value: unknown): value is SettingsMenu {
@@ -105,6 +113,12 @@ const TAB_POSITION_LABELS: Readonly<Record<TabPosition, string>> = {
   bottom: 'Bas'
 }
 
+const DEVTOOLS_DOCK_LABELS: Readonly<Record<DevToolsDock, string>> = {
+  right: 'Droite',
+  bottom: 'Bas',
+  window: 'Fenêtre'
+}
+
 const ARCHIVE_DELAY_LABELS: Readonly<Record<ArchiveDelay, string>> = {
   '12h': '12 h',
   '24h': '24 h',
@@ -126,6 +140,8 @@ function choiceLabel(choice: SettingsChoice): string {
       return ARCHIVE_DELAY_LABELS[choice.value]
     case 'adblockLevel':
       return ADBLOCK_LEVEL_LABELS[choice.value]
+    case 'devToolsDock':
+      return DEVTOOLS_DOCK_LABELS[choice.value]
   }
 }
 

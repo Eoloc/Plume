@@ -26,6 +26,7 @@ import {
 import { isImportContent, MAX_IMPORT_SOURCE_ID_LENGTH } from '../shared/browser-import'
 import { COMMANDS, isCommandId, type CommandArgs, type CommandId } from '../shared/commands'
 import type { DownloadId } from '../shared/downloads'
+import type { DevToolsDock } from '../shared/layout'
 import {
   extensionIdFromStore,
   isExtensionId,
@@ -90,6 +91,7 @@ import {
   setExtensionPinned,
   updateWindowExtensions
 } from './extensions'
+import type { DevToolsPanel } from './devtools'
 import { getFindBar, type FindBar } from './find-bar'
 import { clearHistory, deleteHistoryEntry } from './history'
 import { windowFromEvent } from './ipc-guard'
@@ -152,7 +154,8 @@ function isBoolean(arg: unknown): arg is boolean {
   return typeof arg === 'boolean'
 }
 
-// Une largeur en pixels ; la barre la ramène ensuite entre ses limites.
+// Une largeur (ou une hauteur) en pixels ; la barre ou les outils de
+// développement la ramènent ensuite entre leurs limites.
 function isWidth(arg: unknown): arg is number {
   return typeof arg === 'number' && Number.isFinite(arg)
 }
@@ -322,6 +325,13 @@ function isImportRun(arg: unknown): arg is CommandArgs['import.run'] {
   if (typeof arg !== 'object' || arg === null) return false
   const { sourceId, content } = arg as Record<string, unknown>
   return isImportSourceId(sourceId) && isImportContent(content)
+}
+
+// Nouvelle place des outils de développement : les outils ouverts dans
+// chaque fenêtre la prennent tout de suite.
+function setDevToolsDock(dock: DevToolsDock): void {
+  updateSettings({ devToolsDock: dock })
+  for (const window of BrowserWindow.getAllWindows()) getTabManager(window)?.applyDevToolsDock()
 }
 
 // Favori visé par une commande : celui donné, sinon celui de la page affichée.
@@ -646,21 +656,56 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       }
     }
   },
-  // Les outils de développement s'ouvrent dans une fenêtre séparée : une
-  // WebContentsView ne peut pas les accueillir à côté de sa page.
+  // Les outils de développement agissent sur la page affichée : ceux de
+  // l'onglet actif s'ancrent à côté de sa page (src/main/devtools.ts), ceux
+  // d'un aperçu s'ouvrent dans une fenêtre à part.
   'page.inspect': {
     isValidArg: optional(isPoint),
     run: ({ tabs }, point) => {
-      const page = tabs.getShownPage()
-      if (!page) return
-      if (point) {
-        if (!page.isDevToolsOpened()) page.openDevTools({ mode: 'detach' })
-        page.inspectElement(point.x, point.y)
-      } else if (page.isDevToolsOpened()) {
-        page.closeDevTools()
-      } else {
-        page.openDevTools({ mode: 'detach' })
-      }
+      if (point) tabs.inspectElement(point.x, point.y)
+      else tabs.toggleDevTools()
+    }
+  },
+  'devtools.console': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      tabs.showDevTools('console')
+    }
+  },
+  'devtools.inspectElement': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      tabs.showDevTools('pick')
+    }
+  },
+  'devtools.dock': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('devToolsDock')
+    }
+  },
+  'devtools.dockRight': {
+    isValidArg: isNothing,
+    run: () => {
+      setDevToolsDock('right')
+    }
+  },
+  'devtools.dockBottom': {
+    isValidArg: isNothing,
+    run: () => {
+      setDevToolsDock('bottom')
+    }
+  },
+  'devtools.dockWindow': {
+    isValidArg: isNothing,
+    run: () => {
+      setDevToolsDock('window')
+    }
+  },
+  'devtools.resize': {
+    isValidArg: isWidth,
+    run: ({ tabs }, size) => {
+      tabs.resizeDevTools(size)
     }
   },
   // La recherche agit sur la page de l'onglet actif. La barre ne passe pas
@@ -1669,6 +1714,58 @@ export function watchShortcuts(
     if (input.isAutoRepeat && !COMMANDS[id].repeatable) return
     setImmediate(() => {
       if (window.isDestroyed()) return
+      runCommand(window, id, undefined)
+      getPalette(window)?.refocus()
+    })
+  })
+}
+
+// Raccourcis que les outils de développement gardent pour eux quand ils ont
+// le clavier, comme dans Chrome : rechercher (Ctrl+F, F3), zoomer leur
+// propre interface, effacer la console (Ctrl+L), changer de panneau (Cmd+[
+// et Cmd+] sous macOS) ou déplacer le curseur (Alt+flèche).
+const DEVTOOLS_OWN_COMMANDS: ReadonlySet<CommandId> = new Set<CommandId>([
+  'find.open',
+  'find.next',
+  'find.previous',
+  'zoom.in',
+  'zoom.out',
+  'zoom.reset',
+  'palette.openAddress',
+  'navigation.back',
+  'navigation.forward'
+])
+
+// Raccourcis des outils de développement pressés dans les outils : ils
+// agissent sur ces outils-là, même dans une fenêtre à part.
+const DEVTOOLS_ACTIONS: Partial<Record<CommandId, 'toggle' | DevToolsPanel>> = {
+  'page.inspect': 'toggle',
+  'devtools.console': 'console',
+  'devtools.inspectElement': 'pick'
+}
+
+// Outils de développement d'une page : ancrés dans la fenêtre, les
+// raccourcis de Plume y marchent comme dans la page (Ctrl+T, Ctrl+W…), sauf
+// ceux qu'ils gardent pour eux. Dans une fenêtre à part, seuls les leurs
+// agissent ; les autres restent aux outils.
+export function watchDevToolsShortcuts(
+  window: Electron.BrowserWindow,
+  webContents: Electron.WebContents
+): void {
+  webContents.on('before-input-event', (event, input) => {
+    const id = matchShortcut(input)
+    if (!id || DEVTOOLS_OWN_COMMANDS.has(id)) return
+    const tabs = getTabManager(window)
+    const action = DEVTOOLS_ACTIONS[id]
+    if (!tabs || (!action && !tabs.isDockedDevTools(webContents))) return
+    event.preventDefault()
+    if (input.isAutoRepeat && !COMMANDS[id].repeatable) return
+    setImmediate(() => {
+      if (window.isDestroyed()) return
+      if (action) {
+        tabs.runInDevTools(webContents, action)
+        return
+      }
       runCommand(window, id, undefined)
       getPalette(window)?.refocus()
     })
