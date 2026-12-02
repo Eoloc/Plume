@@ -12,7 +12,7 @@ import { renderExtensionIcon } from './extension-buttons'
 function summaryLabel(state: ExtensionsState): string {
   if (!state.available) return 'Les extensions ne fonctionnent pas en navigation privée.'
   const count = state.extensions.length
-  const where = state.profile === null ? 'le profil commun' : `le profil « ${state.profile} »`
+  const where = state.profile === null ? 'ce profil' : `le profil « ${state.profile} »`
   if (count === 0) return `Aucune extension dans ${where}.`
   return `${String(count)} extension${count > 1 ? 's' : ''} dans ${where}.`
 }

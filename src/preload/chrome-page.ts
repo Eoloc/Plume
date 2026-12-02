@@ -1,6 +1,6 @@
 // Script des pages de connexion Google (accounts.google.com), ajouté à toutes
-// les sessions de pages (src/main/web-session.ts) : profil commun, profils
-// des espaces, fenêtres privées et fenêtres de connexion qu'ouvrent les sites.
+// les sessions de pages (src/main/web-session.ts) : celles des profils,
+// des fenêtres privées et fenêtres de connexion qu'ouvrent les sites.
 //
 // Google refuse la connexion (« Ce navigateur ou cette application ne sont
 // peut-être pas sécurisés ») quand la page ne trouve pas, dans l'objet

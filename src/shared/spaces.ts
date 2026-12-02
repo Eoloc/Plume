@@ -1,42 +1,67 @@
-// Espaces, comme dans Arc : des groupes d'onglets séparés (Perso, Travail…),
-// chacun avec ses onglets épinglés, sa couleur et, au besoin, son profil. Le
-// main les enregistre (src/main/spaces.ts) ; l'interface les reçoit avec
+// Profils et espaces, comme dans Arc. Un profil est une personne : son nom, sa
+// couleur et ses connexions aux sites (cookies, cache, stockage des sites,
+// mots de passe, extensions), rangées dans sa propre session. Il contient un
+// ou plusieurs espaces : des groupes d'onglets séparés (Perso, Projets,
+// Lecture…), chacun avec ses onglets épinglés et sa couleur. Les espaces d'un
+// même profil partagent donc ses connexions.
+//
+// Le main les enregistre (src/main/spaces.ts) ; l'interface les reçoit avec
 // l'état du cadre (FrameState) pour les afficher dans la barre et la palette.
 
 import { fold } from './fold'
 import type { SpaceColorId } from './space-colors'
 
-// Identifiant d'un espace, enregistré avec lui : il ne change jamais.
+// Identifiants d'un espace et d'un profil, enregistrés avec eux : ils ne
+// changent jamais.
 export type SpaceId = number
+export type ProfileId = number
 
-// Nombre d'espaces joignables au clavier (Ctrl+1 à Ctrl+9).
+// Nombre d'espaces du profil affiché joignables au clavier (Ctrl+1 à Ctrl+9).
 export const SPACE_SHORTCUT_COUNT = 9
 
 // Longueurs maximales d'un nom d'espace et d'un nom de profil (vérifiées côté main).
 export const MAX_SPACE_NAME_LENGTH = 40
 export const MAX_PROFILE_NAME_LENGTH = 40
 
+export interface ProfileState {
+  id: ProfileId
+  // Nom affiché ; le renommer ne change ni sa session ni ses données.
+  name: string
+  color: SpaceColorId
+  // Nom de la session du profil, fixé à sa création : sa clé (profileKey)
+  // nomme ses données sur le disque (persist:<clé>, passwords-<clé>.vault,
+  // dossier de ses extensions). null : la session par défaut de Plume
+  // (passwords.vault), celle des espaces créés avant les profils.
+  session: string | null
+}
+
 export interface SpaceState {
   id: SpaceId
   name: string
   color: SpaceColorId
-  // Profil de l'espace : son nom, tel qu'il a été saisi ; null pour le profil
-  // commun, celui des espaces sans profil. Deux espaces du même profil
-  // partagent leurs cookies et donc leurs connexions aux sites.
-  profile: string | null
+  // Profil de l'espace : ses pages utilisent la session de ce profil.
+  profileId: ProfileId
 }
 
-// Clé d'un profil : son nom sans accents ni majuscules, réduit aux lettres,
-// chiffres et tirets. Elle sert de nom à la session du profil sur le disque
-// (persist:<clé>) : « Travail » et « travail » sont le même profil. Vide si
-// le nom ne contient aucune lettre ni aucun chiffre.
+// Clé d'un nom de session : sans accents ni majuscules, réduit aux lettres,
+// chiffres et tirets. Elle nomme la session sur le disque (persist:<clé>) :
+// « Travail » et « travail » sont la même session. Vide si le nom ne contient
+// aucune lettre ni aucun chiffre.
 export function profileKey(name: string): string {
   return fold(name.trim())
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
 }
 
-// Vrai si deux profils (null : le profil commun) sont le même.
-export function isSameProfile(a: string | null, b: string | null): boolean {
-  return a === null || b === null ? a === b : profileKey(a) === profileKey(b)
+// Clé de la session d'un profil : '' pour la session par défaut.
+export function sessionKey(session: string | null): string {
+  return session === null ? '' : profileKey(session)
+}
+
+// Espaces d'un profil, dans l'ordre de la barre.
+export function spacesOfProfile(
+  spaces: readonly SpaceState[],
+  profileId: ProfileId | null
+): SpaceState[] {
+  return spaces.filter((space) => space.profileId === profileId)
 }

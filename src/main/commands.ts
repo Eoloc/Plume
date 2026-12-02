@@ -8,7 +8,7 @@
 // le zoom n'est retenu qu'en mémoire et les téléchargements sont ceux de la
 // fenêtre (src/main/private-window.ts).
 
-import { BrowserWindow, ipcMain, Menu } from 'electron'
+import { BrowserWindow, dialog, ipcMain, Menu } from 'electron'
 import {
   adblockSiteOf,
   isAdblockLevel,
@@ -45,7 +45,7 @@ import {
   siteOrigin
 } from '../shared/permissions'
 import { SPACE_COLORS, type SpaceColorId } from '../shared/space-colors'
-import type { SpaceId } from '../shared/spaces'
+import { sessionKey, type ProfileId, type SpaceId, type SpaceState } from '../shared/spaces'
 import { DEFAULT_ZOOM, nextZoom } from '../shared/zoom'
 import {
   refreshAdblockPages,
@@ -87,6 +87,7 @@ import {
   installExtensionFrom,
   openExtensionOptions,
   removeExtension,
+  removeProfileExtensions,
   setExtensionEnabled,
   setExtensionPinned,
   updateWindowExtensions
@@ -113,19 +114,28 @@ import { getPreview, type Preview } from './preview'
 import { getSettings, updateSettings } from './settings'
 import { matchShortcut } from './shortcuts'
 import { spaceDotImage } from './space-dot'
+import { deleteVault } from './password-vault'
 import {
+  createProfile,
   createSpace,
+  deleteProfile,
   deleteSpace,
+  getProfiles,
+  getProfileSpaces,
   getSpace,
-  getSpaces,
+  isLastSpaceOfProfile,
+  isProfileId,
   isProfileName,
   isSpaceId,
   isSpaceName,
+  moveSpace,
+  updateProfile,
   updateSpace
 } from './spaces'
 import { getTabManager, type TabManager } from './tabs'
 import { setTheme, toggleTheme } from './theme'
 import { applyUpdateSetting, checkForUpdates, getUpdateState, installUpdate } from './updates'
+import { clearProfileSession } from './web-session'
 import { setSiteZoom } from './zoom'
 
 // Ce sur quoi agissent les commandes dans une fenêtre.
@@ -395,8 +405,9 @@ function setAdblockLevel(tabs: TabManager, level: AdblockLevel): void {
 }
 
 // Affiche un autre espace de la fenêtre (pas dans une fenêtre privée, qui
-// n'en a pas). Un aperçu ouvert se ferme : il appartient à l'espace qu'on
-// quitte. Comme au démarrage, un espace sans page ouvre la palette.
+// n'en a pas), au besoin avec son profil. Un aperçu ouvert se ferme : il
+// appartient à l'espace qu'on quitte. Comme au démarrage, un espace sans page
+// ouvre la palette.
 function showSpace({ tabs, palette, preview }: CommandContext, id: SpaceId): void {
   const current = tabs.getSpace()
   if (!current || current.id === id || !getSpace(id)) return
@@ -405,35 +416,67 @@ function showSpace({ tabs, palette, preview }: CommandContext, id: SpaceId): voi
   if (!tabs.getActiveTab()?.hasPage) palette.open('search')
 }
 
-// Ctrl+1 à Ctrl+9 : l'espace à cette place dans la barre, s'il existe.
+// Affiche un autre profil, sur le dernier espace qu'on y a affiché.
+function showProfile(context: CommandContext, id: ProfileId): void {
+  const current = context.tabs.getProfile()
+  if (!current || current.id === id) return
+  const space = getProfileSpaces(id)[0]
+  if (!space) return
+  context.preview.close()
+  context.tabs.switchProfile(id)
+  if (!context.tabs.getActiveTab()?.hasPage) context.palette.open('search')
+}
+
+// Espaces du profil affiché, dans l'ordre de la barre.
+function shownProfileSpaces(tabs: TabManager): SpaceState[] {
+  const profile = tabs.getProfile()
+  return profile ? getProfileSpaces(profile.id) : []
+}
+
+// Ctrl+1 à Ctrl+9 : l'espace du profil affiché à cette place, s'il existe.
 function goToSpace(position: number): CommandHandler<undefined> {
   return {
     isValidArg: isNothing,
     run: (context) => {
-      const space = getSpaces()[position - 1]
+      const space = shownProfileSpaces(context.tabs)[position - 1]
       if (space) showSpace(context, space.id)
     }
   }
 }
 
-// Profil voisin du profil affiché dans l'ordre de la barre (step : 1 pour
-// le suivant, -1 pour le précédent). On ne fait pas le tour : comme le
-// glissement à deux doigts, qui bute sur le premier et le dernier.
+// Espace voisin de l'espace affiché dans son profil (step : 1 pour le
+// suivant, -1 pour le précédent). On ne fait pas le tour et on ne passe
+// jamais à un autre profil : comme le glissement à deux doigts, qui bute sur
+// le premier et le dernier espace du profil.
 function goToNeighborSpace(step: 1 | -1): CommandHandler<undefined> {
   return {
     isValidArg: isNothing,
     run: (context) => {
       const current = context.tabs.getSpace()
       if (!current) return
-      const spaces = getSpaces()
+      const spaces = shownProfileSpaces(context.tabs)
       const neighbor = spaces[spaces.findIndex(({ id }) => id === current.id) + step]
       if (neighbor) showSpace(context, neighbor.id)
     }
   }
 }
 
-// Nouvelle couleur de l'espace affiché.
-// Un profil encore sans page (qu'on vient de créer) ouvre ensuite la palette,
+// Profil voisin du profil affiché dans l'ordre de la barre, sans faire le tour.
+function goToNeighborProfile(step: 1 | -1): CommandHandler<undefined> {
+  return {
+    isValidArg: isNothing,
+    run: (context) => {
+      const current = context.tabs.getProfile()
+      if (!current) return
+      const profiles = getProfiles()
+      const neighbor = profiles[profiles.findIndex(({ id }) => id === current.id) + step]
+      if (neighbor) showProfile(context, neighbor.id)
+    }
+  }
+}
+
+// Nouvelle couleur de l'espace affiché (la teinte du cadre).
+// Un espace encore sans page (qu'on vient de créer) ouvre ensuite la palette,
 // pour y saisir la première adresse.
 function colorSpace({ tabs, palette }: CommandContext, color: SpaceColorId): void {
   const space = tabs.getSpace()
@@ -442,9 +485,47 @@ function colorSpace({ tabs, palette }: CommandContext, color: SpaceColorId): voi
   if (!tabs.getActiveTab()?.hasPage) palette.open('search')
 }
 
-// Un profil : null (le profil commun) ou un nom qui en est un.
-function isProfileArg(arg: unknown): arg is string | null {
-  return arg === null || isProfileName(arg)
+// Nouvelle couleur du profil affiché (sa pastille), de même.
+function colorProfile({ tabs, palette }: CommandContext, color: SpaceColorId): void {
+  const profile = tabs.getProfile()
+  if (!profile) return
+  updateProfile(profile.id, { color })
+  if (!tabs.getActiveTab()?.hasPage) palette.open('search')
+}
+
+// Supprime le profil affiché, après confirmation (boîte de dialogue native) :
+// ses espaces disparaissent, leurs onglets rejoignent les onglets archivés
+// (src/main/tabs.ts), puis ses données de connexion sont effacées du disque.
+// Le dernier profil reste.
+async function deleteShownProfile({ window, tabs }: CommandContext): Promise<void> {
+  const profile = tabs.getProfile()
+  if (!profile || getProfiles().length < 2) return
+  const spaces = getProfileSpaces(profile.id).map(({ name }) => `« ${name} »`)
+  const { response } = await dialog.showMessageBox(window, {
+    type: 'warning',
+    message: `Supprimer le profil « ${profile.name} » ?`,
+    detail:
+      `${spaces.length > 1 ? 'Ses espaces' : 'Son espace'} ${spaces.join(', ')} ` +
+      `${spaces.length > 1 ? 'disparaissent' : 'disparaît'} : les onglets rejoignent les ` +
+      'onglets archivés.\n\nSes données de connexion sont effacées de cet ordinateur : ' +
+      'cookies et comptes connectés, stockage des sites, mots de passe enregistrés et ' +
+      'extensions.\n\nLes favoris et l’historique, communs à tous les profils, restent.',
+    buttons: ['Annuler', 'Supprimer le profil'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true
+  })
+  if (response !== 1) return
+  const deleted = deleteProfile(profile.id)
+  if (!deleted) return
+  const key = sessionKey(deleted.session)
+  await Promise.all([
+    clearProfileSession(deleted.session),
+    deleteVault(key),
+    removeProfileExtensions(key)
+  ]).catch((error: unknown) => {
+    console.error('Plume : données du profil supprimé non effacées', error)
+  })
 }
 
 // Ouvre une nouvelle fenêtre privée : fournie au démarrage par
@@ -1607,8 +1688,8 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       void bar.setPosition('bottom')
     }
   },
-  // Les profils (espaces) sont communs à toutes les fenêtres ; chacune
-  // affiche le sien. « Nouveau profil » demande d'abord son nom : rien n'est
+  // Les profils et leurs espaces sont communs à toutes les fenêtres ; chacune
+  // affiche le sien. « Nouvel espace » demande d'abord son nom : rien n'est
   // créé si on ferme la palette.
   'space.new': {
     isValidArg: isNothing,
@@ -1616,15 +1697,17 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       if (tabs.getSpace()) palette.toggle('spaceNew')
     }
   },
-  // Le nouveau profil a ses propres connexions et s'affiche tout de suite. La
+  // Le nouvel espace rejoint le profil affiché et s'affiche tout de suite. La
   // palette propose ensuite sa couleur : celle choisie d'office est
   // présélectionnée, Entrée suffit. Une fois la couleur choisie, elle se
   // rouvre pour la première adresse (colorSpace).
   'space.create': {
     isValidArg: isSpaceName,
     run: (context, name) => {
-      if (!context.tabs.getSpace()) return
-      showSpace(context, createSpace(name).id)
+      const profile = context.tabs.getProfile()
+      const space = profile ? createSpace(profile.id, name) : null
+      if (!space) return
+      showSpace(context, space.id)
       context.palette.open('spaceColor')
     }
   },
@@ -1632,59 +1715,6 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isNothing,
     run: ({ palette }) => {
       palette.toggle('spaces')
-    }
-  },
-  // Menu natif, comme celui des favoris : il s'affiche par-dessus les pages,
-  // là où un menu dessiné dans la barre serait coupé par les bords de sa vue.
-  // Les profils, avec leur pastille et leur raccourci, puis de quoi les gérer.
-  'space.menu': {
-    isValidArg: optional(isPoint),
-    run: ({ window, tabs, bar, palette }, point) => {
-      const current = tabs.getSpace()
-      if (!current) return
-      palette.requestClose()
-      const run = (commandId: CommandId, arg?: unknown): void => {
-        if (!window.isDestroyed()) runCommand(window, commandId, arg)
-      }
-      const entry = (
-        commandId: 'space.new' | 'space.rename' | 'space.settings'
-      ): Electron.MenuItemConstructorOptions => ({
-        label: COMMANDS[commandId].label,
-        click: () => {
-          run(commandId)
-        }
-      })
-      const spaces: Electron.MenuItemConstructorOptions[] = getSpaces().map((space, index) => {
-        // Ctrl+1 à Ctrl+9, affichés à droite (le main les intercepte déjà).
-        const goId = `space.go${String(index + 1)}`
-        const shortcut = isCommandId(goId) ? COMMANDS[goId].shortcuts[0] : undefined
-        return {
-          label: space.name,
-          icon: spaceDotImage(SPACE_COLORS[space.color].swatch, space.id === current.id),
-          ...(shortcut ? { accelerator: shortcut, registerAccelerator: false } : {}),
-          click: () => {
-            run('space.activate', space.id)
-          }
-        }
-      })
-      // Sous le nom du profil : le point est donné dans la vue de la barre.
-      const origin = bar.bounds
-      Menu.buildFromTemplate([
-        ...spaces,
-        { type: 'separator' },
-        entry('space.new'),
-        entry('space.rename'),
-        { type: 'separator' },
-        entry('space.settings')
-      ]).popup(
-        point
-          ? {
-              window,
-              x: Math.round(origin.x + point.x),
-              y: Math.round(origin.y + point.y)
-            }
-          : { window }
-      )
     }
   },
   'space.activate': {
@@ -1721,18 +1751,23 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       if (!tabs.getActiveTab()?.hasPage) palette.open('search')
     }
   },
-  'space.profile': {
+  // Il faut un autre profil, et que l'espace ne soit pas le dernier du sien.
+  'space.moveToProfile': {
     isValidArg: isNothing,
     run: ({ tabs, palette }) => {
-      if (tabs.getSpace()) palette.toggle('spaceProfile')
+      const space = tabs.getSpace()
+      if (space && !isLastSpaceOfProfile(space) && getProfiles().length > 1) {
+        palette.toggle('spaceMove')
+      }
     }
   },
-  // Les pages de l'espace se rouvrent dans la session du nouveau profil (src/main/tabs.ts).
-  'space.setProfile': {
-    isValidArg: isProfileArg,
-    run: ({ tabs }, profile) => {
+  // L'espace reste affiché : la fenêtre passe avec lui dans l'autre profil,
+  // et ses pages se rouvrent dans la session de celui-ci (src/main/tabs.ts).
+  'space.move': {
+    isValidArg: isProfileId,
+    run: ({ tabs }, profileId) => {
       const space = tabs.getSpace()
-      if (space) updateSpace(space.id, { profile: profile?.trim() ?? null })
+      if (space) moveSpace(space.id, profileId)
     }
   },
   'space.delete': {
@@ -1742,15 +1777,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       if (space) deleteSpace(space.id)
     }
   },
-  'space.settings': {
-    isValidArg: isNothing,
-    run: ({ tabs, palette, panels }) => {
-      if (!tabs.getSpace()) return
-      palette.requestClose()
-      panels.open('settings', null, 'profiles')
-    }
-  },
-  // La couleur est celle de l'espace affiché.
+  // La couleur de l'espace affiché teinte le cadre de la fenêtre.
   'space.color': {
     isValidArg: isNothing,
     run: ({ palette }) => {
@@ -1791,6 +1818,160 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isNothing,
     run: (context) => {
       colorSpace(context, 'amber')
+    }
+  },
+  // « Nouveau profil » demande d'abord son nom : rien n'est créé si on ferme
+  // la palette.
+  'profile.new': {
+    isValidArg: isNothing,
+    run: ({ tabs, palette }) => {
+      if (tabs.getSpace()) palette.toggle('profileNew')
+    }
+  },
+  // Le nouveau profil a ses propres connexions et un premier espace ; il
+  // s'affiche tout de suite, puis la palette propose sa couleur, comme pour
+  // un nouvel espace (colorProfile).
+  'profile.create': {
+    isValidArg: isProfileName,
+    run: (context, name) => {
+      if (!context.tabs.getSpace()) return
+      showSpace(context, createProfile(name).space.id)
+      context.palette.open('profileColor')
+    }
+  },
+  'profile.list': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('profiles')
+    }
+  },
+  // Menu natif, comme celui des favoris : il s'affiche par-dessus les pages,
+  // là où un menu dessiné dans la barre serait coupé par les bords de sa vue.
+  // Les profils, avec leur pastille, puis de quoi les gérer.
+  'profile.menu': {
+    isValidArg: optional(isPoint),
+    run: ({ window, tabs, bar, palette }, point) => {
+      const current = tabs.getProfile()
+      if (!current) return
+      palette.requestClose()
+      const run = (commandId: CommandId, arg?: unknown): void => {
+        if (!window.isDestroyed()) runCommand(window, commandId, arg)
+      }
+      const entry = (
+        commandId: 'profile.new' | 'profile.rename' | 'profile.settings'
+      ): Electron.MenuItemConstructorOptions => ({
+        label: COMMANDS[commandId].label,
+        click: () => {
+          run(commandId)
+        }
+      })
+      const profiles = getProfiles().map((profile): Electron.MenuItemConstructorOptions => ({
+        label: profile.name,
+        icon: spaceDotImage(SPACE_COLORS[profile.color].swatch, profile.id === current.id),
+        click: () => {
+          run('profile.activate', profile.id)
+        }
+      }))
+      // Sous le nom du profil : le point est donné dans la vue de la barre.
+      const origin = bar.bounds
+      Menu.buildFromTemplate([
+        ...profiles,
+        { type: 'separator' },
+        entry('profile.new'),
+        entry('profile.rename'),
+        { type: 'separator' },
+        entry('profile.settings')
+      ]).popup(
+        point
+          ? {
+              window,
+              x: Math.round(origin.x + point.x),
+              y: Math.round(origin.y + point.y)
+            }
+          : { window }
+      )
+    }
+  },
+  'profile.activate': {
+    isValidArg: isProfileId,
+    run: (context, id) => {
+      showProfile(context, id)
+    }
+  },
+  'profile.next': goToNeighborProfile(1),
+  'profile.previous': goToNeighborProfile(-1),
+  'profile.rename': {
+    isValidArg: isNothing,
+    run: ({ tabs, palette }) => {
+      if (tabs.getSpace()) palette.toggle('profileName')
+    }
+  },
+  // Seul le nom affiché change : la session du profil, et donc ses données
+  // sur le disque, restent les mêmes.
+  'profile.setName': {
+    isValidArg: isProfileName,
+    run: ({ tabs, palette }, name) => {
+      const profile = tabs.getProfile()
+      if (!profile) return
+      updateProfile(profile.id, { name: name.trim() })
+      if (!tabs.getActiveTab()?.hasPage) palette.open('search')
+    }
+  },
+  'profile.color': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('profileColor')
+    }
+  },
+  'profile.colorGray': {
+    isValidArg: isNothing,
+    run: (context) => {
+      colorProfile(context, 'gray')
+    }
+  },
+  'profile.colorBlue': {
+    isValidArg: isNothing,
+    run: (context) => {
+      colorProfile(context, 'blue')
+    }
+  },
+  'profile.colorGreen': {
+    isValidArg: isNothing,
+    run: (context) => {
+      colorProfile(context, 'green')
+    }
+  },
+  'profile.colorViolet': {
+    isValidArg: isNothing,
+    run: (context) => {
+      colorProfile(context, 'violet')
+    }
+  },
+  'profile.colorRose': {
+    isValidArg: isNothing,
+    run: (context) => {
+      colorProfile(context, 'rose')
+    }
+  },
+  'profile.colorAmber': {
+    isValidArg: isNothing,
+    run: (context) => {
+      colorProfile(context, 'amber')
+    }
+  },
+  'profile.delete': {
+    isValidArg: isNothing,
+    run: (context) => {
+      context.palette.requestClose()
+      void deleteShownProfile(context)
+    }
+  },
+  'profile.settings': {
+    isValidArg: isNothing,
+    run: ({ tabs, palette, panels }) => {
+      if (!tabs.getSpace()) return
+      palette.requestClose()
+      panels.open('settings', null, 'profiles')
     }
   }
 }

@@ -1,7 +1,7 @@
 // Extensions du Chrome Web Store (src/shared/extensions.ts), installées par
-// profil : chaque session de pages hors navigation privée (profil commun et
-// profils des espaces, src/main/web-session.ts) a ses propres extensions,
-// rangées dans son dossier (src/main/extension-files.ts).
+// profil : la session de pages de chaque profil (src/main/web-session.ts)
+// a ses propres extensions, rangées dans son dossier
+// (src/main/extension-files.ts), partagées par tous ses espaces.
 //
 // Electron sait charger une extension dans une session, mais ne fournit
 // qu'une partie des API de Chrome. Deux bibliothèques complètent :
@@ -19,7 +19,7 @@
 // Choix enregistrés dans extensions.json (dossier de données de Plume) :
 //   { "version": 1,
 //     "profiles": { "": { "disabled": ["…"], "pinned": ["…"] }, "travail": { … } } }
-// La clé d'un profil est celle de sa session ('' : le profil commun).
+// La clé d'un profil est celle de sa session ('' : la session par défaut).
 //
 // Sécurité :
 // - aucune extension en navigation privée : une fenêtre privée a sa propre
@@ -44,6 +44,7 @@ import {
   uninstallExtension,
   updateExtensions
 } from 'electron-chrome-web-store'
+import { rm } from 'node:fs/promises'
 import { isWebUrl } from '../shared/address'
 import {
   compareExtensionNames,
@@ -59,7 +60,7 @@ import {
 } from '../shared/extensions'
 import { IPC_CHANNELS } from '../shared/ipc'
 import { EXTENSION_POPUP_GAP, type Bounds } from '../shared/layout'
-import { profileKey } from '../shared/spaces'
+import { sessionKey } from '../shared/spaces'
 import { setAdblockReplacement } from './adblock'
 import {
   discardStagedExtension,
@@ -232,11 +233,11 @@ function isLoaded(profile: Profile, id: ExtensionId): boolean {
   return profile.webSession.extensions.getExtension(id) !== null
 }
 
-// Profil de l'espace affiché dans une fenêtre ; null dans une fenêtre privée.
+// Profil affiché dans une fenêtre ; null dans une fenêtre privée.
 function windowProfile(window: Electron.BrowserWindow): Profile | null {
   if (isPrivateWindow(window)) return null
-  const profile = getTabManager(window)?.getSpace()?.profile ?? null
-  return profiles.get(profile === null ? '' : profileKey(profile)) ?? null
+  const profile = getTabManager(window)?.getProfile()
+  return profile ? (profiles.get(sessionKey(profile.session)) ?? null) : null
 }
 
 // Fenêtre normale dont l'onglet affiche cette page.
@@ -566,7 +567,7 @@ export function extensionsState(window: Electron.BrowserWindow): ExtensionsState
   const blocker = extensions.find(({ enabled, blocksContent }) => enabled && blocksContent)
   return {
     available: true,
-    profile: tabs.getSpace()?.profile ?? null,
+    profile: tabs.getProfile()?.name ?? null,
     extensions: extensions.sort(compareExtensionNames),
     adblockReplacedBy: blocker?.name ?? null
   }
@@ -719,10 +720,26 @@ export async function removeExtension(
   await refresh(profile)
 }
 
+// Profil supprimé : ses extensions quittent sa session, leur dossier est
+// effacé et ses choix (désactivées, épinglées) oubliés.
+export async function removeProfileExtensions(key: string): Promise<void> {
+  const profile = profiles.get(key)
+  if (profile) {
+    for (const extension of profile.webSession.extensions.getAllExtensions()) {
+      profile.webSession.extensions.removeExtension(extension.id)
+    }
+  }
+  if (choices.delete(key)) saveFile()
+  await rm(profileExtensionsPath(key), { recursive: true, force: true }).catch((error: unknown) => {
+    console.error('Plume : dossier des extensions du profil non effacé', error)
+  })
+  if (profile) await refresh(profile)
+}
+
 // Nom du profil d'une fenêtre, tel qu'on l'écrit dans un message.
 function profileLabel(window: Electron.BrowserWindow): string {
-  const profile = getTabManager(window)?.getSpace()?.profile ?? null
-  return profile === null ? 'le profil commun' : `le profil « ${profile} »`
+  const profile = getTabManager(window)?.getProfile()
+  return profile ? `le profil « ${profile.name} »` : 'ce profil'
 }
 
 // Écran de confirmation d'une installation : ce que l'extension pourra

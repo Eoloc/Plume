@@ -8,10 +8,11 @@
 // dossiers de favoris ; pour « Onglets archivés », les seuls onglets
 // archivés ; pour renommer un favori (ou un dossier) ou changer son adresse,
 // le nouveau nom ou la nouvelle adresse ; pour
-// « Diviser la vue avec… », les onglets à afficher à côté ; pour « Aller au
-// profil… », les profils (les espaces du code) ; pour « Nouveau profil » ou
-// pour le renommer, son nom ; pour « Connexions du profil… », les sessions
-// (les « profils » du code) ; pour « Importer depuis un autre
+// « Diviser la vue avec… », les onglets à afficher à côté ; pour « Aller à
+// l'espace… », les espaces du profil affiché ; pour « Aller au profil… », les
+// profils ; pour un nouvel espace ou profil, ou pour le renommer, son nom ;
+// pour « Déplacer l'espace vers le profil… », les autres profils ; pour
+// « Importer depuis un autre
 // navigateur », les profils trouvés et ce qu'on peut en importer ; pour
 // « Ranger les favoris importés », ceux dont des favoris sont dans la grille ; pour
 // « Mots de passe de ce site », ses comptes à remplir ou à copier. Taper le
@@ -72,11 +73,12 @@ import type {
 import { DEFAULT_SETTINGS, SEARCH_ENGINES, type Settings } from '../shared/settings'
 import { SPACE_COLORS } from '../shared/space-colors'
 import {
-  isSameProfile,
   MAX_PROFILE_NAME_LENGTH,
   MAX_SPACE_NAME_LENGTH,
-  profileKey,
   SPACE_SHORTCUT_COUNT,
+  spacesOfProfile,
+  type ProfileId,
+  type ProfileState,
   type SpaceId,
   type SpaceState
 } from '../shared/spaces'
@@ -102,12 +104,16 @@ export type PaletteAction =
   | { type: 'bookmarkFolder'; id: Bookmark['id'] }
   // Profil d'un autre navigateur dont les favoris de la grille rejoignent leurs dossiers.
   | { type: 'tidy'; sourceId: string }
-  // Profil (espace) à afficher, nom d'un nouveau profil, nouveau nom ou
-  // nouvelles connexions du profil affiché (null : les connexions communes).
+  // Espace à afficher, nom d'un nouvel espace, nouveau nom de l'espace
+  // affiché, profil vers lequel le déplacer.
   | { type: 'space'; id: SpaceId }
   | { type: 'spaceNew'; name: string }
   | { type: 'spaceName'; name: string }
-  | { type: 'spaceProfile'; profile: string | null }
+  | { type: 'spaceMove'; profileId: ProfileId }
+  // Profil à afficher, nom d'un nouveau profil, nouveau nom du profil affiché.
+  | { type: 'profile'; id: ProfileId }
+  | { type: 'profileNew'; name: string }
+  | { type: 'profileName'; name: string }
   // Profil d'un autre navigateur à importer, et ce qu'on en importe.
   | { type: 'import'; run: CommandArgs['import.run'] }
   // Compte enregistré : remplir la page avec lui, ou copier son mot de passe.
@@ -341,7 +347,6 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'space.new': '',
   'space.create': '',
   'space.list': ICON_SPACE_SWITCH,
-  'space.menu': ICON_SPACE_SWITCH,
   'space.activate': ICON_SPACE_SWITCH,
   'space.next': '',
   'space.previous': '',
@@ -356,17 +361,34 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'space.go9': ICON_SPACE_SWITCH,
   'space.rename': ICON_RENAME,
   'space.setName': ICON_RENAME,
-  'space.profile': ICON_PROFILE,
-  'space.setProfile': ICON_PROFILE,
+  'space.moveToProfile': ICON_PROFILE,
+  'space.move': ICON_PROFILE,
   'space.delete': '',
-  'space.settings': '',
   'space.color': '',
   'space.colorGray': '',
   'space.colorBlue': '',
   'space.colorGreen': '',
   'space.colorViolet': '',
   'space.colorRose': '',
-  'space.colorAmber': ''
+  'space.colorAmber': '',
+  'profile.new': ICON_PROFILE,
+  'profile.create': ICON_PROFILE,
+  'profile.list': ICON_PROFILE,
+  'profile.menu': ICON_PROFILE,
+  'profile.activate': ICON_PROFILE,
+  'profile.next': ICON_PROFILE,
+  'profile.previous': ICON_PROFILE,
+  'profile.rename': ICON_RENAME,
+  'profile.setName': ICON_RENAME,
+  'profile.color': '',
+  'profile.colorGray': '',
+  'profile.colorBlue': '',
+  'profile.colorGreen': '',
+  'profile.colorViolet': '',
+  'profile.colorRose': '',
+  'profile.colorAmber': '',
+  'profile.delete': '',
+  'profile.settings': ''
 }
 const ICON_GLOBE = ''
 const ICON_SEARCH = ''
@@ -404,10 +426,6 @@ const CLOSED_TAB_KEYWORDS = 'fermé récent'
 // De même pour les onglets archivés : « archivé » les propose tous.
 const ARCHIVED_TAB_KEYWORDS = 'archivé rangé'
 
-// Connexions des profils (espaces) qui n'en ont pas choisi : la session par
-// défaut de Plume.
-const COMMON_PROFILE_NAME = 'Connexions communes'
-
 // Nombre maximal de résultats : la liste reste courte et rapide à afficher.
 const MAX_RESULTS = 50
 
@@ -439,6 +457,16 @@ export interface BookmarkLists {
   folders: readonly FolderEntry[]
 }
 
+// Vrai s'il y a un élément après (step 1) ou avant (step -1) celui-ci dans la liste.
+function hasNeighbor(
+  items: readonly { id: number }[],
+  id: number | null | undefined,
+  step: 1 | -1
+): boolean {
+  const index = items.findIndex((item) => item.id === id)
+  return index !== -1 && index + step >= 0 && index + step < items.length
+}
+
 // Une commande n'est proposée que si elle peut agir maintenant : pas de « Page
 // précédente » sans historique, ni de « Fermer l'onglet » sans onglet, ni de
 // « Renommer le favori » si la page n'est pas un favori, ni de « Mettre en
@@ -455,21 +483,32 @@ function isAvailable(
   if (DOWNLOAD_ACTIONS[id]) return downloadTarget(id, downloads) !== null
   const activeSplit = active === undefined ? undefined : splitOf(state, active.id)
   const isSplit = activeSplit !== undefined
-  // Une fenêtre privée n'a pas d'espaces, ni donc de couleur ou de profil à changer.
-  if (id.startsWith('space.') && current.frame?.isPrivate !== false) return false
+  // Une fenêtre privée n'a ni profils ni espaces, ni donc de couleur à changer.
+  const { frame } = current
+  if ((id.startsWith('space.') || id.startsWith('profile.')) && frame?.isPrivate !== false) {
+    return false
+  }
+  const profileSpaces = frame ? shownProfileSpaces(frame) : []
+  const profiles = frame?.profiles ?? []
   switch (id) {
-    // Changer de profil ou en supprimer un : il en faut au moins deux.
+    // Changer d'espace ou en supprimer un : il en faut au moins deux dans le profil.
     case 'space.list':
     case 'space.delete':
-      return (current.frame?.spaces.length ?? 0) > 1
-    // Profil suivant ou précédent : il y en a un de ce côté.
+      return profileSpaces.length > 1
+    // Déplacer l'espace : un autre profil, et un autre espace qui reste dans le sien.
+    case 'space.moveToProfile':
+      return profileSpaces.length > 1 && profiles.length > 1
+    // Espace suivant ou précédent du profil : il y en a un de ce côté.
     case 'space.next':
-    case 'space.previous': {
-      const spaces = current.frame?.spaces ?? []
-      const index = spaces.findIndex(({ id: spaceId }) => spaceId === current.frame?.activeSpaceId)
-      const neighbor = index + (id === 'space.next' ? 1 : -1)
-      return index !== -1 && neighbor >= 0 && neighbor < spaces.length
-    }
+    case 'space.previous':
+      return hasNeighbor(profileSpaces, frame?.activeSpaceId, id === 'space.next' ? 1 : -1)
+    // Changer de profil ou en supprimer un : il en faut au moins deux.
+    case 'profile.list':
+    case 'profile.delete':
+      return profiles.length > 1
+    case 'profile.next':
+    case 'profile.previous':
+      return hasNeighbor(profiles, frame?.activeProfileId, id === 'profile.next' ? 1 : -1)
     // Nettoyer : un onglet non épinglé et non affiché à archiver, hors
     // navigation privée (rien n'y est archivé).
     case 'archive.cleanTabs':
@@ -606,22 +645,23 @@ function buildSplitResults(text: string, state: TabsState): PaletteResult[] {
     .map(({ result }) => result)
 }
 
-// Connexions d'un profil, quand il ne les a pas à lui seul sous son nom :
-// « Connexions communes », ou celles d'un autre nom (« Connexions de Pro »).
-export function connectionsLabel({ name, profile }: SpaceState): string {
-  if (profile === null) return COMMON_PROFILE_NAME
-  return profileKey(profile) === profileKey(name) ? '' : connectionsTitle(profile)
+// Espaces du profil affiché, dans l'ordre de la barre.
+export function shownProfileSpaces(frame: FrameState): SpaceState[] {
+  return spacesOfProfile(frame.spaces, frame.activeProfileId)
 }
 
 function spaceResult(
   space: SpaceState,
-  position: number,
   frame: FrameState,
   matches: readonly number[] = []
 ): PaletteResult {
   const isCurrent = space.id === frame.activeSpaceId
-  // Ctrl+1 à Ctrl+9 (⌘1 à ⌘9 sous macOS) pour les neuf premiers.
-  const command = position < SPACE_SHORTCUT_COUNT ? spaceCommand(position) : null
+  // Ctrl+1 à Ctrl+9 (⌘1 à ⌘9 sous macOS) pour les neuf premiers espaces du
+  // profil affiché ; un espace d'un autre profil rappelle le nom de celui-ci.
+  const isShownProfile = space.profileId === frame.activeProfileId
+  const position = isShownProfile ? shownProfileSpaces(frame).indexOf(space) : -1
+  const command = position >= 0 && position < SPACE_SHORTCUT_COUNT ? spaceCommand(position) : null
+  const profile = frame.profiles.find(({ id }) => id === space.profileId)
   return {
     action: { type: 'space', id: space.id },
     // La pastille de sa couleur, comme dans la liste des couleurs.
@@ -630,66 +670,164 @@ function spaceResult(
     favicon: null,
     title: space.name,
     matches,
-    detail: connectionsLabel(space),
+    detail: isShownProfile || !profile ? '' : `Profil ${profile.name}`,
     shortcut: command ? commandShortcutKeys(command) : [],
+    badge: isCurrent ? 'Actuel' : 'Espace',
+    isCurrent
+  }
+}
+
+// Espaces où le texte se retrouve dans le nom, avec leur score.
+function matchSpaces(
+  folded: string,
+  frame: FrameState,
+  spaces: readonly SpaceState[]
+): { result: PaletteResult; score: number }[] {
+  return spaces.flatMap((space) => {
+    const match = fuzzyMatch(folded, `${space.name} espace`)
+    if (!match) return []
+    return [
+      {
+        score: match.score,
+        result: spaceResult(space, frame, titleMatches(match.positions, space.name))
+      }
+    ]
+  })
+}
+
+// Liste suivie d'une commande (« Nouvel espace », « Nouveau profil ») : sans
+// texte, tous ses résultats puis la commande ; sinon, ceux qui contiennent le
+// texte et la commande si elle y répond, classés par pertinence.
+function withCommand(
+  text: string,
+  all: () => PaletteResult[],
+  scored: (folded: string) => { result: PaletteResult; score: number }[],
+  id: CommandId,
+  current: CurrentState
+): PaletteResult[] {
+  if (text === '') return [...all(), commandResult(id, current)]
+  const folded = fold(text)
+  const results = scored(folded)
+  const { label, keywords } = COMMANDS[id]
+  const match = fuzzyMatch(folded, [label, ...keywords].join(' '))
+  if (match) {
+    results.push({
+      score: match.score,
+      result: commandResult(id, current, titleMatches(match.positions, label))
+    })
+  }
+  return results.sort((a, b) => b.score - a.score).map(({ result }) => result)
+}
+
+// « Aller à l'espace… » : les espaces du profil affiché dans l'ordre de la
+// barre, ou ceux dont le nom contient le texte saisi, puis « Nouvel espace ».
+function buildSpaceResults(text: string, current: CurrentState): PaletteResult[] {
+  const { frame } = current
+  if (!frame) return []
+  const spaces = shownProfileSpaces(frame)
+  return withCommand(
+    text,
+    () => spaces.map((space) => spaceResult(space, frame)),
+    (folded) => matchSpaces(folded, frame, spaces),
+    'space.new',
+    current
+  )
+}
+
+// Un profil, avec sa pastille et ses espaces.
+function profileResult(
+  profile: ProfileState,
+  frame: FrameState,
+  action: PaletteAction,
+  matches: readonly number[] = []
+): PaletteResult {
+  const isCurrent = profile.id === frame.activeProfileId
+  const spaces = spacesOfProfile(frame.spaces, profile.id).map(({ name }) => name)
+  return {
+    action,
+    icon: COMMAND_ICONS['space.colorGray'],
+    iconColor: SPACE_COLORS[profile.color].swatch,
+    favicon: null,
+    title: profile.name,
+    matches,
+    detail: spaces.join(', '),
+    shortcut: [],
     badge: isCurrent ? 'Actuel' : 'Profil',
     isCurrent
   }
 }
 
 // Profils où le texte se retrouve dans le nom, avec leur score.
-function matchSpaces(
+function matchProfiles(
   folded: string,
-  frame: FrameState
+  frame: FrameState,
+  profiles: readonly ProfileState[],
+  actionOf: (profile: ProfileState) => PaletteAction
 ): { result: PaletteResult; score: number }[] {
-  return frame.spaces.flatMap((space, position) => {
-    const match = fuzzyMatch(folded, `${space.name} profil`)
+  return profiles.flatMap((profile) => {
+    const match = fuzzyMatch(folded, `${profile.name} profil`)
     if (!match) return []
+    const matches = titleMatches(match.positions, profile.name)
     return [
-      {
-        score: match.score,
-        result: spaceResult(space, position, frame, titleMatches(match.positions, space.name))
-      }
+      { score: match.score, result: profileResult(profile, frame, actionOf(profile), matches) }
     ]
   })
 }
 
+const showProfileAction = ({ id }: ProfileState): PaletteAction => ({ type: 'profile', id })
+
 // « Aller au profil… » : les profils dans l'ordre de la barre, ou ceux dont
 // le nom contient le texte saisi, puis « Nouveau profil ».
-function buildSpaceResults(text: string, current: CurrentState): PaletteResult[] {
+function buildProfileResults(text: string, current: CurrentState): PaletteResult[] {
   const { frame } = current
   if (!frame) return []
-  const newSpace = commandResult('space.new', current)
-  if (text === '') {
-    return [...frame.spaces.map((space, position) => spaceResult(space, position, frame)), newSpace]
-  }
-  const folded = fold(text)
-  const scored = matchSpaces(folded, frame)
-  const { label, keywords } = COMMANDS['space.new']
-  const match = fuzzyMatch(folded, [label, ...keywords].join(' '))
-  if (match) {
-    scored.push({
-      score: match.score,
-      result: commandResult('space.new', current, titleMatches(match.positions, label))
-    })
-  }
-  return scored.sort((a, b) => b.score - a.score).map(({ result }) => result)
+  return withCommand(
+    text,
+    () =>
+      frame.profiles.map((profile) => profileResult(profile, frame, showProfileAction(profile))),
+    (folded) => matchProfiles(folded, frame, frame.profiles, showProfileAction),
+    'profile.new',
+    current
+  )
 }
 
-// « Nouveau profil » ou « Renommer le profil » : un seul résultat, le nom saisi.
-function buildSpaceNameResults(text: string, isNew: boolean): PaletteResult[] {
-  if (text === '' || text.length > MAX_SPACE_NAME_LENGTH) return []
+// « Déplacer l'espace vers le profil… » : les autres profils.
+function buildSpaceMoveResults(text: string, frame: FrameState | null): PaletteResult[] {
+  if (!frame) return []
+  const others = frame.profiles.filter(({ id }) => id !== frame.activeProfileId)
+  const actionOf = ({ id }: ProfileState): PaletteAction => ({ type: 'spaceMove', profileId: id })
+  if (text === '') return others.map((profile) => profileResult(profile, frame, actionOf(profile)))
+  return matchProfiles(fold(text), frame, others, actionOf)
+    .sort((a, b) => b.score - a.score)
+    .map(({ result }) => result)
+}
+
+// Ce que fait le nom saisi, selon la palette : ce qu'il nomme et sa précision.
+const NAME_RESULTS = {
+  spaceNew: { icon: COMMAND_ICONS['space.new'], detail: 'Créer l’espace dans le profil affiché' },
+  spaceName: { icon: ICON_RENAME, detail: 'Nommer l’espace' },
+  profileNew: {
+    icon: COMMAND_ICONS['profile.new'],
+    detail: 'Créer le profil, avec ses propres connexions et un premier espace'
+  },
+  profileName: { icon: ICON_RENAME, detail: 'Nommer le profil' }
+} as const
+
+// « Nouvel espace », « Renommer l'espace », « Nouveau profil » ou « Renommer
+// le profil » : un seul résultat, le nom saisi.
+function buildNameResults(text: string, mode: keyof typeof NAME_RESULTS): PaletteResult[] {
+  const maxLength = mode.startsWith('space') ? MAX_SPACE_NAME_LENGTH : MAX_PROFILE_NAME_LENGTH
+  if (text === '' || text.length > maxLength) return []
+  const { icon, detail } = NAME_RESULTS[mode]
   return [
     {
-      action: isNew ? { type: 'spaceNew', name: text } : { type: 'spaceName', name: text },
-      icon: isNew ? COMMAND_ICONS['space.new'] : ICON_RENAME,
+      action: { type: mode, name: text },
+      icon,
       iconColor: null,
       favicon: null,
       title: text,
       matches: [],
-      detail: isNew
-        ? 'Créer le profil, avec ses onglets et ses connexions séparées'
-        : 'Nommer le profil',
+      detail,
       shortcut: [],
       badge: '',
       isCurrent: false
@@ -718,92 +856,6 @@ function buildExtensionInstallResults(text: string, current: CurrentState): Pale
     },
     store
   ]
-}
-
-// Nom affiché d'une session : « Connexions communes », « Connexions de Travail ».
-function connectionsTitle(profile: string | null): string {
-  return profile === null ? COMMON_PROFILE_NAME : `Connexions de ${profile}`
-}
-
-function profileResult(
-  profile: string | null,
-  detail: string,
-  frame: FrameState,
-  matches: readonly number[] = []
-): PaletteResult {
-  const active = frame.spaces.find(({ id }) => id === frame.activeSpaceId)
-  const isCurrent = active !== undefined && isSameProfile(active.profile, profile)
-  return {
-    action: { type: 'spaceProfile', profile },
-    icon: ICON_PROFILE,
-    iconColor: null,
-    favicon: null,
-    title: connectionsTitle(profile),
-    matches,
-    detail,
-    shortcut: [],
-    badge: isCurrent ? 'Actuel' : '',
-    isCurrent
-  }
-}
-
-// « Connexions du profil… » : les connexions communes, puis celles des
-// autres profils (les sessions), avec les profils qui s'en servent ; le texte
-// saisi les filtre, ou propose de nouvelles connexions de ce nom.
-function buildProfileResults(text: string, frame: FrameState | null): PaletteResult[] {
-  if (!frame) return []
-  // Une session par clé (« Travail » et « travail » sont la même), avec ses profils.
-  const profiles = new Map<string, { name: string; spaces: string[] }>()
-  for (const { name, profile } of frame.spaces) {
-    if (profile === null) continue
-    const key = profileKey(profile)
-    const entry = profiles.get(key) ?? { name: profile, spaces: [] }
-    entry.spaces.push(name)
-    profiles.set(key, entry)
-  }
-  const commonSpaces = frame.spaces
-    .filter(({ profile }) => profile === null)
-    .map(({ name }) => name)
-  const options = [
-    {
-      profile: null,
-      detail:
-        commonSpaces.length > 0
-          ? `Profils : ${commonSpaces.join(', ')}`
-          : 'Les cookies et connexions habituels de Plume'
-    },
-    ...Array.from(profiles.values(), ({ name, spaces }) => ({
-      profile: name,
-      detail: `Profils : ${spaces.join(', ')}`
-    }))
-  ]
-  if (text === '')
-    return options.map(({ profile, detail }) => profileResult(profile, detail, frame))
-
-  const folded = fold(text)
-  const results = options
-    .flatMap(({ profile, detail }) => {
-      const title = connectionsTitle(profile)
-      const match = fuzzyMatch(folded, title)
-      if (!match) return []
-      return [
-        {
-          score: match.score,
-          result: profileResult(profile, detail, frame, titleMatches(match.positions, title))
-        }
-      ]
-    })
-    .sort((a, b) => b.score - a.score)
-    .map(({ result }) => result)
-  // Un nom qui n'est pas encore une session en crée une.
-  const key = profileKey(text)
-  if (key !== '' && text.length <= MAX_PROFILE_NAME_LENGTH && !profiles.has(key)) {
-    results.push({
-      ...profileResult(text, 'Cookies et connexions séparés des autres profils', frame),
-      title: `Nouvelles connexions « ${text} »`
-    })
-  }
-  return results
 }
 
 // Ce qu'on importe d'un profil : la fin du titre et l'icône.
@@ -984,6 +1036,7 @@ export function isMenu(mode: PaletteMode): mode is PaletteMenu {
   return (
     mode === 'tabPosition' ||
     mode === 'spaceColor' ||
+    mode === 'profileColor' ||
     mode === 'theme' ||
     mode === 'windowControlsStyle' ||
     mode === 'searchEngine' ||
@@ -1022,6 +1075,8 @@ function isCurrentChoice(choice: CommandChoice | undefined, current: CurrentStat
       return choice.value === frame?.bar.position
     case 'spaceColor':
       return choice.value === frame?.spaceColor
+    case 'profileColor':
+      return choice.value === frame?.profiles.find(({ id }) => id === frame.activeProfileId)?.color
     case 'theme':
       return choice.value === settings?.theme
     case 'windowControlsStyle':
@@ -1049,8 +1104,11 @@ function commandResult(
   return {
     action: { type: 'command', id },
     icon: COMMAND_ICONS[id],
-    // Une couleur de l'espace s'affiche avec sa pastille.
-    iconColor: choice?.menu === 'spaceColor' ? SPACE_COLORS[choice.value].swatch : null,
+    // Une couleur de l'espace ou du profil s'affiche avec sa pastille.
+    iconColor:
+      choice?.menu === 'spaceColor' || choice?.menu === 'profileColor'
+        ? SPACE_COLORS[choice.value].swatch
+        : null,
     favicon: null,
     title: label,
     matches,
@@ -1336,9 +1394,16 @@ export function buildResults(
   if (mode === 'archivedTabs') return buildArchivedResults(text, archived)
   if (mode === 'splitWith') return buildSplitResults(text, state)
   if (mode === 'spaces') return buildSpaceResults(text, current)
-  if (mode === 'spaceNew') return buildSpaceNameResults(text, true)
-  if (mode === 'spaceName') return buildSpaceNameResults(text, false)
-  if (mode === 'spaceProfile') return buildProfileResults(text, current.frame)
+  if (mode === 'spaceMove') return buildSpaceMoveResults(text, current.frame)
+  if (mode === 'profiles') return buildProfileResults(text, current)
+  if (
+    mode === 'spaceNew' ||
+    mode === 'spaceName' ||
+    mode === 'profileNew' ||
+    mode === 'profileName'
+  ) {
+    return buildNameResults(text, mode)
+  }
   if (mode === 'importSources') return buildImportResults(text, importSources)
   if (mode === 'sitePasswords') return buildSitePasswordResults(text, state, current)
   if (mode === 'extensionInstall') return buildExtensionInstallResults(text, current)
@@ -1448,9 +1513,15 @@ export function buildResults(
   // Les comptes enregistrés dont on tape le site : copier leur mot de passe.
   scored.push(...matchPasswords(folded, current.passwords))
 
-  // Les autres profils, par leur nom : « travail » mène au profil Travail.
-  if (current.frame) {
-    for (const { result, score } of matchSpaces(folded, current.frame)) {
+  // Les autres espaces et profils, par leur nom : « lecture » mène à
+  // l'espace Lecture, « travail » au profil Travail.
+  const { frame } = current
+  if (frame) {
+    const found = [
+      ...matchSpaces(folded, frame, frame.spaces),
+      ...matchProfiles(folded, frame, frame.profiles, showProfileAction)
+    ]
+    for (const { result, score } of found) {
       if (!result.isCurrent) scored.push({ score, result })
     }
   }
