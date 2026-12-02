@@ -1,6 +1,6 @@
-// Espaces (src/shared/spaces.ts), comme dans Arc : leur liste, avec le nom, la
-// couleur et le profil de chacun, est enregistrée dans spaces.json, commune à
-// toutes les fenêtres. Chaque fenêtre normale affiche un espace à la fois et
+// Espaces (src/shared/spaces.ts), comme dans Arc, appelés « profils » dans
+// l'interface (façon Dia) : leur liste, avec le nom, la couleur et le profil
+// de chacun, est enregistrée dans spaces.json, commune à toutes les fenêtres. Chaque fenêtre normale affiche un espace à la fois et
 // garde les onglets de chacun (src/main/tabs.ts) ; les onglets sont
 // enregistrés avec la session (src/main/session-store.ts). Les fenêtres
 // privées n'ont pas d'espaces.
@@ -110,12 +110,13 @@ function commit(): void {
   for (const listener of listeners) listener()
 }
 
-// Nouvel espace, en dernier : « Espace 2 », « Espace 3 »… et une couleur que
-// les autres espaces n'ont pas encore, tant qu'il en reste.
-export function createSpace(): SpaceState {
-  const names = new Set(spaces.map(({ name }) => name))
-  let number = spaces.length + 1
-  while (names.has(`Espace ${String(number)}`)) number++
+// Nouvel espace, en dernier : un nouveau profil, pour l'utilisateur, avec ce
+// nom et ses propres connexions (une session à lui, du même nom). Si une
+// session porte déjà ce nom, la sienne est numérotée (« Travail 2 ») : deux
+// profils créés ainsi ne partagent jamais leurs cookies. Il prend une couleur
+// que les autres n'ont pas encore, tant qu'il en reste. Le nom doit déjà être
+// vérifié (isSpaceName).
+export function createSpace(name: string): SpaceState {
   const used = new Set(spaces.map(({ color }) => color))
   const colors = Object.keys(SPACE_COLORS) as SpaceColorId[]
   const color =
@@ -123,13 +124,28 @@ export function createSpace(): SpaceState {
     DEFAULT_SPACE_COLOR
   const space: SpaceState = {
     id: nextSpaceId++,
-    name: `Espace ${String(number)}`,
+    name: name.trim(),
     color,
-    profile: null
+    profile: newProfileName(name.trim())
   }
   spaces = [...spaces, space]
   commit()
   return space
+}
+
+// Nom de session libre, tiré du nom du profil. Un nom sans lettre ni chiffre
+// (« ★ ») ne donne pas de clé : la session s'appelle alors « Profil ».
+function newProfileName(name: string): string {
+  const keys = new Set(
+    spaces.flatMap(({ profile }) => (profile === null ? [] : [profileKey(profile)]))
+  )
+  const base = isProfileName(name) ? name : 'Profil'
+  let candidate = base
+  for (let number = 2; keys.has(profileKey(candidate)); number++) {
+    const suffix = ` ${String(number)}`
+    candidate = base.slice(0, MAX_PROFILE_NAME_LENGTH - suffix.length).trimEnd() + suffix
+  }
+  return candidate
 }
 
 // Change le nom, la couleur ou le profil d'un espace. Les valeurs doivent
