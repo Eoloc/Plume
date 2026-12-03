@@ -8,11 +8,13 @@
 // Au changement d'espace, les onglets du nouvel espace arrivent en glissant
 // depuis le côté où il se trouve dans la barre. Les deux onglets d'une vue
 // partagée n'occupent qu'une place, côte à côte dans un même cadre, comme dans Arc.
+// Un onglet glissé sur la page affichée forme une vue partagée avec elle.
 
 import type { FrameState, TabId, TabState, TabsState } from '../shared/ipc'
 import type { SpaceId } from '../shared/spaces'
 import { labelButton } from './commands'
 import { mediaUsage } from './navigation'
+import { createPageDropTarget } from './page-drop-target'
 import {
   canSplitWith,
   isOverMiddle,
@@ -318,6 +320,8 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
   const split = (id: TabId, target: TabId): void => {
     commands.run('split.merge', { id, target })
   }
+  // Glissé sur la page affichée, il forme une vue partagée avec elle.
+  const pageTarget = createPageDropTarget(bar)
   const pinnedDrag = setupTabDrag(
     pinnedZone,
     {
@@ -328,7 +332,8 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
       split
     },
     [listTarget, favorites],
-    pinnedTarget
+    pinnedTarget,
+    pageTarget
   )
   const listDrag = setupTabDrag(
     list,
@@ -340,7 +345,8 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
       split
     },
     [pinnedTarget, favorites],
-    listTarget
+    listTarget,
+    pageTarget
   )
 
   // Position à l'écran de chaque élément qui peut bouger (onglets, cadres

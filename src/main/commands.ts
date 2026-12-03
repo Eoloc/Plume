@@ -297,8 +297,8 @@ function isTabMove(arg: unknown): arg is CommandArgs['tab.move'] {
 
 function isSplitMerge(arg: unknown): arg is CommandArgs['split.merge'] {
   if (typeof arg !== 'object' || arg === null) return false
-  const { id, target } = arg as Record<string, unknown>
-  return isTabId(id) && isTabId(target)
+  const { id, target, side } = arg as Record<string, unknown>
+  return isTabId(id) && isTabId(target) && (side === undefined || side === 0 || side === 1)
 }
 
 function isBookmarkAdd(arg: unknown): arg is CommandArgs['bookmark.add'] {
@@ -742,8 +742,8 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   },
   'split.merge': {
     isValidArg: isSplitMerge,
-    run: ({ tabs }, { id, target }) => {
-      tabs.mergeSplit(id, target)
+    run: ({ tabs }, { id, target, side }) => {
+      tabs.mergeSplit(id, target, side)
     }
   },
   'split.close': {

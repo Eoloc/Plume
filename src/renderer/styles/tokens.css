@@ -62,6 +62,8 @@
   --color-favorite-folder-border: rgb(255 255 255 / 7%);
   --color-favorite-mini: rgb(255 255 255 / 16%);
   --color-drop-indicator: rgb(255 255 255 / 55%);
+  /* Onglet glissé sur la page : voile de la place qu'il prendra, bordé de --color-drop-indicator. */
+  --color-page-drop: rgb(255 255 255 / 14%);
   /* Copie flottante d'un onglet glissé vers les favoris : opaque, au-dessus des tuiles. */
   --color-ghost-bg: #2c2c33;
   /* Barre masquée qui ressort par-dessus la page. L'ombre doit tenir dans
@@ -209,6 +211,8 @@
   --favorite-height: 40px;
   --favorite-min-width: 48px;
   --drop-indicator-width: 2px;
+  /* Retrait du voile d'un onglet glissé sur la page, depuis les bords de celle-ci. */
+  --page-drop-inset: 6px;
   /* Taille de départ d'un nouveau favori (il grandit jusqu'à 1). */
   --favorite-enter-scale: 0.6;
   /* Dossier de la grille : miniatures des icônes de ses premiers favoris
@@ -382,6 +386,7 @@
     --color-favorite-folder-border: rgb(0 0 0 / 7%);
     --color-favorite-mini: rgb(0 0 0 / 14%);
     --color-drop-indicator: rgb(0 0 0 / 40%);
+    --color-page-drop: rgb(0 0 0 / 8%);
     --color-ghost-bg: #ffffff;
     --shadow-bar-floating: 0 4px 16px rgb(0 0 0 / 16%), 0 0 0 1px rgb(0 0 0 / 6%);
     --color-backdrop: rgb(0 0 0 / 18%);

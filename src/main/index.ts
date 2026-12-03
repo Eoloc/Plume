@@ -24,6 +24,7 @@ import { attachPalette, registerPalette } from './palette'
 import { loadSession, pinnedTabsOnly, watchSession } from './session-store'
 import { getSettings, setupSettings } from './settings'
 import { setupHistory } from './history'
+import { attachPageDrop, registerPageDrop } from './page-drop'
 import { attachPanels, registerPanels } from './panels'
 import { setupPasswords, watchPasswords } from './passwords'
 import { attachPermissionPrompt, registerPermissionPrompt } from './permission-prompt'
@@ -157,6 +158,10 @@ function createWindow(isPrivate = false): BrowserWindow {
   // interfaces, qui concernent la page de l'onglet, mais sous la barre.
   const preview = attachPreview(window, tabs)
   watchShortcuts(window, preview.webContents)
+  // Le voile qui montre où ira un onglet glissé de la barre sur la page :
+  // au-dessus des pages et de l'aperçu, sous la barre. Il ne prend jamais le
+  // clavier.
+  const pageDrop = attachPageDrop(window, tabs)
   const bar = attachBar(window, tabs)
   watchShortcuts(window, bar.webContents)
   const palette = attachPalette(window)
@@ -204,6 +209,7 @@ function createWindow(isPrivate = false): BrowserWindow {
     watchDevToolsKey(permissionPrompt.webContents)
     watchDevToolsKey(autofill.webContents)
     watchDevToolsKey(preview.webContents)
+    watchDevToolsKey(pageDrop.webContents)
     watchDevToolsKey(palette.webContents)
     for (const webContents of panels.webContents) watchDevToolsKey(webContents)
   }
@@ -264,6 +270,7 @@ void app.whenReady().then(async () => {
   registerPermissionPrompt()
   registerAutofill()
   registerPreview()
+  registerPageDrop()
   registerCommands(() => {
     createWindow(true)
   })

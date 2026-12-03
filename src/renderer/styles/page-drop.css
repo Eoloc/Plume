@@ -1,0 +1,126 @@
+/* Voile de dépôt d'un onglet glissé de la barre sur la page : la place que
+   prendra l'onglet, et sa copie qui suit la souris. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Page transparente : seuls l'indicateur et la copie de l'onglet sont dessinés. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-base);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* Emplacements envoyés par le main, en coordonnées du voile : l'indicateur
+   (--indicator-x, --indicator-y, --indicator-width, --indicator-height) et
+   la souris (--pointer-x, --pointer-y). */
+.page-drop {
+  position: fixed;
+  inset: 0;
+}
+
+/* Place que prendra l'onglet : un voile translucide aux coins arrondis, un
+   peu en retrait des bords de la page. Il apparaît et s'efface en fondu ;
+   d'une moitié de la page à l'autre, il glisse (seuls transform et opacity
+   sont animés). */
+.page-drop__indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(var(--indicator-width) - 2 * var(--page-drop-inset));
+  height: calc(var(--indicator-height) - 2 * var(--page-drop-inset));
+  border-radius: var(--content-radius);
+  background: var(--color-page-drop);
+  box-shadow: inset 0 0 0 var(--drop-indicator-width) var(--color-drop-indicator);
+  opacity: 0;
+  transform: translate(
+    calc(var(--indicator-x) + var(--page-drop-inset)),
+    calc(var(--indicator-y) + var(--page-drop-inset))
+  );
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.page-drop.is-sliding .page-drop__indicator {
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    transform var(--duration-normal) var(--ease-out);
+}
+
+/* Copie de l'onglet glissé, centrée sous la souris, qu'elle suit sans délai. */
+.page-drop__ghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: var(--tab-max-width);
+  height: var(--tab-height);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--color-ghost-bg);
+  box-shadow: var(--shadow-tab-dragging);
+  font-size: var(--font-size-tab);
+  opacity: 0;
+  transform: translate(
+    calc(var(--pointer-x) - var(--tab-max-width) / 2),
+    calc(var(--pointer-y) - var(--tab-height) / 2)
+  );
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.page-drop.is-shown :is(.page-drop__indicator, .page-drop__ghost) {
+  opacity: 1;
+}
+
+.page-drop__icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--tab-icon-size);
+  height: var(--tab-icon-size);
+}
+
+.page-drop__favicon {
+  display: none;
+  width: var(--tab-icon-size);
+  height: var(--tab-icon-size);
+  object-fit: contain;
+}
+
+.page-drop__ghost.has-favicon .page-drop__favicon {
+  display: block;
+}
+
+/* Icône par défaut (globe) quand le site n'a pas fourni la sienne, comme dans la barre. */
+.page-drop__icon::before {
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+  content: '\E774';
+}
+
+.page-drop__ghost.has-favicon .page-drop__icon::before {
+  content: none;
+}
+
+.page-drop__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Même politique de sécurité que la barre : seuls les scripts et styles de
+         l'application ; images web permises pour l'icône du site de l'onglet glissé. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; img-src 'self' data: https: http:"
+    />
+    <title>Dépôt d'un onglet</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/page-drop.css" />
+  </head>
+  <body>
+    <!-- Page transparente posée sur la zone des pages pendant qu'on glisse un onglet
+         de la barre au-dessus d'elles : la place que prendra l'onglet si on le lâche,
+         et sa copie qui suit la souris. Le main la masque le reste du temps. -->
+    <div class="page-drop" id="page-drop" aria-hidden="true">
+      <div class="page-drop__indicator"></div>
+      <div class="page-drop__ghost">
+        <span class="page-drop__icon">
+          <img class="page-drop__favicon" alt="" draggable="false" />
+        </span>
+        <span class="page-drop__title"></span>
+      </div>
+    </div>
+    <script type="module" src="./page-drop.ts"></script>
+  </body>
+</html>
