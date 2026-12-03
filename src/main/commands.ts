@@ -625,16 +625,17 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     run: ({ window, tabs }, id) => {
       if (!tabs.getTabState(id)) return
       const entry = (
-        commandId: 'split.close' | 'tab.togglePin' | 'tab.close'
+        commandId: 'split.swap' | 'split.close' | 'tab.togglePin' | 'tab.close'
       ): Electron.MenuItemConstructorOptions => ({
         label: COMMANDS[commandId].label,
         click: () => {
           if (!window.isDestroyed()) runCommand(window, commandId, id)
         }
       })
-      // « Quitter la vue partagée » seulement sur un onglet d'une vue partagée.
+      // « Inverser les pages » et « Quitter la vue partagée » seulement sur un
+      // onglet d'une vue partagée.
       const split: Electron.MenuItemConstructorOptions[] = tabs.isInSplit(id)
-        ? [entry('split.close'), { type: 'separator' }]
+        ? [entry('split.swap'), entry('split.close'), { type: 'separator' }]
         : []
       Menu.buildFromTemplate([
         ...split,
@@ -750,6 +751,12 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: optional(isTabId),
     run: ({ tabs }, id) => {
       tabs.closeSplit(id)
+    }
+  },
+  'split.swap': {
+    isValidArg: optional(isTabId),
+    run: ({ tabs }, id) => {
+      tabs.swapSplit(id)
     }
   },
   'split.focusLeft': {

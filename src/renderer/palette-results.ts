@@ -195,6 +195,8 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'split.open': '',
   'split.merge': '',
   'split.close': '',
+  // Deux flèches opposées : les pages changent de côté.
+  'split.swap': '',
   'split.focusLeft': '',
   'split.focusRight': '',
   'split.resize': '',
@@ -540,6 +542,7 @@ function isAvailable(
         !isSplit && active !== undefined && active.url !== '' && splitCandidates(state).length > 0
       )
     case 'split.close':
+    case 'split.swap':
     case 'split.focusLeft':
     case 'split.focusRight':
       return isSplit
