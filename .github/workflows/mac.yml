@@ -10,12 +10,19 @@
 # - quand l'empaquetage change (configuration, dépendances, icônes, ce fichier),
 #   sauf dans les pull requests de Dependabot : leur mise à jour est vérifiée
 #   une fois fusionnée dans main ;
-# - pour une nouvelle version (appelé par release.yml).
+# - pour une nouvelle version (appelé par release.yml, avec la version : le
+#   tag v<version> est construit, et ce numéro inscrit dans package.json).
 name: macOS
 
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      version:
+        description: 'Version publiée, sans « v » (ex. 0.1.1) : construit le tag v<version> à ce numéro'
+        type: string
+        required: false
+        default: ''
   pull_request:
     paths:
       - electron-builder.yml
@@ -32,9 +39,11 @@ on:
       - build/**
       - .github/workflows/mac.yml
 
-# Un nouveau push sur la même branche annule la construction précédente.
+# Un nouveau push sur la même branche annule la construction précédente. Une
+# version publiée a son propre groupe : appelée depuis main par « Version
+# automatique », elle n'annule pas la construction d'un push sur main.
 concurrency:
-  group: mac-${{ github.ref }}
+  group: mac-${{ inputs.version || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -46,7 +55,10 @@ jobs:
     if: github.event_name != 'pull_request' || github.actor != 'dependabot[bot]'
     runs-on: macos-latest
     steps:
+      # Version publiée : son tag ; sinon, le commit qui a lancé le workflow.
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.version && format('v{0}', inputs.version) || '' }}
 
       - uses: actions/setup-node@v7
         with:
@@ -55,6 +67,13 @@ jobs:
 
       - name: Installer les dépendances
         run: npm ci
+
+      # Le numéro publié, dans package.json le temps de la construction.
+      - name: Numéro de version
+        if: inputs.version != ''
+        run: npm version "$VERSION" --no-git-tag-version --allow-same-version
+        env:
+          VERSION: ${{ inputs.version }}
 
       # Pas de certificat Apple : Plume est signé « ad hoc » (electron-builder.yml).
       # electron-builder ne signe pas dans une pull request, sauf si on le lui

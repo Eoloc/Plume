@@ -14,7 +14,7 @@
     "build:mac": "electron-vite build && electron-builder --mac --publish never",
     "preview": "electron-vite preview",
     "lint": "eslint .",
-    "test": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"src/**/*.test.ts\"",
+    "test": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"src/**/*.test.ts\" \"scripts/**/*.test.mjs\"",
     "typecheck": "node node_modules/typescript7/bin/tsc --noEmit -p tsconfig.node.json && node node_modules/typescript7/bin/tsc --noEmit -p tsconfig.web.json && node node_modules/typescript7/bin/tsc --noEmit -p tsconfig.web-page.json",
     "format": "prettier --write ."
   },
