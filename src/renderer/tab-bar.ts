@@ -66,6 +66,15 @@ function slotKey(slot: Slot): string {
   return slot.map(({ id }) => String(id)).join('+')
 }
 
+// Clé du cadre d'une vue partagée : la même quel que soit l'ordre de ses
+// onglets. Quand ils échangent leur place, le cadre reste, sans réapparaître.
+function groupKey(slot: Slot): string {
+  return slot
+    .map(({ id }) => id)
+    .sort((a, b) => a - b)
+    .join('+')
+}
+
 // Cadre d'une vue partagée : ses deux onglets côte à côte.
 function createGroup(): HTMLElement {
   const group = document.createElement('div')
@@ -188,7 +197,7 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
   labelButton(newTabButton, 'tab.new')
 
   const items = new Map<TabId, TabItem>()
-  // Cadres des vues partagées, par leurs onglets (slotKey).
+  // Cadres des vues partagées, par leurs onglets (groupKey).
   const groups = new Map<string, HTMLElement>()
   // Disposition affichée : chaque place, du haut vers le bas, et sa zone.
   let layout: string[] = []
@@ -320,6 +329,11 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
   const split = (id: TabId, target: TabId): void => {
     commands.run('split.merge', { id, target })
   }
+  // Glissé de l'autre côté de son cadre, un onglet d'une vue partagée
+  // échange sa place avec l'autre.
+  const swap = (id: TabId): void => {
+    commands.run('split.swap', id)
+  }
   // Glissé sur la page affichée, il forme une vue partagée avec elle.
   const pageTarget = createPageDropTarget(bar)
   const pinnedDrag = setupTabDrag(
@@ -329,7 +343,8 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
       move: (id, index) => {
         commands.run('tab.move', { id, index, pinned: true })
       },
-      split
+      split,
+      swap
     },
     [listTarget, favorites],
     pinnedTarget,
@@ -342,7 +357,8 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
       move: (id, index) => {
         commands.run('tab.move', { id, index, pinned: false })
       },
-      split
+      split,
+      swap
     },
     [pinnedTarget, favorites],
     listTarget,
@@ -458,7 +474,7 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
       })
       let element = roots[0]
       if (slot.length === 2) {
-        const key = slotKey(slot)
+        const key = groupKey(slot)
         const group = groups.get(key) ?? createGroup()
         groups.set(key, group)
         shownGroups.add(key)

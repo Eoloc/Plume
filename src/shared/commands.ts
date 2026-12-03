@@ -83,6 +83,9 @@ export interface CommandArgs {
   // Quitte la vue partagée d'un onglet (par défaut, de l'onglet actif) :
   // l'onglet actif reprend toute la place.
   'split.close': TabId | undefined
+  // Inverse les deux pages de la vue partagée d'un onglet (par défaut, de
+  // l'onglet actif) : celle de gauche passe à droite, chacune garde sa largeur.
+  'split.swap': TabId | undefined
   // Donne le clavier à la page de gauche ou de droite de la vue partagée.
   'split.focusLeft': undefined
   'split.focusRight': undefined
@@ -662,6 +665,12 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'split.close': {
     label: 'Quitter la vue partagée',
     keywords: ['fermer', 'split', 'côte à côte', 'écran partagé', 'panneau', 'tab'],
+    shortcuts: []
+  },
+  // Comme glisser un onglet de la vue partagée de l'autre côté de son cadre.
+  'split.swap': {
+    label: 'Inverser les pages de la vue partagée',
+    keywords: ['échanger', 'permuter', 'gauche', 'droite', 'côté', 'vue partagée', 'split'],
     shortcuts: []
   },
   'split.focusLeft': {
