@@ -15,6 +15,19 @@ updates:
     open-pull-requests-limit: 10
     commit-message:
       prefix: deps
+    # Montées de version majeure à ne pas proposer automatiquement :
+    # - typescript : typescript-eslint n'accepte pas encore TypeScript 7
+    #   (`npm ci` échoue sur le conflit, voir la PR #43). Passer à la 7 dans un
+    #   ticket à part, quand typescript-eslint la prend en charge.
+    # - @types/node : ses types suivent la version majeure de Node utilisée par
+    #   la CI (`node-version: 22` dans ci.yml) ; les deux se montent ensemble.
+    ignore:
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
+      - dependency-name: '@types/node'
+        update-types:
+          - version-update:semver-major
     groups:
       # Versions correctives et mineures d'Electron ; une nouvelle version
       # majeure arrive seule, dans sa propre pull request, et se traite dans
