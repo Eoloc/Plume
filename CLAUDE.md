@@ -17,6 +17,13 @@ On ne développe pas de moteur de rendu : on construit une interface au-dessus d
 - electron-builder pour le packaging
 - ESLint + Prettier
 
+### TypeScript 6 et 7
+Deux versions de TypeScript sont installées côte à côte :
+- **TypeScript 7** (`typescript7`, alias de `typescript@7`, le compilateur natif écrit en Go) fait la vérification des types : `npm run typecheck` l'appelle par son chemin (`node node_modules/typescript7/bin/tsc`).
+- **TypeScript 6** (`typescript`) ne sert qu'à ESLint : typescript-eslint a besoin de l'API de programmation de TypeScript, que la version 7.0 ne fournit plus.
+
+Quand typescript-eslint acceptera TypeScript 7 (attendu avec l'API de TypeScript 7.1), passer `typescript` en 7, supprimer `typescript7`, remettre `tsc` dans `typecheck` et retirer `typescript` de la liste `ignore` de `.github/dependabot.yml`. Le code n'est jamais compilé par `tsc` : Vite (electron-vite) le transforme lui-même.
+
 ## Arborescence cible
 ```
 src/
