@@ -34,7 +34,7 @@ jobs:
     name: Vérifier la version
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Le numéro de version vient de package.json : le tag doit le reprendre.
       - name: Comparer le tag et package.json
@@ -54,7 +54,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
         with:
