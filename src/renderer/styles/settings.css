@@ -505,6 +505,13 @@
   color: var(--color-danger);
 }
 
+/* Commande qui embarque la version corrective d'Electron (hors version
+   installée), à copier. */
+.about__command {
+  font-family: var(--font-family-mono);
+  user-select: text;
+}
+
 /* Extensions : une carte par extension, comme les sites des autorisations. */
 .extension-list {
   display: flex;

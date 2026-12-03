@@ -123,6 +123,9 @@ quatre heures, si une nouvelle version est publiée dans les
 - **Rechercher les mises à jour** (palette, ou bouton dans Paramètres > À propos) vérifie tout de
   suite. La section « À propos » donne l'état de la mise à jour et l'heure de la dernière
   vérification. En développement (`npm run dev`, `npm run preview`), rien n'est vérifié.
+  Tant qu'aucune release n'est publiée sur GitHub, elle indique « Plume est à jour : aucune
+  nouvelle version publiée. » ; en cas d'échec, elle en donne la raison (pas de connexion,
+  GitHub injoignable, release incomplète), avec le message d'erreur au survol.
 
 ### Publier une nouvelle version
 

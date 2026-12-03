@@ -32,6 +32,7 @@ import {
 } from '../shared/updates'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { getSettings } from './settings'
+import { classifyUpdateError, updateErrorDetail } from './update-errors'
 
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000
 // Première vérification peu après le démarrage : elle ne ralentit pas
@@ -64,11 +65,23 @@ function setStatus(next: UpdateStatus): void {
   }
 }
 
-// Échec d'une vérification ou d'un téléchargement : une version déjà
-// annoncée le reste.
+// Échec d'une vérification ou d'un téléchargement, classé pour l'afficher en
+// une phrase (update-errors.ts). Aucune version publiée n'est pas un échec :
+// la vérification a abouti. Une version déjà annoncée reste affichée.
 function fail(error: unknown): void {
-  console.error('Plume : impossible de vérifier ou de télécharger la mise à jour', error)
-  if (status.type !== 'available') setStatus({ type: 'failed' })
+  const kind = classifyUpdateError(error, net.isOnline())
+  if (kind === 'noRelease') {
+    checkedAt = Date.now()
+  } else {
+    console.error('Plume : impossible de vérifier ou de télécharger la mise à jour', error)
+  }
+  if (status.type !== 'available') {
+    setStatus(
+      kind === 'noRelease'
+        ? { type: 'noRelease' }
+        : { type: 'failed', reason: kind, detail: updateErrorDetail(error) }
+    )
+  }
   isBusy = false
 }
 
@@ -144,7 +157,12 @@ async function checkLatestRelease(): Promise<void> {
       headers: { Accept: 'application/vnd.github+json' },
       signal: AbortSignal.timeout(CHECK_TIMEOUT_MS)
     })
-    if (!response.ok) throw new Error(`${LATEST_RELEASE_URL} : ${String(response.status)}`)
+    // statusCode : lu par classifyUpdateError (404 : aucune release publiée).
+    if (!response.ok) {
+      throw Object.assign(new Error(`${LATEST_RELEASE_URL} : ${String(response.status)}`), {
+        statusCode: response.status
+      })
+    }
     const release: unknown = await response.json()
     const tag =
       typeof release === 'object' && release !== null && 'tag_name' in release
