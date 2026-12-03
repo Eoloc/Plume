@@ -6,7 +6,7 @@ import { defineConfig } from 'electron-vite'
 export default defineConfig({
   main: {
     build: {
-      rollupOptions: {
+      rolldownOptions: {
         input: resolve(__dirname, 'src/main/index.ts')
       }
     }
@@ -19,7 +19,7 @@ export default defineConfig({
   preload: {
     build: {
       isolatedEntries: true,
-      rollupOptions: {
+      rolldownOptions: {
         input: {
           index: resolve(__dirname, 'src/preload/index.ts'),
           web: resolve(__dirname, 'src/preload/web.ts'),
@@ -32,7 +32,7 @@ export default defineConfig({
   renderer: {
     root: resolve(__dirname, 'src/renderer'),
     build: {
-      rollupOptions: {
+      rolldownOptions: {
         // Quinze pages : le cadre de la fenêtre, la barre, la palette de
         // commandes, la recherche dans la page, les demandes d'autorisation,
         // la liste des comptes d'un site, le voile de l'aperçu d'un lien, le
