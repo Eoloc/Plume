@@ -13,6 +13,9 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedIndexedAccess": true,
     "isolatedModules": true,
+    // Les tests (*.test.ts, npm test) tournent directement sous Node, qui
+    // exige l'extension .ts dans leurs imports.
+    "allowImportingTsExtensions": true,
     "esModuleInterop": true,
     "skipLibCheck": true
   },

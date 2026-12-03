@@ -48,8 +48,43 @@ export function updateTrafficLights(
   window.setWindowButtonVisibility(isVisible)
 }
 
+// Fenêtres à agrandir à leur affichage (rouvertes agrandies, src/main/window-state.ts).
+const maximizeOnShow = new WeakSet<Electron.BrowserWindow>()
+
 function getWindowState(window: Electron.BrowserWindow): WindowState {
-  return { isMaximized: window.isMaximized(), isFocused: window.isFocused() }
+  // Une fenêtre qui s'affichera agrandie l'est déjà pour la barre : le bouton
+  // Restaurer est là dès le premier affichage, sans bascule visible.
+  const isMaximized = window.isMaximized() || maximizeOnShow.has(window)
+  return { isMaximized, isFocused: window.isFocused() }
+}
+
+// À appeler avant l'affichage : la fenêtre, créée à ses bornes normales,
+// s'affichera agrandie (showWindow).
+export function setMaximizedOnShow(window: BrowserWindow): void {
+  maximizeOnShow.add(window)
+}
+
+// Affiche la fenêtre, agrandie si elle doit l'être. Elle l'est alors au sens
+// du système, comme avec le bouton Agrandir : le bouton Restaurer la ramène à
+// ses bornes normales, et l'ancrage de Windows (Win+flèches, glisser la
+// fenêtre depuis le haut) la traite comme une fenêtre agrandie. Sous Windows,
+// maximize() affiche directement la fenêtre agrandie, sans passer par sa
+// taille normale ; sous macOS, elle reste cachée jusqu'à show().
+export function showWindow(window: BrowserWindow): void {
+  if (maximizeOnShow.delete(window)) {
+    window.maximize()
+    // Sous Windows, la fenêtre sans cadre annonce son agrandissement
+    // (« resize ») avec une zone intérieure encore un peu trop basse (2 px),
+    // corrigée juste après sans nouvel événement : la barre et les vues,
+    // disposées sur la première taille, sont alors redisposées.
+    const [width, height] = window.getContentSize()
+    setImmediate(() => {
+      if (window.isDestroyed()) return
+      const [finalWidth, finalHeight] = window.getContentSize()
+      if (finalWidth !== width || finalHeight !== height) window.emit('resize')
+    })
+  }
+  if (!window.isVisible()) window.show()
 }
 
 // À appeler une seule fois au démarrage : les canaux sont communs à toutes les fenêtres.

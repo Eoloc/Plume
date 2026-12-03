@@ -146,6 +146,7 @@ dans l'application).
 ```powershell
 npm run lint        # vérifie la qualité du code (ESLint)
 npm run typecheck   # vérifie les types TypeScript
+npm test            # tests unitaires (*.test.ts, lanceur de tests de Node)
 npm run format      # formate le code (Prettier)
 npm run compile     # compile seulement l'application dans out/ (sans installeur)
 npm run build:mac   # sur un Mac seulement : image disque dist/Plume-<version>-universal.dmg
