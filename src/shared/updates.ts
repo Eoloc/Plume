@@ -16,13 +16,26 @@ export const RELEASES_URL = `https://github.com/${UPDATE_REPOSITORY}/releases`
 // - « none » : pas de mise à jour (npm run dev, npm run preview).
 export type UpdateMethod = 'install' | 'link' | 'none'
 
+// Raison d'un échec de vérification (src/main/update-errors.ts) :
+// - « offline » : pas de connexion à Internet ;
+// - « unreachable » : GitHub ne répond pas (délai dépassé, erreur 5xx, limite
+//   de requêtes atteinte) ;
+// - « incomplete » : la dernière release ne contient pas le fichier de mise à
+//   jour (latest.yml) ;
+// - « unknown » : tout le reste.
+export type UpdateFailure = 'offline' | 'unreachable' | 'incomplete' | 'unknown'
+
 export type UpdateStatus =
   // Rien de vérifié depuis le démarrage.
   | { type: 'idle' }
   | { type: 'checking' }
   | { type: 'upToDate' }
-  // Impossible de vérifier (hors ligne, dépôt inaccessible…).
-  | { type: 'failed' }
+  // Aucune version de Plume publiée sur GitHub : rien à installer. Ce n'est
+  // pas un échec.
+  | { type: 'noRelease' }
+  // Impossible de vérifier. detail : message brut de l'erreur, sur une ligne,
+  // pour le diagnostic.
+  | { type: 'failed'; reason: UpdateFailure; detail: string }
   // Nouvelle version, pas encore téléchargée : réglage « seulement prévenir »,
   // ou méthode « link ». url : page de sa release.
   | { type: 'available'; version: string; url: string }

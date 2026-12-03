@@ -46,6 +46,7 @@ import {
 } from '../shared/permissions'
 import { SPACE_COLORS, type SpaceColorId } from '../shared/space-colors'
 import { sessionKey, type ProfileId, type SpaceId, type SpaceState } from '../shared/spaces'
+import { RELEASES_URL } from '../shared/updates'
 import { DEFAULT_ZOOM, nextZoom } from '../shared/zoom'
 import {
   refreshAdblockPages,
@@ -970,16 +971,19 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       checkForUpdates()
     }
   },
-  // Méthode « link » (macOS, .deb) : la release s'ouvre dans un onglet. Rien
-  // d'annoncé : on vérifie.
+  // Méthode « link » (macOS, .deb) : la release s'ouvre dans un onglet. Release
+  // incomplète (sans latest.yml) : la page des releases, pour installer Plume
+  // à la main. Rien d'annoncé : on vérifie.
   'update.install': {
     isValidArg: isNothing,
     run: ({ tabs, palette, panels }) => {
       const { method, status } = getUpdateState()
-      if (method === 'link' && status.type === 'available') {
+      const isIncomplete = status.type === 'failed' && status.reason === 'incomplete'
+      if ((method === 'link' && status.type === 'available') || isIncomplete) {
         palette.requestClose()
         panels.requestClose()
-        tabs.create({ url: status.url, activate: true, openerId: null })
+        const url = status.type === 'available' ? status.url : RELEASES_URL
+        tabs.create({ url, activate: true, openerId: null })
       } else if (status.type === 'ready' || status.type === 'available') {
         installUpdate()
       } else {
