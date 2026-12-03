@@ -5,7 +5,7 @@
 // La section donne aussi l'état de la mise à jour de Plume (src/main/updates.ts).
 
 import type { AboutCheck, AboutState } from '../shared/about'
-import type { UpdateState } from '../shared/updates'
+import type { UpdateFailure, UpdateState } from '../shared/updates'
 
 const DATE_FORMAT = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'UTC' })
 const CHECKED_AT_FORMAT = new Intl.DateTimeFormat('fr-FR', {
@@ -28,30 +28,74 @@ function chromiumDateLabel(check: AboutCheck): string {
   return `Sorti le ${formatDate(check.chromiumDate)}`
 }
 
-// État d'Electron en une phrase ; outdated : une mise à jour est nécessaire.
-function statusLabel(state: AboutState): { text: string; outdated: boolean } {
+// Une mise à jour de Plume est-elle annoncée, en téléchargement ou prête ?
+// Elle embarque alors l'Electron le plus récent.
+function hasPlumeUpdate(update: UpdateState | null): boolean {
+  if (update === null || update.method === 'none') return false
+  const { type } = update.status
+  return type === 'available' || type === 'downloading' || type === 'ready'
+}
+
+// État d'Electron : une ou deux phrases, et la commande qui embarque la
+// version corrective (seulement hors version installée, pour le développeur).
+// Electron ne s'installe jamais seul : il arrive avec une version de Plume.
+// outdated : une version plus récente d'Electron corrige des failles.
+function statusLabel(
+  state: AboutState,
+  update: UpdateState | null
+): { text: string; command: string | null; outdated: boolean } {
   const { check } = state
   if (check.status === 'checking') {
-    return { text: 'Vérification des mises à jour…', outdated: false }
+    return { text: 'Vérification des mises à jour…', command: null, outdated: false }
   }
   if (check.status === 'failed' || check.electron === null) {
-    return { text: 'Impossible de vérifier les versions publiées d’Electron.', outdated: false }
+    return {
+      text: 'Impossible de vérifier les versions publiées d’Electron.',
+      command: null,
+      outdated: false
+    }
   }
   const { patch, isSupported, latestMajor } = check.electron
   const major = state.electron.split('.')[0] ?? state.electron
   if (!isSupported) {
+    const latest = String(latestMajor)
     return {
-      text: `Electron ${major} n’est plus maintenu (dernière version : ${String(latestMajor)}) : ses failles ne sont plus corrigées.`,
+      text: `Electron ${major} n’est plus maintenu (dernière version : ${latest}) : ses failles ne sont plus corrigées. La prochaine version de Plume devra passer à Electron ${latest}.`,
+      command: null,
       outdated: true
     }
   }
   if (patch) {
+    const released = `Electron ${patch.version} est sorti le ${formatDate(patch.date)} (Chromium ${patch.chrome}) avec des correctifs de sécurité.`
+    if (hasPlumeUpdate(update)) {
+      return {
+        text: `${released} Installez la mise à jour de Plume ci-dessus : chaque nouvelle version embarque l’Electron le plus récent.`,
+        command: null,
+        outdated: true
+      }
+    }
     return {
-      text: `Electron ${patch.version} est disponible (Chromium ${patch.chrome}, ${formatDate(patch.date)}) : à installer pour les correctifs de sécurité.`,
+      text: `${released} Il arrivera avec la prochaine version de Plume.`,
+      command:
+        update?.method === 'none' ? `npm install --save-dev electron@^${patch.version}` : null,
       outdated: true
     }
   }
-  return { text: 'Electron est à jour.', outdated: false }
+  return { text: 'Electron est à jour.', command: null, outdated: false }
+}
+
+// Raison d'un échec de vérification, en une phrase.
+function failureLabel(reason: UpdateFailure): string {
+  switch (reason) {
+    case 'offline':
+      return 'Impossible de vérifier les mises à jour : pas de connexion à Internet.'
+    case 'unreachable':
+      return 'Impossible de joindre GitHub pour vérifier les mises à jour. Nouvel essai automatique dans quatre heures.'
+    case 'incomplete':
+      return 'La dernière version publiée de Plume est incomplète : elle ne peut pas s’installer automatiquement.'
+    case 'unknown':
+      return 'Impossible de vérifier les mises à jour.'
+  }
 }
 
 // État de la mise à jour de Plume en une phrase, sous son numéro de version.
@@ -64,8 +108,10 @@ function updateStatusLabel({ method, status }: UpdateState): string {
       return 'Recherche de mises à jour…'
     case 'upToDate':
       return 'Plume est à jour.'
+    case 'noRelease':
+      return 'Plume est à jour : aucune nouvelle version publiée.'
     case 'failed':
-      return 'Impossible de vérifier les mises à jour.'
+      return failureLabel(status.reason)
     case 'available':
       return method === 'link'
         ? `Plume ${status.version} est disponible : à télécharger depuis sa page.`
@@ -91,9 +137,11 @@ function updateHintLabel({ method, checkedAt }: UpdateState): string {
 }
 
 // Bouton principal : Redémarrer (prête), Installer (annoncée), Télécharger
-// (annoncée, à installer soi-même) ; null : pas de bouton.
+// (annoncée, à installer soi-même, ou release incomplète : page des
+// releases) ; null : pas de bouton.
 function installButtonLabel({ method, status }: UpdateState): string | null {
   if (status.type === 'ready') return 'Redémarrer'
+  if (status.type === 'failed' && status.reason === 'incomplete') return 'Télécharger'
   if (status.type !== 'available') return null
   return method === 'link' ? 'Télécharger' : 'Installer'
 }
@@ -131,18 +179,49 @@ export function setupAboutSettings(panel: HTMLElement): AboutSettings {
     throw new Error('Éléments de « À propos » introuvables')
   }
 
+  // Derniers états reçus : la ligne d'Electron dépend aussi de la mise à jour
+  // de Plume.
+  let aboutState: AboutState | null = null
+  let updateState: UpdateState | null = null
+
+  const renderStatus = (): void => {
+    if (aboutState === null) return
+    const { text, command, outdated } = statusLabel(aboutState, updateState)
+    if (command === null) {
+      status.textContent = text
+    } else {
+      const code = document.createElement('code')
+      code.className = 'about__command'
+      code.textContent = command
+      status.replaceChildren(`${text} Pour l’embarquer : `, code)
+    }
+    status.classList.toggle('is-outdated', outdated)
+  }
+
   const render = (state: AboutState): void => {
+    aboutState = state
     plume.textContent = state.plume
     electron.textContent = state.electron
     chromium.textContent = state.chromium
     chromiumDate.textContent = chromiumDateLabel(state.check)
-    const { text, outdated } = statusLabel(state)
-    status.textContent = text
-    status.classList.toggle('is-outdated', outdated)
+    renderStatus()
   }
 
   const renderUpdate = (state: UpdateState): void => {
+    const previous = updateState?.status
+    updateState = state
+    renderStatus()
     updateStatus.textContent = updateStatusLabel(state)
+    // Échec : le message brut de l'erreur au survol, et dans la console (une
+    // fois par échec).
+    if (state.status.type === 'failed') {
+      updateStatus.title = state.status.detail
+      if (previous?.type !== 'failed' || previous.detail !== state.status.detail) {
+        console.error('Plume : vérification des mises à jour', state.status.detail)
+      }
+    } else {
+      updateStatus.removeAttribute('title')
+    }
     updateHint.textContent = updateHintLabel(state)
     autoInstall.hidden = state.method !== 'install'
     const label = installButtonLabel(state)
