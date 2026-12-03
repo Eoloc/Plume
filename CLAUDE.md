@@ -44,6 +44,7 @@ Scripts npm, à lancer depuis la racine du dépôt (PowerShell) :
 - `npm run preview` : compile et lance la version compilée (données dans `%APPDATA%\Plume-dev`, comme `npm run dev` ; la version installée utilise `%APPDATA%\Plume`)
 - `npm run lint` : ESLint sur tout le projet
 - `npm run typecheck` : vérification des types (`tsconfig.node.json`, `tsconfig.web.json`, puis `tsconfig.web-page.json` pour le script des pages web)
+- `npm test` : tests unitaires (`src/**/*.test.ts`), lancés directement par Node (`node --test`, qui retire lui-même les types) ; leurs imports gardent l'extension `.ts`
 - `npm run format` : formate le code avec Prettier
 
 ## Principes (à respecter dans chaque ticket)

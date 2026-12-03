@@ -42,7 +42,15 @@ import {
   prepareExtensionSessions,
   setupWebSession
 } from './web-session'
-import { registerWindowControls, watchWindowState, windowFrameOptions } from './window-controls'
+import {
+  registerWindowControls,
+  setMaximizedOnShow,
+  showWindow,
+  watchWindowState,
+  windowFrameOptions
+} from './window-controls'
+import { MIN_WINDOW_SIZE, type WindowPlacement } from './window-bounds'
+import { cascadeWindowPlacement, savedWindowPlacement, watchWindowPlacement } from './window-state'
 import { setupZoom } from './zoom'
 
 // Identifiant de Plume pour Windows (celui de electron-builder.yml) : il relie
@@ -88,18 +96,35 @@ let mainWindow: BrowserWindow | null = null
 // fenêtre rouvre tous les onglets, même sans restauration de session (comme
 // Chrome après une mise à jour).
 let isUpdateRestart = false
+// Fenêtres de Plume ouvertes, normales et privées, de la plus ancienne à la
+// plus récente.
+const openWindows = new Set<Electron.BrowserWindow>()
+
+// Emplacement d'une nouvelle fenêtre : décalée par rapport à la fenêtre au
+// premier plan (ou à la principale, ou à la dernière ouverte) s'il y en a une,
+// sinon celui enregistré à la dernière fermeture.
+function newWindowPlacement(): WindowPlacement {
+  const focused = BrowserWindow.getFocusedWindow()
+  const reference =
+    (focused && openWindows.has(focused) ? focused : null) ?? mainWindow ?? [...openWindows].at(-1)
+  return reference ? cascadeWindowPlacement(reference) : savedWindowPlacement()
+}
 
 // Crée une fenêtre de Plume. Une fenêtre privée (Ctrl+Maj+N) reçoit sa propre
 // session, en mémoire seulement, vidée à sa fermeture ; elle ne rouvre ni
 // n'enregistre aucun onglet.
 function createWindow(isPrivate = false): BrowserWindow {
   const privateSession = isPrivate ? createPrivateSession() : null
+  // Taille et position de la dernière fermeture (ou décalées par rapport à la
+  // fenêtre déjà ouverte) : la fenêtre est créée directement à sa place, sans
+  // passer par le centre de l'écran. Rouverte agrandie, elle est créée à ses
+  // bornes normales et agrandie à son affichage.
+  const placement = newWindowPlacement()
   const window = new BrowserWindow({
     title: windowName(isPrivate),
-    width: 1200,
-    height: 800,
-    minWidth: 480,
-    minHeight: 320,
+    ...placement.bounds,
+    minWidth: MIN_WINDOW_SIZE.width,
+    minHeight: MIN_WINDOW_SIZE.height,
     // Le fond de la fenêtre est le cadre teinté autour de la page (couleur de
     // l'espace, ou teinte privée, dans le thème affiché) : il est posé avant
     // que la fenêtre ne s'affiche, sans flash.
@@ -110,6 +135,19 @@ function createWindow(isPrivate = false): BrowserWindow {
     webPreferences: interfacePreferences(privateSession)
   })
   if (privateSession) markPrivateWindow(window, privateSession)
+  // Écrans à mises à l'échelle différentes (100 % et 150 %…) : Windows peut
+  // ajuster la taille donnée à la création d'une fenêtre posée sur un écran
+  // autre que le principal ; on la repose alors telle qu'enregistrée.
+  const created = window.getBounds()
+  const { x, y, width, height } = placement.bounds
+  if (created.x !== x || created.y !== y || created.width !== width || created.height !== height) {
+    window.setBounds(placement.bounds)
+  }
+  if (placement.isMaximized) setMaximizedOnShow(window)
+  openWindows.add(window)
+  window.on('closed', () => {
+    openWindows.delete(window)
+  })
   // Chaque interface (une dizaine de vues) et le gestionnaire d'onglets
   // suivent la fermeture de la fenêtre : plus que la limite d'avertissement
   // par défaut de Node (10 abonnés), sans qu'il y ait de fuite.
@@ -182,6 +220,7 @@ function createWindow(isPrivate = false): BrowserWindow {
     const session = saved && (restoreAll ? saved : pinnedTabsOnly(saved))
     if (session) tabs.restore(session)
     watchSession(window, tabs)
+    watchWindowPlacement(window)
     mainWindow = window
     window.on('closed', () => {
       if (mainWindow === window) mainWindow = null
@@ -194,9 +233,10 @@ function createWindow(isPrivate = false): BrowserWindow {
 
   // On n'affiche la fenêtre qu'une fois le cadre et la barre dessinés, la barre
   // dans sa disposition enregistrée : ni écran blanc, ni barre qui change de place.
+  // Rouverte agrandie, elle s'affiche directement agrandie.
   void Promise.all([once(window, 'ready-to-show'), bar.whenReady()]).then(() => {
     if (window.isDestroyed()) return
-    window.show()
+    showWindow(window)
     // Le clavier va à la page de l'onglet actif, ou à la palette si elle est ouverte.
     tabs.focusActive()
     palette.refocus()
