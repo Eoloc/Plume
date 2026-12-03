@@ -34,6 +34,13 @@ import {
   WEB_STORE_URL
 } from '../shared/extensions'
 import type { HistoryEntryId } from '../shared/history'
+import {
+  isMailAccountColor,
+  isMailAccountId,
+  isMailAccountName,
+  isMailClientValue,
+  isMailUrl
+} from '../shared/mail'
 import { isPassword, isPasswordId, isPasswordPromptAnswer, isUsername } from '../shared/passwords'
 import { IPC_CHANNELS, MAX_ADDRESS_LENGTH, MAX_FIND_TEXT_LENGTH, type TabId } from '../shared/ipc'
 import { isWebUrl, resolveAddress, searchUrl } from '../shared/address'
@@ -100,6 +107,8 @@ import type { DevToolsPanel } from './devtools'
 import { getFindBar, type FindBar } from './find-bar'
 import { clearHistory, deleteHistoryEntry } from './history'
 import { windowFromEvent } from './ipc-guard'
+import { getMailAccounts, setMailClient, updateMailAccount } from './mail/accounts'
+import { connectMailAccount, removeMailAccountWithConfirm, requestMailRefresh } from './mail'
 import { getPalette, type Palette } from './palette'
 import { getPanels, type Panels } from './panels'
 import {
@@ -115,6 +124,7 @@ import {
 import { getPermissionPrompt, type PermissionPrompt } from './permission-prompt'
 import { forgetSite, setSitePermission } from './permissions'
 import { getPreview, type Preview } from './preview'
+import { isPrivateWindow } from './private-window'
 import { getSettings, updateSettings } from './settings'
 import { matchShortcut } from './shortcuts'
 import { spaceDotImage } from './space-dot'
@@ -352,6 +362,24 @@ function isImportSourceId(arg: unknown): arg is string {
   return typeof arg === 'string' && arg.length <= MAX_IMPORT_SOURCE_ID_LENGTH
 }
 
+function isMailRename(arg: unknown): arg is CommandArgs['mail.renameAccount'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { id, name } = arg as Record<string, unknown>
+  return isMailAccountId(id) && isMailAccountName(name)
+}
+
+function isMailColor(arg: unknown): arg is CommandArgs['mail.colorAccount'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { id, color } = arg as Record<string, unknown>
+  return isMailAccountId(id) && isMailAccountColor(color)
+}
+
+function isMailClient(arg: unknown): arg is CommandArgs['mail.setClient'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { clientId, clientSecret } = arg as Record<string, unknown>
+  return isMailClientValue(clientId) && isMailClientValue(clientSecret)
+}
+
 // Un nouveau nom, ou une nouvelle adresse qui doit être une page web.
 function isBookmarkUpdate(arg: unknown): arg is CommandArgs['bookmark.update'] {
   if (typeof arg !== 'object' || arg === null) return false
@@ -571,6 +599,11 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   'tab.new': {
     isValidArg: optional(isAddress),
     run: ({ tabs, palette }, address) => {
+      // plume://mail ouvre (ou affiche) Plume Mail.
+      if (address !== undefined && isMailUrl(address.trim())) {
+        tabs.openMail()
+        return
+      }
       // Sans adresse, pas d'onglet vide : la palette s'ouvre, et l'onglet n'est
       // créé qu'une fois l'adresse ou la recherche choisie (comme dans Arc).
       const url = address === undefined ? null : resolveAddress(address, getSettings().searchEngine)
@@ -2059,6 +2092,79 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     run: (context) => {
       context.palette.requestClose()
       void deleteShownProfile(context)
+    }
+  },
+  // Plume Mail n'existe pas dans une fenêtre privée : ses commandes n'y font rien.
+  'mail.open': {
+    isValidArg: isNothing,
+    run: ({ window, tabs, preview }) => {
+      if (isPrivateWindow(window)) return
+      preview.close()
+      tabs.openMail()
+    }
+  },
+  'mail.addAccount': {
+    isValidArg: isNothing,
+    run: ({ window }) => {
+      void connectMailAccount(window)
+    }
+  },
+  'mail.reconnect': {
+    isValidArg: isMailAccountId,
+    run: ({ window }, id) => {
+      void connectMailAccount(window, id)
+    }
+  },
+  // Sans compte précisé : le seul compte, ou la palette pour le choisir.
+  'mail.removeAccount': {
+    isValidArg: optional(isMailAccountId),
+    run: ({ window, palette }, id) => {
+      if (isPrivateWindow(window)) return
+      const accounts = getMailAccounts()
+      const target = id ?? (accounts.length === 1 ? accounts[0]?.id : undefined)
+      if (target !== undefined) void removeMailAccountWithConfirm(window, target)
+      else if (accounts.length > 1) palette.open('mailAccounts')
+    }
+  },
+  'mail.renameAccount': {
+    isValidArg: isMailRename,
+    run: ({ window }, { id, name }) => {
+      if (!isPrivateWindow(window)) updateMailAccount(id, { name })
+    }
+  },
+  'mail.colorAccount': {
+    isValidArg: isMailColor,
+    run: ({ window }, { id, color }) => {
+      if (!isPrivateWindow(window)) updateMailAccount(id, { color })
+    }
+  },
+  'mail.refresh': {
+    isValidArg: isNothing,
+    run: ({ window }) => {
+      requestMailRefresh(window)
+    }
+  },
+  'mail.settings': {
+    isValidArg: isNothing,
+    run: ({ window, panels }) => {
+      if (!isPrivateWindow(window)) panels.open('settings', null, 'mail')
+    }
+  },
+  'mail.setClient': {
+    isValidArg: isMailClient,
+    run: ({ window }, client) => {
+      if (isPrivateWindow(window)) return
+      void setMailClient(client).then((isSaved) => {
+        if (isSaved || window.isDestroyed()) return
+        void dialog.showMessageBox(window, {
+          type: 'warning',
+          message: 'Identifiants non enregistrés',
+          detail:
+            'Le chiffrement du système est indisponible : Plume refuse de les enregistrer en clair.',
+          buttons: ['OK'],
+          noLink: true
+        })
+      })
     }
   },
   'profile.settings': {

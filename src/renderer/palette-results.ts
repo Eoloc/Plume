@@ -56,6 +56,7 @@ import {
 } from '../shared/extensions'
 import { fold } from '../shared/fold'
 import type { HistoryEntry } from '../shared/history'
+import { isMailUrl, type MailAccount, type MailAccountsState } from '../shared/mail'
 import {
   passwordsForUrl,
   usernameLabel,
@@ -127,6 +128,8 @@ export type PaletteAction =
   | { type: 'password'; id: PasswordId; action: 'fill' | 'copy' }
   // Adresse d'une extension du Chrome Web Store (ou son identifiant) à installer.
   | { type: 'extensionInstall'; address: string }
+  // Compte de Plume Mail à retirer.
+  | { type: 'mailAccount'; id: MailAccount['id'] }
 
 export interface PaletteResult {
   action: PaletteAction
@@ -403,7 +406,17 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'profile.colorRose': '',
   'profile.colorAmber': '',
   'profile.delete': '',
-  'profile.settings': ''
+  'profile.settings': '',
+  // Plume Mail : enveloppe, ajouter, se reconnecter, retirer, actualiser, réglages.
+  'mail.open': '',
+  'mail.addAccount': '',
+  'mail.reconnect': '',
+  'mail.removeAccount': '',
+  'mail.renameAccount': ICON_RENAME,
+  'mail.colorAccount': '',
+  'mail.refresh': '',
+  'mail.settings': '',
+  'mail.setClient': ''
 }
 const ICON_GLOBE = ''
 const ICON_SEARCH = ''
@@ -500,11 +513,12 @@ function isAvailable(
   if (DOWNLOAD_ACTIONS[id]) return downloadTarget(id, downloads) !== null
   const activeSplit = active === undefined ? undefined : splitOf(state, active.id)
   const isSplit = activeSplit !== undefined
-  // Une fenêtre privée n'a ni profils ni espaces, ni donc de couleur à changer.
+  // Une fenêtre privée n'a ni profils ni espaces, ni donc de couleur à
+  // changer, ni Plume Mail.
   const { frame } = current
-  if ((id.startsWith('space.') || id.startsWith('profile.')) && frame?.isPrivate !== false) {
-    return false
-  }
+  const isPrivateOnly =
+    id.startsWith('space.') || id.startsWith('profile.') || id.startsWith('mail.')
+  if (isPrivateOnly && frame?.isPrivate !== false) return false
   const profileSpaces = frame ? shownProfileSpaces(frame) : []
   const profiles = frame?.profiles ?? []
   switch (id) {
@@ -631,6 +645,10 @@ function isAvailable(
       return bookmarks.entries.some(({ isPinned }) => isPinned)
     case 'download.clearList':
       return downloads.some((download) => !isActiveDownload(download))
+    // Plume Mail : retirer ou actualiser demande un compte connecté.
+    case 'mail.removeAccount':
+    case 'mail.refresh':
+      return (current.mail?.accounts.length ?? 0) > 0
     default:
       return true
   }
@@ -811,6 +829,29 @@ function buildProfileResults(text: string, current: CurrentState): PaletteResult
     'profile.new',
     current
   )
+}
+
+// « Plume Mail : retirer un compte » : les comptes connectés, avec leur couleur.
+function buildMailAccountResults(text: string, current: CurrentState): PaletteResult[] {
+  const folded = fold(text)
+  return (current.mail?.accounts ?? []).flatMap((account) => {
+    const match = text === '' ? null : fuzzyMatch(folded, `${account.name} ${account.email}`)
+    if (text !== '' && !match) return []
+    return [
+      {
+        action: { type: 'mailAccount', id: account.id } as const,
+        icon: COMMAND_ICONS['space.colorGray'],
+        iconColor: SPACE_COLORS[account.color].swatch,
+        favicon: null,
+        title: account.name,
+        matches: match ? titleMatches(match.positions, account.name) : [],
+        detail: account.email,
+        shortcut: [],
+        badge: '',
+        isCurrent: false
+      }
+    ]
+  })
 }
 
 // « Déplacer l'espace vers le profil… » : les autres profils.
@@ -1087,6 +1128,8 @@ export interface CurrentState {
   passwords: PasswordsState | null
   // Extensions du profil de l'espace affiché.
   extensions: ExtensionsState | null
+  // Comptes de Plume Mail.
+  mail: MailAccountsState | null
 }
 
 // Vrai si ce choix est celui en vigueur.
@@ -1482,6 +1525,7 @@ export function buildResults(
   if (mode === 'importSources') return buildImportResults(text, importSources)
   if (mode === 'sitePasswords') return buildSitePasswordResults(text, state, current)
   if (mode === 'extensionInstall') return buildExtensionInstallResults(text, current)
+  if (mode === 'mailAccounts') return buildMailAccountResults(text, current)
   if (!suggestsPages(mode)) return edited ? buildEditResults(text, mode, edited, current) : []
 
   const active = state.tabs.find(({ id }) => id === state.activeTabId)
@@ -1506,6 +1550,11 @@ export function buildResults(
   }
 
   const scored: { result: PaletteResult; score: number }[] = []
+
+  // plume://mail : « Ouvrir Plume Mail », en tête (rien dans une fenêtre privée).
+  if (isMailUrl(text)) {
+    return commandIds.includes('mail.open') ? [commandResult('mail.open', current)] : []
+  }
 
   // L'adresse, si le texte en est une, et toujours la recherche web, avec le
   // moteur choisi dans les paramètres.

@@ -13,6 +13,7 @@ import type { DownloadId } from './downloads'
 import type { ExtensionId } from './extensions'
 import type { PasswordId, PasswordPromptAnswer } from './passwords'
 import type { HistoryClearPeriod, HistoryEntryId } from './history'
+import type { MailAccountId } from './mail'
 import type { TabId } from './ipc'
 import type { DevToolsDock, TabPosition } from './layout'
 import type {
@@ -446,6 +447,26 @@ export interface CommandArgs {
   'profile.delete': undefined
   // Ouvre les paramètres sur la section « Profils ».
   'profile.settings': undefined
+  // Plume Mail (src/main/mail/) : ouvre l'onglet plume://mail, ou affiche
+  // celui de la fenêtre s'il existe déjà. Pas en navigation privée.
+  'mail.open': undefined
+  // Connecte un compte Gmail : la page de consentement de Google s'ouvre
+  // dans un nouvel onglet. Sans identifiants du client, ouvre Paramètres > Mail.
+  'mail.addAccount': undefined
+  // Reconnecte un compte dont Google a refusé le jeton.
+  'mail.reconnect': MailAccountId
+  // Retire un compte, après confirmation (son jeton est révoqué chez Google) ;
+  // sans compte précisé, la palette propose de le choisir.
+  'mail.removeAccount': MailAccountId | undefined
+  // Nom court et couleur d'un compte (paramètres).
+  'mail.renameAccount': { id: MailAccountId; name: string }
+  'mail.colorAccount': { id: MailAccountId; color: SpaceColorId }
+  // Recharge les fils affichés par Plume Mail.
+  'mail.refresh': undefined
+  // Ouvre les paramètres sur la section « Mail ».
+  'mail.settings': undefined
+  // ID client et code secret du client OAuth (Google Cloud), enregistrés chiffrés.
+  'mail.setClient': { clientId: string; clientSecret: string }
 }
 
 export type CommandId = keyof CommandArgs
@@ -1859,6 +1880,56 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     label: 'Paramètres des profils',
     keywords: ['profils', 'espaces', 'réglages', 'options', 'gérer', 'connexions'],
     shortcuts: []
+  },
+  // Cmd+Maj+M sous macOS n'est pas pris par le système.
+  'mail.open': {
+    label: 'Ouvrir Plume Mail',
+    keywords: ['mail', 'e-mail', 'courriel', 'gmail', 'messagerie', 'boîte', 'réception'],
+    shortcuts: ['CmdOrCtrl+Shift+M']
+  },
+  'mail.addAccount': {
+    label: 'Plume Mail : ajouter un compte Gmail',
+    keywords: ['mail', 'gmail', 'connecter', 'compte', 'google', 'boîte'],
+    shortcuts: []
+  },
+  'mail.reconnect': {
+    label: 'Plume Mail : reconnecter le compte',
+    keywords: ['mail', 'gmail', 'connexion', 'compte'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'mail.removeAccount': {
+    label: 'Plume Mail : retirer un compte',
+    keywords: ['mail', 'gmail', 'supprimer', 'déconnecter', 'compte', 'révoquer'],
+    shortcuts: []
+  },
+  'mail.renameAccount': {
+    label: 'Plume Mail : renommer le compte',
+    keywords: ['mail', 'nom'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'mail.colorAccount': {
+    label: 'Plume Mail : couleur du compte',
+    keywords: ['mail', 'couleur'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'mail.refresh': {
+    label: 'Plume Mail : actualiser',
+    keywords: ['mail', 'gmail', 'recharger', 'nouveaux', 'messages', 'relever'],
+    shortcuts: []
+  },
+  'mail.settings': {
+    label: 'Paramètres de Plume Mail',
+    keywords: ['mail', 'gmail', 'comptes', 'id client', 'oauth', 'réglages', 'options'],
+    shortcuts: []
+  },
+  'mail.setClient': {
+    label: 'Plume Mail : identifiants du client OAuth',
+    keywords: ['mail', 'oauth', 'client'],
+    shortcuts: [],
+    hiddenInPalette: true
   }
 }
 

@@ -308,6 +308,18 @@
   --autofill-shadow-size: 16px;
   --autofill-max-accounts: 5;
 
+  /* Plume Mail : liseré de la couleur d'un compte, pastilles de couleur
+     (paramètres), colonne des comptes et des boîtes, largeur de la lecture
+     d'un message, hauteur d'un fil de la liste. */
+  --mail-account-edge: 3px;
+  --mail-swatch-size: 10px;
+  --mail-swatch-checked-scale: 1.2;
+  --mail-sidebar-width: 220px;
+  --mail-reader-width: 42%;
+  --mail-thread-height: 72px;
+  --mail-search-height: 36px;
+  --mail-badge-height: 18px;
+
   /* Mots de passe (paramètres) : boutons d'une ligne, avec leur icône. */
   --password-action-size: 26px;
 

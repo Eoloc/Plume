@@ -274,3 +274,66 @@ présente donc comme Chrome, dans toutes les sessions (profils, navigation priv�
   et se ferme toute seule (`src/main/popup-window.ts`). Les autres liens restent des onglets.
 
 À revérifier après chaque montée de version d'Electron : Google peut changer ses contrôles.
+
+## Plume Mail
+
+Plume Mail est une page de Plume qui s'ouvre comme une application dans un onglet
+(`plume://mail`, Ctrl+Maj+M ou « Ouvrir Plume Mail » dans la palette) : on peut l'épingler, la
+mettre en vue partagée, et elle revient au redémarrage. Elle réunit les boîtes de plusieurs
+comptes Gmail (le perso et le pro, par exemple) dans une seule liste. Elle n'existe pas en
+navigation privée.
+
+- **Comptes** : « Plume Mail : ajouter un compte Gmail » ouvre la page de Google dans un nouvel
+  onglet, dans le profil affiché (où l'on est en général déjà connecté à Google) ; l'onglet se
+  ferme tout seul une fois le compte connecté. Si Google refuse la connexion dans Plume, la
+  page s'ouvre dans le navigateur du système. Nom court (« Perso », « Pro »), couleur et
+  « Retirer » se règlent dans Paramètres > Mail ; retirer un compte révoque son accès chez
+  Google.
+- **Liste** : à gauche « Toutes les boîtes » puis chaque compte, et les boîtes (réception, non
+  lus, envoyés, tous les messages) ; au centre les fils, chacun bordé de la couleur de son
+  compte, chargés au défilement ; en haut une recherche avec la syntaxe de Gmail (`from:`,
+  `has:attachment`…). Un clic sur un fil affiche pour l'instant son dernier message en texte
+  brut (la vraie lecture arrive avec PLU-47).
+- **Fraîcheur** : la liste se met à jour toutes les 60 s tant que l'onglet est affiché, et avec
+  « Plume Mail : actualiser ». Seuls les changements sont demandés à Gmail (`history.list`).
+
+### Ce qu'il faut faire une fois, avant de connecter un compte
+
+Le dépôt est public : l'identifiant du client OAuth de Google n'y est pas. Chacun crée le sien,
+gratuitement, pour son usage personnel (aucune validation de Google n'est nécessaire) :
+
+1. Sur https://console.cloud.google.com, créer un projet « Plume Mail ».
+2. « API et services » > « Bibliothèque » : activer **Gmail API**.
+3. « Google Auth Platform » (écran de consentement) : type d'utilisateurs **Externe**, nom
+   « Plume Mail », son adresse comme contact.
+4. « Clients » > « Créer un client » : type **Application de bureau**. Copier l'ID client et le
+   code secret.
+5. « Audience » : **Publier l'application** (passer en production), sans demander de
+   validation. En mode « Test », Google coupe la connexion au bout de 7 jours. Une application
+   non validée affiche « Google n'a pas validé cette application » : cliquer « Paramètres
+   avancés » puis « Accéder à Plume Mail ». C'est normal pour un usage personnel (limite de 100
+   utilisateurs). Si Google bloque malgré tout, rester en mode « Test » avec ses deux adresses
+   comme utilisateurs test, et reconnecter les comptes chaque semaine (bouton « Reconnecter »).
+6. Gmail pro : si c'est un compte Google Workspace d'entreprise, l'administrateur peut bloquer
+   les applications non validées. Si la connexion est refusée, il doit autoriser l'ID client
+   (console d'administration > Sécurité > Contrôle des accès aux API).
+7. Dans Plume : Paramètres > Mail, coller l'ID client et le code secret, puis « Ajouter un
+   compte Gmail ».
+
+### Sécurité
+
+- **Une seule autorisation** : `gmail.modify` (lire, envoyer, changer les libellés, mettre à la
+  corbeille ; jamais de suppression définitive).
+- **Connexion** : OAuth 2.0 « application de bureau » avec PKCE ; Plume écoute sur
+  `http://127.0.0.1:<port libre>` le temps de la connexion seulement, vérifie le paramètre
+  `state`, puis ferme ce serveur (`src/main/mail/oauth.ts`). Cette page de retour n'entre pas
+  dans l'historique.
+- **Jetons** : tout l'accès à Gmail se fait dans le main ; la page ne reçoit que des fils et des
+  messages. L'ID client, le code secret et le jeton d'actualisation de chaque compte sont
+  chiffrés par le système (`safeStorage`, comme les mots de passe) dans
+  `%APPDATA%\Plume\mail-accounts.json` ; le jeton d'accès reste en mémoire.
+- **Page isolée** : l'onglet a sa propre session (`persist:plume-mail` : ni extension, ni
+  bloqueur, aucune autorisation) et son propre preload (`src/preload/mail.ts`), qui n'expose
+  que `window.plumeMail`. Le main n'accepte les messages de Plume Mail que de cette page
+  (`src/main/ipc-guard.ts`), et elle n'a accès à aucun autre canal. Elle ne quitte jamais
+  `plume://mail` : un lien s'ouvre dans un onglet normal.

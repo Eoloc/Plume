@@ -1,0 +1,57 @@
+// Preload de Plume Mail : seul pont entre la page plume://mail (dans un
+// onglet) et le main. Comme celui de l'interface, il s'exécute isolé
+// (contextIsolation) et sandboxé, et n'expose via contextBridge que l'API de
+// Plume Mail, sous window.plumeMail : ni ipcRenderer, ni l'API de
+// l'interface (window.plume). Le main vérifie de son côté que chaque message
+// vient bien d'une page de Plume Mail (src/main/ipc-guard.ts).
+
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { IPC_CHANNELS } from '../shared/ipc'
+import type { MailApi, MailList, MailMessage, MailResult, MailState } from '../shared/mail'
+
+// Donnée transportée par chaque message envoyé du main vers la page.
+interface MainEvents {
+  [IPC_CHANNELS.mailStateChanged]: MailState
+  [IPC_CHANNELS.mailRefreshRequest]: null
+}
+
+// Abonne la page à un message du main et renvoie la fonction de
+// désabonnement. On ne transmet que la donnée, pas l'objet event.
+function subscribe<C extends keyof MainEvents>(
+  channel: C,
+  listener: (value: MainEvents[C]) => void
+): () => void {
+  const handler = (_event: IpcRendererEvent, value: MainEvents[C]): void => {
+    listener(value)
+  }
+  ipcRenderer.on(channel, handler)
+  return () => {
+    ipcRenderer.removeListener(channel, handler)
+  }
+}
+
+const api: MailApi = {
+  getState: () => ipcRenderer.invoke(IPC_CHANNELS.mailGetState) as Promise<MailState>,
+  onStateChange: (listener) => subscribe(IPC_CHANNELS.mailStateChanged, listener),
+  // La demande est vérifiée par le main avant d'appeler Gmail.
+  list: (query) => ipcRenderer.invoke(IPC_CHANNELS.mailList, query) as Promise<MailList>,
+  more: () => ipcRenderer.invoke(IPC_CHANNELS.mailMore) as Promise<MailList>,
+  refresh: () => ipcRenderer.invoke(IPC_CHANNELS.mailRefresh) as Promise<MailList | null>,
+  message: (ref) =>
+    ipcRenderer.invoke(IPC_CHANNELS.mailMessage, ref) as Promise<MailResult<MailMessage>>,
+  addAccount: () => {
+    ipcRenderer.send(IPC_CHANNELS.mailAddAccount)
+  },
+  reconnect: (id) => {
+    ipcRenderer.send(IPC_CHANNELS.mailReconnect, id)
+  },
+  openInBrowser: () => {
+    ipcRenderer.send(IPC_CHANNELS.mailOpenInBrowser)
+  },
+  openSettings: () => {
+    ipcRenderer.send(IPC_CHANNELS.mailOpenSettings)
+  },
+  onRefreshRequest: (listener) => subscribe(IPC_CHANNELS.mailRefreshRequest, listener)
+}
+
+contextBridge.exposeInMainWorld('plumeMail', api)
