@@ -39,6 +39,9 @@ jobs:
       - name: Vérification des types
         run: npm run typecheck
 
+      - name: Tests
+        run: npm test
+
       - name: Build et installeur
         run: npm run build
 
