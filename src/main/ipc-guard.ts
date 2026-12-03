@@ -1,11 +1,11 @@
 // Interfaces de Plume et vérification de l'émetteur des messages IPC reçus par le main.
-// Une fenêtre a douze interfaces : celle de la fenêtre (le cadre autour de la
+// Une fenêtre a treize interfaces : celle de la fenêtre (le cadre autour de la
 // page), la barre (onglets, navigation), la palette de commandes, la barre de
 // recherche dans la page, la demande d'autorisation d'un site, la liste des
-// comptes sous un champ de connexion, le voile de l'aperçu d'un lien, les
-// pages des paramètres, de l'historique et des téléchargements, le panneau
-// du bloqueur de publicités et le menu des extensions, chacune dans sa
-// propre vue.
+// comptes sous un champ de connexion, le voile de l'aperçu d'un lien, le
+// voile de dépôt d'un onglet glissé sur la page, les pages des paramètres, de
+// l'historique et des téléchargements, le panneau du bloqueur de publicités
+// et le menu des extensions, chacune dans sa propre vue.
 // Seules ces interfaces, déclarées ici, peuvent piloter le main ; les pages web jamais.
 
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'

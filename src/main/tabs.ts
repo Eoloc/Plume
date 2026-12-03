@@ -67,6 +67,7 @@ import { APP_NAME } from '../shared/app'
 import {
   IPC_CHANNELS,
   type ClosedTabState,
+  type PageDropZone,
   type SplitState,
   type TabId,
   type TabState,
@@ -860,29 +861,70 @@ export class TabManager {
     this.scheduleNotify()
   }
 
-  // Onglet glissé sur un autre dans la barre : les deux forment une vue
-  // partagée, l'onglet visé à gauche, l'onglet glissé à droite, et celle-ci
-  // s'affiche aussitôt, le clavier à l'onglet glissé. L'onglet glissé quitte
-  // d'abord sa vue partagée s'il en a une, et prend la zone de l'onglet visé
-  // (épinglé ou non). L'onglet visé ne doit faire partie d'aucune vue partagée.
-  mergeSplit(id: TabId, targetId: TabId): void {
+  // Onglet glissé sur un autre, dans la barre ou sur la page affichée : les
+  // deux forment une vue partagée, l'onglet glissé du côté `side` (0 : à
+  // gauche, 1 : à droite), et celle-ci s'affiche aussitôt, le clavier à
+  // l'onglet glissé. Si l'onglet visé fait déjà partie d'une vue partagée,
+  // l'onglet glissé y prend sa place : l'onglet visé reste ouvert, juste
+  // après la vue partagée dans la barre. L'onglet glissé quitte d'abord sa vue
+  // partagée s'il en a une, et prend la zone de l'onglet visé (épinglé ou non).
+  mergeSplit(id: TabId, targetId: TabId, side: 0 | 1 = 1): void {
     // Même si rien ne change, l'interface reçoit l'état : c'est à sa
     // réception qu'elle range l'onglet déposé.
     this.scheduleNotify()
     const tab = this.tabs.find((other) => other.id === id)
     const target = this.tabs.find((other) => other.id === targetId)
-    if (!tab || !target || tab === target) return
-    if (!tab.hasPage || !this.canSplit(target)) return
-    if (!alignPin(tab, isPinned(target))) return
+    if (!tab || !target || !canMerge(tab, target) || !alignPin(tab, isPinned(target))) return
     const shownBefore = this.shownTabs()
     const previous = this.splitOf(tab.id)
     if (previous) this.splits.splice(this.splits.indexOf(previous), 1)
-    this.splits.push({ tabIds: [target.id, tab.id], ratio: SPLIT_DEFAULT_RATIO })
+    this.tabs.splice(this.tabs.indexOf(tab), 1)
+    const split = this.splitOf(target.id)
+    if (split) {
+      // L'onglet glissé prend la place de l'onglet visé, dans la vue partagée
+      // comme dans la barre ; l'onglet visé passe juste après elle.
+      split.tabIds[split.tabIds.indexOf(target.id)] = tab.id
+      this.tabs.splice(this.tabs.indexOf(target), 1, tab)
+      const end = Math.max(
+        ...split.tabIds.map((splitId) => this.tabs.findIndex((other) => other.id === splitId))
+      )
+      this.tabs.splice(end + 1, 0, target)
+    } else {
+      // Dans la barre, l'onglet glissé rejoint l'onglet visé, de son côté.
+      this.tabs.splice(this.tabs.indexOf(target) + side, 0, tab)
+      const tabIds: SplitState = side === 0 ? [tab.id, target.id] : [target.id, tab.id]
+      this.splits.push({ tabIds, ratio: SPLIT_DEFAULT_RATIO })
+    }
     this.joinSplits(this.current)
     this.activeTabId = tab.id
     this.show(shownBefore)
     this.focusActive()
     this.updateWindowTitle()
+  }
+
+  // Zones de la page affichée où lâcher un onglet glissé depuis la barre, en
+  // coordonnées de la fenêtre : les deux moitiés de la page, ou chacune des
+  // deux pages d'une vue partagée (sans leurs outils de développement
+  // ancrés). Aucune si le dépôt serait sans effet : onglet glissé déjà
+  // affiché, onglet glissé ou page affichée sans page.
+  getDropZones(id: TabId): PageDropZone[] {
+    const tab = this.tabs.find((other) => other.id === id)
+    const shown = this.shownTabs()
+    const [left, right] = shown
+    if (!tab || !left || shown.includes(tab)) return []
+    if (!shown.every((other) => canMerge(tab, other))) return []
+    if (right) {
+      return [
+        { bounds: this.boundsOf(left), target: left.id, side: 0 },
+        { bounds: this.boundsOf(right), target: right.id, side: 1 }
+      ]
+    }
+    const { x, y, width, height } = this.boundsOf(left)
+    const half = Math.round(width / 2)
+    return [
+      { bounds: { x, y, width: half, height }, target: left.id, side: 0 },
+      { bounds: { x: x + half, y, width: width - half, height }, target: left.id, side: 1 }
+    ]
   }
 
   // Quitte la vue partagée d'un onglet (par défaut, de l'onglet actif) :
@@ -1701,6 +1743,14 @@ export function windowName(isPrivate: boolean): string {
 
 function isPinned(tab: Tab): boolean {
   return tab.pinnedUrl !== null
+}
+
+// Vrai si l'onglet glissé (tab) peut former une vue partagée avec l'onglet
+// visé (target) : tous deux affichent une page, et l'onglet glissé peut
+// rejoindre la zone de l'onglet visé (seule une page web s'épingle).
+function canMerge(tab: Tab, target: Tab): boolean {
+  if (tab === target || !tab.hasPage || !target.hasPage) return false
+  return !isPinned(target) || isPinned(tab) || isWebUrl(getTabState(tab).url)
 }
 
 // Épingle ou désépingle un onglet, sans le déplacer. Épingler retient sa page

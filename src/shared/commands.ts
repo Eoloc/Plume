@@ -75,9 +75,11 @@ export interface CommandArgs {
   'split.with': undefined
   // Onglet à afficher à droite de l'onglet actif (vue partagée).
   'split.open': TabId
-  // Onglet (id) glissé sur un autre (target) dans la barre : vue partagée
-  // avec l'onglet visé à gauche et l'onglet glissé à droite.
-  'split.merge': { id: TabId; target: TabId }
+  // Onglet (id) glissé sur un autre (target), dans la barre ou sur la page
+  // affichée : vue partagée avec l'onglet glissé du côté `side` (0 : à
+  // gauche, 1 : à droite, par défaut). Si l'onglet visé fait déjà partie
+  // d'une vue partagée, l'onglet glissé prend sa place.
+  'split.merge': { id: TabId; target: TabId; side?: 0 | 1 }
   // Quitte la vue partagée d'un onglet (par défaut, de l'onglet actif) :
   // l'onglet actif reprend toute la place.
   'split.close': TabId | undefined
@@ -650,7 +652,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: [],
     hiddenInPalette: true
   },
-  // Comme dans Arc : un onglet glissé sur un autre dans la barre.
+  // Comme dans Arc : un onglet glissé sur un autre dans la barre, ou sur la page.
   'split.merge': {
     label: "Diviser la vue avec l'onglet glissé",
     keywords: ['vue partagée', 'split', 'glisser', 'tab'],
