@@ -16,7 +16,12 @@
 // des favoris, l'autre zone d'onglets : épinglés ou non). La liste, qui
 // défile, couperait l'onglet qui en sort : une copie flottante, posée sur la
 // barre, suit alors la souris, pendant que l'onglet attend estompé à sa place.
-// Le dépôt est confié à la cible.
+// Le dépôt est confié à la cible. La page affichée en est une aussi
+// (page-drop-target.ts) : la barre garde la souris (capture du pointeur) même
+// quand elle passe au-dessus de la page, une autre vue.
+//
+// Échap, ou un relâchement que la barre ne voit pas, abandonne le
+// glissement : rien ne change.
 //
 // Saisir un onglet pour le déplacer ne l'affiche pas : seul un clic (relâché
 // sans avoir glissé) l'active. Un onglet pas encore chargé le reste.
@@ -42,6 +47,9 @@ const HALF_GHOST_CLASS = 'tab-ghost--tab'
 
 // Cible où déposer un onglet en dehors de la liste.
 export interface TabDropTarget {
+  // Un glissement commence (id : l'onglet saisi ; canSplit : il peut former
+  // une vue partagée).
+  begin?: (id: TabId, canSplit: boolean) => void
   // Forme de la copie flottante au-dessus de la cible : celle de ce que
   // l'onglet va devenir (classe CSS, tab-bar.css).
   ghostClass: string
@@ -199,11 +207,14 @@ function markSplit(current: Drag, element: HTMLElement | null): void {
 
 // targets : les cibles hors de la liste, par ordre de priorité. ownTarget :
 // la liste vue comme une cible, pour un onglet qui quitte sa vue partagée.
+// pageTarget : la page affichée, qui passe avant toutes les autres (elle ne
+// répond que hors de la barre, là où les autres répondent encore).
 export function setupTabDrag(
   list: HTMLElement,
   actions: TabDropActions,
   targets: readonly TabDropTarget[],
-  ownTarget: TabDropTarget
+  ownTarget: TabDropTarget,
+  pageTarget: TabDropTarget
 ): TabDrag {
   let drag: Drag | null = null
   // Places restées décalées après un dépôt, en attendant la réponse du main.
@@ -314,6 +325,7 @@ export function setupTabDrag(
     current.item.setPointerCapture(current.pointerId)
     list.classList.add('is-dragging')
     current.item.classList.add('is-dragging')
+    for (const target of current.targets) target.begin?.(current.id, current.canSplit)
     autoScroll(current)
   }
 
@@ -409,7 +421,7 @@ export function setupTabDrag(
       client: { x: event.clientX, y: event.clientY },
       // Une vue partagée entière ne se déplace que dans sa zone. Un onglet
       // qui la quitte peut aussi revenir dans sa zone.
-      targets: isGroup ? [] : isHalf ? [ownTarget, ...targets] : targets,
+      targets: isGroup ? [] : [pageTarget, ...(isHalf ? [ownTarget] : []), ...targets],
       target: null,
       ghost: null,
       ghostClass: null,
@@ -441,6 +453,13 @@ export function setupTabDrag(
   list.addEventListener('pointerup', (event) => {
     if (drag?.pointerId !== event.pointerId) return
     const { item, isStarted } = drag
+    // L'onglet est déposé là où le bouton est relâché, même si la souris a
+    // bougé depuis le dernier déplacement vu (hors de la fenêtre, par exemple).
+    if (isStarted) {
+      drag.pointer = pointerOf(event, drag.axis)
+      drag.client = { x: event.clientX, y: event.clientY }
+      update(drag)
+    }
     finish(true)
     if (!isStarted) actions.activate(Number(item.dataset['tabId']))
   })
@@ -449,6 +468,12 @@ export function setupTabDrag(
     finish(false)
   })
   list.addEventListener('lostpointercapture', () => {
+    finish(false)
+  })
+  // Échap abandonne le glissement : les onglets reviennent à leur place.
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !drag?.isStarted) return
+    event.preventDefault()
     finish(false)
   })
 

@@ -54,6 +54,10 @@ export const IPC_CHANNELS = {
   previewRequest: 'preview:request',
   previewRevealed: 'preview:revealed',
   previewHidden: 'preview:hidden',
+  pageDropZones: 'page-drop:zones',
+  pageDropHover: 'page-drop:hover',
+  pageDropRequest: 'page-drop:request',
+  pageDropHidden: 'page-drop:hidden',
   browserImportSources: 'browser-import:sources',
   passwordsGetState: 'passwords:get-state',
   passwordsStateChanged: 'passwords:state-changed',
@@ -504,6 +508,55 @@ export interface PreviewApi {
   hidden: (openId: number) => void
 }
 
+// Zone de la page affichée où lâcher un onglet glissé depuis la barre : la
+// vue partagée se forme avec l'onglet visé (target), l'onglet glissé du côté
+// `side` (0 : à gauche, 1 : à droite) ; en vue partagée, il remplace l'onglet
+// visé. bounds : emplacement de la zone, en coordonnées de la barre (comme
+// clientX et clientY d'un événement de la souris dans la barre).
+export interface PageDropZone {
+  bounds: Bounds
+  target: TabId
+  side: 0 | 1
+}
+
+// Souris au-dessus d'une zone (son rang dans la liste renvoyée par
+// PageDropApi.zones), en coordonnées de la barre.
+export interface PageDropHover {
+  zone: number
+  x: number
+  y: number
+}
+
+// Demande du main au voile de dépôt, posé sur la zone des pages, numérotée
+// comme celles de la barre de recherche (voir FindRequest). indicator : place
+// que prendra l'onglet glissé ; pointer : position de la souris, où suit la
+// copie de l'onglet (titre et icône) ; tous deux en coordonnées du voile.
+export type PageDropRequest =
+  | {
+      type: 'show'
+      showId: number
+      indicator: Bounds
+      pointer: { x: number; y: number }
+      tab: { title: string; favicon: string | null }
+    }
+  | { type: 'hide' }
+
+// Glisser un onglet de la barre sur la page affichée, exposé par le preload.
+// La barre demande les zones au début du glissement, puis signale celle que
+// survole la souris ; le voile de dépôt montre la place que prendra l'onglet.
+// Le dépôt passe par la commande split.merge.
+export interface PageDropApi {
+  // Zones où lâcher cet onglet (aucune si le dépôt serait sans effet). Seule
+  // la barre les obtient.
+  zones: (id: TabId) => Promise<PageDropZone[]>
+  // Zone survolée, null quand la souris n'en survole plus aucune.
+  hover: (hover: PageDropHover | null) => void
+  // Pour le voile : renvoie une fonction qui annule l'abonnement.
+  onRequest: (listener: (request: PageDropRequest) => void) => () => void
+  // Le voile est effacé : le main peut masquer sa vue.
+  hidden: (showId: number) => void
+}
+
 // Import depuis un autre navigateur, exposé par le preload. Pour importer un
 // profil, l'interface passe par la commande import.run.
 export interface BrowserImportApi {
@@ -560,6 +613,7 @@ export interface PlumeApi {
   permissions: PermissionsApi
   permissionPrompt: PermissionPromptApi
   preview: PreviewApi
+  pageDrop: PageDropApi
   browserImport: BrowserImportApi
   passwords: PasswordsApi
   autofill: AutofillApi

@@ -337,6 +337,12 @@
   display: none;
 }
 
+/* Vers la page affichée : la copie ne peut pas sortir de la barre, c'est le
+   voile de dépôt, posé sur la page, qui montre l'onglet sous la souris. */
+.tab.tab-ghost--page {
+  visibility: hidden;
+}
+
 /* Vers l'autre zone de la barre latérale : un onglet de toute sa largeur. */
 .tab.tab-ghost--pinned,
 .tab.tab-ghost--tab {
