@@ -129,17 +129,35 @@ quatre heures, si une nouvelle version est publiée dans les
 
 ### Publier une nouvelle version
 
-Le numéro de version vient de `package.json`. Depuis `main` à jour :
+C'est automatique : chaque fusion sur `main` qui change l'application publie une nouvelle version,
+une fois la CI passée. Rien à lancer, aucun commit sur `main`.
 
-```powershell
-npm version patch          # 0.1.0 -> 0.1.1 : package.json, commit et tag v0.1.1
-git push --follow-tags     # pousse le commit et le tag
-```
+1. La CI (`.github/workflows/ci.yml`) du commit fusionné réussit.
+2. Le workflow **Version automatique** (`.github/workflows/auto-release.yml`) regarde si
+   l'application a changé depuis la dernière release : `src/`, `build/`, `resources/`,
+   `package.json`, `package-lock.json`, `electron-builder.yml`, `electron.vite.config.*`.
+3. Il choisit le numéro (`scripts/next-version.mjs`) : le plus grand tag `v*` + 1 au correctif
+   (`v0.1.4` → `v0.1.5`), crée le tag sur ce commit et lance le workflow **Publication**
+   (`.github/workflows/release.yml`).
+4. **Publication** construit l'installeur Windows (avec son `latest.yml`, lu par les Plume
+   installés) et l'image disque macOS au numéro du tag, les envoie dans une release en brouillon,
+   ajoute les notes de version (titres des pull requests fusionnées depuis la version
+   précédente), puis la publie une fois complète.
 
-Le tag lance le workflow **Publication** (`.github/workflows/release.yml`) : il vérifie que le
-tag correspond à `package.json`, construit l'installeur Windows (avec son `latest.yml`, lu par
-les Plume installés) et l'image disque macOS, les envoie dans une release en brouillon, puis la
-publie une fois complète. `npm version minor` passe de 0.1.x à 0.2.0.
+Ce qui **ne publie rien** : une fusion qui ne change que la documentation (`*.md`, `docs/`), les
+workflows (`.github/`) ou `scripts/` ; une CI rouge ; une pull request pas encore fusionnée.
+
+- **Publier à la main, d'un clic** : onglet **Actions** > **Version automatique** > **Run
+  workflow**, sur `main`, avec le niveau : `patch` (0.1.4 → 0.1.5), `minor` (→ 0.2.0) ou `major`
+  (→ 1.0.0). Publie toujours, même sans changement.
+- **Passer durablement à 0.2.x** : `npm version minor --no-git-tag-version` dans une pull request
+  (`package.json` passe à 0.2.0) ; à sa fusion, 0.2.0 est publiée, puis 0.2.1, 0.2.2…
+  `package.json` ne garde que cette base : le numéro de chaque version vient des tags.
+- **Avec un tag, comme avant** : `git tag v0.3.0` puis `git push origin v0.3.0` publie cette
+  version (plus récente que la dernière release).
+- **Si une publication échoue** (construction Windows ou macOS), la release reste en brouillon et
+  rien n'est proposé aux Plume installés : page de l'exécution > **Re-run failed jobs**. Sinon,
+  ses changements partent avec la version suivante.
 
 Le dépôt est public : les Plume installés lisent ses releases sans jeton (aucun n'est inscrit
 dans l'application).

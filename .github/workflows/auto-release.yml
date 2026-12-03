@@ -1,0 +1,140 @@
+# Version automatique : chaque fusion sur main qui change l'application publie
+# une nouvelle version de Plume, une fois la CI passée. Aucune commande locale,
+# aucun secret (le GITHUB_TOKEN suffit), aucun commit sur main :
+#   1. la CI (ci.yml) d'un push sur main se termine en succès ;
+#   2. ce workflow regarde si l'application a changé depuis la dernière
+#      release (src/, build/, resources/, package.json, package-lock.json,
+#      electron-builder.yml, electron.vite.config.*) : un changement seulement
+#      dans .github/, la documentation ou scripts/ ne publie rien ;
+#   3. il calcule le numéro (scripts/next-version.mjs : package.json donne la
+#      base, les tags v* la suite), crée le tag v<version> sur le commit testé
+#      par la CI et le pousse ;
+#   4. il appelle la publication (release.yml), qui construit l'installeur
+#      Windows et l'image disque macOS et publie la release. Les Plume
+#      installés la trouvent ensuite d'eux-mêmes (src/main/updates.ts).
+#
+# Publier à la main, d'un clic : onglet Actions > Version automatique > Run
+# workflow, sur main, avec le niveau voulu (patch : 0.1.4 -> 0.1.5, minor :
+# -> 0.2.0, major : -> 1.0.0). Publie toujours, même sans changement.
+#
+# Un tag poussé avec le GITHUB_TOKEN ne lance aucun autre workflow : la
+# publication est donc appelée directement (job « release »), et non par le
+# « push: tags » de release.yml.
+name: Version automatique
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      niveau:
+        description: 'Numéro à augmenter : patch (0.1.4 -> 0.1.5), minor (-> 0.2.0) ou major (-> 1.0.0)'
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+
+# Une seule version à la fois, du tag à la release : deux fusions rapprochées
+# donnent deux versions dans l'ordre, jamais deux fois le même numéro. (GitHub
+# ne garde qu'une exécution en attente : si une troisième arrive, celle en
+# attente est annulée, et la troisième publie aussi ses changements.)
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  tag:
+    name: Numéro et tag
+    # Seulement après une CI réussie sur un push dans main (pas une pull request).
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    # Seul ce job pousse dans le dépôt : le tag de la nouvelle version.
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.numero.outputs.version }}
+    env:
+      # Le commit testé par la CI (pas forcément le dernier de main).
+      COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+      MANUEL: ${{ github.event_name == 'workflow_dispatch' }}
+      NIVEAU: ${{ inputs.niveau || 'patch' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Publier depuis main seulement
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Lancer « Version automatique » sur main (choisi : $GITHUB_REF_NAME)."
+          exit 1
+
+      # Tout l'historique et tous les tags : pour comparer à la dernière version.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Y a-t-il quelque chose à publier ?
+        id: changements
+        run: |
+          publier() { echo "publier=$1" >> "$GITHUB_OUTPUT"; echo "$2" >> "$GITHUB_STEP_SUMMARY"; }
+
+          if [ "$MANUEL" = true ]; then
+            publier true "Publication demandée à la main (niveau $NIVEAU)."
+            exit 0
+          fi
+
+          # Plus grand tag vX.Y.Z : ce commit y est-il déjà ? (même commit, ou
+          # CI d'un commit plus ancien terminée après une version plus récente)
+          dernier_tag=$(git tag --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
+          if [ -n "$dernier_tag" ] && git merge-base --is-ancestor "$COMMIT" "$dernier_tag"; then
+            publier false "Rien à publier : ce commit fait déjà partie de $dernier_tag."
+            exit 0
+          fi
+
+          # Fichiers changés depuis la dernière release publiée (et non le
+          # dernier tag : si une publication a échoué, ses changements partent
+          # avec la suivante).
+          derniere_release=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+          if [ -z "$derniere_release" ]; then
+            publier true "Aucune release publiée : première version."
+            exit 0
+          fi
+          fichiers=$(git diff --name-only "$derniere_release...$COMMIT")
+          application=$(echo "$fichiers" | grep -E '^(src/|build/|resources/|package\.json$|package-lock\.json$|electron-builder\.yml$|electron\.vite\.config\.)' || true)
+          if [ -z "$application" ]; then
+            publier false "Rien à publier : l'application n'a pas changé depuis $derniere_release (documentation, workflows ou scripts seulement)."
+            exit 0
+          fi
+          publier true "Application changée depuis $derniere_release :"
+          echo "$application" | while read -r fichier; do echo "- $fichier"; done >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Calculer le numéro et pousser le tag
+        id: numero
+        if: steps.changements.outputs.publier == 'true'
+        run: |
+          version=$(node scripts/next-version.mjs "$NIVEAU")
+          git tag "v$version" "$COMMIT"
+          git push origin "refs/tags/v$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Tag **v$version** créé sur $COMMIT : publication lancée." >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Publication
+    needs: tag
+    if: needs.tag.outputs.version != ''
+    # La publication crée la release et y envoie les fichiers.
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      version: ${{ needs.tag.outputs.version }}
