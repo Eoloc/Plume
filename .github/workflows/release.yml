@@ -1,17 +1,24 @@
-# Publication d'une nouvelle version de Plume : pousser un tag v<version>
-# (celle de package.json) construit l'installeur Windows et l'image disque
-# macOS, et les publie dans une release GitHub. Les Plume installés la
-# trouvent ensuite d'eux-mêmes (src/main/updates.ts) :
+# Publication d'une nouvelle version de Plume : construit l'installeur Windows
+# et l'image disque macOS du tag v<version>, et les publie dans une release
+# GitHub, avec ses notes de version. Les Plume installés la trouvent ensuite
+# d'eux-mêmes (src/main/updates.ts) :
 # - Windows : electron-updater lit latest.yml dans la release, télécharge
 #   l'installeur et l'installe au redémarrage ;
 # - macOS : Plume prévient seulement, avec un lien vers la release.
 #
-# Étapes, depuis PowerShell, une fois la version prête sur main :
-#   npm version patch        # 0.1.0 -> 0.1.1 : package.json, commit et tag v0.1.1
-#   git push --follow-tags   # pousse le commit et le tag : ce workflow démarre
+# Deux façons de le lancer :
+# - automatiquement, à chaque fusion sur main qui change l'application :
+#   « Version automatique » (auto-release.yml) crée le tag et appelle ce
+#   workflow avec la version (workflow_call) ;
+# - à la main, en poussant un tag v<version> (git tag v0.3.0 puis
+#   git push origin v0.3.0).
+# Le numéro publié est celui du tag : chaque construction l'inscrit dans
+# package.json (npm version, sans commit) avant electron-builder, pour que
+# l'application, l'installeur et latest.yml le portent.
 #
 # La release reste en brouillon tant que tous ses fichiers ne sont pas envoyés :
-# un Plume installé ne voit jamais une release à moitié remplie.
+# un Plume installé ne voit jamais une release à moitié remplie. Si la
+# construction Windows ou macOS échoue, elle reste en brouillon.
 #
 # Linux (PLU-36) : pas encore de paquet. Le jour venu, un job sur
 # ubuntu-latest (electron-builder --linux --publish always) ajoutera l'AppImage
@@ -21,10 +28,16 @@ name: Publication
 on:
   push:
     tags: ['v*']
+  workflow_call:
+    inputs:
+      version:
+        description: 'Version à publier, sans « v » (ex. 0.1.1) ; le tag v<version> existe déjà'
+        type: string
+        required: true
 
-# Deux tags poussés coup sur coup : chacun a sa publication, sans annuler l'autre.
+# Deux versions coup sur coup : chacune a sa publication, sans annuler l'autre.
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.version && format('v{0}', inputs.version) || github.ref_name }}
 
 permissions:
   contents: read
@@ -33,17 +46,38 @@ jobs:
   version:
     name: Vérifier la version
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.verifier.outputs.version }}
+      tag: ${{ steps.verifier.outputs.tag }}
+      precedente: ${{ steps.verifier.outputs.precedente }}
     steps:
-      - uses: actions/checkout@v7
-
-      # Le numéro de version vient de package.json : le tag doit le reprendre.
-      - name: Comparer le tag et package.json
+      # Version reçue de « Version automatique », sinon celle du tag poussé.
+      # Elle doit être de la forme X.Y.Z et plus récente que la dernière release.
+      - name: Version valide et plus récente
+        id: verifier
         run: |
-          expected="v$(node -p "require('./package.json').version")"
-          if [ "$GITHUB_REF_NAME" != "$expected" ]; then
-            echo "::error::Le tag $GITHUB_REF_NAME ne correspond pas à la version de package.json ($expected)."
+          if [ -n "$VERSION_DEMANDEE" ]; then tag="v$VERSION_DEMANDEE"; else tag="$GITHUB_REF_NAME"; fi
+          version="${tag#v}"
+          if ! [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::« $tag » n'est pas une version de la forme vX.Y.Z."
             exit 1
           fi
+          precedente=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+          if [ -n "$precedente" ]; then
+            plus_recente=$(printf '%s\n%s\n' "${precedente#v}" "$version" | sort -V | tail -n 1)
+            if [ "$version" = "${precedente#v}" ] || [ "$plus_recente" != "$version" ]; then
+              echo "::error::$tag n'est pas plus récente que la dernière release ($precedente)."
+              exit 1
+            fi
+          fi
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "precedente=$precedente"
+          } >> "$GITHUB_OUTPUT"
+        env:
+          VERSION_DEMANDEE: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
 
   windows:
     name: Installeur Windows
@@ -55,6 +89,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.version.outputs.tag }}
 
       - uses: actions/setup-node@v7
         with:
@@ -63,6 +99,12 @@ jobs:
 
       - name: Installer les dépendances
         run: npm ci
+
+      # Le numéro publié, dans package.json le temps de la construction.
+      - name: Numéro de version
+        run: npm version "$env:VERSION" --no-git-tag-version --allow-same-version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
 
       - name: Build et publication
         run: |
@@ -75,23 +117,50 @@ jobs:
     name: Image disque macOS
     needs: version
     uses: ./.github/workflows/mac.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
 
   publish:
     name: Publier la release
-    needs: [windows, mac]
+    needs: [version, windows, mac]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      VERSION: ${{ needs.version.outputs.version }}
+      PRECEDENTE: ${{ needs.version.outputs.precedente }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/download-artifact@v8
         with:
           name: Plume-macOS
 
+      # Titres des pull requests fusionnées depuis la release précédente, mis
+      # en français.
+      - name: Notes de version
+        run: |
+          args=(-f "tag_name=$TAG")
+          if [ -n "$PRECEDENTE" ]; then args+=(-f "previous_tag_name=$PRECEDENTE"); fi
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${args[@]}" --jq .body \
+            | sed -E \
+              -e "s/^## What's Changed$/## Nouveautés de Plume $VERSION/" \
+              -e 's/^## New Contributors$/## Nouveaux contributeurs/' \
+              -e 's/ by (@[^ ]+) in / par \1 dans /' \
+              -e 's/ made their first contribution in / a contribué pour la première fois dans /' \
+              -e 's/^\*\*Full Changelog\*\*/**Tous les changements**/' \
+            > notes.md
+          # Aucune pull request (tag poussé à la main sur un commit direct) : un titre quand même.
+          if ! grep -q '^## Nouveautés' notes.md; then
+            { printf '## Nouveautés de Plume %s\n\n' "$VERSION"; cat notes.md; } > entete.md
+            mv entete.md notes.md
+          fi
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+
       # Le .dmg rejoint l'installeur Windows, puis la release quitte son état de
       # brouillon : les Plume installés la voient à leur prochaine vérification.
       - name: Ajouter le .dmg et publier
         run: |
-          gh release upload "$GITHUB_REF_NAME" *.dmg --clobber --repo "$GITHUB_REPOSITORY"
-          gh release edit "$GITHUB_REF_NAME" --draft=false --latest --repo "$GITHUB_REPOSITORY"
-        env:
-          GH_TOKEN: ${{ github.token }}
+          gh release upload "$TAG" ./*.dmg --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit "$TAG" --title "Plume $VERSION" --notes-file notes.md \
+            --draft=false --latest --repo "$GITHUB_REPOSITORY"
