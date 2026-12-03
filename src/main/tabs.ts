@@ -938,6 +938,27 @@ export class TabManager {
     this.scheduleNotify()
   }
 
+  // Inverse les deux pages de la vue partagée d'un onglet (par défaut, de
+  // l'onglet actif) : chacune passe de l'autre côté en gardant sa largeur.
+  // Les pages sont seulement déplacées, sans recharger ; l'onglet actif et le
+  // clavier ne changent pas. Dans la barre, l'onglet de gauche reste juste
+  // avant celui de droite.
+  swapSplit(id = this.activeTabId): void {
+    // Même si rien ne change, l'interface reçoit l'état : c'est à sa
+    // réception que les onglets glissés reprennent leur place.
+    this.scheduleNotify()
+    const split = id === null ? undefined : this.splitOf(id)
+    if (!split) return
+    const [left, right] = split.tabIds
+    split.tabIds = [right, left]
+    // Les limites de la part de gauche sont symétriques : 1 - ratio les respecte.
+    split.ratio = 1 - split.ratio
+    this.joinSplits(this.current)
+    if (this.activeSplit() !== split) return
+    for (const tab of this.shownTabs()) this.placeTab(tab)
+    this.notifyLayout()
+  }
+
   isInSplit(id: TabId): boolean {
     return this.splitOf(id) !== undefined
   }
