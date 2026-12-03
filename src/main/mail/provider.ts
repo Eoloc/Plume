@@ -1,0 +1,63 @@
+// Fournisseur de messagerie : ce que Plume Mail demande à un service (Gmail
+// aujourd'hui, src/main/mail/gmail.ts ; Outlook plus tard, PLU-49). Le reste
+// de Plume Mail (comptes, liste, page) ne dépend que de cette interface.
+
+import type { MailErrorKind, MailMessage, MailThread } from '../../shared/mail'
+
+// Échec d'un appel, avec sa raison (affichée par la page).
+export class MailFailure extends Error {
+  readonly kind: MailErrorKind
+
+  constructor(kind: MailErrorKind, detail = '') {
+    super(detail === '' ? kind : `${kind} : ${detail}`)
+    this.kind = kind
+  }
+}
+
+export function failureKind(error: unknown): MailErrorKind {
+  return error instanceof MailFailure ? error.kind : 'unknown'
+}
+
+// Fils d'une page de la liste, et de quoi demander la suivante (null : c'était la dernière).
+export interface ThreadPage {
+  threads: MailThread[]
+  nextPageToken: string | null
+}
+
+// Boîte demandée : libellés (INBOX, UNREAD, SENT ; aucun pour tous les
+// messages) et recherche avec la syntaxe du service.
+export interface ThreadQuery {
+  labelIds: readonly string[]
+  search: string
+  pageToken: string | null
+  pageSize: number
+}
+
+// Pièce jointe d'un message, désignée par le service.
+export interface AttachmentRef {
+  messageId: string
+  attachmentId: string
+}
+
+// Changements depuis un point de l'historique du compte : changed vrai si
+// quelque chose a bougé (nouveau message, lu, archivé…). tooOld : le point
+// est trop ancien, il faut tout recharger.
+export type HistoryChanges = { changed: boolean; historyId: string } | { tooOld: true }
+
+export interface MailProvider {
+  // Adresse du compte et point actuel de son historique.
+  getProfile: () => Promise<{ email: string; historyId: string }>
+  listThreads: (query: ThreadQuery) => Promise<ThreadPage>
+  // Dernier message d'un fil, en texte brut.
+  readThread: (threadId: string) => Promise<MailMessage>
+  readAttachment: (ref: AttachmentRef) => Promise<Buffer>
+  // Envoie un message déjà mis en forme (RFC 2822), dans un fil s'il y a lieu.
+  send: (raw: Buffer, threadId: string | null) => Promise<void>
+  modifyLabels: (
+    threadId: string,
+    add: readonly string[],
+    remove: readonly string[]
+  ) => Promise<void>
+  trash: (threadId: string) => Promise<void>
+  changesSince: (historyId: string) => Promise<HistoryChanges>
+}

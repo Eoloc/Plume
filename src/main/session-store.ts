@@ -14,8 +14,9 @@
 import { app, type BrowserWindow } from 'electron'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isFaviconUrl, isWebUrl } from '../shared/address'
+import { isFaviconUrl } from '../shared/address'
 import { clampSplitRatio } from '../shared/layout'
+import { isTabUrl } from '../shared/mail'
 import type { ProfileId, SpaceId } from '../shared/spaces'
 import { getSpace, getSpaces, isProfileId, isSpaceId } from './spaces'
 import type { TabManager } from './tabs'
@@ -250,7 +251,8 @@ function parseSplits(
 }
 
 // pinnedUrl est absent des sessions enregistrées avant les onglets épinglés :
-// ces onglets ne sont pas épinglés. Seul un onglet avec une page s'épingle.
+// ces onglets ne sont pas épinglés. Seul un onglet avec une page (web, ou
+// Plume Mail) s'épingle.
 // lastActiveAt est absent de celles enregistrées avant l'archivage des
 // onglets : l'onglet compte comme vu à l'instant, il n'est pas archivé
 // aussitôt. Une date dans le futur (horloge changée) est ramenée à maintenant.
@@ -258,7 +260,7 @@ function parseTab(data: unknown): SavedTab | null {
   if (!isRecord(data)) return null
   const { history, favicon, pinnedUrl = null, lastActiveAt } = data
   if (favicon !== null && !(typeof favicon === 'string' && isFaviconUrl(favicon))) return null
-  if (pinnedUrl !== null && !(typeof pinnedUrl === 'string' && isWebUrl(pinnedUrl))) return null
+  if (pinnedUrl !== null && !(typeof pinnedUrl === 'string' && isTabUrl(pinnedUrl))) return null
   const now = Date.now()
   const seenAt = isIndex(lastActiveAt) ? Math.min(lastActiveAt, now) : now
   if (history === null) {
@@ -278,12 +280,12 @@ export function parseHistory(data: unknown): SavedHistory | null {
   return { entries: entries.map(({ url, title }) => ({ url, title })), index }
 }
 
-// Seules les pages web (http, https) sont rouvertes.
+// Seules les pages web (http, https) et Plume Mail (plume://mail) sont rouvertes.
 function isEntry(data: unknown): data is SavedEntry {
   return (
     isRecord(data) &&
     typeof data['url'] === 'string' &&
-    isWebUrl(data['url']) &&
+    isTabUrl(data['url']) &&
     typeof data['title'] === 'string'
   )
 }

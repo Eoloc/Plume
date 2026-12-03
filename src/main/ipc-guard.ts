@@ -7,8 +7,13 @@
 // l'historique et des téléchargements, le panneau du bloqueur de publicités
 // et le menu des extensions, chacune dans sa propre vue.
 // Seules ces interfaces, déclarées ici, peuvent piloter le main ; les pages web jamais.
+//
+// Les pages de Plume Mail (plume://mail, dans un onglet) sont déclarées à
+// part : elles n'ont droit qu'aux canaux de Plume Mail, que ni les interfaces
+// ni les pages web ne peuvent appeler.
 
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
+import { isMailUrl } from '../shared/mail'
 import { isInterfaceUrl } from './interface-page'
 
 // Fenêtre à laquelle appartient chaque interface.
@@ -59,4 +64,43 @@ export function windowFromEvent(
   if (!frame || frame !== event.sender.mainFrame || !isInterfaceUrl(frame.url)) return null
   const window = interfaceWindows.get(event.sender)
   return window && !window.isDestroyed() ? window : null
+}
+
+// Fenêtre de chaque page de Plume Mail.
+const mailWindows = new Map<Electron.WebContents, Electron.BrowserWindow>()
+
+// Déclare la page d'un onglet Plume Mail, dans une fenêtre. Sa navigation est
+// verrouillée par src/main/mail/session.ts.
+export function registerMailPage(
+  window: Electron.BrowserWindow,
+  webContents: Electron.WebContents
+): void {
+  mailWindows.set(webContents, window)
+  webContents.once('destroyed', () => {
+    mailWindows.delete(webContents)
+  })
+}
+
+// Retrouve la fenêtre de la page de Plume Mail qui a envoyé le message. Seul
+// son document principal, à l'adresse plume://mail, est accepté : ni une
+// interface, ni une page web, ni un sous-cadre.
+export function mailWindowFromEvent(
+  event: IpcMainEvent | IpcMainInvokeEvent
+): Electron.BrowserWindow | null {
+  const frame = event.senderFrame
+  if (!frame || frame !== event.sender.mainFrame || !isMailUrl(frame.url)) return null
+  const window = mailWindows.get(event.sender)
+  return window && !window.isDestroyed() ? window : null
+}
+
+// Envoie un message aux pages de Plume Mail (celles d'une fenêtre, ou toutes).
+export function sendToMailPages(
+  channel: string,
+  value: unknown,
+  window: Electron.BrowserWindow | null = null
+): void {
+  for (const [webContents, owner] of mailWindows) {
+    if (window !== null && owner !== window) continue
+    if (!webContents.isDestroyed()) webContents.send(channel, value)
+  }
 }

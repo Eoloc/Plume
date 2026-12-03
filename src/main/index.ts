@@ -25,6 +25,8 @@ import { loadSession, pinnedTabsOnly, watchSession } from './session-store'
 import { getSettings, setupSettings } from './settings'
 import { setupHistory } from './history'
 import { attachPageDrop, registerPageDrop } from './page-drop'
+import { setupMail } from './mail'
+import { registerMailScheme } from './mail/session'
 import { attachPanels, registerPanels } from './panels'
 import { setupPasswords, watchPasswords } from './passwords'
 import { attachPermissionPrompt, registerPermissionPrompt } from './permission-prompt'
@@ -70,6 +72,10 @@ if (!app.isPackaged) {
   // Méthode propre à Windows : elle n'existe pas sous macOS.
   app.setAppUserModelId(APP_ID)
 }
+
+// Protocole plume: de Plume Mail (plume://mail) : il se déclare avant que
+// l'application ne soit prête (src/main/mail/session.ts).
+registerMailScheme()
 
 // Un seul Plume à la fois sur un même dossier de données : relancer Plume
 // (raccourci, menu Démarrer) ramène la fenêtre déjà ouverte au premier plan.
@@ -156,9 +162,10 @@ function createWindow(isPrivate = false): BrowserWindow {
   registerInterface(window, window.webContents)
   watchWindowState(window)
   // Les raccourcis du registre de commandes marchent dans les interfaces
-  // (cadre, barre, palette) comme dans les pages, et en partie dans les
-  // outils de développement des pages. Le menu du clic droit et le zoom à la
-  // molette ne concernent que les pages web, pas le cadre de la fenêtre.
+  // (cadre, barre, palette) comme dans les pages (Plume Mail compris), et en
+  // partie dans les outils de développement des pages. Le menu du clic droit
+  // et le zoom à la molette ne concernent que les pages web, pas le cadre de
+  // la fenêtre ni Plume Mail.
   const tabs = attachTabs(window, (webContents, kind) => {
     if (kind === 'devtools') {
       watchDevToolsShortcuts(window, webContents)
@@ -301,6 +308,7 @@ void app.whenReady().then(async () => {
   setupDownloads()
   setupSpaces()
   setupTheme()
+  setupMail()
   registerWindowControls()
   registerTabs()
   registerBar()
