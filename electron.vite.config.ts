@@ -33,12 +33,13 @@ export default defineConfig({
     root: resolve(__dirname, 'src/renderer'),
     build: {
       rollupOptions: {
-        // Quatorze pages : le cadre de la fenêtre, la barre, la palette de
+        // Quinze pages : le cadre de la fenêtre, la barre, la palette de
         // commandes, la recherche dans la page, les demandes d'autorisation,
-        // la liste des comptes d'un site, le voile de l'aperçu d'un lien, les
-        // paramètres, l'historique, les favoris, les téléchargements, le
-        // panneau du bloqueur de publicités, le menu des extensions et le
-        // contenu d'un dossier de la grille (barre horizontale).
+        // la liste des comptes d'un site, le voile de l'aperçu d'un lien, le
+        // voile de dépôt d'un onglet glissé sur la page, les paramètres,
+        // l'historique, les favoris, les téléchargements, le panneau du
+        // bloqueur de publicités, le menu des extensions et le contenu d'un
+        // dossier de la grille (barre horizontale).
         input: {
           index: resolve(__dirname, 'src/renderer/index.html'),
           bar: resolve(__dirname, 'src/renderer/bar.html'),
@@ -47,6 +48,7 @@ export default defineConfig({
           permission: resolve(__dirname, 'src/renderer/permission.html'),
           autofill: resolve(__dirname, 'src/renderer/autofill.html'),
           preview: resolve(__dirname, 'src/renderer/preview.html'),
+          'page-drop': resolve(__dirname, 'src/renderer/page-drop.html'),
           settings: resolve(__dirname, 'src/renderer/settings.html'),
           history: resolve(__dirname, 'src/renderer/history.html'),
           bookmarks: resolve(__dirname, 'src/renderer/bookmarks.html'),
