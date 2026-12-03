@@ -76,7 +76,7 @@ jobs:
       # dans sa release), sans recompression (une image disque est déjà
       # compressée).
       - name: Publier le .dmg en artefact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Plume-macOS
           path: dist/*.dmg
