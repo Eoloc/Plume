@@ -30,6 +30,21 @@ export default tseslint.config(
     files: ['src/renderer/**/*.ts'],
     languageOptions: { globals: globals.browser }
   },
+  // Tests (npm test) : describe et test de node:test renvoient une promesse
+  // que le lanceur attend lui-même.
+  {
+    files: ['src/**/*.test.ts'],
+    rules: {
+      '@typescript-eslint/no-floating-promises': [
+        'error',
+        {
+          allowForKnownSafeCalls: [
+            { from: 'package', package: 'node:test', name: ['describe', 'test'] }
+          ]
+        }
+      ]
+    }
+  },
   // Fichiers JS de configuration : pas de vérification de types.
   {
     files: ['**/*.{js,mjs,cjs}'],
