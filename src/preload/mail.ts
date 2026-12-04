@@ -7,7 +7,7 @@
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IPC_CHANNELS } from '../shared/ipc'
-import type { MailApi, MailList, MailMessage, MailResult, MailState } from '../shared/mail'
+import type { MailApi, MailConversation, MailList, MailResult, MailState } from '../shared/mail'
 
 // Donnée transportée par chaque message envoyé du main vers la page.
 interface MainEvents {
@@ -37,8 +37,13 @@ const api: MailApi = {
   list: (query) => ipcRenderer.invoke(IPC_CHANNELS.mailList, query) as Promise<MailList>,
   more: () => ipcRenderer.invoke(IPC_CHANNELS.mailMore) as Promise<MailList>,
   refresh: () => ipcRenderer.invoke(IPC_CHANNELS.mailRefresh) as Promise<MailList | null>,
-  message: (ref) =>
-    ipcRenderer.invoke(IPC_CHANNELS.mailMessage, ref) as Promise<MailResult<MailMessage>>,
+  conversation: (ref) =>
+    ipcRenderer.invoke(IPC_CHANNELS.mailConversation, ref) as Promise<MailResult<MailConversation>>,
+  image: (ref) => ipcRenderer.invoke(IPC_CHANNELS.mailImage, ref) as Promise<string | null>,
+  download: (ref) => {
+    ipcRenderer.send(IPC_CHANNELS.mailDownload, ref)
+  },
+  unreadCount: () => ipcRenderer.invoke(IPC_CHANNELS.mailUnreadCount) as Promise<number | null>,
   addAccount: () => {
     ipcRenderer.send(IPC_CHANNELS.mailAddAccount)
   },

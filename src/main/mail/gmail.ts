@@ -7,11 +7,23 @@
 // la fois pour rester sous les quotas de Google. Le résultat est gardé en
 // mémoire tant que le fil ne change pas (son historyId) : une liste rechargée
 // ne redemande que les fils qui ont bougé.
+//
+// Un fil ouvert est lu en entier (threads.get en format full) : pour chaque
+// message, ses en-têtes, sa partie text/plain, sa partie text/html et la
+// liste de ses pièces (pièces jointes, images intégrées), dont le contenu
+// n'est lu qu'à la demande (messages.attachments.get).
 
 import { net } from 'electron'
-import type { MailAccountId, MailMessage, MailThread } from '../../shared/mail'
+import type { MailAccountId, MailMessage, MailPart, MailThread } from '../../shared/mail'
 import { decodeEntities, displayName, emailAddress, splitAddresses } from '../../shared/mail-list'
-import { MailFailure, type MailProvider, type ThreadPage, type ThreadQuery } from './provider'
+import {
+  MailFailure,
+  type MailProvider,
+  type PartSource,
+  type ThreadContent,
+  type ThreadPage,
+  type ThreadQuery
+} from './provider'
 
 const API_URL = 'https://gmail.googleapis.com/gmail/v1/users/me'
 // Appels threads.get menés en même temps.
@@ -28,6 +40,7 @@ interface GmailHeader {
 }
 
 interface GmailPart {
+  partId?: string
   mimeType?: string
   filename?: string
   headers?: GmailHeader[]
@@ -94,10 +107,7 @@ async function mapLimit<T, R>(
 }
 
 // Texte d'une partie du message, dans son jeu de caractères.
-function decodeBody(part: GmailPart): string {
-  const data = part.body?.data
-  if (!data) return ''
-  const bytes = Buffer.from(data, 'base64url')
+function decodeText(part: GmailPart, bytes: Buffer): string {
   const charset = /charset="?([^";]+)"?/i.exec(header(part, 'Content-Type'))?.[1] ?? 'utf-8'
   try {
     return new TextDecoder(charset).decode(bytes)
@@ -106,9 +116,11 @@ function decodeBody(part: GmailPart): string {
   }
 }
 
+// Partie de texte du message (text/plain ou text/html), hors pièces jointes.
 function findPart(part: GmailPart | undefined, mimeType: string): GmailPart | null {
   if (!part) return null
-  if (part.mimeType === mimeType && !part.filename && part.body?.data) return part
+  const hasBody = part.body?.data !== undefined || part.body?.attachmentId !== undefined
+  if (part.mimeType === mimeType && !part.filename && hasBody) return part
   for (const child of part.parts ?? []) {
     const found = findPart(child, mimeType)
     if (found) return found
@@ -116,25 +128,41 @@ function findPart(part: GmailPart | undefined, mimeType: string): GmailPart | nu
   return null
 }
 
-// Texte brut d'un message HTML : balises retirées, sauts de ligne gardés. Le
-// résultat n'est affiché que comme du texte (la vraie lecture, avec son HTML,
-// arrive avec PLU-47).
-function htmlToText(html: string): string {
-  const text = html
-    .replace(/<(style|script|head)[^>]*>[\s\S]*?<\/\1>/gi, '')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|tr|li|h[1-6])>/gi, '\n')
-    .replace(/<[^>]+>/g, '')
-  return decodeEntities(text)
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-}
-
-function messageText(payload: GmailPart | undefined): string {
-  const plain = findPart(payload, 'text/plain')
-  if (plain) return decodeBody(plain).trim()
-  const html = findPart(payload, 'text/html')
-  return html ? htmlToText(decodeBody(html)) : ''
+// Pièces d'un message : toute partie qui n'est pas son texte et qui a un
+// contenu. Une partie avec un Content-ID que le HTML désigne (cid:) est une
+// image intégrée ; une autre n'est retenue que si elle a un nom de fichier.
+function collectParts(
+  messageId: string,
+  payload: GmailPart | undefined,
+  html: string
+): PartSource[] {
+  const sources: PartSource[] = []
+  const lowerHtml = html.toLowerCase()
+  const walk = (part: GmailPart): void => {
+    for (const child of part.parts ?? []) walk(child)
+    const mimeType = (part.mimeType ?? '').toLowerCase()
+    if (mimeType.startsWith('multipart/') || part.partId === undefined) return
+    const attachmentId = part.body?.attachmentId ?? null
+    const data = part.body?.data ?? null
+    if (attachmentId === null && data === null) return
+    const filename = part.filename ?? ''
+    const isText = mimeType === 'text/plain' || mimeType === 'text/html'
+    if (isText && filename === '') return
+    const contentId = header(part, 'Content-ID').trim().replace(/^<|>$/g, '').trim() || null
+    const isInline = contentId !== null && lowerHtml.includes(`cid:${contentId.toLowerCase()}`)
+    if (!isInline && filename === '') return
+    const mailPart: MailPart = {
+      partId: part.partId,
+      filename,
+      mimeType,
+      size: part.body?.size ?? 0,
+      contentId,
+      isInline
+    }
+    sources.push({ messageId, part: mailPart, attachmentId, data })
+  }
+  if (payload) walk(payload)
+  return sources
 }
 
 // Résumé d'un fil pour la liste.
@@ -249,15 +277,56 @@ export function createGmail(
     readThread: async (threadId) => {
       const path = `threads/${encodeURIComponent(threadId)}?format=full`
       const thread = required(await call<GmailThread>(path), path)
-      const last = thread.messages?.at(-1)
-      const message: MailMessage = {
-        from: header(last?.payload, 'From'),
-        to: header(last?.payload, 'To'),
-        subject: header(thread.messages?.[0]?.payload, 'Subject'),
-        date: Number(last?.internalDate ?? 0),
-        text: messageText(last?.payload)
+      const own = email.toLowerCase()
+      const sources: PartSource[] = []
+      // Texte d'une partie : déjà dans le message, ou à lire comme une pièce jointe.
+      const text = async (messageId: string, part: GmailPart | null): Promise<string> => {
+        if (!part) return ''
+        const { data, attachmentId } = part.body ?? {}
+        if (data !== undefined) return decodeText(part, Buffer.from(data, 'base64url'))
+        if (attachmentId === undefined) return ''
+        const attachmentPath = `messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`
+        const attachment = await call<{ data?: string }>(attachmentPath)
+        return decodeText(part, Buffer.from(attachment?.data ?? '', 'base64url'))
       }
-      return message
+      const messages = await Promise.all(
+        (thread.messages ?? []).map(async (message): Promise<MailMessage> => {
+          const { payload } = message
+          const [plain, html] = await Promise.all([
+            text(message.id, findPart(payload, 'text/plain')),
+            text(message.id, findPart(payload, 'text/html'))
+          ])
+          const parts = collectParts(message.id, payload, html)
+          sources.push(...parts)
+          const from = header(payload, 'From')
+          return {
+            id: message.id,
+            from,
+            to: header(payload, 'To'),
+            cc: header(payload, 'Cc'),
+            date: Number(message.internalDate ?? 0),
+            subject: header(payload, 'Subject').trim(),
+            isOwn: (message.labelIds?.includes('SENT') ?? false) || emailAddress(from) === own,
+            text: plain,
+            html,
+            parts: parts.map(({ part }) => part),
+            isNewsletter: header(payload, 'List-Unsubscribe') !== ''
+          }
+        })
+      )
+      const content: ThreadContent = {
+        conversation: {
+          accountId,
+          threadId: thread.id,
+          subject: messages[0]?.subject ?? '',
+          messages
+        },
+        unread: (thread.messages ?? []).some(
+          ({ labelIds }) => labelIds?.includes('UNREAD') ?? false
+        ),
+        sources
+      }
+      return content
     },
 
     readAttachment: async ({ messageId, attachmentId }) => {
@@ -285,6 +354,11 @@ export function createGmail(
 
     trash: async (threadId) => {
       await call(`threads/${encodeURIComponent(threadId)}/trash`, { method: 'POST' })
+    },
+
+    inboxUnread: async () => {
+      const label = required(await call<{ threadsUnread?: number }>('labels/INBOX'), 'labels/INBOX')
+      return label.threadsUnread ?? 0
     },
 
     changesSince: async (historyId) => {

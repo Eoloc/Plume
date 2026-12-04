@@ -292,8 +292,21 @@ navigation privée.
 - **Liste** : à gauche « Toutes les boîtes » puis chaque compte, et les boîtes (réception, non
   lus, envoyés, tous les messages) ; au centre les fils, chacun bordé de la couleur de son
   compte, chargés au défilement ; en haut une recherche avec la syntaxe de Gmail (`from:`,
-  `has:attachment`…). Un clic sur un fil affiche pour l'instant son dernier message en texte
-  brut (la vraie lecture arrive avec PLU-47).
+  `has:attachment`…). Le titre de l'onglet compte les fils non lus de la boîte de réception
+  (« Mail (3) »).
+- **Conversation** : un clic sur un fil l'ouvre comme une messagerie instantanée (et le marque
+  comme lu) : une bulle par message, les vôtres à droite, sans l'historique cité ni la
+  signature, avec leur mise en forme simple (gras, italique, souligné, barré, surligné, listes,
+  liens). Les longs messages se replient. Des pastilles signalent les images, les pièces
+  jointes et une mise en forme riche (tableaux, couleurs…).
+- **Vrai mail** : un clic sur une bulle partage la page, la conversation à gauche, le message à
+  droite avec sa mise en forme, ses images et ses pièces jointes (« Télécharger » passe par
+  Ctrl+J). On tire l'écart entre les deux pour changer leur part ; Échap ou ✕ referme. Une
+  lettre d'information (ou un fil d'un seul message mis en forme) s'ouvre directement ainsi.
+  Les images distantes s'affichent comme dans Gmail ; le réglage « Demander avant d'afficher
+  les images distantes » (Paramètres > Mail, ou la palette) les cache derrière « Afficher ».
+- **Clavier** : dans la liste ↑ / ↓ (ou J / K) et Entrée ; dans la conversation ↑ / ↓ entre les
+  bulles et Entrée pour le vrai mail ; Échap pour revenir.
 - **Fraîcheur** : la liste se met à jour toutes les 60 s tant que l'onglet est affiché, et avec
   « Plume Mail : actualiser ». Seuls les changements sont demandés à Gmail (`history.list`).
 
@@ -337,3 +350,10 @@ gratuitement, pour son usage personnel (aucune validation de Google n'est néces
   que `window.plumeMail`. Le main n'accepte les messages de Plume Mail que de cette page
   (`src/main/ipc-guard.ts`), et elle n'a accès à aucun autre canal. Elle ne quitte jamais
   `plume://mail` : un lien s'ouvre dans un onglet normal.
+- **Contenu des messages** : le HTML d'un message n'est jamais inséré dans la page. Une bulle
+  est construite élément par élément à partir du texte (`src/renderer/mail-content.ts`). Le
+  vrai mail s'affiche dans une `<iframe sandbox>` sans scripts ni accès à la page, avec sa
+  propre politique de sécurité (images, styles et polices seulement), après retrait des
+  `<script>`, `<form>`, `<meta http-equiv>`, `<base>`, `<iframe>` et attributs `on…`
+  (`src/renderer/mail-frame.ts`). Ses liens deviennent des onglets ; toute autre navigation
+  est refusée par le main.

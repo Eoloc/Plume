@@ -108,7 +108,12 @@ import { getFindBar, type FindBar } from './find-bar'
 import { clearHistory, deleteHistoryEntry } from './history'
 import { windowFromEvent } from './ipc-guard'
 import { getMailAccounts, setMailClient, updateMailAccount } from './mail/accounts'
-import { connectMailAccount, removeMailAccountWithConfirm, requestMailRefresh } from './mail'
+import {
+  connectMailAccount,
+  notifyMailSettings,
+  removeMailAccountWithConfirm,
+  requestMailRefresh
+} from './mail'
 import { getPalette, type Palette } from './palette'
 import { getPanels, type Panels } from './panels'
 import {
@@ -2142,6 +2147,13 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isNothing,
     run: ({ window }) => {
       requestMailRefresh(window)
+    }
+  },
+  'mail.toggleRemoteImages': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ mailAskRemoteImages: !getSettings().mailAskRemoteImages })
+      notifyMailSettings()
     }
   },
   'mail.settings': {
