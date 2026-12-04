@@ -463,6 +463,8 @@ export interface CommandArgs {
   'mail.colorAccount': { id: MailAccountId; color: SpaceColorId }
   // Recharge les fils affichés par Plume Mail.
   'mail.refresh': undefined
+  // Images distantes des messages : les afficher (par défaut) ou demander.
+  'mail.toggleRemoteImages': undefined
   // Ouvre les paramètres sur la section « Mail ».
   'mail.settings': undefined
   // ID client et code secret du client OAuth (Google Cloud), enregistrés chiffrés.
@@ -1918,6 +1920,11 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'mail.refresh': {
     label: 'Plume Mail : actualiser',
     keywords: ['mail', 'gmail', 'recharger', 'nouveaux', 'messages', 'relever'],
+    shortcuts: []
+  },
+  'mail.toggleRemoteImages': {
+    label: 'Plume Mail : activer / désactiver « Demander avant d’afficher les images distantes »',
+    keywords: ['mail', 'images', 'distantes', 'suivi', 'pixels', 'confidentialité', 'bloquer'],
     shortcuts: []
   },
   'mail.settings': {

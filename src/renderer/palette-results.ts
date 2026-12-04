@@ -415,6 +415,7 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'mail.renameAccount': ICON_RENAME,
   'mail.colorAccount': '',
   'mail.refresh': '',
+  'mail.toggleRemoteImages': '',
   'mail.settings': '',
   'mail.setClient': ''
 }

@@ -149,8 +149,11 @@ export interface MailConnection {
 }
 
 // État complet de Plume Mail, pour sa page.
+// askRemoteImages : réglage « Images distantes : demander » (sinon, elles
+// s'affichent comme dans Gmail).
 export interface MailState extends MailAccountsState {
   connection: MailConnection
+  askRemoteImages: boolean
 }
 
 // Boîtes proposées pour chaque compte (ou toutes réunies).
@@ -222,23 +225,78 @@ export interface MailThreadRef {
   threadId: string
 }
 
+// Identifiant Gmail d'un fil ou d'un message (lettres et chiffres).
+const GMAIL_ID_PATTERN = /^[A-Za-z0-9]{1,64}$/
+
 export function isMailThreadRef(value: unknown): value is MailThreadRef {
   if (typeof value !== 'object' || value === null) return false
   const { accountId, threadId } = value as Record<string, unknown>
   return (
-    isMailAccountId(accountId) &&
-    typeof threadId === 'string' &&
-    /^[A-Za-z0-9]{1,64}$/.test(threadId)
+    isMailAccountId(accountId) && typeof threadId === 'string' && GMAIL_ID_PATTERN.test(threadId)
   )
 }
 
-// Dernier message d'un fil, en texte brut (la vraie lecture arrive avec PLU-47).
+// Pièce d'un message autre que son texte : une pièce jointe, ou une image
+// intégrée au HTML (désignée dans le message par cid:<contentId>).
+export interface MailPart {
+  // Numéro de la partie dans le message (« 1 », « 0.2 ») : c'est par lui
+  // que la page demande la pièce au main.
+  partId: string
+  filename: string
+  mimeType: string
+  // Taille en octets.
+  size: number
+  // Content-ID de la partie, sans « < > » ; null s'il n'y en a pas.
+  contentId: string | null
+  // Vrai : image intégrée au HTML (cid:), pas une pièce jointe.
+  isInline: boolean
+}
+
+// Un message d'un fil, tel que la page le reçoit. text : la partie
+// text/plain ; html : la partie text/html (vide s'il n'y en a pas). Le HTML
+// n'est jamais inséré tel quel dans la page : il passe par
+// src/renderer/mail-content.ts (bulle) ou s'affiche dans une iframe isolée.
 export interface MailMessage {
+  id: string
   from: string
   to: string
-  subject: string
+  cc: string
   date: number
+  subject: string
+  // Vrai : envoyé par le compte lui-même (bulle à droite).
+  isOwn: boolean
   text: string
+  html: string
+  parts: MailPart[]
+  // Vrai : le message porte l'en-tête List-Unsubscribe (lettre d'information).
+  isNewsletter: boolean
+}
+
+// Un fil ouvert, avec tous ses messages, du plus ancien au plus récent.
+export interface MailConversation {
+  accountId: MailAccountId
+  threadId: string
+  subject: string
+  messages: MailMessage[]
+}
+
+// Pièce d'un message à demander au main (image intégrée, miniature, téléchargement).
+export interface MailPartRef {
+  accountId: MailAccountId
+  messageId: string
+  partId: string
+}
+
+export function isMailPartRef(value: unknown): value is MailPartRef {
+  if (typeof value !== 'object' || value === null) return false
+  const { accountId, messageId, partId } = value as Record<string, unknown>
+  return (
+    isMailAccountId(accountId) &&
+    typeof messageId === 'string' &&
+    GMAIL_ID_PATTERN.test(messageId) &&
+    typeof partId === 'string' &&
+    /^[0-9][0-9.]{0,31}$/.test(partId)
+  )
 }
 
 // Résultat d'une lecture : la donnée, ou l'erreur rencontrée.
@@ -268,8 +326,16 @@ export interface MailApi {
   // Changements depuis le dernier chargement (history.list de Gmail) : la
   // liste à jour, ou null si rien n'a changé.
   refresh: () => Promise<MailList | null>
-  // Dernier message d'un fil, en texte brut.
-  message: (ref: MailThreadRef) => Promise<MailResult<MailMessage>>
+  // Tous les messages d'un fil ; l'ouvrir le marque comme lu.
+  conversation: (ref: MailThreadRef) => Promise<MailResult<MailConversation>>
+  // Image d'un message (intégrée, ou miniature d'une pièce jointe), en
+  // adresse data: ; null si ce n'est pas une image ou si elle est trop lourde.
+  image: (ref: MailPartRef) => Promise<string | null>
+  // Télécharge une pièce jointe par le gestionnaire de téléchargements (Ctrl+J).
+  download: (ref: MailPartRef) => void
+  // Nombre de fils non lus dans la boîte de réception, tous comptes réunis
+  // (titre de l'onglet) ; null s'il n'a pas pu être lu.
+  unreadCount: () => Promise<number | null>
   // Connecte un compte Gmail (ou reconnecte celui-ci).
   addAccount: () => void
   reconnect: (id: MailAccountId) => void

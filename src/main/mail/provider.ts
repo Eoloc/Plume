@@ -2,7 +2,7 @@
 // aujourd'hui, src/main/mail/gmail.ts ; Outlook plus tard, PLU-49). Le reste
 // de Plume Mail (comptes, liste, page) ne dépend que de cette interface.
 
-import type { MailErrorKind, MailMessage, MailThread } from '../../shared/mail'
+import type { MailConversation, MailErrorKind, MailPart, MailThread } from '../../shared/mail'
 
 // Échec d'un appel, avec sa raison (affichée par la page).
 export class MailFailure extends Error {
@@ -39,6 +39,24 @@ export interface AttachmentRef {
   attachmentId: string
 }
 
+// Pièce d'un message ouvert, avec de quoi la lire chez le service : son
+// contenu s'il est déjà arrivé avec le message (data, en base64url), sinon
+// l'identifiant de la pièce jointe (attachmentId).
+export interface PartSource {
+  messageId: string
+  part: MailPart
+  attachmentId: string | null
+  data: string | null
+}
+
+// Fil ouvert : ses messages pour la page, s'il restait du non lu, et la
+// source de chaque pièce, que la page désigne par messageId et partId.
+export interface ThreadContent {
+  conversation: MailConversation
+  unread: boolean
+  sources: PartSource[]
+}
+
 // Changements depuis un point de l'historique du compte : changed vrai si
 // quelque chose a bougé (nouveau message, lu, archivé…). tooOld : le point
 // est trop ancien, il faut tout recharger.
@@ -48,8 +66,8 @@ export interface MailProvider {
   // Adresse du compte et point actuel de son historique.
   getProfile: () => Promise<{ email: string; historyId: string }>
   listThreads: (query: ThreadQuery) => Promise<ThreadPage>
-  // Dernier message d'un fil, en texte brut.
-  readThread: (threadId: string) => Promise<MailMessage>
+  // Tous les messages d'un fil, avec leur texte, leur HTML et leurs pièces.
+  readThread: (threadId: string) => Promise<ThreadContent>
   readAttachment: (ref: AttachmentRef) => Promise<Buffer>
   // Envoie un message déjà mis en forme (RFC 2822), dans un fil s'il y a lieu.
   send: (raw: Buffer, threadId: string | null) => Promise<void>
@@ -59,5 +77,7 @@ export interface MailProvider {
     remove: readonly string[]
   ) => Promise<void>
   trash: (threadId: string) => Promise<void>
+  // Nombre de fils non lus dans la boîte de réception.
+  inboxUnread: () => Promise<number>
   changesSince: (historyId: string) => Promise<HistoryChanges>
 }

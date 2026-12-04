@@ -495,6 +495,26 @@
             </div>
           </div>
           <div class="mail-accounts" role="list" data-mail-accounts></div>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label" id="setting-mail-remote-images"
+                >Demander avant d’afficher les images distantes</span
+              >
+              <span class="setting__hint"
+                >Les images d’un message chargées depuis Internet peuvent dire à l’expéditeur que
+                vous l’avez ouvert. Activé, elles attendent un clic sur « Afficher ».</span
+              >
+            </div>
+            <button
+              class="switch"
+              type="button"
+              role="switch"
+              aria-checked="false"
+              aria-labelledby="setting-mail-remote-images"
+              data-command="mail.toggleRemoteImages"
+              data-setting="mailAskRemoteImages"
+            ></button>
+          </div>
           <div class="setting">
             <div class="setting__text">
               <span class="setting__label">Client OAuth de Google</span>
