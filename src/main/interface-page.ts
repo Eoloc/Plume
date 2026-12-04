@@ -63,7 +63,7 @@ export function interfacePreferences(
 }
 
 // Adresse du serveur de développement d'electron-vite ; null hors développement.
-function devServerUrl(): string | null {
+export function devServerUrl(): string | null {
   const url = process.env['ELECTRON_RENDERER_URL']
   return !app.isPackaged && url ? url : null
 }

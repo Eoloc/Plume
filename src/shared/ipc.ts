@@ -10,6 +10,7 @@ import type { CommandId, CommandRunArgs, PaletteMenu } from './commands'
 import type { Download } from './downloads'
 import type { ExtensionsState } from './extensions'
 import type { HistoryEntry, HistoryList, HistoryListQuery } from './history'
+import type { MailAccountsState } from './mail'
 import type { AutofillState, PasswordId, PasswordPromptState, PasswordsState } from './passwords'
 import type { Bounds, PageLayout, TabPosition } from './layout'
 import type { PermissionPromptState, SitePermissions } from './permissions'
@@ -72,7 +73,23 @@ export const IPC_CHANNELS = {
   aboutGetState: 'about:get-state',
   aboutStateChanged: 'about:state-changed',
   updatesGetState: 'updates:get-state',
-  updatesStateChanged: 'updates:state-changed'
+  updatesStateChanged: 'updates:state-changed',
+  // Comptes de Plume Mail, pour les interfaces (paramètres, palette).
+  mailAccountsGetState: 'mail-accounts:get-state',
+  mailAccountsStateChanged: 'mail-accounts:state-changed',
+  // Page de Plume Mail (plume://mail) : le main n'accepte ces messages que
+  // d'elle (src/main/ipc-guard.ts), et elle ne peut en envoyer aucun autre.
+  mailGetState: 'mail:get-state',
+  mailStateChanged: 'mail:state-changed',
+  mailList: 'mail:list',
+  mailMore: 'mail:more',
+  mailRefresh: 'mail:refresh',
+  mailMessage: 'mail:message',
+  mailAddAccount: 'mail:add-account',
+  mailReconnect: 'mail:reconnect',
+  mailOpenInBrowser: 'mail:open-in-browser',
+  mailOpenSettings: 'mail:open-settings',
+  mailRefreshRequest: 'mail:refresh-request'
 } as const
 
 // Longueur maximale acceptée pour une adresse à ouvrir (vérifiée côté main).
@@ -206,6 +223,7 @@ export interface TabsApi {
 // « tidySources » ceux dont des favoris sont dans la grille, pour les ranger.
 // « sitePasswords » propose les comptes enregistrés du site affiché.
 // « extensionInstall » attend l'adresse d'une extension du Chrome Web Store.
+// « mailAccounts » propose les comptes de Plume Mail à retirer.
 export type PaletteMode =
   | 'search'
   | 'address'
@@ -228,6 +246,7 @@ export type PaletteMode =
   | 'tidySources'
   | 'sitePasswords'
   | 'extensionInstall'
+  | 'mailAccounts'
   | PaletteMenu
 
 // Demande du main à la palette. Chaque ouverture porte un numéro, que la palette
@@ -331,7 +350,7 @@ export interface FolderPanelRequest {
 }
 
 // Section des paramètres qu'une commande peut ouvrir directement.
-export type SettingsSection = 'profiles' | 'passwords' | 'privacy' | 'extensions' | 'about'
+export type SettingsSection = 'profiles' | 'passwords' | 'privacy' | 'extensions' | 'mail' | 'about'
 
 // Panneau de l'interface (paramètres, historique, téléchargements), exposé par
 // le preload. Comme la palette, chaque panneau s'affiche dans sa propre vue,
@@ -596,6 +615,15 @@ export interface AutofillApi {
   hidden: (openId: number) => void
 }
 
+// Comptes de Plume Mail (section « Mail » des paramètres, palette), exposés
+// par le preload, sans jeton ni identifiant du client. Pour les modifier,
+// l'interface passe par les commandes (mail.addAccount, mail.setClient…).
+export interface MailAccountsApi {
+  getState: () => Promise<MailAccountsState>
+  // Renvoie une fonction qui annule l'abonnement.
+  onStateChange: (listener: (state: MailAccountsState) => void) => () => void
+}
+
 // API complète disponible dans le renderer sous `window.plume`.
 export interface PlumeApi {
   windowControls: WindowControlsApi
@@ -621,4 +649,5 @@ export interface PlumeApi {
   extensions: ExtensionsApi
   about: AboutApi
   updates: UpdatesApi
+  mailAccounts: MailAccountsApi
 }

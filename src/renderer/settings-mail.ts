@@ -1,0 +1,220 @@
+// Section « Mail » de la page des paramètres (settings.ts), ouverte par
+// « Paramètres de Plume Mail » : les comptes Gmail connectés, chacun avec son
+// nom court (« Perso », « Pro »), sa couleur, « Reconnecter » si Google a
+// refusé son jeton, et « Retirer » ; puis l'ID client et le code secret du
+// client OAuth. Ceux-ci partent au main (commande mail.setClient), qui les
+// enregistre chiffrés : la page ne les reçoit jamais en retour, elle sait
+// seulement qu'ils sont renseignés. Une fenêtre privée n'affiche pas la section.
+
+import type { CommandId } from '../shared/commands'
+import {
+  isMailAccountId,
+  isMailClientValue,
+  MAX_MAIL_ACCOUNT_NAME_LENGTH,
+  type MailAccount,
+  type MailAccountsState
+} from '../shared/mail'
+import { isSpaceColorId, SPACE_COLORS, type SpaceColorId } from '../shared/space-colors'
+import { commandTitle } from './commands'
+
+export interface MailSettings {
+  // La page s'ouvre ; showSection : sur la section « Mail ».
+  open: (showSection: boolean) => void
+}
+
+const COLOR_NAMES: Readonly<Record<SpaceColorId, string>> = {
+  gray: 'Gris',
+  blue: 'Bleu',
+  green: 'Vert',
+  violet: 'Violet',
+  rose: 'Rose',
+  amber: 'Ambre'
+}
+
+function button(label: string, action: string, id: string, command: CommandId): HTMLElement {
+  const element = document.createElement('button')
+  element.type = 'button'
+  element.className = 'button button--small'
+  element.textContent = label
+  element.title = commandTitle(command)
+  element.dataset['mailAction'] = action
+  element.dataset['mailAccount'] = id
+  return element
+}
+
+// Ligne d'un compte : sa couleur (un choix parmi celles des espaces), son nom
+// court, modifiable sur place, son adresse et ses boutons.
+function accountRow(account: MailAccount): HTMLElement {
+  const row = document.createElement('div')
+  row.className = 'mail-account'
+  row.setAttribute('role', 'listitem')
+  row.style.setProperty('--mail-account-color', SPACE_COLORS[account.color].swatch)
+
+  const colors = document.createElement('div')
+  colors.className = 'mail-account__colors'
+  colors.setAttribute('role', 'radiogroup')
+  colors.setAttribute('aria-label', `Couleur de ${account.email}`)
+  for (const [color, { swatch }] of Object.entries(SPACE_COLORS)) {
+    if (!isSpaceColorId(color)) continue
+    const option = document.createElement('button')
+    option.type = 'button'
+    option.className = 'mail-account__color'
+    option.setAttribute('role', 'radio')
+    option.setAttribute('aria-checked', String(color === account.color))
+    option.title = COLOR_NAMES[color]
+    option.style.setProperty('--swatch', swatch)
+    option.dataset['mailAction'] = 'color'
+    option.dataset['mailAccount'] = account.id
+    option.dataset['value'] = color
+    colors.append(option)
+  }
+
+  const text = document.createElement('div')
+  text.className = 'mail-account__text'
+  const name = document.createElement('input')
+  name.className = 'mail-account__name'
+  name.type = 'text'
+  name.value = account.name
+  name.maxLength = MAX_MAIL_ACCOUNT_NAME_LENGTH
+  name.spellcheck = false
+  name.setAttribute('aria-label', `Nom court de ${account.email}`)
+  name.title = 'Nom court affiché par Plume Mail'
+  name.dataset['mailAccount'] = account.id
+  // L'adresse vient de Google : jamais interprétée comme du HTML.
+  const email = document.createElement('span')
+  email.className = 'setting__hint'
+  email.textContent = account.needsReconnect
+    ? `${account.email} · connexion refusée par Google`
+    : account.email
+  text.append(name, email)
+
+  const actions = document.createElement('div')
+  actions.className = 'setting__actions'
+  if (account.needsReconnect) {
+    actions.append(button('Reconnecter', 'reconnect', account.id, 'mail.reconnect'))
+  }
+  actions.append(button('Retirer', 'remove', account.id, 'mail.removeAccount'))
+  row.append(colors, text, actions)
+  return row
+}
+
+export function setupMailSettings(panel: HTMLElement): MailSettings {
+  const { commands, frame, mailAccounts } = window.plume
+
+  const section = panel.querySelector<HTMLElement>('[data-mail-section]')
+  const summary = panel.querySelector<HTMLElement>('[data-mail-summary]')
+  const list = panel.querySelector<HTMLElement>('[data-mail-accounts]')
+  const clientStatus = panel.querySelector<HTMLElement>('[data-mail-client-status]')
+  const clientId = panel.querySelector<HTMLInputElement>('[data-mail-client-id]')
+  const clientSecret = panel.querySelector<HTMLInputElement>('[data-mail-client-secret]')
+  const save = panel.querySelector<HTMLButtonElement>('[data-mail-client-save]')
+  if (!section || !summary || !list || !clientStatus || !clientId || !clientSecret || !save) {
+    throw new Error('Éléments de la section « Mail » introuvables')
+  }
+  save.title = commandTitle('mail.setClient')
+
+  let state: MailAccountsState = { hasClient: false, encryption: true, accounts: [] }
+
+  const render = (): void => {
+    const count = state.accounts.length
+    summary.textContent =
+      count === 0
+        ? 'Aucun compte connecté.'
+        : `${String(count)} compte${count > 1 ? 's' : ''} connecté${count > 1 ? 's' : ''} : leurs boîtes de réception sont réunies dans Plume Mail.`
+    // Un nom en cours de modification n'est pas remplacé sous les doigts.
+    const editing = document.activeElement
+    const editedId =
+      editing instanceof HTMLInputElement && list.contains(editing)
+        ? editing.dataset['mailAccount']
+        : undefined
+    if (editedId === undefined) list.replaceChildren(...state.accounts.map(accountRow))
+    clientStatus.textContent = !state.encryption
+      ? 'Le chiffrement du système est indisponible : rien ne peut être enregistré.'
+      : state.hasClient
+        ? 'Identifiants enregistrés (chiffrés). En coller de nouveaux les remplace.'
+        : 'À renseigner avant de connecter un compte.'
+  }
+
+  const updateSave = (): void => {
+    save.disabled = !isMailClientValue(clientId.value) || !isMailClientValue(clientSecret.value)
+  }
+  clientId.addEventListener('input', updateSave)
+  clientSecret.addEventListener('input', updateSave)
+
+  // Les identifiants partent au main, puis les champs se vident : la page ne
+  // garde pas le code secret.
+  const saveClient = (): void => {
+    if (save.disabled) return
+    commands.run('mail.setClient', {
+      clientId: clientId.value.trim(),
+      clientSecret: clientSecret.value.trim()
+    })
+    clientId.value = ''
+    clientSecret.value = ''
+    updateSave()
+  }
+  save.addEventListener('click', saveClient)
+  for (const field of [clientId, clientSecret]) {
+    field.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') saveClient()
+    })
+  }
+
+  list.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return
+    const target = event.target.closest<HTMLElement>('[data-mail-action]')
+    const id = target?.dataset['mailAccount']
+    if (!target || !isMailAccountId(id)) return
+    const { mailAction: action, value } = target.dataset
+    if (action === 'reconnect') commands.run('mail.reconnect', id)
+    else if (action === 'remove') commands.run('mail.removeAccount', id)
+    else if (action === 'color' && isSpaceColorId(value)) {
+      commands.run('mail.colorAccount', { id, color: value })
+    }
+  })
+
+  // Nouveau nom court : à la sortie du champ, ou avec Entrée. Vide, l'ancien revient.
+  const rename = (input: HTMLInputElement): void => {
+    const id = input.dataset['mailAccount']
+    const account = state.accounts.find((other) => other.id === id)
+    if (!account || !isMailAccountId(id)) return
+    const name = input.value.trim()
+    if (name === '' || name === account.name) {
+      input.value = account.name
+      return
+    }
+    commands.run('mail.renameAccount', { id, name })
+  }
+  list.addEventListener('focusout', (event) => {
+    if (event.target instanceof HTMLInputElement) {
+      rename(event.target)
+      // Le nom fixé, la liste reprend l'état du main.
+      requestAnimationFrame(render)
+    }
+  })
+  list.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.target.blur()
+  })
+
+  frame.onStateChange(({ isPrivate }) => {
+    section.hidden = isPrivate
+  })
+  void frame.getState().then(({ isPrivate }) => {
+    section.hidden = isPrivate
+  })
+  const onChange = (next: MailAccountsState): void => {
+    state = next
+    render()
+  }
+  mailAccounts.onStateChange(onChange)
+  void mailAccounts.getState().then(onChange)
+
+  return {
+    open: (showSection) => {
+      if (!showSection || section.hidden) return
+      section.scrollIntoView({ block: 'start' })
+      if (state.hasClient) section.focus({ preventScroll: true })
+      else clientId.focus({ preventScroll: true })
+    }
+  }
+}

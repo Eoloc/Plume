@@ -195,10 +195,28 @@ function queue(change: PendingChange): void {
   flushTimer ??= setTimeout(flush, FLUSH_DELAY_MS)
 }
 
+// Débuts d'adresses jamais enregistrés : la page de retour d'une connexion
+// de Plume Mail (http://127.0.0.1:<port>/?code=…, src/main/mail/oauth.ts).
+const ignoredPrefixes = new Set<string>()
+
+// N'enregistre plus les pages dont l'adresse commence ainsi ; renvoie la
+// fonction qui lève cette exception.
+export function ignoreHistoryPrefix(prefix: string): () => void {
+  ignoredPrefixes.add(prefix)
+  return () => {
+    ignoredPrefixes.delete(prefix)
+  }
+}
+
 // L'historique est enregistré si le réglage le permet, et seulement pour les
 // pages web (pas les pages d'erreur internes de Chromium, par exemple).
 function isRecorded(url: string): boolean {
-  return database !== null && getSettings().recordHistory && isWebUrl(url)
+  return (
+    database !== null &&
+    getSettings().recordHistory &&
+    isWebUrl(url) &&
+    ![...ignoredPrefixes].some((prefix) => url.startsWith(prefix))
+  )
 }
 
 // Une page vient d'être ouverte (lien, adresse saisie, page précédente…).

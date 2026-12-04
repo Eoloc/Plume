@@ -1,0 +1,464 @@
+/* Plume Mail (mail.html, dans un onglet) : une page opaque, aux couleurs de la
+   carte des pages (--color-surface), dans le thème affiché. Trois colonnes :
+   comptes et boîtes, liste des fils, lecture d'un message. Toutes les valeurs
+   passent par les design tokens (tokens.css). */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--color-surface);
+}
+
+body {
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-base);
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+.mail {
+  display: flex;
+  height: 100%;
+}
+
+/* Colonne des comptes et des boîtes. */
+.mail-nav {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: var(--space-4);
+  width: var(--mail-sidebar-width);
+  padding: var(--space-4) var(--space-2);
+  border-right: var(--border-width) solid var(--color-separator);
+  user-select: none;
+}
+
+.mail-nav__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tab-gap);
+}
+
+.mail-nav__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--tab-height);
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: transparent;
+  text-align: left;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.mail-nav__item:hover {
+  background: var(--color-control-hover);
+}
+
+.mail-nav__item.is-active {
+  background: var(--color-tab-active);
+  box-shadow: var(--shadow-tab-active);
+  font-weight: var(--font-weight-medium);
+}
+
+.mail-nav__item:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+.mail-nav__dot {
+  flex-shrink: 0;
+  width: var(--space-dot-size);
+  height: var(--space-dot-size);
+  border-radius: 50%;
+  background: var(--mail-account-color);
+}
+
+/* « Toutes les boîtes » : un anneau, aux couleurs d'aucun compte. */
+.mail-nav__dot--all {
+  border: var(--border-width) solid var(--color-text-muted);
+  background: transparent;
+}
+
+.mail-nav__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mail-nav__warning {
+  flex-shrink: 0;
+  color: var(--color-danger);
+  font-size: var(--font-size-small);
+}
+
+.mail-nav__warning:hover {
+  text-decoration: underline;
+}
+
+.mail-nav__footer {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin-top: auto;
+  padding: 0 var(--space-2);
+}
+
+/* Bouton discret, en texte. */
+.mail-link {
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  cursor: pointer;
+  transition: color var(--duration-fast) var(--ease-standard);
+}
+
+.mail-link:hover,
+.mail-link:focus-visible {
+  color: var(--color-text);
+  text-decoration: underline;
+}
+
+/* Liste des fils. */
+.mail-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mail-list__header {
+  padding: var(--space-4) var(--space-4) var(--space-2);
+}
+
+.mail-search {
+  width: 100%;
+  height: var(--mail-search-height);
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--color-field-bg);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-base);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.mail-search:hover {
+  background: var(--color-field-bg-hover);
+}
+
+.mail-search:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+.mail-search::placeholder {
+  color: var(--color-text-muted);
+}
+
+.mail-banners {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+}
+
+.mail-banners:not(:empty) {
+  padding-bottom: var(--space-2);
+}
+
+.mail-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-field-bg);
+  font-size: var(--font-size-small);
+  line-height: 1.5;
+}
+
+.mail-banner--error {
+  color: var(--color-danger);
+}
+
+.mail-banner .mail-link {
+  color: inherit;
+  font-weight: var(--font-weight-medium);
+}
+
+.mail-threads {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--tab-gap);
+  overflow-y: auto;
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+/* Un fil : liseré de la couleur de son compte, expéditeurs, nombre de
+   messages et date, puis objet et extrait. En gras s'il reste du non lu. */
+.mail-thread {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  justify-content: center;
+  gap: var(--tab-gap);
+  min-height: var(--mail-thread-height);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-3);
+  border: none;
+  border-left: var(--mail-account-edge) solid var(--mail-account-color, transparent);
+  border-radius: var(--radius-control);
+  outline: none;
+  background: transparent;
+  text-align: left;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.mail-thread:hover {
+  background: var(--color-control-hover);
+}
+
+.mail-thread.is-open {
+  background: var(--color-tab-active);
+  box-shadow: var(--shadow-tab-active);
+}
+
+.mail-thread:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+.mail-thread__top {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.mail-thread__senders,
+.mail-thread__subject,
+.mail-thread__snippet {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mail-thread__senders {
+  flex: 1;
+}
+
+.mail-thread__count {
+  flex-shrink: 0;
+  min-width: var(--mail-badge-height);
+  height: var(--mail-badge-height);
+  padding: 0 var(--space-1);
+  border-radius: calc(var(--mail-badge-height) / 2);
+  background: var(--color-field-bg);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  line-height: var(--mail-badge-height);
+  text-align: center;
+}
+
+.mail-thread__date {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.mail-thread__snippet {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.mail-thread.is-unread .mail-thread__senders,
+.mail-thread.is-unread .mail-thread__subject {
+  font-weight: var(--font-weight-strong);
+}
+
+.mail-thread.is-unread .mail-thread__date {
+  color: var(--color-text);
+  font-weight: var(--font-weight-strong);
+}
+
+.mail-list__status {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  text-align: center;
+}
+
+.mail-list__status:empty {
+  display: none;
+}
+
+/* Lecture du dernier message d'un fil, en texte brut. */
+.mail-reader {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  width: var(--mail-reader-width);
+  border-left: var(--border-width) solid var(--color-separator);
+  animation: mail-reader-in var(--duration-normal) var(--ease-out);
+}
+
+@keyframes mail-reader-in {
+  from {
+    opacity: 0;
+    transform: translateX(var(--space-4));
+  }
+}
+
+.mail-reader__header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-4) var(--space-2);
+}
+
+.mail-reader__subject {
+  flex: 1;
+  margin: 0;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
+  line-height: 1.3;
+  user-select: text;
+}
+
+.mail-reader__meta {
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-3);
+  border-bottom: var(--border-width) solid var(--color-separator);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  line-height: 1.5;
+  white-space: pre-line;
+  user-select: text;
+}
+
+.mail-reader__text {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-4);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.mail-icon-button {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--control-size);
+  height: var(--control-size);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.mail-icon-button:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.mail-icon-button:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+/* Aucun compte : le titre, une phrase et un seul bouton, au centre. */
+.mail-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  height: 100%;
+  padding: var(--space-4);
+  text-align: center;
+  animation: mail-welcome-in var(--duration-preview) var(--ease-out);
+}
+
+@keyframes mail-welcome-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-2));
+  }
+}
+
+.mail-welcome__title {
+  margin: 0;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
+}
+
+.mail-welcome__text {
+  max-width: var(--find-bar-width);
+  margin: 0 0 var(--space-2);
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+.mail-welcome .mail-banners {
+  max-width: var(--settings-width);
+  padding: var(--space-2) 0 0;
+}
+
+.mail-button {
+  height: var(--mail-search-height);
+  padding: 0 var(--space-4);
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--color-field-bg);
+  font-weight: var(--font-weight-medium);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.mail-button--primary {
+  background: var(--color-button-primary-bg);
+  color: var(--color-button-primary-text);
+}
+
+.mail-button--primary:hover {
+  background: var(--color-button-primary-bg-hover);
+}
+
+.mail-button:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}

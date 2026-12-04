@@ -37,6 +37,7 @@ import type { ImportSource } from '../shared/browser-import'
 import type { Download } from '../shared/downloads'
 import type { HistoryEntry } from '../shared/history'
 import type { ExtensionsState } from '../shared/extensions'
+import type { MailAccountsState } from '../shared/mail'
 import type { PasswordsState } from '../shared/passwords'
 import type { FrameState, PaletteMode, PaletteRequest, TabsState } from '../shared/ipc'
 import type { Settings } from '../shared/settings'
@@ -80,7 +81,8 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   importSources: 'Importer depuis un autre navigateur',
   tidySources: 'Ranger les favoris importés : choisir le navigateur',
   sitePasswords: 'Mots de passe de ce site',
-  extensionInstall: 'Coller l’adresse d’une extension du Chrome Web Store'
+  extensionInstall: 'Coller l’adresse d’une extension du Chrome Web Store',
+  mailAccounts: 'Plume Mail : retirer le compte…'
 }
 
 // Renommer un dossier de favoris : il garde toujours un nom.
@@ -202,7 +204,8 @@ function setupPalette(): void {
     downloads,
     browserImport,
     passwords,
-    extensions
+    extensions,
+    mailAccounts
   } = window.plume
 
   const root = document.querySelector<HTMLElement>('#palette')
@@ -228,6 +231,7 @@ function setupPalette(): void {
   let downloadsState: Download[] = []
   let passwordsState: PasswordsState | null = null
   let extensionsState: ExtensionsState | null = null
+  let mailState: MailAccountsState | null = null
   // Favori ou dossier à renommer, ou favori dont l'adresse change
   // (bookmarkTitle, bookmarkUrl).
   let editedId: BookmarkId | null = null
@@ -269,7 +273,8 @@ function setupPalette(): void {
         settings: settingsState,
         downloads: downloadsState,
         passwords: passwordsState,
-        extensions: extensionsState
+        extensions: extensionsState,
+        mail: mailState
       },
       historyEntries,
       bookmarkLists,
@@ -485,6 +490,9 @@ function setupPalette(): void {
       case 'extensionInstall':
         commands.run('extensions.installFrom', action.address)
         break
+      case 'mailAccount':
+        commands.run('mail.removeAccount', action.id)
+        break
     }
   }
 
@@ -616,6 +624,14 @@ function setupPalette(): void {
   }
   extensions.onStateChange(onExtensionsChange)
   void extensions.getState().then(onExtensionsChange)
+
+  // Les comptes de Plume Mail : « Retirer un compte », « Actualiser ».
+  const onMailChange = (state: MailAccountsState): void => {
+    mailState = state
+    if (isOpen) update(true)
+  }
+  mailAccounts.onStateChange(onMailChange)
+  void mailAccounts.getState().then(onMailChange)
 }
 
 setupPalette()
