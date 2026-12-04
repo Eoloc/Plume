@@ -1,7 +1,9 @@
 /* Plume Mail (mail.html, dans un onglet) : une page opaque, aux couleurs de la
    carte des pages (--color-surface), dans le thème affiché. Trois colonnes :
-   comptes et boîtes, liste des fils, lecture d'un message. Toutes les valeurs
-   passent par les design tokens (tokens.css). */
+   comptes et boîtes, liste des fils, conversation du fil ouvert. Le vrai mail
+   partage ensuite la page avec la conversation (.is-viewing), la liste et
+   les boîtes s'effacent. Toutes les valeurs passent par les design tokens
+   (tokens.css). */
 
 *,
 *::before,
@@ -36,6 +38,17 @@ button {
 .mail {
   display: flex;
   height: 100%;
+}
+
+/* Un fil ouvert : la liste se resserre, la conversation prend le reste. */
+.mail.is-reading .mail-list {
+  flex: 0 0 var(--mail-list-width);
+}
+
+/* Le vrai mail ouvert : la page est partagée entre la conversation et lui. */
+.mail.is-viewing .mail-nav,
+.mail.is-viewing .mail-list {
+  display: none;
 }
 
 /* Colonne des comptes et des boîtes. */
@@ -321,58 +334,442 @@ button {
   display: none;
 }
 
-/* Lecture du dernier message d'un fil, en texte brut. */
-.mail-reader {
+/* Colonnes de lecture : la conversation, puis le vrai mail. Elles entrent en
+   glissant un peu, en fondu. */
+.mail-conversation,
+.mail-viewer {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  flex-shrink: 0;
-  width: var(--mail-reader-width);
-  border-left: var(--border-width) solid var(--color-separator);
-  animation: mail-reader-in var(--duration-normal) var(--ease-out);
+  min-width: 0;
+  animation: mail-pane-in var(--duration-normal) var(--ease-out);
 }
 
-@keyframes mail-reader-in {
+.mail-conversation {
+  border-left: var(--border-width) solid var(--color-separator);
+}
+
+.mail.is-viewing .mail-conversation {
+  flex: 0 0 calc(var(--mail-conversation-ratio) * 100% - var(--content-inset) / 2);
+  border-left: none;
+}
+
+@keyframes mail-pane-in {
   from {
     opacity: 0;
     transform: translateX(var(--space-4));
   }
 }
 
-.mail-reader__header {
+/* En-tête d'une colonne : titre, ligne d'informations, boutons. */
+.mail-pane-header {
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
   padding: var(--space-4) var(--space-4) var(--space-2);
 }
 
-.mail-reader__subject {
+.mail-pane-header__text {
   flex: 1;
+  min-width: 0;
+}
+
+.mail-pane-header__title {
   margin: 0;
   font-size: var(--font-size-title);
   font-weight: var(--font-weight-strong);
   line-height: 1.3;
+  overflow-wrap: anywhere;
   user-select: text;
 }
 
-.mail-reader__meta {
-  margin: 0;
-  padding: 0 var(--space-4) var(--space-3);
-  border-bottom: var(--border-width) solid var(--color-separator);
+.mail-pane-header__meta {
+  margin: var(--space-1) 0 0;
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
+}
+
+/* Conversation : une bulle par message, à gauche pour les autres, à droite
+   pour le compte lui-même. */
+.mail-conversation__messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  overflow-y: auto;
+  padding: var(--space-2) var(--space-4) var(--space-4);
+}
+
+.mail-bubble {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  align-items: flex-start;
+  align-self: flex-start;
+  max-width: var(--mail-bubble-max-width);
+  margin-top: var(--space-3);
+  outline: none;
+}
+
+.mail-bubble:first-child,
+.mail-bubble.is-grouped {
+  margin-top: 0;
+}
+
+.mail-bubble.is-own {
+  align-items: flex-end;
+  align-self: flex-end;
+}
+
+.mail-bubble__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.mail-bubble__avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--mail-avatar-size);
+  height: var(--mail-avatar-size);
+  border-radius: 50%;
+  background: var(--color-mail-bubble);
+  color: var(--color-text);
+  font-size: var(--font-size-icon);
+  font-weight: var(--font-weight-strong);
+}
+
+.mail-bubble__name {
+  color: var(--color-text);
+  font-weight: var(--font-weight-medium);
+}
+
+.mail-bubble__time {
+  font-variant-numeric: tabular-nums;
+}
+
+.mail-bubble__body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--mail-bubble-radius);
+  background: var(--color-mail-bubble);
   line-height: 1.5;
-  white-space: pre-line;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  user-select: text;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard);
+}
+
+.mail-bubble.is-own .mail-bubble__body {
+  background: var(--color-mail-bubble-own);
+}
+
+.mail-bubble__body:hover {
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-mail-bubble-hover);
+}
+
+.mail-bubble:focus-visible .mail-bubble__body {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+/* Message dont le vrai mail est ouvert à côté. */
+.mail-bubble.is-viewed .mail-bubble__body {
+  box-shadow: inset 0 0 0 var(--split-focus-width) var(--color-drop-indicator);
+}
+
+.mail-bubble__text {
+  max-width: 100%;
+}
+
+/* Long message replié : il s'efface vers le bas, « Afficher plus » le déplie. */
+.mail-bubble__text.is-folded {
+  max-height: calc(var(--mail-bubble-folded-lines) * 1lh);
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, black 75%, transparent);
+}
+
+.mail-bubble__line--list {
+  position: relative;
+  padding-left: calc((var(--mail-list-depth) + 1) * var(--space-4));
+}
+
+.mail-bubble__marker {
+  position: absolute;
+  left: calc(var(--mail-list-depth) * var(--space-4));
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mail-bubble mark {
+  border-radius: var(--radius-small);
+  background: var(--color-mail-highlight);
+  color: inherit;
+}
+
+.mail-bubble a {
+  color: var(--color-mail-link);
+}
+
+.mail-bubble__more {
+  margin-top: var(--space-1);
+}
+
+/* Pastilles : images, pièces jointes, mise en forme. Chacune ouvre le vrai mail. */
+.mail-bubble__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.mail-bubble__body > .mail-bubble__chips:first-child {
+  margin-top: 0;
+}
+
+.mail-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--mail-chip-height);
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: calc(var(--mail-chip-height) / 2);
+  outline: none;
+  background: var(--color-control-hover);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.mail-chip:hover {
+  background: var(--color-mail-bubble-hover);
+  color: var(--color-text);
+}
+
+.mail-chip:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+/* « Voir le mail », au survol d'une bulle qui a des pastilles. */
+.mail-bubble__hint {
+  height: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.mail-bubble.has-chips .mail-bubble__body:hover .mail-bubble__hint {
+  height: auto;
+  margin-top: var(--space-1);
+  opacity: 1;
+}
+
+.mail-icon {
+  flex-shrink: 0;
+  width: var(--mail-icon-size);
+  height: var(--mail-icon-size);
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: var(--mail-icon-stroke);
+}
+
+/* Écart entre la conversation et le vrai mail : on le tire pour changer leur
+   part, comme celui de la vue partagée des onglets (frame.css). */
+.mail-split-handle {
+  position: relative;
+  flex: 0 0 var(--content-inset);
+  cursor: col-resize;
+}
+
+.mail-split-handle::after {
+  position: absolute;
+  top: 50%;
+  left: calc(50% - var(--resize-line-width) / 2);
+  width: var(--resize-line-width);
+  height: var(--split-handle-length);
+  border-radius: var(--resize-line-width);
+  background: var(--color-resize-handle);
+  opacity: 0;
+  content: '';
+  transform: translateY(-50%);
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.mail-split-handle:hover::after,
+.mail-split-handle.is-dragging::after {
+  opacity: 1;
+}
+
+/* Pendant qu'on tire l'écart, le curseur reste le même partout, et l'iframe
+   du message ne capte pas la souris. */
+.is-resizing,
+.is-resizing * {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.is-resizing .mail-viewer__frame {
+  pointer-events: none;
+}
+
+/* Vrai mail : en-tête, pièces jointes, puis le message sur une carte claire
+   aux coins arrondis, comme une page dans Plume. */
+.mail-viewer__back {
+  display: none;
+}
+
+.mail-viewer__fields {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--tab-gap) var(--space-2);
+  margin: var(--space-2) 0 0;
+  font-size: var(--font-size-small);
   user-select: text;
 }
 
-.mail-reader__text {
-  flex: 1;
+.mail-viewer__fields dt {
+  color: var(--color-text-muted);
+}
+
+.mail-viewer__fields dd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mail-attachments {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: var(--space-1);
+  max-height: var(--mail-attachments-max-height);
+  margin: 0;
   overflow-y: auto;
-  padding: var(--space-4);
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-  user-select: text;
+  padding: 0 var(--space-4) var(--space-2);
+  list-style: none;
+}
+
+.mail-attachment {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--color-field-bg);
+}
+
+.mail-attachment__thumb {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--mail-attachment-thumb-size);
+  height: var(--mail-attachment-thumb-size);
+  overflow: hidden;
+  border-radius: var(--radius-small);
+  background: var(--color-control-hover);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-icon);
+  font-weight: var(--font-weight-strong);
+}
+
+.mail-attachment__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mail-attachment__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mail-attachment__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mail-attachment__size {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.mail-viewer__notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0 var(--space-4) var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.mail-viewer__card {
+  flex: 1;
+  min-height: 0;
+  margin: 0 var(--space-3) var(--space-3) 0;
+  overflow: hidden;
+  border-radius: var(--content-radius);
+  background: var(--color-mail-card);
+  box-shadow: var(--shadow-page);
+}
+
+.mail-viewer__frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: var(--color-mail-card);
+}
+
+/* Fenêtre étroite (valeur à garder égale dans les deux règles) : une seule
+   colonne à la fois. La conversation recouvre la liste, le vrai mail
+   recouvre la conversation, avec un bouton retour. */
+@media (max-width: 760px) {
+  .mail.is-reading .mail-nav,
+  .mail.is-reading .mail-list,
+  .mail.is-viewing .mail-conversation,
+  .mail-split-handle {
+    display: none;
+  }
+
+  .mail-conversation {
+    border-left: none;
+  }
+
+  .mail-viewer__back {
+    display: grid;
+  }
+
+  .mail-viewer__close {
+    display: none;
+  }
+
+  .mail-viewer__card {
+    margin-left: var(--space-3);
+  }
 }
 
 .mail-icon-button {
@@ -387,8 +784,6 @@ button {
   outline: none;
   background: transparent;
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 

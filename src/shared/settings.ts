@@ -91,6 +91,9 @@ export interface Settings {
   // Place des outils de développement des pages (F12) : à droite ou en bas
   // de la page, ou dans une fenêtre à part.
   devToolsDock: DevToolsDock
+  // Plume Mail : vrai, les images distantes d'un message attendent qu'on
+  // clique sur « Afficher » ; faux, elles s'affichent comme dans Gmail.
+  mailAskRemoteImages: boolean
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -105,5 +108,6 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   archiveDelay: '12h',
   adblockLevel: DEFAULT_ADBLOCK_LEVEL,
   autoInstallUpdates: true,
-  devToolsDock: DEFAULT_DEVTOOLS_DOCK
+  devToolsDock: DEFAULT_DEVTOOLS_DOCK,
+  mailAskRemoteImages: false
 }

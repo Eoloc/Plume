@@ -104,6 +104,15 @@
   --color-progress-track: rgb(255 255 255 / 10%);
   /* Téléchargement en échec ; page non chiffrée (liste des comptes). */
   --color-danger: #ff8a80;
+  /* Plume Mail : bulles des autres et du compte lui-même, texte surligné,
+     carte claire du vrai mail (le message garde ses couleurs, même en thème
+     sombre), liens des bulles. */
+  --color-mail-bubble: rgb(255 255 255 / 7%);
+  --color-mail-bubble-own: rgb(91 141 239 / 24%);
+  --color-mail-bubble-hover: rgb(255 255 255 / 14%);
+  --color-mail-highlight: rgb(250 204 21 / 35%);
+  --color-mail-card: #ffffff;
+  --color-mail-link: #8ab4f8;
   /* Badge d'une extension (« 12 ») quand elle n'en choisit pas la couleur. */
   --color-extension-badge: #5f5f68;
   --color-extension-badge-text: #ffffff;
@@ -309,16 +318,28 @@
   --autofill-max-accounts: 5;
 
   /* Plume Mail : liseré de la couleur d'un compte, pastilles de couleur
-     (paramètres), colonne des comptes et des boîtes, largeur de la lecture
-     d'un message, hauteur d'un fil de la liste. */
+     (paramètres), colonne des comptes et des boîtes, largeur de la liste
+     quand un fil est ouvert, hauteur d'un fil de la liste. */
   --mail-account-edge: 3px;
   --mail-swatch-size: 10px;
   --mail-swatch-checked-scale: 1.2;
   --mail-sidebar-width: 220px;
-  --mail-reader-width: 42%;
+  --mail-list-width: 340px;
   --mail-thread-height: 72px;
   --mail-search-height: 36px;
   --mail-badge-height: 18px;
+  /* Conversation : largeur et rayon des bulles, lignes montrées avant
+     « Afficher plus », initiales de l'expéditeur, pastilles et icônes. */
+  --mail-bubble-max-width: 82%;
+  --mail-bubble-radius: 14px;
+  --mail-bubble-folded-lines: 12;
+  --mail-avatar-size: 24px;
+  --mail-chip-height: 22px;
+  --mail-icon-size: 14px;
+  --mail-icon-stroke: 1.4;
+  /* Vrai mail : miniature d'une pièce jointe, hauteur de leur liste. */
+  --mail-attachment-thumb-size: 36px;
+  --mail-attachments-max-height: 140px;
 
   /* Mots de passe (paramètres) : boutons d'une ligne, avec leur icône. */
   --password-action-size: 26px;
@@ -424,6 +445,11 @@
     --color-progress-paused: #6f6f78;
     --color-progress-track: rgb(0 0 0 / 8%);
     --color-danger: #c42b1c;
+    --color-mail-bubble: rgb(0 0 0 / 5%);
+    --color-mail-bubble-own: rgb(91 141 239 / 16%);
+    --color-mail-bubble-hover: rgb(0 0 0 / 10%);
+    --color-mail-highlight: rgb(250 204 21 / 45%);
+    --color-mail-link: #1a5fd0;
     --color-extension-badge: #5f5f68;
     --color-extension-badge-text: #ffffff;
   }
