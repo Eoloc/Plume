@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Même politique de sécurité que l'interface : seuls les scripts et styles
+         de Plume Mail. Le contenu des messages n'est jamais interprété comme du
+         HTML (texte brut seulement). -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; img-src 'self' data:"
+    />
+    <title>Mail</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/mail.css" />
+  </head>
+  <body>
+    <!-- Plume Mail (plume://mail), dans un onglet : à gauche les comptes et les
+         boîtes, au centre la liste des fils de tous les comptes, à droite la
+         lecture d'un message. Rempli par mail.ts, qui ne parle au main que par
+         window.plumeMail (src/preload/mail.ts). -->
+    <div class="mail" data-app hidden>
+      <nav class="mail-nav" aria-label="Comptes et boîtes">
+        <div class="mail-nav__group" role="list" data-accounts></div>
+        <div class="mail-nav__group" role="list" data-folders></div>
+        <div class="mail-nav__footer">
+          <button class="mail-link" type="button" data-add-account>Ajouter un compte Gmail</button>
+          <button class="mail-link" type="button" data-open-settings>Paramètres</button>
+        </div>
+      </nav>
+
+      <main class="mail-list">
+        <div class="mail-list__header">
+          <input
+            class="mail-search"
+            type="search"
+            placeholder="Rechercher (from:, has:attachment, is:starred…)"
+            aria-label="Rechercher dans les messages, avec la syntaxe de Gmail"
+            autocomplete="off"
+            spellcheck="false"
+            maxlength="512"
+            data-search
+          />
+        </div>
+        <div class="mail-banners" data-banners></div>
+        <div class="mail-threads" role="list" aria-label="Fils de discussion" data-threads></div>
+        <p class="mail-list__status" data-status></p>
+      </main>
+
+      <article class="mail-reader" aria-label="Message" data-reader hidden>
+        <header class="mail-reader__header">
+          <h1 class="mail-reader__subject" data-reader-subject></h1>
+          <button
+            class="mail-icon-button"
+            type="button"
+            title="Fermer (Échap)"
+            aria-label="Fermer le message"
+            data-reader-close
+          ></button>
+        </header>
+        <p class="mail-reader__meta" data-reader-meta></p>
+        <div class="mail-reader__text" data-reader-text></div>
+      </article>
+    </div>
+
+    <!-- Aucun compte connecté : un seul bouton. -->
+    <div class="mail-welcome" data-welcome hidden>
+      <h1 class="mail-welcome__title">Plume Mail</h1>
+      <p class="mail-welcome__text">
+        Vos boîtes Gmail réunies dans une seule liste, plus calme que Gmail.
+      </p>
+      <button class="mail-button mail-button--primary" type="button" data-add-account>
+        Connecter un compte Gmail
+      </button>
+      <div class="mail-banners" data-welcome-banners></div>
+    </div>
+    <script type="module" src="./mail.ts"></script>
+  </body>
+</html>

@@ -33,6 +33,7 @@ import type { ImportSource } from '../shared/browser-import'
 import type { Download } from '../shared/downloads'
 import type { ExtensionsState } from '../shared/extensions'
 import type { HistoryEntry, HistoryList } from '../shared/history'
+import type { MailAccountsState } from '../shared/mail'
 import type { PasswordsState } from '../shared/passwords'
 import type { SitePermissions } from '../shared/permissions'
 import { systemWindowControlsStyle, type Settings } from '../shared/settings'
@@ -61,6 +62,7 @@ interface MainEvents {
   [IPC_CHANNELS.extensionsStateChanged]: ExtensionsState
   [IPC_CHANNELS.aboutStateChanged]: AboutState
   [IPC_CHANNELS.updatesStateChanged]: UpdateState
+  [IPC_CHANNELS.mailAccountsStateChanged]: MailAccountsState
 }
 
 // Abonne l'interface à un message du main et renvoie la fonction de désabonnement.
@@ -218,6 +220,13 @@ const api: PlumeApi = {
   updates: {
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.updatesGetState) as Promise<UpdateState>,
     onStateChange: (listener) => subscribe(IPC_CHANNELS.updatesStateChanged, listener)
+  },
+  // Comptes de Plume Mail, sans jeton : la page plume://mail a son propre
+  // preload (src/preload/mail.ts), qui n'expose que son API.
+  mailAccounts: {
+    getState: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.mailAccountsGetState) as Promise<MailAccountsState>,
+    onStateChange: (listener) => subscribe(IPC_CHANNELS.mailAccountsStateChanged, listener)
   }
 }
 

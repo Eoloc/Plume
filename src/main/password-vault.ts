@@ -69,7 +69,8 @@ let encryption: Promise<boolean> | null = null
 
 // Vrai si le système chiffre vraiment. Sous Linux, sans trousseau, Chromium se
 // contente d'un mot de passe fixe (« basic_text ») : ce n'en est pas un.
-function canEncrypt(): Promise<boolean> {
+// Plume Mail s'en sert aussi pour ses jetons (src/main/mail/accounts.ts).
+export function canEncrypt(): Promise<boolean> {
   encryption ??= safeStorage
     .isAsyncEncryptionAvailable()
     .then(

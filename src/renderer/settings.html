@@ -470,6 +470,69 @@
           </div>
         </section>
 
+        <!-- Plume Mail, rempli par settings-mail.ts (commande « Paramètres de
+             Plume Mail ») : les comptes Gmail connectés (nom court, couleur,
+             reconnecter, retirer), puis l'ID client et le code secret du client
+             OAuth, enregistrés chiffrés et jamais réaffichés. Masquée dans une
+             fenêtre privée. -->
+        <section
+          class="settings__section"
+          aria-labelledby="settings-mail"
+          tabindex="-1"
+          data-mail-section
+        >
+          <h2 class="settings__section-title" id="settings-mail">Mail</h2>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label">Comptes Gmail</span>
+              <span class="setting__hint" data-mail-summary></span>
+            </div>
+            <div class="setting__actions">
+              <button class="button" type="button" data-command="mail.open">Ouvrir</button>
+              <button class="button" type="button" data-command="mail.addAccount">
+                Ajouter un compte…
+              </button>
+            </div>
+          </div>
+          <div class="mail-accounts" role="list" data-mail-accounts></div>
+          <div class="setting">
+            <div class="setting__text">
+              <span class="setting__label">Client OAuth de Google</span>
+              <span class="setting__hint" data-mail-client-status></span>
+            </div>
+            <div class="mail-client">
+              <input
+                class="passwords__search mail-client__field"
+                type="text"
+                placeholder="ID client"
+                aria-label="ID client"
+                autocomplete="off"
+                spellcheck="false"
+                maxlength="512"
+                data-mail-client-id
+              />
+              <input
+                class="passwords__search mail-client__field"
+                type="password"
+                placeholder="Code secret du client"
+                aria-label="Code secret du client"
+                autocomplete="off"
+                spellcheck="false"
+                maxlength="512"
+                data-mail-client-secret
+              />
+              <button class="button" type="button" data-mail-client-save disabled>
+                Enregistrer
+              </button>
+            </div>
+          </div>
+          <p class="setting__hint settings__notice">
+            Créez une fois un client « Application de bureau » dans la console Google Cloud (voir la
+            section « Plume Mail » du README), puis collez ici son ID client et son code secret. Ils
+            sont chiffrés par le système, comme les mots de passe.
+          </p>
+        </section>
+
         <!-- Versions de Plume, d'Electron et de Chromium, et si Electron est à
              jour, remplies par settings-about.ts (commande « À propos de Plume »). -->
         <section

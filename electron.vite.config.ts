@@ -11,9 +11,10 @@ export default defineConfig({
       }
     }
   },
-  // Quatre preloads : celui des interfaces de Plume, celui des pages web
+  // Cinq preloads : celui des interfaces de Plume, celui des pages web
   // (gestionnaire de mots de passe), celui des pages de connexion Google
-  // (objet window.chrome) et celui du bloqueur de publicités (scriptlets).
+  // (objet window.chrome), celui du bloqueur de publicités (scriptlets) et
+  // celui de Plume Mail (plume://mail).
   // Sandboxés, ils ne peuvent charger aucun autre fichier : chacun est
   // compilé d'un seul tenant, sans partie commune.
   preload: {
@@ -24,7 +25,8 @@ export default defineConfig({
           index: resolve(__dirname, 'src/preload/index.ts'),
           web: resolve(__dirname, 'src/preload/web.ts'),
           'chrome-page': resolve(__dirname, 'src/preload/chrome-page.ts'),
-          'adblock-page': resolve(__dirname, 'src/preload/adblock-page.ts')
+          'adblock-page': resolve(__dirname, 'src/preload/adblock-page.ts'),
+          mail: resolve(__dirname, 'src/preload/mail.ts')
         }
       }
     }
@@ -33,13 +35,14 @@ export default defineConfig({
     root: resolve(__dirname, 'src/renderer'),
     build: {
       rolldownOptions: {
-        // Quinze pages : le cadre de la fenêtre, la barre, la palette de
+        // Seize pages : le cadre de la fenêtre, la barre, la palette de
         // commandes, la recherche dans la page, les demandes d'autorisation,
         // la liste des comptes d'un site, le voile de l'aperçu d'un lien, le
         // voile de dépôt d'un onglet glissé sur la page, les paramètres,
         // l'historique, les favoris, les téléchargements, le panneau du
         // bloqueur de publicités, le menu des extensions et le contenu d'un
-        // dossier de la grille (barre horizontale).
+        // dossier de la grille (barre horizontale). Plus Plume Mail, servie
+        // dans un onglet par le protocole plume: (src/main/mail/session.ts).
         input: {
           index: resolve(__dirname, 'src/renderer/index.html'),
           bar: resolve(__dirname, 'src/renderer/bar.html'),
@@ -55,7 +58,8 @@ export default defineConfig({
           downloads: resolve(__dirname, 'src/renderer/downloads.html'),
           adblock: resolve(__dirname, 'src/renderer/adblock.html'),
           extensions: resolve(__dirname, 'src/renderer/extensions.html'),
-          folder: resolve(__dirname, 'src/renderer/folder.html')
+          folder: resolve(__dirname, 'src/renderer/folder.html'),
+          mail: resolve(__dirname, 'src/renderer/mail.html')
         }
       }
     }

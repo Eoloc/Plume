@@ -16,8 +16,10 @@
 // « Extensions » ouvre la page sur elle. La section « À propos »
 // (settings-about.ts) donne les versions de Plume, d'Electron et de Chromium,
 // et l'état de la mise à jour de Plume ; la commande « À propos de Plume »
-// ouvre la page sur elle. La section « Avancé » règle la place des outils de
-// développement des pages (F12).
+// ouvre la page sur elle. La section « Mail » (settings-mail.ts) gère les
+// comptes de Plume Mail et les identifiants de son client OAuth ; la commande
+// « Paramètres de Plume Mail » ouvre la page sur elle. La section « Avancé »
+// règle la place des outils de développement des pages (F12).
 
 import { ADBLOCK_LEVEL_LABELS } from '../shared/adblock'
 import { COMMANDS, isCommandId, type CommandChoice, type CommandId } from '../shared/commands'
@@ -45,6 +47,7 @@ import { IS_MAC } from './platform'
 import { setupAboutSettings } from './settings-about'
 import { setupAdblockSettings } from './settings-adblock'
 import { setupExtensionSettings } from './settings-extensions'
+import { setupMailSettings } from './settings-mail'
 import { setupPasswordSettings } from './settings-passwords'
 import { setupProfileSettings } from './settings-profiles'
 
@@ -262,6 +265,7 @@ function setupSettings(): void {
   const passwordSettings = setupPasswordSettings(panel)
   const adblockSettings = setupAdblockSettings(panel)
   const extensionSettings = setupExtensionSettings(panel)
+  const mailSettings = setupMailSettings(panel)
   const aboutSettings = setupAboutSettings(panel)
   // Infobulle des interrupteurs et des boutons : le libellé de leur commande.
   for (const control of document.querySelectorAll<HTMLElement>('.switch, .button')) {
@@ -354,11 +358,12 @@ function setupSettings(): void {
     passwordSettings.open(request.section === 'passwords')
     adblockSettings.open(request.section === 'privacy')
     extensionSettings.open(request.section === 'extensions')
+    mailSettings.open(request.section === 'mail')
     aboutSettings.open(request.section === 'about')
     const card = sitesList.querySelector<HTMLElement>('.site-permission.is-focused')
     if (request.section !== null) {
-      // « Profils », « Mots de passe », « Confidentialité », « Extensions », « À propos » :
-      // la section a pris le clavier.
+      // « Profils », « Mots de passe », « Confidentialité », « Extensions »,
+      // « Mail », « À propos » : la section a pris le clavier.
     } else if (card) {
       // « Autorisations de ce site » : la page s'ouvre sur le site, qui prend le clavier.
       card.focus({ preventScroll: true })

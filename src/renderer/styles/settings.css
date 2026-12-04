@@ -821,3 +821,95 @@ kbd {
     transition: none;
   }
 }
+
+/* Plume Mail (settings-mail.ts) : une ligne par compte, avec ses couleurs à
+   choisir, son nom court modifiable sur place, son adresse et ses boutons ;
+   puis les champs du client OAuth. */
+.mail-accounts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0 var(--space-1);
+}
+
+.mail-account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border-left: var(--mail-account-edge) solid var(--mail-account-color);
+  border-radius: var(--radius-control);
+  background: var(--color-field-bg);
+}
+
+.mail-account__colors {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: repeat(3, var(--mail-swatch-size));
+  gap: var(--space-1);
+}
+
+.mail-account__color {
+  width: var(--mail-swatch-size);
+  height: var(--mail-swatch-size);
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  outline: none;
+  background: var(--swatch);
+  opacity: var(--opacity-space-inactive);
+  transition:
+    opacity var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.mail-account__color:hover,
+.mail-account__color[aria-checked='true'] {
+  opacity: 1;
+}
+
+.mail-account__color[aria-checked='true'] {
+  transform: scale(var(--mail-swatch-checked-scale));
+}
+
+.mail-account__color:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+.mail-account__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* Nom court : du texte tant qu'on ne clique pas dedans. */
+.mail-account__name {
+  width: 100%;
+  padding: 0 var(--space-1);
+  margin-left: calc(-1 * var(--space-1));
+  border: none;
+  border-radius: var(--radius-small);
+  outline: none;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
+}
+
+.mail-account__name:hover,
+.mail-account__name:focus {
+  background: var(--color-field-bg-hover);
+}
+
+.mail-client {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.mail-client__field {
+  flex: 1;
+  min-width: 0;
+}
