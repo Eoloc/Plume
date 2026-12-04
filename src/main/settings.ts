@@ -50,7 +50,8 @@ function loadSettings(): Settings {
     archiveDelay,
     adblockLevel,
     autoInstallUpdates,
-    devToolsDock
+    devToolsDock,
+    mailAskRemoteImages
   } = data
   return {
     searchEngine: isSearchEngineId(searchEngine) ? searchEngine : DEFAULT_SETTINGS.searchEngine,
@@ -74,7 +75,11 @@ function loadSettings(): Settings {
       typeof autoInstallUpdates === 'boolean'
         ? autoInstallUpdates
         : DEFAULT_SETTINGS.autoInstallUpdates,
-    devToolsDock: isDevToolsDock(devToolsDock) ? devToolsDock : DEFAULT_SETTINGS.devToolsDock
+    devToolsDock: isDevToolsDock(devToolsDock) ? devToolsDock : DEFAULT_SETTINGS.devToolsDock,
+    mailAskRemoteImages:
+      typeof mailAskRemoteImages === 'boolean'
+        ? mailAskRemoteImages
+        : DEFAULT_SETTINGS.mailAskRemoteImages
   }
 }
 

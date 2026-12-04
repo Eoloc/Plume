@@ -7,19 +7,26 @@
 //   dessous, les boîtes (réception, non lus, envoyés, tous les messages).
 // - Au centre : la recherche (syntaxe de Gmail), puis les fils de tous les
 //   comptes choisis, du plus récent au plus ancien, chargés au défilement.
-// - À droite : le dernier message du fil choisi, en texte brut (la vraie
-//   lecture arrive avec PLU-47).
+// - À droite : le fil choisi, en conversation ; un clic sur une bulle ouvre
+//   le vrai mail en vue partagée (mail-conversation.ts).
+//
+// Clavier, seulement dans cette page et jamais quand on écrit dans un champ :
+// ↑ / ↓ (ou J / K) dans la liste, Entrée pour ouvrir, Échap pour revenir ;
+// ↑ / ↓ entre les bulles, Entrée pour le vrai mail. Une touche avec Ctrl,
+// Alt ou Cmd reste aux raccourcis de Plume.
 //
 // Fraîcheur : la liste est lue à l'ouverture, puis le main est interrogé
 // toutes les 60 s tant que la page est affichée ; il ne relit que ce qui a
 // changé. Hors ligne, la page le dit et attend le retour du réseau, sans
 // réessayer en boucle. Tout texte venu d'un message est inséré comme du texte
-// (textContent), jamais comme du HTML.
+// (textContent), jamais comme du HTML. Le titre de l'onglet compte les fils
+// non lus de la boîte de réception (« Mail (3) »).
 
 import {
   MAIL_ERROR_MESSAGES,
   MAIL_FOLDER_LABELS,
   MAIL_FOLDERS,
+  MAIL_TITLE,
   type MailAccount,
   type MailAccountId,
   type MailErrorKind,
@@ -29,6 +36,7 @@ import {
   type MailThread
 } from '../shared/mail'
 import { SPACE_COLORS } from '../shared/space-colors'
+import { setupConversation } from './mail-conversation'
 
 // Intervalle entre deux demandes de changements, page affichée.
 const REFRESH_INTERVAL_MS = 60 * 1000
@@ -38,8 +46,6 @@ const SEARCH_DELAY_MS = 400
 const LOAD_MORE_MARGIN_PX = 600
 // Nombre d'expéditeurs affichés pour un fil, avant « … ».
 const MAX_SENDERS = 3
-// Glyphe « fermer » de la police d'icônes de Windows.
-const ICON_CLOSE = ''
 
 const { plumeMail } = window
 
@@ -59,18 +65,13 @@ const banners = element('[data-banners]')
 const welcomeBanners = element('[data-welcome-banners]')
 const threadsList = element('[data-threads]')
 const status = element('[data-status]')
-const reader = element('[data-reader]')
-const readerSubject = element('[data-reader-subject]')
-const readerMeta = element('[data-reader-meta]')
-const readerText = element('[data-reader-text]')
-const readerClose = element('[data-reader-close]')
-readerClose.textContent = ICON_CLOSE
 
 let state: MailState = {
   hasClient: false,
   encryption: true,
   accounts: [],
-  connection: { isPending: false, error: null }
+  connection: { isPending: false, error: null },
+  askRemoteImages: false
 }
 let query: MailListQuery = { accountId: null, folder: 'inbox', search: '' }
 let list: MailList = { threads: [], hasMore: false, errors: [] }
@@ -80,9 +81,7 @@ let isLoadingMore = false
 // retard (on a changé de boîte entre-temps), est ignorée.
 let requestId = 0
 let lastLoadAt = 0
-// Fil affiché à droite, et numéro de sa lecture (même principe).
-let openThread: MailThread | null = null
-let readId = 0
+let unreadId = 0
 
 const accountOf = (id: MailAccountId): MailAccount | undefined =>
   state.accounts.find((account) => account.id === id)
@@ -234,6 +233,7 @@ function threadRow(thread: MailThread): HTMLElement {
   row.className = 'mail-thread'
   row.setAttribute('role', 'listitem')
   row.classList.toggle('is-unread', thread.unread)
+  const openThread = conversation.current()
   row.classList.toggle(
     'is-open',
     openThread?.id === thread.id && openThread.accountId === thread.accountId
@@ -311,6 +311,15 @@ function applyList(next: MailList): void {
   requestAnimationFrame(fillIfNeeded)
 }
 
+// Titre de l'onglet : « Mail (3) » s'il reste des fils non lus dans la boîte
+// de réception, tous comptes réunis.
+async function updateUnread(): Promise<void> {
+  const id = ++unreadId
+  const count = state.accounts.length === 0 ? 0 : await plumeMail.unreadCount()
+  if (id !== unreadId || count === null) return
+  document.title = count > 0 ? `${MAIL_TITLE} (${String(count)})` : MAIL_TITLE
+}
+
 async function load(): Promise<void> {
   if (state.accounts.length === 0) return
   const id = ++requestId
@@ -323,6 +332,7 @@ async function load(): Promise<void> {
   lastLoadAt = Date.now()
   threadsList.scrollTop = 0
   applyList(next)
+  void updateUnread()
 }
 
 async function loadMore(): Promise<void> {
@@ -343,6 +353,7 @@ async function refresh(): Promise<void> {
   const next = await plumeMail.refresh()
   if (id !== requestId || next === null) return
   applyList(next)
+  void updateUnread()
 }
 
 const isOffline = (): boolean => list.errors.some(({ error }) => error === 'offline')
@@ -367,7 +378,7 @@ plumeMail.onRefreshRequest(() => {
 
 function select(next: Partial<MailListQuery>): void {
   query = { ...query, ...next }
-  closeReader()
+  conversation.close(false)
   void load()
 }
 
@@ -406,14 +417,31 @@ search.addEventListener('keydown', (event) => {
 
 threadsList.addEventListener('scroll', fillIfNeeded, { passive: true })
 
-function closeReader(): void {
-  openThread = null
-  readId++
-  reader.hidden = true
-  for (const row of threadsList.querySelectorAll('.is-open')) row.classList.remove('is-open')
+const rows = (): HTMLElement[] => [...threadsList.querySelectorAll<HTMLElement>('[data-thread]')]
+
+function rowOf(thread: MailThread): HTMLElement | undefined {
+  return rows().find(
+    (row) =>
+      row.dataset['thread'] === thread.id && row.dataset['threadAccount'] === thread.accountId
+  )
 }
 
-// Un clic sur un fil : son dernier message, en texte brut, à droite.
+// Fil ouvert à droite, en conversation. Ouvrir un fil le marque comme lu.
+const conversation = setupConversation({
+  account: accountOf,
+  askRemoteImages: () => state.askRemoteImages,
+  onRead: (thread) => {
+    thread.unread = false
+    rowOf(thread)?.classList.remove('is-unread')
+    void updateUnread()
+  },
+  onClose: (thread, restoreFocus) => {
+    for (const row of threadsList.querySelectorAll('.is-open')) row.classList.remove('is-open')
+    if (restoreFocus) rowOf(thread)?.focus()
+  }
+})
+
+// Un clic sur un fil : sa conversation, à droite.
 threadsList.addEventListener('click', (event) => {
   if (!(event.target instanceof Element)) return
   const row = event.target.closest<HTMLElement>('[data-thread]')
@@ -422,32 +450,43 @@ threadsList.addEventListener('click', (event) => {
       id === row?.dataset['thread'] && accountId === row.dataset['threadAccount']
   )
   if (!row || !thread) return
-  openThread = thread
-  const id = ++readId
   for (const other of threadsList.querySelectorAll('.is-open')) other.classList.remove('is-open')
   row.classList.add('is-open')
-  reader.hidden = false
-  readerSubject.textContent = thread.subject || '(sans objet)'
-  readerMeta.textContent = ''
-  readerText.textContent = 'Chargement…'
-  void plumeMail.message({ accountId: thread.accountId, threadId: thread.id }).then((result) => {
-    if (id !== readId) return
-    if (!result.ok) {
-      readerText.textContent = MAIL_ERROR_MESSAGES[result.error]
-      return
-    }
-    const { from, to, date, text } = result.value
-    readerMeta.textContent = `De ${from}\nÀ ${to}\n${new Date(date).toLocaleString('fr-FR')}`
-    readerText.textContent = text || '(message vide)'
-  })
+  conversation.open(thread)
 })
 
-readerClose.addEventListener('click', closeReader)
+// Vrai quand on écrit : les touches simples restent au champ.
+function isTyping(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || target.closest('input, textarea, select') !== null)
+  )
+}
+
+// ↑ / ↓ (ou J / K) d'un fil à l'autre de la liste.
+function moveInList(step: 1 | -1): void {
+  const items = rows()
+  const active = document.activeElement
+  const current = items.findIndex((row) => row === active)
+  const start = current >= 0 ? current : items.findIndex((row) => row.classList.contains('is-open'))
+  const next = items[start < 0 ? 0 : Math.min(items.length - 1, Math.max(0, start + step))]
+  next?.focus()
+  next?.scrollIntoView({ block: 'nearest' })
+}
+
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && !reader.hidden) {
+  if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return
+  if (isTyping(event.target)) return
+  if (app.hidden) return
+  if (conversation.handleKey(event)) {
     event.preventDefault()
-    closeReader()
+    return
   }
+  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
+  if (key === 'ArrowDown' || key === 'j') moveInList(1)
+  else if (key === 'ArrowUp' || key === 'k') moveInList(-1)
+  else return
+  event.preventDefault()
 })
 
 for (const button of document.querySelectorAll('[data-add-account]')) {
@@ -460,7 +499,9 @@ element('[data-open-settings]').addEventListener('click', plumeMail.openSettings
 // retiré, laisse la place à toutes les boîtes.
 function onState(next: MailState): void {
   const before = state.accounts.map(({ id, needsReconnect }) => `${id}${String(needsReconnect)}`)
+  const askedImages = state.askRemoteImages
   state = next
+  if (askedImages !== state.askRemoteImages) conversation.refreshImages()
   const after = state.accounts.map(({ id, needsReconnect }) => `${id}${String(needsReconnect)}`)
   if (query.accountId !== null && !accountOf(query.accountId)) query.accountId = null
   render()

@@ -12,21 +12,27 @@
 // est affichée (refresh). Seul history.list de Gmail est appelé, depuis le
 // dernier historyId de chaque compte ; la liste n'est relue que si quelque
 // chose a changé, ou si Google ne garde plus cet historyId.
+//
+// Fil ouvert : le main le lit en entier et le marque comme lu. Il garde, pour
+// la page, la source de chaque pièce (image intégrée, pièce jointe) : la page
+// ne peut demander que les pièces des messages qu'on lui a remis.
 
 import { BrowserWindow, dialog, ipcMain, net, shell } from 'electron'
 import { IPC_CHANNELS } from '../../shared/ipc'
 import {
   isMailAccountId,
   isMailListQuery,
+  isMailPartRef,
   isMailThreadRef,
   type MailAccount,
   type MailAccountId,
   type MailConnection,
+  type MailConversation,
   type MailErrorKind,
   type MailFolder,
   type MailList,
   type MailListQuery,
-  type MailMessage,
+  type MailPartRef,
   type MailResult,
   type MailState,
   type MailThread,
@@ -42,6 +48,7 @@ import {
 } from '../ipc-guard'
 import { getPanels } from '../panels'
 import { isPrivateWindow } from '../private-window'
+import { getSettings } from '../settings'
 import { getTabManager } from '../tabs'
 import {
   getMailAccount,
@@ -63,8 +70,8 @@ import {
   startAuthorization,
   type Authorization
 } from './oauth'
-import { failureKind, MailFailure, type MailProvider } from './provider'
-import { setupMailBackground } from './session'
+import { failureKind, MailFailure, type MailProvider, type PartSource } from './provider'
+import { downloadMailAttachment, setupMailBackground } from './session'
 
 // Fils demandés à chaque compte par page de la liste.
 const PAGE_SIZE = 25
@@ -77,6 +84,9 @@ const TOKEN_MARGIN_MS = 60 * 1000
 const CONSENT_CLOSE_DELAY_MS = 1500
 // La page de retour reste hors de l'historique un moment après la connexion.
 const HISTORY_IGNORE_DELAY_MS = 10 * 1000
+// Au-delà, une image n'est pas envoyée à la page (image intégrée laissée vide,
+// pièce jointe sans miniature).
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 
 // Libellés Gmail de chaque boîte.
 const FOLDER_LABELS: Readonly<Record<MailFolder, readonly string[]>> = {
@@ -116,9 +126,20 @@ interface Listing {
 }
 
 const listings = new WeakMap<Electron.WebContents, Listing>()
+// Pièces du fil ouvert par chaque page, par « compte/message/partie ».
+const openParts = new WeakMap<Electron.WebContents, Map<string, PartSource>>()
+// Fils en train d'être marqués comme lus : le nombre de non lus les attend.
+const pendingReads = new Set<Promise<unknown>>()
+
+const partKey = (accountId: MailAccountId, messageId: string, partId: string): string =>
+  `${accountId}/${messageId}/${partId}`
 
 function mailState(): MailState {
-  return { ...getMailAccountsState(), connection }
+  return {
+    ...getMailAccountsState(),
+    connection,
+    askRemoteImages: getSettings().mailAskRemoteImages
+  }
 }
 
 function notifyState(): void {
@@ -298,14 +319,96 @@ async function refreshFor(page: Electron.WebContents): Promise<MailList | null> 
   return toMailList(listing)
 }
 
-async function messageFor(ref: MailThreadRef): Promise<MailResult<MailMessage>> {
+// Fil ouvert par une page : tous ses messages. S'il restait du non lu, il est
+// marqué comme lu chez Google, sans faire attendre la page.
+async function conversationFor(
+  page: Electron.WebContents,
+  ref: MailThreadRef
+): Promise<MailResult<MailConversation>> {
   const account = getMailAccount(ref.accountId)
   if (!account) return { ok: false, error: 'unknown' }
+  const provider = providerFor(account)
   try {
-    return { ok: true, value: await providerFor(account).readThread(ref.threadId) }
+    const { conversation, unread, sources } = await provider.readThread(ref.threadId)
+    openParts.set(
+      page,
+      new Map(
+        sources.map((source) => [partKey(account.id, source.messageId, source.part.partId), source])
+      )
+    )
+    if (unread) {
+      const marking: Promise<unknown> = provider
+        .modifyLabels(ref.threadId, [], ['UNREAD'])
+        .catch(() => undefined)
+        .finally(() => {
+          pendingReads.delete(marking)
+        })
+      pendingReads.add(marking)
+    }
+    return { ok: true, value: conversation }
   } catch (error) {
     return { ok: false, error: failureKind(error) }
   }
+}
+
+// Pièce du fil ouvert par la page ; null si elle ne lui a pas été remise.
+function partFor(page: Electron.WebContents, ref: MailPartRef): PartSource | null {
+  return openParts.get(page)?.get(partKey(ref.accountId, ref.messageId, ref.partId)) ?? null
+}
+
+async function readPart(accountId: MailAccountId, source: PartSource): Promise<Buffer> {
+  if (source.data !== null) return Buffer.from(source.data, 'base64url')
+  const account = getMailAccount(accountId)
+  if (!account || source.attachmentId === null) throw new MailFailure('unknown')
+  return providerFor(account).readAttachment({
+    messageId: source.messageId,
+    attachmentId: source.attachmentId
+  })
+}
+
+// Image d'un message en adresse data: (image intégrée, miniature d'une pièce
+// jointe) ; null pour une autre pièce, une image trop lourde ou en cas d'erreur.
+async function imageFor(page: Electron.WebContents, ref: MailPartRef): Promise<string | null> {
+  const source = partFor(page, ref)
+  const mimeType = source?.part.mimeType ?? ''
+  if (!source || !/^image\/[a-z0-9.+-]+$/.test(mimeType)) return null
+  if (source.part.size > MAX_IMAGE_BYTES) return null
+  try {
+    const bytes = await readPart(ref.accountId, source)
+    return `data:${mimeType};base64,${bytes.toString('base64')}`
+  } catch {
+    return null
+  }
+}
+
+// Télécharge une pièce jointe : elle passe par le gestionnaire de
+// téléchargements de Plume (Ctrl+J), comme un fichier d'un site. Si Google
+// ne la donne pas (hors ligne…), rien ne se passe.
+async function downloadFor(page: Electron.WebContents, ref: MailPartRef): Promise<void> {
+  const source = partFor(page, ref)
+  if (!source) return
+  try {
+    await downloadMailAttachment(source.part.filename, await readPart(ref.accountId, source))
+  } catch {
+    // Pièce jointe illisible : pas de téléchargement.
+  }
+}
+
+// Fils non lus de la boîte de réception, tous comptes réunis ; null si
+// aucun compte n'a pu être lu.
+async function unreadCount(): Promise<number | null> {
+  await Promise.allSettled([...pendingReads])
+  const counts = await Promise.all(
+    getMailAccounts()
+      .filter(({ needsReconnect }) => !needsReconnect)
+      .map((account) =>
+        providerFor(account)
+          .inboxUnread()
+          .catch(() => null)
+      )
+  )
+  const known = counts.filter((count) => count !== null)
+  return known.length === 0 ? null : known.reduce((sum, count) => sum + count, 0)
 }
 
 // Page de Google qui refuse la connexion dans Plume (« Ce navigateur n'est
@@ -445,6 +548,11 @@ export async function removeMailAccountWithConfirm(
   }
 }
 
+// Un réglage de Plume Mail a changé (images distantes) : les pages le reçoivent.
+export function notifyMailSettings(): void {
+  notifyState()
+}
+
 // « Plume Mail : actualiser » : les pages de Plume Mail de la fenêtre rechargent leur liste.
 export function requestMailRefresh(window: Electron.BrowserWindow): void {
   sendToMailPages(IPC_CHANNELS.mailRefreshRequest, null, window)
@@ -492,10 +600,19 @@ export function setupMail(): void {
     checkMailSender(event)
     return refreshFor(event.sender)
   })
-  ipcMain.handle(IPC_CHANNELS.mailMessage, (event, ref: unknown) => {
+  ipcMain.handle(IPC_CHANNELS.mailConversation, (event, ref: unknown) => {
     checkMailSender(event)
     if (!isMailThreadRef(ref)) throw new Error('Demande invalide')
-    return messageFor(ref)
+    return conversationFor(event.sender, ref)
+  })
+  ipcMain.handle(IPC_CHANNELS.mailImage, (event, ref: unknown) => {
+    checkMailSender(event)
+    if (!isMailPartRef(ref)) throw new Error('Demande invalide')
+    return imageFor(event.sender, ref)
+  })
+  ipcMain.handle(IPC_CHANNELS.mailUnreadCount, (event) => {
+    checkMailSender(event)
+    return unreadCount()
   })
   // Messages sans réponse : ceux d'un autre émetteur sont ignorés.
   ipcMain.on(IPC_CHANNELS.mailAddAccount, (event) => {
@@ -508,6 +625,9 @@ export function setupMail(): void {
   })
   ipcMain.on(IPC_CHANNELS.mailOpenInBrowser, (event) => {
     if (mailWindowFromEvent(event)) openConsentInBrowser()
+  })
+  ipcMain.on(IPC_CHANNELS.mailDownload, (event, ref: unknown) => {
+    if (mailWindowFromEvent(event) && isMailPartRef(ref)) void downloadFor(event.sender, ref)
   })
   ipcMain.on(IPC_CHANNELS.mailOpenSettings, (event) => {
     const window = mailWindowFromEvent(event)

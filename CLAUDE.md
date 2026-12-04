@@ -96,7 +96,7 @@ Montée de version :
 - **Profils et espaces** : changer d'espace (glissement à deux doigts sur les onglets, pastilles, Ctrl+1…9) et de profil (nom en haut de la barre, ‹ ›, glissement sur le nom), connexions séparées entre profils (deux comptes distincts sur un même site), communes aux espaces d'un profil.
 - **Connexion Google** : accounts.google.com accepte l'adresse e-mail (pas de « navigateur non sécurisé »), « Se connecter avec Google » d'un autre site (fenêtre surgissante qui se ferme seule) ; voir « Connexion Google » dans le README.
 - **Mots de passe, bloqueur de publicités, extensions** : enregistrement et remplissage, compteur du bloqueur, une extension installée depuis le Chrome Web Store.
-- **Plume Mail** : `plume://mail` s'ouvre (Ctrl+Maj+M), la liste des fils se charge, connexion d'un compte Gmail dans un onglet (voir « Plume Mail » dans le README).
+- **Plume Mail** : `plume://mail` s'ouvre (Ctrl+Maj+M), la liste des fils se charge, connexion d'un compte Gmail dans un onglet (voir « Plume Mail » dans le README), un fil s'ouvre en conversation et le vrai mail s'affiche à droite (images, liens ouverts dans un onglet).
 - **À propos de Plume** : les nouvelles versions s'affichent, « Electron est à jour ».
 
 ## Hors périmètre V1
