@@ -303,6 +303,7 @@ navigation privée.
   droite avec sa mise en forme, ses images et ses pièces jointes (« Télécharger » passe par
   Ctrl+J). On tire l'écart entre les deux pour changer leur part ; Échap ou ✕ referme. Une
   lettre d'information (ou un fil d'un seul message mis en forme) s'ouvre directement ainsi.
+  Dans une réponse, le message précédent cité est replié derrière « ··· », comme dans Gmail.
   Les images distantes s'affichent comme dans Gmail ; le réglage « Demander avant d'afficher
   les images distantes » (Paramètres > Mail, ou la palette) les cache derrière « Afficher ».
 - **Clavier** : dans la liste ↑ / ↓ (ou J / K) et Entrée ; dans la conversation ↑ / ↓ entre les
@@ -354,6 +355,7 @@ gratuitement, pour son usage personnel (aucune validation de Google n'est néces
   est construite élément par élément à partir du texte (`src/renderer/mail-content.ts`). Le
   vrai mail s'affiche dans une `<iframe sandbox>` sans scripts ni accès à la page, avec sa
   propre politique de sécurité (images, styles et polices seulement), après retrait des
-  `<script>`, `<form>`, `<meta http-equiv>`, `<base>`, `<iframe>` et attributs `on…`
-  (`src/renderer/mail-frame.ts`). Ses liens deviennent des onglets ; toute autre navigation
+  `<script>`, `<form>` et ses champs, `<meta http-equiv>`, `<base>`, `<iframe>`, `<object>`,
+  attributs `on…` et adresses `javascript:` / `data:` hors images (`src/renderer/mail-html.ts`,
+  testé avec des exemples piégés : `src/renderer/mail-html.test.ts`). Ses liens deviennent des onglets ; toute autre navigation
   est refusée par le main.

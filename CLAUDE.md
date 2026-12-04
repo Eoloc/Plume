@@ -43,8 +43,8 @@ Scripts npm, à lancer depuis la racine du dépôt (PowerShell) :
 - Publier une version : automatique à chaque fusion sur `main` qui change l'application, une fois la CI passée (`.github/workflows/auto-release.yml` : numéro calculé par `scripts/next-version.mjs`, tag `v<version>`, puis `.github/workflows/release.yml` : installeur Windows + `latest.yml`, `.dmg`, notes de version). À la main : Actions > Version automatique > Run workflow. `package.json` ne garde que la base (`npm version minor --no-git-tag-version` pour passer à 0.2.x) ; aucun commit automatique sur `main`. Les Plume installés se mettent à jour (`src/main/updates.ts`, electron-updater ; voir « Mises à jour de Plume » dans le README)
 - `npm run preview` : compile et lance la version compilée (données dans `%APPDATA%\Plume-dev`, comme `npm run dev` ; la version installée utilise `%APPDATA%\Plume`)
 - `npm run lint` : ESLint sur tout le projet
-- `npm run typecheck` : vérification des types (`tsconfig.node.json`, `tsconfig.web.json`, puis `tsconfig.web-page.json` pour le script des pages web)
-- `npm test` : tests unitaires (`src/**/*.test.ts`, et `scripts/**/*.test.mjs` pour les scripts), lancés directement par Node (`node --test`, qui retire lui-même les types) ; leurs imports gardent l'extension `.ts`
+- `npm run typecheck` : vérification des types (`tsconfig.node.json`, `tsconfig.web.json`, puis `tsconfig.web-page.json` pour le script des pages web et `tsconfig.web-test.json` pour les tests de l'interface)
+- `npm test` : tests unitaires (`src/**/*.test.ts`, et `scripts/**/*.test.mjs` pour les scripts), lancés directement par Node (`node --test`, qui retire lui-même les types) ; leurs imports gardent l'extension `.ts`. Les tests de l'interface (`src/renderer/**/*.test.ts`) analysent le HTML avec linkedom (dépendance de développement), Node n'ayant pas de DOM
 - `npm run format` : formate le code avec Prettier
 
 ## Principes (à respecter dans chaque ticket)
