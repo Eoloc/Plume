@@ -8,7 +8,9 @@
 // - Au centre : la recherche (syntaxe de Gmail), puis les fils de tous les
 //   comptes choisis, du plus récent au plus ancien, chargés au défilement.
 // - À droite : le fil choisi, en conversation ; un clic sur une bulle ouvre
-//   le vrai mail en vue partagée (mail-conversation.ts).
+//   le vrai mail en vue partagée (mail-conversation.ts). La liste reste
+//   alors visible (compacte si la place manque) et la colonne des comptes se
+//   replie en rail : pastilles et icônes, libellés en infobulle (mail.css).
 //
 // Clavier, seulement dans cette page et jamais quand on écrit dans un champ :
 // ↑ / ↓ (ou J / K) dans la liste, Entrée pour ouvrir, Échap pour revenir ;
@@ -37,6 +39,7 @@ import {
 } from '../shared/mail'
 import { SPACE_COLORS } from '../shared/space-colors'
 import { setupConversation } from './mail-conversation'
+import { mailIcon } from './mail-icons'
 
 // Intervalle entre deux demandes de changements, page affichée.
 const REFRESH_INTERVAL_MS = 60 * 1000
@@ -113,6 +116,8 @@ function navItem(label: string, isActive: boolean, color: string | null): HTMLBu
   const text = document.createElement('span')
   text.className = 'mail-nav__label'
   text.textContent = label
+  // Seule l'infobulle reste quand la colonne se replie en rail.
+  item.title = label
   item.append(dot, text)
   return item
 }
@@ -127,8 +132,10 @@ function renderNav(): void {
       SPACE_COLORS[account.color].swatch
     )
     item.dataset['account'] = account.id
-    item.title = account.email
+    item.title = `${account.name} · ${account.email}`
     if (account.needsReconnect) {
+      item.classList.add('needs-reconnect')
+      item.title += ' (à reconnecter)'
       const reconnect = document.createElement('span')
       reconnect.className = 'mail-nav__warning'
       reconnect.textContent = 'Reconnecter'
@@ -144,7 +151,8 @@ function renderNav(): void {
     ...MAIL_FOLDERS.map((folder) => {
       const item = navItem(MAIL_FOLDER_LABELS[folder], query.folder === folder, null)
       item.dataset['folder'] = folder
-      item.querySelector('.mail-nav__dot')?.remove()
+      // Une boîte n'a pas de pastille, mais une icône, montrée dans le rail.
+      item.querySelector('.mail-nav__dot')?.replaceWith(mailIcon(folder))
       return item
     })
   )
@@ -450,10 +458,22 @@ threadsList.addEventListener('click', (event) => {
       id === row?.dataset['thread'] && accountId === row.dataset['threadAccount']
   )
   if (!row || !thread) return
+  // Le fil déjà ouvert : rien à relire.
+  if (row.classList.contains('is-open') && conversation.current()) return
   for (const other of threadsList.querySelectorAll('.is-open')) other.classList.remove('is-open')
   row.classList.add('is-open')
   conversation.open(thread)
 })
+
+// La liste change de largeur (un fil ouvert, le vrai mail, une fenêtre plus
+// étroite) : ses fils changent de hauteur, le fil ouvert est ramené dans la vue.
+let listWidth = 0
+new ResizeObserver(([entry]) => {
+  const width = entry?.contentRect.width ?? 0
+  if (width === listWidth) return
+  listWidth = width
+  threadsList.querySelector('.is-open')?.scrollIntoView({ block: 'nearest' })
+}).observe(threadsList)
 
 // Vrai quand on écrit : les touches simples restent au champ.
 function isTyping(target: EventTarget | null): boolean {
@@ -492,6 +512,9 @@ document.addEventListener('keydown', (event) => {
 for (const button of document.querySelectorAll('[data-add-account]')) {
   button.addEventListener('click', plumeMail.addAccount)
 }
+// Icônes des boutons du bas de la colonne, seules visibles dans le rail.
+element('[data-nav-action="add"]').prepend(mailIcon('add'))
+element('[data-nav-action="settings"]').prepend(mailIcon('settings'))
 element('[data-open-settings]').addEventListener('click', plumeMail.openSettings)
 
 // Nouvel état : les comptes ont pu changer (connecté, retiré, renommé). Un
