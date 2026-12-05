@@ -1,0 +1,22 @@
+{
+  // Tests du code de l'interface (src/renderer/**/*.test.ts) : ils tournent
+  // sous Node (npm test), avec un DOM fourni par linkedom. Les modules
+  // qu'ils testent sont listés avec eux.
+  "compilerOptions": {
+    "composite": true,
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": ["node"],
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "isolatedModules": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true
+  },
+  "include": ["src/renderer/**/*.test.ts", "src/renderer/mail-html.ts", "src/shared/mail-text.ts"]
+}

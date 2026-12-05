@@ -13,7 +13,12 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedIndexedAccess": true,
     "isolatedModules": true,
+    // Un module que les tests chargent sous Node importe avec l'extension .ts
+    // (src/renderer/mail-html.ts) ; Vite l'accepte aussi.
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true
   },
-  "include": ["src/renderer/**/*", "src/shared/**/*"]
+  "include": ["src/renderer/**/*", "src/shared/**/*"],
+  // Les tests de l'interface tournent sous Node : tsconfig.web-test.json.
+  "exclude": ["src/renderer/**/*.test.ts"]
 }
