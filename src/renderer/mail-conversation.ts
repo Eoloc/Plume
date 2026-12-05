@@ -6,9 +6,12 @@
 //   ne montre que le nouveau texte (mail-content.ts), replié au-delà d'une
 //   douzaine de lignes, et des pastilles (images, pièces jointes, mise en
 //   forme) qui invitent à ouvrir le vrai mail.
-// - Vrai mail : un clic sur une bulle partage la page, la conversation à
-//   gauche, le message à droite, dans une iframe isolée (mail-frame.ts). On
-//   tire l'écart entre les deux pour changer leur part, mémorisée. Dans une
+// - Vrai mail : un clic sur une bulle partage la zone de lecture, la
+//   conversation à gauche, le message à droite, dans une iframe isolée
+//   (mail-frame.ts) ; la liste des fils reste visible à côté. On tire l'écart
+//   entre les deux pour changer leur part, mémorisée. Un autre fil choisi
+//   pendant ce temps s'ouvre directement : le vrai mail reste en place, vide,
+//   le temps de lire le fil, puis montre son message ou se referme. Dans une
 //   fenêtre étroite, le message recouvre la conversation (bouton retour).
 //
 // Tout ce qui vient d'un message est inséré comme du texte ou construit
@@ -36,9 +39,6 @@ import { mailIcon, type MailIcon } from './mail-icons'
 // Part de la conversation quand le vrai mail est ouvert, mémorisée par la page.
 const SPLIT_RATIO_KEY = 'plume-mail:conversation-ratio'
 const DEFAULT_SPLIT_RATIO = 0.4
-// Largeurs minimales de la conversation et du vrai mail en vue partagée.
-const MIN_CONVERSATION_WIDTH = 280
-const MIN_VIEWER_WIDTH = 360
 // Pièce jointe image au-delà de laquelle aucune miniature n'est demandée.
 const MAX_THUMBNAIL_BYTES = 4 * 1024 * 1024
 
@@ -118,6 +118,7 @@ function iconButton(button: HTMLElement, icon: MailIcon): void {
 
 export function setupConversation(host: ConversationHost): ConversationView {
   const app = element('[data-app]')
+  const reading = element('[data-reading]')
   const pane = element('[data-conversation]')
   const subject = element('[data-conversation-subject]')
   const meta = element('[data-conversation-meta]')
@@ -283,11 +284,17 @@ export function setupConversation(host: ConversationHost): ConversationView {
       (only.isNewsletter || onlySummary.isFormatted)
     ) {
       void openViewer(only)
+    } else if (!viewer.hidden) {
+      // Laissé ouvert pendant la lecture d'un autre fil (open) : il se referme.
+      closeViewer(false)
     }
   }
 
   function open(next: MailThread): void {
-    closeViewer(false)
+    // Vrai mail ouvert : il garde sa place, vide, sans que les colonnes
+    // bougent, jusqu'à ce que le nouveau fil soit lu (renderConversation).
+    if (viewer.hidden) closeViewer(false)
+    else clearViewer()
     thread = next
     conversation = null
     remoteShown.clear()
@@ -303,6 +310,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
     void plumeMail.conversation({ accountId: next.accountId, threadId: next.id }).then((result) => {
       if (id !== readId) return
       if (!result.ok) {
+        closeViewer(false)
         messagesBox.replaceChildren(statusLine(MAIL_ERROR_MESSAGES[result.error]))
         return
       }
@@ -456,6 +464,18 @@ export function setupConversation(host: ConversationHost): ConversationView {
     renderFrame()
   }
 
+  // Le vrai mail vidé, sans se fermer : en-tête, pièces jointes et carte vides.
+  function clearViewer(): void {
+    viewId++
+    viewed = null
+    viewerSubject.textContent = ''
+    viewerFields.replaceChildren()
+    attachmentsList.replaceChildren()
+    attachmentsList.hidden = true
+    notice.hidden = true
+    replaceFrame(null)
+  }
+
   function closeViewer(focusBubble: boolean): void {
     const shown = viewed?.message.id ?? null
     viewId++
@@ -509,17 +529,22 @@ export function setupConversation(host: ConversationHost): ConversationView {
   })
 
   // Écart entre la conversation et le vrai mail : on le tire pour changer
-  // leur part, gardée pour la prochaine fois.
+  // leur part de la zone de lecture, gardée pour la prochaine fois. Les
+  // largeurs minimales viennent des design tokens (elles changent avec la
+  // largeur de la fenêtre) ; mail.css les applique aussi au redimensionnement.
   handle.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return
     event.preventDefault()
     handle.setPointerCapture(event.pointerId)
     handle.classList.add('is-dragging')
     document.documentElement.classList.add('is-resizing')
-    const bounds = app.getBoundingClientRect()
+    const bounds = reading.getBoundingClientRect()
+    const style = getComputedStyle(app)
+    const minConversation = parseFloat(style.getPropertyValue('--mail-conversation-min-width'))
+    const minViewer = parseFloat(style.getPropertyValue('--mail-viewer-min-width'))
     const onMove = (move: PointerEvent): void => {
-      const min = MIN_CONVERSATION_WIDTH / bounds.width
-      const max = 1 - MIN_VIEWER_WIDTH / bounds.width
+      const min = minConversation / bounds.width
+      const max = 1 - minViewer / bounds.width
       const wanted = clampSplitRatio((move.clientX - bounds.left) / bounds.width)
       ratio = Math.min(Math.max(wanted, min), Math.max(min, max))
       app.style.setProperty('--mail-conversation-ratio', String(ratio))
