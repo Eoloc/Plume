@@ -19,17 +19,34 @@
   <body>
     <!-- Plume Mail (plume://mail), dans un onglet : à gauche les comptes et les
          boîtes, au centre la liste des fils de tous les comptes, à droite la
-         conversation du fil ouvert. Le vrai mail d'un message partage la page
-         avec la conversation (la liste et les boîtes s'effacent). Rempli par
-         mail.ts, qui ne parle au main que par window.plumeMail
-         (src/preload/mail.ts). -->
+         conversation du fil ouvert. Le vrai mail d'un message partage la
+         zone de lecture avec la conversation ; la liste reste visible et les
+         comptes se replient en rail. Rempli par mail.ts, qui ne parle au main
+         que par window.plumeMail (src/preload/mail.ts). -->
     <div class="mail" data-app hidden>
       <nav class="mail-nav" aria-label="Comptes et boîtes">
         <div class="mail-nav__group" role="list" data-accounts></div>
         <div class="mail-nav__group" role="list" data-folders></div>
         <div class="mail-nav__footer">
-          <button class="mail-link" type="button" data-add-account>Ajouter un compte Gmail</button>
-          <button class="mail-link" type="button" data-open-settings>Paramètres</button>
+          <!-- Rail (vrai mail ouvert) : l'icône seule, le libellé en infobulle. -->
+          <button
+            class="mail-link mail-nav__action"
+            type="button"
+            title="Ajouter un compte Gmail"
+            data-add-account
+            data-nav-action="add"
+          >
+            <span class="mail-nav__label">Ajouter un compte Gmail</span>
+          </button>
+          <button
+            class="mail-link mail-nav__action"
+            type="button"
+            title="Paramètres"
+            data-open-settings
+            data-nav-action="settings"
+          >
+            <span class="mail-nav__label">Paramètres</span>
+          </button>
         </div>
       </nav>
 
@@ -51,78 +68,82 @@
         <p class="mail-list__status" data-status></p>
       </main>
 
-      <!-- Conversation du fil ouvert : une bulle par message. -->
-      <section class="mail-conversation" aria-label="Conversation" data-conversation hidden>
-        <header class="mail-pane-header">
-          <div class="mail-pane-header__text">
-            <h1 class="mail-pane-header__title" data-conversation-subject></h1>
-            <p class="mail-pane-header__meta" data-conversation-meta></p>
-          </div>
-          <button
-            class="mail-icon-button"
-            type="button"
-            title="Fermer la conversation (Échap)"
-            aria-label="Fermer la conversation"
-            data-conversation-close
-          ></button>
-        </header>
+      <!-- Zone de lecture, à droite de la liste : la conversation, puis le
+           vrai mail. Leur part se calcule sur sa largeur. -->
+      <div class="mail-reading" data-reading>
+        <!-- Conversation du fil ouvert : une bulle par message. -->
+        <section class="mail-conversation" aria-label="Conversation" data-conversation hidden>
+          <header class="mail-pane-header">
+            <div class="mail-pane-header__text">
+              <h1 class="mail-pane-header__title" data-conversation-subject></h1>
+              <p class="mail-pane-header__meta" data-conversation-meta></p>
+            </div>
+            <button
+              class="mail-icon-button"
+              type="button"
+              title="Fermer la conversation (Échap)"
+              aria-label="Fermer la conversation"
+              data-conversation-close
+            ></button>
+          </header>
+          <div
+            class="mail-conversation__messages"
+            role="list"
+            aria-label="Messages"
+            data-conversation-messages
+          ></div>
+        </section>
+
+        <!-- Écart entre la conversation et le vrai mail : on le tire pour changer leur part. -->
         <div
-          class="mail-conversation__messages"
-          role="list"
-          aria-label="Messages"
-          data-conversation-messages
+          class="mail-split-handle"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Largeur de la conversation"
+          data-split-handle
+          hidden
         ></div>
-      </section>
 
-      <!-- Écart entre la conversation et le vrai mail : on le tire pour changer leur part. -->
-      <div
-        class="mail-split-handle"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Largeur de la conversation"
-        data-split-handle
-        hidden
-      ></div>
-
-      <!-- Vrai mail : en-tête, pièces jointes, puis le message dans une iframe
+        <!-- Vrai mail : en-tête, pièces jointes, puis le message dans une iframe
            sandbox (sans scripts ni accès à la page), sur une carte claire. -->
-      <section class="mail-viewer" aria-label="Message" data-viewer hidden>
-        <header class="mail-pane-header mail-viewer__header">
-          <button
-            class="mail-icon-button mail-viewer__back"
-            type="button"
-            title="Revenir à la conversation (Échap)"
-            aria-label="Revenir à la conversation"
-            data-viewer-back
-          ></button>
-          <div class="mail-pane-header__text">
-            <h2 class="mail-pane-header__title" data-viewer-subject></h2>
-            <dl class="mail-viewer__fields" data-viewer-fields></dl>
+        <section class="mail-viewer" aria-label="Message" data-viewer hidden>
+          <header class="mail-pane-header mail-viewer__header">
+            <button
+              class="mail-icon-button mail-viewer__back"
+              type="button"
+              title="Revenir à la conversation (Échap)"
+              aria-label="Revenir à la conversation"
+              data-viewer-back
+            ></button>
+            <div class="mail-pane-header__text">
+              <h2 class="mail-pane-header__title" data-viewer-subject></h2>
+              <dl class="mail-viewer__fields" data-viewer-fields></dl>
+            </div>
+            <button
+              class="mail-icon-button mail-viewer__close"
+              type="button"
+              title="Fermer le message (Échap)"
+              aria-label="Fermer le message"
+              data-viewer-close
+            ></button>
+          </header>
+          <ul class="mail-attachments" aria-label="Pièces jointes" data-viewer-attachments></ul>
+          <p class="mail-viewer__notice" data-viewer-notice hidden>
+            <span>Images masquées</span>
+            <span aria-hidden="true">·</span>
+            <button class="mail-link" type="button" data-viewer-show-images>Afficher</button>
+          </p>
+          <div class="mail-viewer__card">
+            <iframe
+              class="mail-viewer__frame"
+              title="Contenu du message"
+              sandbox="allow-popups allow-popups-to-escape-sandbox"
+              referrerpolicy="no-referrer"
+              data-viewer-frame
+            ></iframe>
           </div>
-          <button
-            class="mail-icon-button mail-viewer__close"
-            type="button"
-            title="Fermer le message (Échap)"
-            aria-label="Fermer le message"
-            data-viewer-close
-          ></button>
-        </header>
-        <ul class="mail-attachments" aria-label="Pièces jointes" data-viewer-attachments></ul>
-        <p class="mail-viewer__notice" data-viewer-notice hidden>
-          <span>Images masquées</span>
-          <span aria-hidden="true">·</span>
-          <button class="mail-link" type="button" data-viewer-show-images>Afficher</button>
-        </p>
-        <div class="mail-viewer__card">
-          <iframe
-            class="mail-viewer__frame"
-            title="Contenu du message"
-            sandbox="allow-popups allow-popups-to-escape-sandbox"
-            referrerpolicy="no-referrer"
-            data-viewer-frame
-          ></iframe>
-        </div>
-      </section>
+        </section>
+      </div>
     </div>
 
     <!-- Aucun compte connecté : un seul bouton. -->
