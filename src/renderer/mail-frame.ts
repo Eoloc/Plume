@@ -10,16 +10,21 @@
 //   que des images, des styles et des polices ;
 // - les balises dangereuses ou inutiles (<script>, <form>, <meta
 //   http-equiv>, <base>, <iframe>, <object>…) et les attributs on… sont
-//   retirés avant l'affichage.
+//   retirés avant l'affichage (cleanMailDocument, src/renderer/mail-html.ts,
+//   testé).
 // Les liens s'ouvrent dans un nouvel onglet de Plume : chacun reçoit
 // target="_blank" (une balise <base target> serait refusée par la politique
 // de la page, base-uri 'none', dont l'iframe hérite), et la fenêtre
 // surgissante est captée par le main, qui ouvre l'onglet. Toute autre
 // navigation de l'iframe est refusée par le main (src/main/mail/session.ts).
+//
+// L'historique cité d'une réponse est replié derrière « ··· », comme dans
+// Gmail : une balise <details>, qui se déplie au clic sans script.
 
 import type { MailMessage } from '../shared/mail'
-import { safeHref, textToHtml } from '../shared/mail-text'
+import { textToHtml } from '../shared/mail-text'
 import { parseMailHtml } from './mail-content'
+import { cleanMailDocument, foldQuotes, isRemote, QUOTE_CLASS } from './mail-html'
 
 // Politique de sécurité du message : images, styles et polices, rien d'autre.
 // Sans les images distantes (réglage « demander »), seules les images
@@ -27,15 +32,6 @@ import { parseMailHtml } from './mail-content'
 const CSP_REMOTE =
   "default-src 'none'; img-src data: https:; style-src 'unsafe-inline' https:; font-src data: https:"
 const CSP_LOCAL = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:"
-
-// Balises retirées avec leur contenu.
-const REMOVED =
-  'script, base, meta[http-equiv], iframe, frame, frameset, object, embed, applet, portal, link:not([rel~="stylesheet"])'
-// Balises retirées, leur contenu gardé (un formulaire autour d'une lettre
-// d'information, par exemple).
-const UNWRAPPED = 'form'
-// Attributs qui contiennent une adresse.
-const URL_ATTRIBUTES = ['href', 'src', 'action', 'formaction', 'xlink:href', 'background', 'poster']
 
 // Style de départ du message, posé avant le sien : texte noir sur fond blanc
 // (une carte claire, même en thème sombre, pour respecter ses couleurs), dans
@@ -46,7 +42,16 @@ const BASE_STYLE =
   'body{margin:0;padding:16px 20px;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;' +
   'font-size:14px;line-height:1.5;overflow-wrap:break-word}' +
   'a{color:#2563eb}' +
-  'blockquote{margin:0 0 0 8px;padding-left:12px;border-left:2px solid #d4d4d8}'
+  'blockquote{margin:0 0 0 8px;padding-left:12px;border-left:2px solid #d4d4d8}' +
+  // Historique replié : une petite pastille « ··· » qui le déplie.
+  `.${QUOTE_CLASS}{margin:12px 0 0}` +
+  `.${QUOTE_CLASS}>summary{display:inline-block;padding:0 8px;border-radius:999px;` +
+  'background:#e9e9ee;color:#55555f;font:700 12px/16px system-ui,sans-serif;letter-spacing:1px;' +
+  'list-style:none;cursor:pointer;user-select:none}' +
+  `.${QUOTE_CLASS}>summary::-webkit-details-marker{display:none}` +
+  `.${QUOTE_CLASS}>summary:hover{background:#dedee5;color:#1c1c21}` +
+  `.${QUOTE_CLASS}>summary:focus-visible{outline:2px solid #2563eb;outline-offset:2px}` +
+  `.${QUOTE_CLASS}[open]>summary{margin-bottom:8px}`
 
 // Images intégrées du message, par Content-ID (en minuscules), en adresses data:.
 export type InlineImages = ReadonlyMap<string, string>
@@ -57,34 +62,10 @@ export interface FrameDocument {
   hasHiddenImages: boolean
 }
 
-const isRemote = (value: string): boolean => /^\s*(https?:)?\/\//i.test(value)
-
 function element(doc: Document, tag: string, attributes: Record<string, string>): HTMLElement {
   const created = doc.createElement(tag)
   for (const [name, value] of Object.entries(attributes)) created.setAttribute(name, value)
   return created
-}
-
-// Retire les attributs qui exécutent du code (on…) ou mènent ailleurs que
-// sur le web (javascript:, data: hors images, file:…).
-function cleanAttributes(node: Element): void {
-  for (const { name, value } of [...node.attributes]) {
-    const lower = name.toLowerCase()
-    if (lower.startsWith('on')) {
-      node.removeAttribute(name)
-      continue
-    }
-    if (!URL_ATTRIBUTES.includes(lower)) continue
-    const trimmed = value.trim()
-    const isImageData = lower === 'src' && /^data:image\//i.test(trimmed)
-    const isAllowed =
-      trimmed.startsWith('#') ||
-      trimmed.toLowerCase().startsWith('cid:') ||
-      isImageData ||
-      isRemote(trimmed) ||
-      safeHref(trimmed) !== null
-    if (!isAllowed) node.removeAttribute(name)
-  }
 }
 
 // Document du vrai mail, prêt pour l'attribut srcdoc de l'iframe.
@@ -94,13 +75,13 @@ export function frameDocument(
   images: InlineImages,
   showRemote: boolean
 ): FrameDocument {
-  const doc = parseMailHtml(message.html.trim() === '' ? textToHtml(message.text) : message.html)
-  for (const node of doc.querySelectorAll(REMOVED)) node.remove()
-  for (const node of doc.querySelectorAll(UNWRAPPED)) node.replaceWith(...node.childNodes)
+  const isText = message.html.trim() === ''
+  const doc = parseMailHtml(isText ? textToHtml(message.text) : message.html)
+  cleanMailDocument(doc)
+  if (!isText) foldQuotes(doc)
 
   let hasHiddenImages = false
   for (const node of doc.querySelectorAll('*')) {
-    cleanAttributes(node)
     // Images distantes, réglage « demander » : retirées (la CSP les
     // bloquerait de toute façon), et « Images masquées » s'affiche.
     if (!showRemote) {
@@ -131,12 +112,6 @@ export function frameDocument(
     const data = images.get(src.trim().slice(4).toLowerCase())
     if (data) image.setAttribute('src', data)
     else image.removeAttribute('src')
-  }
-
-  // Les liens s'ouvrent dans un nouvel onglet, sans dire d'où ils viennent.
-  for (const link of doc.querySelectorAll('a, area')) {
-    link.setAttribute('target', '_blank')
-    link.setAttribute('rel', 'noopener noreferrer')
   }
 
   const { head } = doc
