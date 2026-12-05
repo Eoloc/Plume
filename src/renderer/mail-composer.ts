@@ -1,0 +1,797 @@
+// Plume Mail : la zone d'écriture, en deux formes.
+//
+// - Réponse (kind 'reply') : en bas de la conversation, comme une
+//   messagerie. Repliée, c'est une seule ligne « Répondre… » ; au clavier,
+//   elle s'ouvre : Répondre / Répondre à tous / Transférer, destinataires
+//   modifiables, mise en forme. Le champ grandit avec le texte.
+// - Nouveau message (kind 'new') : compte d'envoi, À / Cc / Cci, objet, texte.
+//
+// Les deux ont la même mise en forme simple (gras, italique, lien, liste),
+// les pièces jointes (bouton, glisser-déposer d'un fichier, coller une
+// image) et Envoyer (Ctrl+Entrée, Cmd+Entrée sous macOS). Les adresses
+// tapées sont complétées à partir des correspondants déjà vus dans les mails
+// chargés. Rien de ce qui est collé n'arrive tel quel : seul le texte brut est
+// inséré, et l'envoi ne garde qu'un HTML propre (mail-editor.ts).
+
+import { formatBytes } from '../shared/downloads'
+import { fold } from '../shared/fold'
+import {
+  MAIL_SEND_ERROR_MESSAGES,
+  MAX_MAIL_ATTACHMENTS,
+  MAX_MAIL_ATTACHMENTS_BYTES,
+  type MailAccount,
+  type MailAccountId,
+  type MailAttachmentInput,
+  type MailPart
+} from '../shared/mail'
+import { parseRecipient, parseRecipients, splitRecipientList } from '../shared/mail-compose'
+import { escapeHtml, safeHref } from '../shared/mail-text'
+import { editorContent, setEditorText, type EditorContent } from './mail-editor'
+import { mailIcon, type MailIcon } from './mail-icons'
+
+export type ReplyMode = 'reply' | 'replyAll' | 'forward'
+
+// Correspondants proposés au plus pendant la saisie d'une adresse.
+const MAX_SUGGESTIONS = 6
+const IS_MAC = /Mac/i.test(navigator.platform)
+const SEND_SHORTCUT = IS_MAC ? '⌘+Entrée' : 'Ctrl+Entrée'
+
+const MODE_LABELS: Readonly<Record<ReplyMode, string>> = {
+  reply: 'Répondre',
+  replyAll: 'Répondre à tous',
+  forward: 'Transférer'
+}
+
+const PLACEHOLDERS: Readonly<Record<ReplyMode, string>> = {
+  reply: 'Répondre…',
+  replyAll: 'Répondre à tous…',
+  forward: 'Ajouter un message…'
+}
+
+interface Attachment extends MailAttachmentInput {
+  id: number
+}
+
+export interface ComposerOptions {
+  kind: 'reply' | 'new'
+  // Comptes proposés pour l'envoi (nouveau message).
+  accounts: () => readonly MailAccount[]
+  // Correspondants déjà vus (« Jean Dupont <jean@x.fr> »).
+  contacts: () => readonly string[]
+  // Zone où l'on peut déposer un fichier (la conversation, le nouveau message).
+  dropZone: HTMLElement
+  onSend: () => void
+  // Quelque chose a changé (brouillon à enregistrer).
+  onChange: () => void
+  // Réponse : on a choisi Répondre, Répondre à tous ou Transférer.
+  onModeChange: (mode: ReplyMode) => void
+}
+
+// Ce qui a été écrit, à confier au main.
+export interface ComposerValues {
+  accountId: MailAccountId | null
+  to: string
+  cc: string
+  bcc: string
+  subject: string
+  content: EditorContent
+  attachments: MailAttachmentInput[]
+  // Pièces jointes du message transféré qu'on garde.
+  forwardParts: string[]
+}
+
+// Copie de tout ce qui a été écrit, pour le remettre (envoi annulé).
+export interface ComposerSnapshot {
+  accountId: MailAccountId | null
+  to: string
+  cc: string
+  bcc: string
+  subject: string
+  body: Node[]
+  attachments: Attachment[]
+  forwardParts: MailPart[]
+  mode: ReplyMode
+}
+
+export interface Composer {
+  root: HTMLElement
+  // Donne le clavier au texte (ou au premier destinataire s'il est vide).
+  focus: (target?: 'body' | 'to') => void
+  values: () => ComposerValues
+  setRecipients: (to: string, cc: string, bcc?: string) => void
+  setSubject: (subject: string) => void
+  setBody: (text: string) => void
+  setAccount: (id: MailAccountId) => void
+  // Réponse : le choix affiché ; « Répondre à tous » n'est proposé que s'il
+  // change quelque chose.
+  setMode: (mode: ReplyMode, canReplyAll: boolean) => void
+  mode: () => ReplyMode
+  setForwardParts: (parts: readonly MailPart[]) => void
+  snapshot: () => ComposerSnapshot
+  restore: (snapshot: ComposerSnapshot) => void
+  clear: () => void
+  setError: (text: string | null) => void
+  setStatus: (text: string) => void
+  // Rien d'écrit : ni texte, ni pièce jointe (les destinataires préremplis
+  // d'une réponse ne comptent pas).
+  isBlank: () => boolean
+  refreshAccounts: () => void
+}
+
+function button(
+  className: string,
+  icon: MailIcon | null,
+  label: string,
+  title: string = label
+): HTMLButtonElement {
+  const item = document.createElement('button')
+  item.type = 'button'
+  item.className = className
+  item.title = title
+  item.setAttribute('aria-label', label)
+  if (icon) item.append(mailIcon(icon))
+  return item
+}
+
+// Une ligne de champ : son libellé (« À », « Objet »), puis le champ.
+function fieldRow(label: string, input: HTMLElement): HTMLElement {
+  const row = document.createElement('div')
+  row.className = 'mail-composer__field'
+  const text = document.createElement('label')
+  text.className = 'mail-composer__label'
+  text.textContent = label
+  if (input.id === '') input.id = `mail-field-${Math.random().toString(36).slice(2)}`
+  text.htmlFor = input.id
+  row.append(text, input)
+  return row
+}
+
+function textInput(placeholder: string, label: string): HTMLInputElement {
+  const input = document.createElement('input')
+  input.type = 'text'
+  input.className = 'mail-composer__input'
+  input.placeholder = placeholder
+  input.setAttribute('aria-label', label)
+  input.autocomplete = 'off'
+  input.spellcheck = false
+  return input
+}
+
+// Met en forme le texte sélectionné. document.execCommand est dite dépréciée,
+// mais c'est toujours la seule façon de modifier un texte contenteditable en
+// gardant l'annulation (Ctrl+Z) ; Chromium la prend entièrement en charge.
+function format(command: string, value?: string): void {
+  // eslint-disable-next-line @typescript-eslint/no-deprecated
+  document.execCommand(command, false, value)
+}
+
+const validMimeType = (type: string): string =>
+  /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(type) ? type : 'application/octet-stream'
+
+export function createComposer(options: ComposerOptions): Composer {
+  const isReply = options.kind === 'reply'
+  let mode: ReplyMode = 'reply'
+  let attachments: Attachment[] = []
+  let forwardParts: MailPart[] = []
+  let nextAttachmentId = 0
+
+  const root = document.createElement('form')
+  root.className = `mail-composer mail-composer--${options.kind}`
+  root.noValidate = true
+  root.addEventListener('submit', (event) => {
+    event.preventDefault()
+  })
+
+  // ----- Réponse : Répondre / Répondre à tous / Transférer -----
+  const modes = document.createElement('div')
+  modes.className = 'mail-composer__modes'
+  modes.setAttribute('role', 'group')
+  modes.setAttribute('aria-label', 'Type de réponse')
+  const modeButtons = new Map<ReplyMode, HTMLButtonElement>()
+  for (const item of ['reply', 'replyAll', 'forward'] as const) {
+    const choice = button('mail-composer__mode', item, MODE_LABELS[item])
+    const text = document.createElement('span')
+    text.textContent = MODE_LABELS[item]
+    choice.append(text)
+    choice.addEventListener('click', () => {
+      if (item !== mode) options.onModeChange(item)
+    })
+    modeButtons.set(item, choice)
+    modes.append(choice)
+  }
+
+  // ----- Champs -----
+  const fields = document.createElement('div')
+  fields.className = 'mail-composer__fields'
+  const accountSelect = document.createElement('select')
+  accountSelect.className = 'mail-composer__input mail-composer__select'
+  accountSelect.setAttribute('aria-label', "Compte d'envoi")
+  const to = textInput('Destinataires', 'Destinataires')
+  const cc = textInput('', 'Copie (Cc)')
+  const bcc = textInput('', 'Copie cachée (Cci)')
+  const subject = textInput('Objet', 'Objet')
+  subject.spellcheck = true
+  const toRow = fieldRow('À', to)
+  const ccRow = fieldRow('Cc', cc)
+  const bccRow = fieldRow('Cci', bcc)
+  const showCopies = document.createElement('button')
+  showCopies.type = 'button'
+  showCopies.className = 'mail-link mail-composer__copies'
+  showCopies.textContent = 'Cc Cci'
+  showCopies.title = 'Ajouter des destinataires en copie'
+  toRow.append(showCopies)
+  ccRow.hidden = true
+  bccRow.hidden = true
+  if (!isReply) fields.append(fieldRow('De', accountSelect))
+  fields.append(toRow, ccRow, bccRow)
+  if (!isReply) fields.append(fieldRow('Objet', subject))
+
+  showCopies.addEventListener('click', () => {
+    ccRow.hidden = false
+    bccRow.hidden = false
+    showCopies.hidden = true
+    cc.focus()
+  })
+
+  // ----- Pièces jointes -----
+  const attachmentList = document.createElement('ul')
+  attachmentList.className = 'mail-composer__attachments'
+  attachmentList.setAttribute('aria-label', 'Pièces jointes')
+  attachmentList.hidden = true
+
+  // ----- Texte -----
+  const box = document.createElement('div')
+  box.className = 'mail-composer__box'
+  const editor = document.createElement('div')
+  editor.className = 'mail-composer__editor is-empty'
+  editor.contentEditable = 'true'
+  editor.spellcheck = true
+  editor.setAttribute('role', 'textbox')
+  editor.setAttribute('aria-multiline', 'true')
+  editor.setAttribute('aria-label', 'Message')
+  editor.dataset['placeholder'] = isReply ? PLACEHOLDERS.reply : 'Votre message'
+
+  // Lien : l'adresse se tape dans une petite ligne sous le texte.
+  const linkRow = document.createElement('div')
+  linkRow.className = 'mail-composer__link'
+  linkRow.hidden = true
+  const linkInput = textInput('https://…', 'Adresse du lien')
+  const linkOk = document.createElement('button')
+  linkOk.type = 'button'
+  linkOk.className = 'mail-link'
+  linkOk.textContent = 'Ajouter le lien'
+  linkRow.append(linkInput, linkOk)
+
+  const bar = document.createElement('div')
+  bar.className = 'mail-composer__bar'
+  const tools = document.createElement('div')
+  tools.className = 'mail-composer__tools'
+  const bold = button('mail-icon-button', 'bold', 'Gras', `Gras (${IS_MAC ? '⌘' : 'Ctrl'}+B)`)
+  const italic = button(
+    'mail-icon-button',
+    'italic',
+    'Italique',
+    `Italique (${IS_MAC ? '⌘' : 'Ctrl'}+I)`
+  )
+  const link = button('mail-icon-button', 'link', 'Lien')
+  const list = button('mail-icon-button', 'list', 'Liste à puces')
+  const attach = button('mail-icon-button', 'attachment', 'Joindre un fichier')
+  tools.append(bold, italic, link, list, attach)
+  const status = document.createElement('span')
+  status.className = 'mail-composer__status'
+  status.setAttribute('aria-live', 'polite')
+  const send = document.createElement('button')
+  send.type = 'button'
+  send.className = 'mail-button mail-button--primary mail-composer__send'
+  send.title = `Envoyer (${SEND_SHORTCUT})`
+  send.append(mailIcon('sent'))
+  const sendText = document.createElement('span')
+  sendText.textContent = 'Envoyer'
+  send.append(sendText)
+  bar.append(tools, status, send)
+  box.append(editor, linkRow, bar)
+
+  const error = document.createElement('p')
+  error.className = 'mail-composer__error'
+  error.setAttribute('role', 'alert')
+  error.hidden = true
+
+  const fileInput = document.createElement('input')
+  fileInput.type = 'file'
+  fileInput.multiple = true
+  fileInput.hidden = true
+
+  if (isReply) root.append(modes)
+  root.append(fields, attachmentList, box, error, fileInput)
+  if (isReply) root.classList.add('is-collapsed')
+
+  // ----- Suggestions d'adresses -----
+
+  function attachSuggestions(input: HTMLInputElement): void {
+    const listbox = document.createElement('ul')
+    listbox.className = 'mail-suggest'
+    listbox.setAttribute('role', 'listbox')
+    listbox.hidden = true
+    input.parentElement?.append(listbox)
+    input.setAttribute('role', 'combobox')
+    input.setAttribute('aria-autocomplete', 'list')
+    input.setAttribute('aria-expanded', 'false')
+    let items: string[] = []
+    let active = -1
+
+    const tokenStart = (): number =>
+      Math.max(input.value.lastIndexOf(','), input.value.lastIndexOf(';')) + 1
+
+    const hide = (): void => {
+      items = []
+      active = -1
+      listbox.hidden = true
+      input.setAttribute('aria-expanded', 'false')
+    }
+
+    const render = (): void => {
+      listbox.replaceChildren(
+        ...items.map((item, index) => {
+          const option = document.createElement('li')
+          option.className = 'mail-suggest__item'
+          option.setAttribute('role', 'option')
+          option.setAttribute('aria-selected', String(index === active))
+          option.classList.toggle('is-active', index === active)
+          option.textContent = item
+          option.addEventListener('mousedown', (event) => {
+            // Le champ garde le clavier.
+            event.preventDefault()
+            choose(item)
+          })
+          return option
+        })
+      )
+      listbox.hidden = items.length === 0
+      input.setAttribute('aria-expanded', String(items.length > 0))
+    }
+
+    const choose = (item: string): void => {
+      const start = tokenStart()
+      input.value = `${input.value.slice(0, start)}${start > 0 ? ' ' : ''}${item}, `
+      hide()
+      input.focus()
+      options.onChange()
+    }
+
+    input.addEventListener('input', () => {
+      const text = fold(input.value.slice(tokenStart()).trim())
+      if (text === '') {
+        hide()
+        return
+      }
+      const typed = new Set(
+        splitRecipientList(input.value).map((part) => parseRecipient(part)?.email.toLowerCase())
+      )
+      items = options
+        .contacts()
+        .filter(
+          (contact) =>
+            fold(contact).includes(text) && !typed.has(parseRecipient(contact)?.email.toLowerCase())
+        )
+        .slice(0, MAX_SUGGESTIONS)
+      active = items.length > 0 ? 0 : -1
+      render()
+    })
+    input.addEventListener('keydown', (event) => {
+      if (listbox.hidden) return
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        const step = event.key === 'ArrowDown' ? 1 : -1
+        active = (active + step + items.length) % items.length
+        render()
+        event.preventDefault()
+      } else if (event.key === 'Enter' || event.key === 'Tab') {
+        const item = items[active]
+        if (item === undefined) return
+        choose(item)
+        event.preventDefault()
+      } else if (event.key === 'Escape') {
+        hide()
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    })
+    input.addEventListener('blur', hide)
+  }
+
+  for (const input of [to, cc, bcc]) attachSuggestions(input)
+
+  // ----- Pièces jointes -----
+
+  const totalBytes = (): number =>
+    attachments.reduce((sum, { data }) => sum + data.byteLength, 0) +
+    forwardParts.reduce((sum, { size }) => sum + size, 0)
+
+  function attachmentChip(name: string, size: number, remove: () => void): HTMLElement {
+    const item = document.createElement('li')
+    item.className = 'mail-composer__attachment'
+    item.append(mailIcon('attachment'))
+    const label = document.createElement('span')
+    label.className = 'mail-composer__attachment-name'
+    label.textContent = name
+    label.title = name
+    const weight = document.createElement('span')
+    weight.className = 'mail-composer__attachment-size'
+    weight.textContent = formatBytes(size)
+    const drop = button('mail-composer__attachment-remove', 'close', `Retirer ${name}`)
+    drop.addEventListener('click', () => {
+      remove()
+      renderAttachments()
+      update()
+      options.onChange()
+    })
+    item.append(label, weight, drop)
+    return item
+  }
+
+  function renderAttachments(): void {
+    attachmentList.replaceChildren(
+      ...forwardParts.map((part) =>
+        attachmentChip(part.filename || 'Pièce jointe', part.size, () => {
+          forwardParts = forwardParts.filter((other) => other !== part)
+        })
+      ),
+      ...attachments.map((file) =>
+        attachmentChip(file.name, file.data.byteLength, () => {
+          attachments = attachments.filter((other) => other !== file)
+        })
+      )
+    )
+    attachmentList.hidden = attachments.length + forwardParts.length === 0
+  }
+
+  async function addFiles(files: Iterable<File>): Promise<void> {
+    setError(null)
+    for (const file of files) {
+      if (attachments.length + forwardParts.length >= MAX_MAIL_ATTACHMENTS) break
+      if (totalBytes() + file.size > MAX_MAIL_ATTACHMENTS_BYTES) {
+        setError(MAIL_SEND_ERROR_MESSAGES.tooLarge)
+        continue
+      }
+      const data = new Uint8Array(await file.arrayBuffer())
+      attachments.push({
+        id: nextAttachmentId++,
+        name: file.name || 'piece-jointe',
+        mimeType: validMimeType(file.type),
+        data
+      })
+    }
+    renderAttachments()
+    update()
+    options.onChange()
+  }
+
+  attach.addEventListener('click', () => {
+    fileInput.click()
+  })
+  fileInput.addEventListener('change', () => {
+    void addFiles([...(fileInput.files ?? [])])
+    fileInput.value = ''
+  })
+
+  // Un fichier glissé sur la zone : il devient une pièce jointe (et la page
+  // ne l'ouvre pas).
+  const hasFiles = (event: DragEvent): boolean =>
+    event.dataTransfer?.types.includes('Files') ?? false
+  options.dropZone.addEventListener('dragover', (event) => {
+    if (!hasFiles(event) || !root.isConnected || root.closest('[hidden]')) return
+    event.preventDefault()
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+    root.classList.add('is-dropping')
+  })
+  options.dropZone.addEventListener('dragleave', (event) => {
+    if (!options.dropZone.contains(event.relatedTarget as Node | null)) {
+      root.classList.remove('is-dropping')
+    }
+  })
+  options.dropZone.addEventListener('drop', (event) => {
+    if (!hasFiles(event) || root.closest('[hidden]')) return
+    event.preventDefault()
+    root.classList.remove('is-dropping')
+    expand()
+    void addFiles([...(event.dataTransfer?.files ?? [])])
+  })
+
+  // ----- Texte et mise en forme -----
+
+  // Les boutons de mise en forme ne prennent pas le clavier au texte : la
+  // sélection reste en place.
+  for (const tool of [bold, italic, link, list]) {
+    tool.addEventListener('mousedown', (event) => {
+      event.preventDefault()
+    })
+  }
+  bold.addEventListener('click', () => {
+    editor.focus()
+    format('bold')
+  })
+  italic.addEventListener('click', () => {
+    editor.focus()
+    format('italic')
+  })
+  list.addEventListener('click', () => {
+    editor.focus()
+    format('insertUnorderedList')
+  })
+
+  let savedRange: Range | null = null
+  link.addEventListener('click', () => {
+    const selection = getSelection()
+    const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null
+    savedRange = range && editor.contains(range.commonAncestorContainer) ? range.cloneRange() : null
+    linkRow.hidden = false
+    linkInput.value = ''
+    linkInput.focus()
+  })
+  const applyLink = (): void => {
+    const href = safeHref(
+      /^[a-z][a-z0-9+.-]*:/i.test(linkInput.value.trim())
+        ? linkInput.value.trim()
+        : `https://${linkInput.value.trim()}`
+    )
+    linkRow.hidden = true
+    editor.focus()
+    const selection = getSelection()
+    if (savedRange && selection) {
+      selection.removeAllRanges()
+      selection.addRange(savedRange)
+    }
+    if (!href || linkInput.value.trim() === '') return
+    if (!savedRange || savedRange.collapsed) {
+      const text = escapeHtml(href.replace(/^mailto:/, ''))
+      format('insertHTML', `<a href="${escapeHtml(href)}">${text}</a>`)
+    } else {
+      format('createLink', href)
+    }
+    update()
+    options.onChange()
+  }
+  linkOk.addEventListener('click', applyLink)
+  linkInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      applyLink()
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      linkRow.hidden = true
+      editor.focus()
+    }
+  })
+
+  // Coller : le texte brut seulement ; une image collée devient une pièce jointe.
+  editor.addEventListener('paste', (event) => {
+    event.preventDefault()
+    const files = [...(event.clipboardData?.files ?? [])]
+    if (files.length > 0) {
+      void addFiles(files)
+      return
+    }
+    format('insertText', event.clipboardData?.getData('text/plain') ?? '')
+  })
+  // Rien ne se dépose dans le texte lui-même, sinon le HTML du glisser.
+  editor.addEventListener('drop', (event) => {
+    if (!hasFiles(event)) event.preventDefault()
+  })
+
+  root.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && (IS_MAC ? event.metaKey : event.ctrlKey)) {
+      event.preventDefault()
+      trySend()
+    }
+  })
+
+  // ----- État -----
+
+  const recipientsText = (): string => [to.value, cc.value, bcc.value].join(',')
+
+  function canSend(): boolean {
+    const hasRecipients = splitRecipientList(recipientsText()).length > 0
+    const hasContent =
+      !editorContent(editor).isEmpty || attachments.length > 0 || (isReply && mode === 'forward')
+    return hasRecipients && hasContent
+  }
+
+  function update(): void {
+    editor.classList.toggle('is-empty', editorContent(editor).isEmpty)
+    send.disabled = !canSend()
+  }
+
+  function setError(text: string | null): void {
+    error.hidden = text === null
+    error.textContent = text ?? ''
+  }
+
+  function trySend(): void {
+    if (!canSend()) return
+    for (const input of [to, cc, bcc]) {
+      if (parseRecipients(input.value) === null) {
+        setError(MAIL_SEND_ERROR_MESSAGES.invalidRecipients)
+        if (input !== to) {
+          ccRow.hidden = false
+          bccRow.hidden = false
+        }
+        expand()
+        input.focus()
+        return
+      }
+    }
+    setError(null)
+    options.onSend()
+  }
+
+  send.addEventListener('click', trySend)
+  root.addEventListener('input', (event) => {
+    if (event.target === linkInput) return
+    update()
+    options.onChange()
+  })
+  accountSelect.addEventListener('change', () => {
+    options.onChange()
+  })
+
+  // Réponse repliée : elle s'ouvre au clavier, et se replie quand on la
+  // quitte sans rien y avoir écrit.
+  function expand(): void {
+    root.classList.remove('is-collapsed')
+  }
+  root.addEventListener('focusin', expand)
+  root.addEventListener('pointerdown', expand)
+  root.addEventListener('focusout', (event) => {
+    if (!isReply || root.contains(event.relatedTarget as Node | null)) return
+    if (isBlank() && mode === 'reply' && error.hidden && linkRow.hidden) {
+      root.classList.add('is-collapsed')
+    }
+  })
+
+  function isBlank(): boolean {
+    return (
+      editorContent(editor).isEmpty &&
+      attachments.length === 0 &&
+      (isReply || (to.value.trim() === '' && subject.value.trim() === ''))
+    )
+  }
+
+  function refreshAccounts(): void {
+    const current = accountSelect.value
+    accountSelect.replaceChildren(
+      ...options.accounts().map((account) => {
+        const option = document.createElement('option')
+        option.value = account.id
+        option.textContent = `${account.name} · ${account.email}`
+        return option
+      })
+    )
+    if (options.accounts().some(({ id }) => id === current)) accountSelect.value = current
+  }
+
+  function setRecipients(toValue: string, ccValue: string, bccValue = ''): void {
+    to.value = toValue
+    cc.value = ccValue
+    bcc.value = bccValue
+    const hasCopies = ccValue.trim() !== '' || bccValue.trim() !== ''
+    ccRow.hidden = !hasCopies
+    bccRow.hidden = !hasCopies
+    showCopies.hidden = hasCopies
+    update()
+  }
+
+  function clear(): void {
+    to.value = ''
+    cc.value = ''
+    bcc.value = ''
+    subject.value = ''
+    editor.replaceChildren()
+    attachments = []
+    forwardParts = []
+    ccRow.hidden = true
+    bccRow.hidden = true
+    showCopies.hidden = false
+    linkRow.hidden = true
+    status.textContent = ''
+    setError(null)
+    renderAttachments()
+    if (isReply) root.classList.add('is-collapsed')
+    update()
+  }
+
+  update()
+
+  return {
+    root,
+    focus: (target = 'body') => {
+      expand()
+      if (target === 'to' || (to.value.trim() === '' && !isReply)) {
+        to.focus()
+        return
+      }
+      editor.focus()
+      // Le curseur va à la fin du texte.
+      const selection = getSelection()
+      selection?.selectAllChildren(editor)
+      selection?.collapseToEnd()
+    },
+    values: () => ({
+      accountId: isReply ? null : accountSelect.value || null,
+      to: to.value,
+      cc: cc.value,
+      bcc: bcc.value,
+      subject: subject.value,
+      content: editorContent(editor),
+      attachments: attachments.map(({ name, mimeType, data }) => ({ name, mimeType, data })),
+      forwardParts: forwardParts.map(({ partId }) => partId)
+    }),
+    setRecipients,
+    setSubject: (value) => {
+      subject.value = value
+    },
+    setBody: (text) => {
+      setEditorText(editor, text)
+      update()
+    },
+    setAccount: (id) => {
+      refreshAccounts()
+      accountSelect.value = id
+    },
+    setMode: (next, canReplyAll) => {
+      mode = next
+      for (const [item, choice] of modeButtons) {
+        choice.setAttribute('aria-pressed', String(item === next))
+        choice.classList.toggle('is-active', item === next)
+      }
+      const replyAll = modeButtons.get('replyAll')
+      if (replyAll) replyAll.hidden = !canReplyAll && next !== 'replyAll'
+      editor.dataset['placeholder'] = PLACEHOLDERS[next]
+      if (next !== 'forward') {
+        forwardParts = []
+        renderAttachments()
+      }
+      update()
+    },
+    mode: () => mode,
+    setForwardParts: (parts) => {
+      forwardParts = [...parts]
+      renderAttachments()
+      update()
+    },
+    snapshot: () => ({
+      accountId: accountSelect.value || null,
+      to: to.value,
+      cc: cc.value,
+      bcc: bcc.value,
+      subject: subject.value,
+      body: [...editor.childNodes].map((node) => node.cloneNode(true)),
+      attachments: [...attachments],
+      forwardParts: [...forwardParts],
+      mode
+    }),
+    restore: (saved) => {
+      if (saved.accountId !== null) accountSelect.value = saved.accountId
+      to.value = saved.to
+      cc.value = saved.cc
+      bcc.value = saved.bcc
+      subject.value = saved.subject
+      editor.replaceChildren(...saved.body)
+      attachments = [...saved.attachments]
+      forwardParts = [...saved.forwardParts]
+      const hasCopies = saved.cc.trim() !== '' || saved.bcc.trim() !== ''
+      ccRow.hidden = !hasCopies
+      bccRow.hidden = !hasCopies
+      showCopies.hidden = hasCopies
+      renderAttachments()
+      expand()
+      update()
+    },
+    clear,
+    setError,
+    setStatus: (text) => {
+      status.textContent = text
+    },
+    isBlank,
+    refreshAccounts
+  }
+}

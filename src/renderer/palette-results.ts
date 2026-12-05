@@ -417,7 +417,18 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'mail.refresh': '',
   'mail.toggleRemoteImages': '',
   'mail.settings': '',
-  'mail.setClient': ''
+  'mail.setClient': '',
+  // Nouveau message : un crayon ; ranger : archive, corbeille, annuler,
+  // enveloppe ouverte, étoile ; répondre, répondre à tous, transférer.
+  'mail.compose': '',
+  'mail.archive': '',
+  'mail.trash': '',
+  'mail.restore': '',
+  'mail.toggleRead': '',
+  'mail.toggleStar': '',
+  'mail.reply': '',
+  'mail.replyAll': '',
+  'mail.forward': ''
 }
 const ICON_GLOBE = ''
 const ICON_SEARCH = ''
@@ -649,7 +660,21 @@ function isAvailable(
     // Plume Mail : retirer ou actualiser demande un compte connecté.
     case 'mail.removeAccount':
     case 'mail.refresh':
+    case 'mail.compose':
       return (current.mail?.accounts.length ?? 0) > 0
+    // Ranger, répondre : seulement quand l'onglet Plume Mail est affiché,
+    // avec un compte (la page applique la commande au fil choisi).
+    case 'mail.archive':
+    case 'mail.trash':
+    case 'mail.restore':
+    case 'mail.toggleRead':
+    case 'mail.toggleStar':
+    case 'mail.reply':
+    case 'mail.replyAll':
+    case 'mail.forward':
+      return (
+        active !== undefined && isMailUrl(active.url) && (current.mail?.accounts.length ?? 0) > 0
+      )
     default:
       return true
   }

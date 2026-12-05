@@ -157,15 +157,16 @@ export interface MailState extends MailAccountsState {
 }
 
 // Boîtes proposées pour chaque compte (ou toutes réunies).
-export type MailFolder = 'inbox' | 'unread' | 'sent' | 'all'
+export type MailFolder = 'inbox' | 'unread' | 'sent' | 'all' | 'trash'
 
-export const MAIL_FOLDERS: readonly MailFolder[] = ['inbox', 'unread', 'sent', 'all']
+export const MAIL_FOLDERS: readonly MailFolder[] = ['inbox', 'unread', 'sent', 'all', 'trash']
 
 export const MAIL_FOLDER_LABELS: Readonly<Record<MailFolder, string>> = {
   inbox: 'Boîte de réception',
   unread: 'Non lus',
   sent: 'Envoyés',
-  all: 'Tous les messages'
+  all: 'Tous les messages',
+  trash: 'Corbeille'
 }
 
 export function isMailFolder(value: unknown): value is MailFolder {
@@ -208,6 +209,13 @@ export interface MailThread {
   date: number
   messageCount: number
   unread: boolean
+  // Suivi (étoile de Gmail), dans la boîte de réception, dans la corbeille.
+  starred: boolean
+  inInbox: boolean
+  inTrash: boolean
+  // Adresses complètes (« Jean <jean@x.fr> ») des expéditeurs et des
+  // destinataires du dernier message : les suggestions d'adresses en viennent.
+  addresses: string[]
 }
 
 // Liste affichée : les fils de tous les comptes demandés, du plus récent au
@@ -261,6 +269,8 @@ export interface MailMessage {
   from: string
   to: string
   cc: string
+  // En-tête Reply-To (vide s'il n'y en a pas) : « Répondre » y écrit.
+  replyTo: string
   date: number
   subject: string
   // Vrai : envoyé par le compte lui-même (bulle à droite).
@@ -301,6 +311,240 @@ export function isMailPartRef(value: unknown): value is MailPartRef {
 
 // Résultat d'une lecture : la donnée, ou l'erreur rencontrée.
 export type MailResult<T> = { ok: true; value: T } | { ok: false; error: MailErrorKind }
+
+// ----- Ranger ses mails -----
+
+// Ce qu'on fait d'un fil : archiver (retire INBOX) ou le remettre dans la
+// boîte de réception, le mettre à la corbeille ou l'en sortir, le marquer
+// comme lu ou non lu, le suivre (étoile) ou non.
+export type MailThreadAction =
+  'archive' | 'unarchive' | 'trash' | 'untrash' | 'read' | 'unread' | 'star' | 'unstar'
+
+const MAIL_THREAD_ACTIONS: readonly MailThreadAction[] = [
+  'archive',
+  'unarchive',
+  'trash',
+  'untrash',
+  'read',
+  'unread',
+  'star',
+  'unstar'
+]
+
+// Action qui annule une autre (« Annuler » de la notification).
+export const MAIL_THREAD_UNDO: Readonly<Record<MailThreadAction, MailThreadAction>> = {
+  archive: 'unarchive',
+  unarchive: 'archive',
+  trash: 'untrash',
+  untrash: 'trash',
+  read: 'unread',
+  unread: 'read',
+  star: 'unstar',
+  unstar: 'star'
+}
+
+// Fils choisis d'un coup (Ctrl+clic, Maj+clic) : au plus autant.
+export const MAX_MAIL_SELECTION = 200
+
+export interface MailThreadActionRequest {
+  action: MailThreadAction
+  threads: MailThreadRef[]
+}
+
+export function isMailThreadActionRequest(value: unknown): value is MailThreadActionRequest {
+  if (typeof value !== 'object' || value === null) return false
+  const { action, threads } = value as Record<string, unknown>
+  return (
+    typeof action === 'string' &&
+    (MAIL_THREAD_ACTIONS as readonly string[]).includes(action) &&
+    Array.isArray(threads) &&
+    threads.length > 0 &&
+    threads.length <= MAX_MAIL_SELECTION &&
+    threads.every(isMailThreadRef)
+  )
+}
+
+// Ce qu'on fait d'un seul message (en-tête du vrai mail) : le mettre à la
+// corbeille ou l'en sortir, le marquer comme non lu.
+export type MailMessageAction = 'trash' | 'untrash' | 'unread'
+
+export interface MailMessageRef {
+  accountId: MailAccountId
+  messageId: string
+}
+
+export interface MailMessageActionRequest {
+  action: MailMessageAction
+  message: MailMessageRef
+}
+
+export function isMailMessageActionRequest(value: unknown): value is MailMessageActionRequest {
+  if (typeof value !== 'object' || value === null) return false
+  const { action, message } = value as Record<string, unknown>
+  if (typeof message !== 'object' || message === null) return false
+  const { accountId, messageId } = message as Record<string, unknown>
+  return (
+    (action === 'trash' || action === 'untrash' || action === 'unread') &&
+    isMailAccountId(accountId) &&
+    typeof messageId === 'string' &&
+    GMAIL_ID_PATTERN.test(messageId)
+  )
+}
+
+// ----- Écrire et envoyer -----
+
+// Le message part au bout de ce délai ; d'ici là, « Annuler » le retient.
+export const MAIL_UNDO_DELAY_MS = 5000
+// Limite de Gmail pour un message, pièces jointes comprises.
+export const MAX_MAIL_ATTACHMENTS_BYTES = 25 * 1024 * 1024
+// Longueurs maximales des champs d'un message écrit dans Plume Mail.
+export const MAX_MAIL_RECIPIENTS_LENGTH = 4000
+export const MAX_MAIL_SUBJECT_LENGTH = 998
+export const MAX_MAIL_BODY_LENGTH = 2 * 1024 * 1024
+export const MAX_MAIL_ATTACHMENTS = 50
+const MAX_ATTACHMENT_NAME_LENGTH = 255
+
+// Pièce jointe ajoutée par l'utilisateur (bouton ou glisser-déposer).
+export interface MailAttachmentInput {
+  name: string
+  mimeType: string
+  data: Uint8Array
+}
+
+// Réponse ou transfert d'un message du fil ouvert : le main y retrouve le
+// message (en-têtes Message-ID et References, texte à citer, pièces jointes
+// à transférer). forwardParts : pièces du message transférées avec lui.
+export interface MailReplyContext {
+  kind: 'reply' | 'forward'
+  threadId: string
+  messageId: string
+  forwardParts: string[]
+}
+
+// Message écrit dans Plume Mail, tel que la page le confie au main.
+// to, cc, bcc : adresses séparées par des virgules (« Jean <jean@x.fr>, b@y.fr »).
+// html : le texte mis en forme (gras, italique, liens, listes) ; text : le
+// même en texte brut. L'historique cité (réponse) et le message transféré
+// sont ajoutés par le main.
+export interface MailOutgoing {
+  // Identifiant de l'envoi, tiré par la page : « Annuler » le désigne.
+  sendId: string
+  accountId: MailAccountId
+  to: string
+  cc: string
+  bcc: string
+  subject: string
+  text: string
+  html: string
+  attachments: MailAttachmentInput[]
+  context: MailReplyContext | null
+  // Brouillon enregistré chez Gmail pour ce message (null : aucun).
+  draftId: string | null
+}
+
+// Identifiant d'un brouillon chez Gmail (« r-123… »).
+const DRAFT_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
+
+export function isMailDraftId(value: unknown): value is string {
+  return typeof value === 'string' && DRAFT_ID_PATTERN.test(value)
+}
+
+export interface MailDraftRef {
+  accountId: MailAccountId
+  draftId: string
+}
+
+export function isMailDraftRef(value: unknown): value is MailDraftRef {
+  if (typeof value !== 'object' || value === null) return false
+  const { accountId, draftId } = value as Record<string, unknown>
+  return isMailAccountId(accountId) && isMailDraftId(draftId)
+}
+
+const isText = (value: unknown, max: number): value is string =>
+  typeof value === 'string' && value.length <= max
+
+function isAttachmentInput(value: unknown): value is MailAttachmentInput {
+  if (typeof value !== 'object' || value === null) return false
+  const { name, mimeType, data } = value as Record<string, unknown>
+  return (
+    isText(name, MAX_ATTACHMENT_NAME_LENGTH) &&
+    name.trim() !== '' &&
+    typeof mimeType === 'string' &&
+    /^[a-z0-9.+-]+\/[a-z0-9.+-]+$/i.test(mimeType) &&
+    data instanceof Uint8Array
+  )
+}
+
+function isReplyContext(value: unknown): value is MailReplyContext {
+  if (typeof value !== 'object' || value === null) return false
+  const { kind, threadId, messageId, forwardParts } = value as Record<string, unknown>
+  return (
+    (kind === 'reply' || kind === 'forward') &&
+    typeof threadId === 'string' &&
+    GMAIL_ID_PATTERN.test(threadId) &&
+    typeof messageId === 'string' &&
+    GMAIL_ID_PATTERN.test(messageId) &&
+    Array.isArray(forwardParts) &&
+    forwardParts.length <= MAX_MAIL_ATTACHMENTS &&
+    forwardParts.every((part) => typeof part === 'string' && /^[0-9][0-9.]{0,31}$/.test(part))
+  )
+}
+
+// Vérifie un message venu de la page : champs, tailles (25 Mo de pièces
+// jointes au plus, comme Gmail).
+export function isMailOutgoing(value: unknown): value is MailOutgoing {
+  if (typeof value !== 'object' || value === null) return false
+  const item = value as Record<string, unknown>
+  const { attachments } = item
+  return (
+    typeof item['sendId'] === 'string' &&
+    /^[a-z0-9]{8,32}$/.test(item['sendId']) &&
+    isMailAccountId(item['accountId']) &&
+    isText(item['to'], MAX_MAIL_RECIPIENTS_LENGTH) &&
+    isText(item['cc'], MAX_MAIL_RECIPIENTS_LENGTH) &&
+    isText(item['bcc'], MAX_MAIL_RECIPIENTS_LENGTH) &&
+    isText(item['subject'], MAX_MAIL_SUBJECT_LENGTH) &&
+    isText(item['text'], MAX_MAIL_BODY_LENGTH) &&
+    isText(item['html'], MAX_MAIL_BODY_LENGTH) &&
+    Array.isArray(attachments) &&
+    attachments.length <= MAX_MAIL_ATTACHMENTS &&
+    attachments.every(isAttachmentInput) &&
+    attachments.reduce((sum: number, { data }: MailAttachmentInput) => sum + data.byteLength, 0) <=
+      MAX_MAIL_ATTACHMENTS_BYTES &&
+    (item['context'] === null || isReplyContext(item['context'])) &&
+    (item['draftId'] === null || isMailDraftId(item['draftId']))
+  )
+}
+
+// Issue d'un envoi : parti, retenu par « Annuler », ou refusé (adresse
+// invalide : invalidRecipients ; trop lourd : tooLarge ; sinon l'erreur de Google).
+export type MailSendResult =
+  | { status: 'sent' }
+  | { status: 'cancelled' }
+  | { status: 'failed'; error: MailErrorKind | 'invalidRecipients' | 'tooLarge' }
+
+export const MAIL_SEND_ERROR_MESSAGES = {
+  invalidRecipients: 'Une adresse est invalide : vérifiez les destinataires.',
+  tooLarge: 'Le message dépasse 25 Mo, la limite de Gmail.'
+} as const
+
+// Nouveau message prérempli (lien mailto:).
+export interface MailComposePrefill {
+  to: string
+  cc: string
+  bcc: string
+  subject: string
+  body: string
+}
+
+// Ce que la palette demande à la page de Plume Mail affichée : agir sur le
+// fil choisi (comme les touches E, #, Maj+U, S, R, A, F), ou écrire un
+// nouveau message (C, lien mailto:).
+export type MailPageCommand =
+  'archive' | 'trash' | 'restore' | 'toggleRead' | 'toggleStar' | 'reply' | 'replyAll' | 'forward'
+
+export type MailPageAction =
+  { type: MailPageCommand } | { type: 'compose'; prefill: MailComposePrefill | null }
 
 // Couleur proposée pour un nouveau compte : la première que les autres
 // comptes n'ont pas encore, en commençant par le bleu.
@@ -345,4 +589,18 @@ export interface MailApi {
   openSettings: () => void
   // « Plume Mail : actualiser » : la page recharge sa liste.
   onRefreshRequest: (listener: () => void) => () => void
+  // Commande de la palette (archiver, répondre, nouveau message…) ou lien mailto:.
+  onAction: (listener: (action: MailPageAction) => void) => () => void
+  // Archiver, supprimer, lu / non lu, suivre : des fils d'un coup.
+  modifyThreads: (request: MailThreadActionRequest) => Promise<MailResult<null>>
+  // Supprimer un message, ou le marquer comme non lu.
+  modifyMessage: (request: MailMessageActionRequest) => Promise<MailResult<null>>
+  // Envoie un message au bout de MAIL_UNDO_DELAY_MS, sauf « Annuler » entre-temps.
+  send: (outgoing: MailOutgoing) => Promise<MailSendResult>
+  // Retient un envoi ; faux s'il est trop tard.
+  cancelSend: (sendId: string) => Promise<boolean>
+  // Enregistre le brouillon chez Gmail (le crée, ou met à jour outgoing.draftId) ;
+  // renvoie son identifiant.
+  saveDraft: (outgoing: MailOutgoing) => Promise<MailResult<string>>
+  deleteDraft: (ref: MailDraftRef) => void
 }

@@ -187,7 +187,8 @@ export function newText<T extends RichLine>(lines: readonly T[]): T[] {
   return result
 }
 
-function escapeHtml(text: string): string {
+// Texte à insérer dans du HTML : &, <, >, " et ' deviennent des entités.
+export function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

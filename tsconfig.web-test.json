@@ -18,5 +18,10 @@
     "allowImportingTsExtensions": true,
     "skipLibCheck": true
   },
-  "include": ["src/renderer/**/*.test.ts", "src/renderer/mail-html.ts", "src/shared/mail-text.ts"]
+  "include": [
+    "src/renderer/**/*.test.ts",
+    "src/renderer/mail-html.ts",
+    "src/renderer/mail-editor.ts",
+    "src/shared/mail-text.ts"
+  ]
 }

@@ -25,7 +25,31 @@ const ICONS = {
   sent: ['M13.5 2.5 2.5 7l4.5 2 2 4.5z', 'M13.5 2.5 7 9'],
   all: ['M2.5 5.5 8 3l5.5 2.5L8 8z', 'M2.5 8.5 8 11l5.5-2.5', 'M2.5 11.5 8 14l5.5-2.5'],
   add: ['M8 3.5v9', 'M3.5 8h9'],
-  settings: ['M2.5 5h11', 'M2.5 11h11', 'M6 3.5v3', 'M10 9.5v3']
+  settings: ['M2.5 5h11', 'M2.5 11h11', 'M6 3.5v3', 'M10 9.5v3'],
+  // Ranger : archiver, corbeille, restaurer, lu (enveloppe ouverte), suivre.
+  trash: [
+    'M3 4.5h10',
+    'M6.5 4.5v-1a1 1 0 0 1 1-1h1a1 1 0 0 1 1 1v1',
+    'M4.5 4.5l.6 8.1a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8.1'
+  ],
+  archive: ['M2.5 3.5h11v3h-11z', 'M3.5 6.5v6a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1v-6', 'M6.5 9h3'],
+  restore: ['M3.5 6.5h6a3 3 0 0 1 0 6h-3', 'M6 4 3.5 6.5 6 9'],
+  read: ['M2.5 7 8 3l5.5 4v5.5a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z', 'M2.5 7 8 10.5 13.5 7'],
+  star: ['M8 2.5l1.7 3.5 3.8.5-2.8 2.6.7 3.8L8 11.1l-3.4 1.8.7-3.8-2.8-2.6 3.8-.5z'],
+  // Écrire : répondre, répondre à tous, transférer, nouveau message.
+  reply: ['M6.5 4 3 7.5 6.5 11', 'M3 7.5h6a4 4 0 0 1 4 4v1'],
+  replyAll: ['M8 4 4.5 7.5 8 11', 'M5 4 1.5 7.5 5 11', 'M4.5 7.5H10a4 4 0 0 1 4 4v1'],
+  forward: ['M9.5 4 13 7.5 9.5 11', 'M13 7.5H7a4 4 0 0 0-4 4v1'],
+  compose: ['M10.5 3l2.5 2.5-7 7H3.5V10z', 'M9 4.5 11.5 7'],
+  // Mise en forme : gras, italique, lien, liste à puces.
+  bold: ['M4.5 3h4a2.5 2.5 0 0 1 0 5h-4z', 'M4.5 8h4.5a2.5 2.5 0 0 1 0 5H4.5z'],
+  italic: ['M7 3h5', 'M4 13h5', 'M9.5 3l-3 10'],
+  link: [
+    'M6.5 9.5l3-3',
+    'M7 5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1',
+    'M9 11l-1 1a2.5 2.5 0 0 1-3.5-3.5l1-1'
+  ],
+  list: ['M6 4h7.5', 'M6 8h7.5', 'M6 12h7.5', 'M3 4h.01', 'M3 8h.01', 'M3 12h.01']
 } as const
 
 export type MailIcon = keyof typeof ICONS
