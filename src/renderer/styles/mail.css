@@ -1,9 +1,12 @@
 /* Plume Mail (mail.html, dans un onglet) : une page opaque, aux couleurs de la
    carte des pages (--color-surface), dans le thème affiché. Trois colonnes :
-   comptes et boîtes, liste des fils, conversation du fil ouvert. Le vrai mail
-   partage ensuite la page avec la conversation (.is-viewing), la liste et
-   les boîtes s'effacent. Toutes les valeurs passent par les design tokens
-   (tokens.css). */
+   comptes et boîtes, liste des fils, zone de lecture (conversation du fil
+   ouvert). Le vrai mail partage ensuite la zone de lecture avec la
+   conversation (.is-viewing) : la liste reste visible et les comptes se
+   replient en rail. Quand la fenêtre rétrécit, on renonce dans l'ordre au
+   rail, à l'extrait des fils, puis à la largeur de la conversation ; sous
+   760 px, une seule colonne à la fois. Toutes les valeurs passent par les
+   design tokens (tokens.css). */
 
 *,
 *::before,
@@ -40,14 +43,18 @@ button {
   height: 100%;
 }
 
-/* Un fil ouvert : la liste se resserre, la conversation prend le reste. */
+/* Un fil ouvert : la liste se resserre, la zone de lecture prend le reste. */
 .mail.is-reading .mail-list {
   flex: 0 0 var(--mail-list-width);
 }
 
-/* Le vrai mail ouvert : la page est partagée entre la conversation et lui. */
-.mail.is-viewing .mail-nav,
-.mail.is-viewing .mail-list {
+.mail-reading {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.mail:not(.is-reading) .mail-reading {
   display: none;
 }
 
@@ -61,6 +68,75 @@ button {
   padding: var(--space-4) var(--space-2);
   border-right: var(--border-width) solid var(--color-separator);
   user-select: none;
+  animation: mail-nav-in var(--duration-normal) var(--ease-out);
+}
+
+/* Vrai mail ouvert : la colonne se replie en rail, pastilles des comptes et
+   icônes des boîtes, libellés en infobulle. Elle entre en fondu, et de même
+   quand elle se déplie (nom d'animation différent : elle repart). */
+.mail.is-viewing .mail-nav {
+  align-items: center;
+  width: var(--mail-rail-width);
+  padding-inline: 0;
+  animation-name: mail-rail-in;
+}
+
+@keyframes mail-nav-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes mail-rail-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--space-2)));
+  }
+}
+
+.mail.is-viewing .mail-nav__item {
+  justify-content: center;
+  width: var(--tab-height);
+  padding: 0;
+}
+
+.mail.is-viewing .mail-nav .mail-nav__label,
+.mail.is-viewing .mail-nav__warning {
+  display: none;
+}
+
+/* Compte à reconnecter : dans le rail, sa pastille est cerclée de rouge. */
+.mail.is-viewing .mail-nav__item.needs-reconnect .mail-nav__dot {
+  box-shadow:
+    0 0 0 var(--border-width) var(--color-surface),
+    0 0 0 calc(var(--border-width) * 3) var(--color-danger);
+}
+
+/* Icônes des boîtes et des boutons du bas : dans le rail seulement. */
+.mail-nav .mail-icon {
+  display: none;
+}
+
+.mail.is-viewing .mail-nav .mail-icon {
+  display: block;
+}
+
+.mail.is-viewing .mail-nav__footer {
+  align-items: center;
+  padding: 0;
+}
+
+.mail.is-viewing .mail-nav__action {
+  display: grid;
+  place-items: center;
+  width: var(--control-size);
+  height: var(--control-size);
+  border-radius: var(--radius-control);
+}
+
+.mail.is-viewing .mail-nav__action:hover,
+.mail.is-viewing .mail-nav__action:focus-visible {
+  background: var(--color-control-hover);
 }
 
 .mail-nav__group {
@@ -349,9 +425,15 @@ button {
   border-left: var(--border-width) solid var(--color-separator);
 }
 
+/* Sa part de la zone de lecture, mémorisée, sans descendre sous sa largeur
+   minimale ni laisser au vrai mail moins que la sienne. */
 .mail.is-viewing .mail-conversation {
-  flex: 0 0 calc(var(--mail-conversation-ratio) * 100% - var(--content-inset) / 2);
-  border-left: none;
+  flex: 0 0
+    clamp(
+      var(--mail-conversation-min-width),
+      calc(var(--mail-conversation-ratio) * 100% - var(--content-inset) / 2),
+      calc(100% - var(--content-inset) - var(--mail-viewer-min-width))
+    );
 }
 
 @keyframes mail-pane-in {
@@ -628,8 +710,10 @@ button {
 }
 
 /* Vrai mail : en-tête, pièces jointes, puis le message sur une carte claire
-   aux coins arrondis, comme une page dans Plume. */
-.mail-viewer__back {
+   aux coins arrondis, comme une page dans Plume. Le bouton retour ne sert
+   que dans une fenêtre étroite (sélecteurs plus précis que
+   .mail-icon-button, définie plus bas). */
+.mail-viewer .mail-viewer__back {
   display: none;
 }
 
@@ -744,6 +828,41 @@ button {
   background: var(--color-mail-card);
 }
 
+/* Vrai mail ouvert, la fenêtre rétrécit : d'abord le rail des comptes s'efface… */
+@media (max-width: 1279px) {
+  .mail.is-viewing .mail-nav {
+    display: none;
+  }
+}
+
+/* … puis la liste devient compacte : expéditeur, heure et objet, sans
+   l'extrait… */
+@media (max-width: 1119px) {
+  .mail.is-viewing .mail-list {
+    flex-basis: var(--mail-list-compact-width);
+  }
+
+  .mail.is-viewing .mail-thread {
+    min-height: var(--mail-thread-compact-height);
+  }
+
+  .mail.is-viewing .mail-thread__snippet {
+    display: none;
+  }
+}
+
+/* … puis la liste se resserre encore et la conversation descend à une
+   largeur minimale plus petite, pour laisser le vrai mail lisible. */
+@media (max-width: 959px) {
+  .mail.is-viewing .mail-list {
+    flex-basis: var(--mail-list-narrow-width);
+  }
+
+  .mail {
+    --mail-conversation-min-width: var(--mail-conversation-narrow-min-width);
+  }
+}
+
 /* Fenêtre étroite (valeur à garder égale dans les deux règles) : une seule
    colonne à la fois. La conversation recouvre la liste, le vrai mail
    recouvre la conversation, avec un bouton retour. */
@@ -759,11 +878,11 @@ button {
     border-left: none;
   }
 
-  .mail-viewer__back {
+  .mail-viewer .mail-viewer__back {
     display: grid;
   }
 
-  .mail-viewer__close {
+  .mail-viewer .mail-viewer__close {
     display: none;
   }
 

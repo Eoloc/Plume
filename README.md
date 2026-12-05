@@ -299,11 +299,15 @@ navigation privée.
   signature, avec leur mise en forme simple (gras, italique, souligné, barré, surligné, listes,
   liens). Les longs messages se replient. Des pastilles signalent les images, les pièces
   jointes et une mise en forme riche (tableaux, couleurs…).
-- **Vrai mail** : un clic sur une bulle partage la page, la conversation à gauche, le message à
-  droite avec sa mise en forme, ses images et ses pièces jointes (« Télécharger » passe par
-  Ctrl+J). On tire l'écart entre les deux pour changer leur part ; Échap ou ✕ referme. Une
+- **Vrai mail** : un clic sur une bulle partage la zone de lecture, la conversation à gauche, le
+  message à droite avec sa mise en forme, ses images et ses pièces jointes (« Télécharger » passe
+  par Ctrl+J). On tire l'écart entre les deux pour changer leur part ; Échap ou ✕ referme. Une
   lettre d'information (ou un fil d'un seul message mis en forme) s'ouvre directement ainsi.
-  Dans une réponse, le message précédent cité est replié derrière « ··· », comme dans Gmail.
+  Dans une réponse, le message précédent cité est replié derrière « ··· », comme dans Gmail. La
+  liste des fils reste visible : un clic sur un autre fil l'ouvre aussitôt, et la colonne des
+  comptes se replie en rail (pastilles et icônes, libellés en infobulle). Quand la fenêtre
+  rétrécit, le rail s'efface, puis la liste devient compacte (sans l'extrait), puis la
+  conversation se resserre ; sous 760 px, une seule colonne à la fois (bouton retour).
   Les images distantes s'affichent comme dans Gmail ; le réglage « Demander avant d'afficher
   les images distantes » (Paramètres > Mail, ou la palette) les cache derrière « Afficher ».
 - **Clavier** : dans la liste ↑ / ↓ (ou J / K) et Entrée ; dans la conversation ↑ / ↓ entre les
