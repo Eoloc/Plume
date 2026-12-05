@@ -20,6 +20,7 @@ import {
   type RichLine,
   type RichRun
 } from '../shared/mail-text'
+import { CITE_QUOTE, FORWARDED, QUOTE_STARTS, quotedNodes } from './mail-html'
 
 // Ligne lue dans le HTML ; isRich : elle vient d'un tableau, d'un titre ou
 // d'un texte en couleur, que la bulle ne sait pas montrer.
@@ -49,21 +50,12 @@ export function parseMailHtml(html: string): Document {
   return parser.parseFromString(html, 'text/html')
 }
 
-// Historique cité marqué dans le HTML : l'élément et tout ce qui le suit
-// sont retirés.
-const QUOTE_STARTS = [
-  '#appendonsend',
-  '#divRplyFwdMsg',
-  '#mail-editor-reference-message-container',
-  'div.gmail_quote',
-  '.gmail_quote_container',
-  '.moz-cite-prefix',
-  '.yahoo_quoted'
-]
 // Éléments retirés sur place : citation d'Apple Mail et de Thunderbird,
-// signature de Gmail, et tout ce qui n'est pas du texte affiché.
+// signature de Gmail, et tout ce qui n'est pas du texte affiché. L'historique
+// marqué par la messagerie (QUOTE_STARTS, src/renderer/mail-html.ts) est
+// retiré avec tout ce qui le suit.
 const REMOVED = [
-  'blockquote[type="cite"]',
+  CITE_QUOTE,
   '.gmail_signature',
   '.gmail_signature_prefix',
   'head',
@@ -73,24 +65,6 @@ const REMOVED = [
   'title',
   'svg'
 ]
-// Message transféré : son contenu est le message lui-même, il reste.
-const FORWARDED = /^\s*-+\s*(forwarded message|message transféré)/i
-
-// Retire node et tout ce qui le suit dans le document.
-function cutFrom(node: Element, body: HTMLElement): void {
-  // Le trait qu'Outlook met avant l'en-tête du message cité part avec lui.
-  const previous = node.previousElementSibling
-  if (previous?.tagName === 'HR') previous.remove()
-  let current: Element = node
-  let isStart = true
-  while (current !== body && current.parentElement) {
-    while (current.nextSibling) current.nextSibling.remove()
-    const parent: HTMLElement = current.parentElement
-    if (isStart) current.remove()
-    isStart = false
-    current = parent
-  }
-}
 
 function removeQuotes(doc: Document): void {
   const { body } = doc
@@ -99,7 +73,9 @@ function removeQuotes(doc: Document): void {
   }
   for (const selector of QUOTE_STARTS) {
     const start = body.querySelector(selector)
-    if (start && !FORWARDED.test(start.textContent)) cutFrom(start, body)
+    if (start && !FORWARDED.test(start.textContent)) {
+      for (const node of quotedNodes(start, body)) node.remove()
+    }
   }
 }
 
