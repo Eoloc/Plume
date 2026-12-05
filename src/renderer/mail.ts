@@ -14,8 +14,15 @@
 //
 // Clavier, seulement dans cette page et jamais quand on écrit dans un champ :
 // ↑ / ↓ (ou J / K) dans la liste, Entrée pour ouvrir, Échap pour revenir ;
-// ↑ / ↓ entre les bulles, Entrée pour le vrai mail. Une touche avec Ctrl,
-// Alt ou Cmd reste aux raccourcis de Plume.
+// ↑ / ↓ entre les bulles, Entrée pour le vrai mail. Ranger : E archiver,
+// # ou Suppr supprimer, Maj+U lu / non lu, S suivre ; écrire : R répondre,
+// A répondre à tous, F transférer, C nouveau message. Une touche avec Ctrl,
+// Alt ou Cmd reste aux raccourcis de Plume (sauf # tapé avec AltGr).
+//
+// Ranger est immédiat et réversible : le fil quitte la liste tout de suite
+// (animation courte), puis « Conversation archivée · Annuler » reste 5 s. Si
+// Gmail refuse, le fil revient et un message l'explique. Ctrl+clic et
+// Maj+clic choisissent plusieurs fils, à archiver ou supprimer d'un coup.
 //
 // Fraîcheur : la liste est lue à l'ouverture, puis le main est interrogé
 // toutes les 60 s tant que la page est affichée ; il ne relit que ce qui a
@@ -28,18 +35,28 @@ import {
   MAIL_ERROR_MESSAGES,
   MAIL_FOLDER_LABELS,
   MAIL_FOLDERS,
+  MAIL_THREAD_UNDO,
   MAIL_TITLE,
+  MAX_MAIL_SELECTION,
   type MailAccount,
   type MailAccountId,
   type MailErrorKind,
   type MailList,
   type MailListQuery,
+  type MailMessage,
+  type MailPageAction,
+  type MailPageCommand,
   type MailState,
-  type MailThread
+  type MailThread,
+  type MailThreadAction
 } from '../shared/mail'
+import { formatRecipient, parseRecipient, splitRecipientList } from '../shared/mail-compose'
+import { applyThreadAction, matchesFolder } from '../shared/mail-list'
 import { SPACE_COLORS } from '../shared/space-colors'
-import { setupConversation } from './mail-conversation'
-import { mailIcon } from './mail-icons'
+import { setupConversation, type ThreadCommand } from './mail-conversation'
+import { mailIcon, type MailIcon } from './mail-icons'
+import { setupNewMessage } from './mail-new-message'
+import { showToast } from './mail-toast'
 
 // Intervalle entre deux demandes de changements, page affichée.
 const REFRESH_INTERVAL_MS = 60 * 1000
@@ -68,6 +85,9 @@ const banners = element('[data-banners]')
 const welcomeBanners = element('[data-welcome-banners]')
 const threadsList = element('[data-threads]')
 const status = element('[data-status]')
+const selectionBar = element('[data-selection]')
+const selectionCount = element('[data-selection-count]')
+const selectionActions = element('[data-selection-actions]')
 
 let state: MailState = {
   hasClient: false,
@@ -85,9 +105,24 @@ let isLoadingMore = false
 let requestId = 0
 let lastLoadAt = 0
 let unreadId = 0
+// État reçu du main au moins une fois : les commandes arrivées avant attendent.
+let hasState = false
+const waitingActions: MailPageAction[] = []
+// Fils choisis (Ctrl+clic, Maj+clic), par « compte/fil », et le dernier
+// cliqué (départ d'un Maj+clic).
+const selected = new Set<string>()
+let selectionAnchor: string | null = null
 
 const accountOf = (id: MailAccountId): MailAccount | undefined =>
   state.accounts.find((account) => account.id === id)
+
+const threadKey = ({ accountId, id }: Pick<MailThread, 'accountId' | 'id'>): string =>
+  `${accountId}/${id}`
+
+// Fils montrés : ceux de la liste qui ont encore leur place dans la boîte
+// (un fil archivé ou supprimé la quitte tout de suite).
+const visibleThreads = (): MailThread[] =>
+  list.threads.filter((thread) => matchesFolder(thread, query.folder))
 
 // Date d'un fil : l'heure aujourd'hui, le jour cette année, sinon la date complète.
 function formatDate(time: number): string {
@@ -234,13 +269,68 @@ function renderBanners(): void {
   welcomeBanners.replaceChildren(...connectionBanners())
 }
 
+// Bouton de rangement d'un fil (au survol de sa ligne, en haut de la
+// conversation, dans la barre de sélection).
+function actionButton(icon: MailIcon, label: string, run: () => void): HTMLButtonElement {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'mail-icon-button'
+  button.title = label
+  button.setAttribute('aria-label', label)
+  button.append(mailIcon(icon))
+  button.addEventListener('click', (event) => {
+    event.stopPropagation()
+    run()
+  })
+  return button
+}
+
+// Boutons d'un fil au survol de sa ligne : archiver (ou restaurer dans la
+// corbeille), supprimer, lu / non lu, suivre.
+function rowActions(thread: MailThread): HTMLElement {
+  const actions = document.createElement('div')
+  actions.className = 'mail-thread__actions'
+  if (thread.inTrash) {
+    actions.append(
+      actionButton('restore', 'Restaurer', () => void runThreadAction([thread], 'untrash'))
+    )
+  } else {
+    if (thread.inInbox) {
+      actions.append(
+        actionButton('archive', 'Archiver (E)', () => void runThreadAction([thread], 'archive'))
+      )
+    }
+    actions.append(
+      actionButton('trash', 'Supprimer (#)', () => void runThreadAction([thread], 'trash'))
+    )
+  }
+  actions.append(
+    actionButton(
+      thread.unread ? 'read' : 'unread',
+      thread.unread ? 'Marquer comme lu (Maj+U)' : 'Marquer comme non lu (Maj+U)',
+      () => void runThreadAction([thread], thread.unread ? 'read' : 'unread')
+    )
+  )
+  const star = actionButton(
+    'star',
+    thread.starred ? 'Ne plus suivre (S)' : 'Suivre (S)',
+    () => void runThreadAction([thread], thread.starred ? 'unstar' : 'star')
+  )
+  star.classList.add('mail-star')
+  star.classList.toggle('is-starred', thread.starred)
+  actions.append(star)
+  return actions
+}
+
 function threadRow(thread: MailThread): HTMLElement {
   const account = accountOf(thread.accountId)
-  const row = document.createElement('button')
-  row.type = 'button'
+  const row = document.createElement('div')
+  row.tabIndex = 0
   row.className = 'mail-thread'
   row.setAttribute('role', 'listitem')
   row.classList.toggle('is-unread', thread.unread)
+  row.classList.toggle('is-selected', selected.has(threadKey(thread)))
+  row.setAttribute('aria-selected', String(selected.has(threadKey(thread))))
   const openThread = conversation.current()
   row.classList.toggle(
     'is-open',
@@ -270,6 +360,11 @@ function threadRow(thread: MailThread): HTMLElement {
     count.title = `${String(thread.messageCount)} messages`
     top.append(count)
   }
+  if (thread.starred) {
+    const star = mailIcon('star')
+    star.classList.add('mail-thread__star')
+    top.append(star)
+  }
   const date = document.createElement('time')
   date.className = 'mail-thread__date'
   date.dateTime = new Date(thread.date).toISOString()
@@ -283,18 +378,91 @@ function threadRow(thread: MailThread): HTMLElement {
   const snippet = document.createElement('span')
   snippet.className = 'mail-thread__snippet'
   snippet.textContent = thread.snippet
-  row.append(top, subject, snippet)
+  row.append(top, subject, snippet, rowActions(thread))
   if (account && state.accounts.length > 1) row.title = account.email
   return row
 }
 
+// Barre des fils choisis : leur nombre et ce qu'on peut en faire.
+function renderSelection(): void {
+  const threads = selectedThreads()
+  selectionBar.hidden = threads.length === 0
+  search?.toggleAttribute('hidden', threads.length > 0)
+  if (threads.length === 0) return
+  selectionCount.textContent =
+    threads.length > 1 ? `${String(threads.length)} conversations` : '1 conversation'
+  const inTrash = query.folder === 'trash'
+  selectionActions.replaceChildren(
+    ...(inTrash
+      ? [actionButton('restore', 'Restaurer', () => void runCommand('restore'))]
+      : [
+          actionButton('archive', 'Archiver (E)', () => void runCommand('archive')),
+          actionButton('trash', 'Supprimer (#)', () => void runCommand('trash'))
+        ]),
+    actionButton('read', 'Marquer comme lu / non lu (Maj+U)', () => void runCommand('toggleRead')),
+    actionButton('close', 'Désélectionner (Échap)', clearSelection)
+  )
+}
+
+// Garde le clavier sur la même ligne après un nouveau rendu, ou sur celle qui
+// prend sa place si elle a quitté la liste.
 function renderThreads(): void {
-  threadsList.replaceChildren(...list.threads.map(threadRow))
-  if (isLoading && list.threads.length === 0) status.textContent = 'Chargement…'
-  else if (list.threads.length === 0 && list.errors.length === 0) {
+  const before = rows()
+  const active = document.activeElement
+  const focusedIndex = before.findIndex((row) => row === active)
+  const focusedKey = focusedIndex >= 0 ? rowKey(before[focusedIndex]) : null
+  const threads = visibleThreads()
+  threadsList.replaceChildren(...threads.map(threadRow))
+  if (focusedKey !== null) {
+    const after = rows()
+    const target =
+      after.find((row) => rowKey(row) === focusedKey) ??
+      after[Math.min(focusedIndex, after.length - 1)]
+    target?.focus({ preventScroll: true })
+  }
+  if (isLoading && threads.length === 0) status.textContent = 'Chargement…'
+  else if (threads.length === 0 && list.errors.length === 0) {
     status.textContent = query.search === '' ? 'Aucun message ici.' : 'Aucun message trouvé.'
   } else if (isLoadingMore) status.textContent = 'Chargement…'
   else status.textContent = ''
+  renderSelection()
+}
+
+// Durée d'une animation, lue dans les design tokens (« 180ms »).
+function tokenMs(name: string): number {
+  return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0
+}
+
+// Nouveau rendu animé : les lignes qui quittent la liste s'effacent, puis
+// celles qui restent glissent à leur nouvelle place (transform seulement :
+// chaque ligne part de son ancienne position et rejoint la nouvelle).
+function renderThreadsAnimated(leaving: readonly MailThread[]): void {
+  const keys = new Set(leaving.map(threadKey))
+  const leavingRows = rows().filter((row) => keys.has(rowKey(row)))
+  const slide = (): void => {
+    const tops = new Map(rows().map((row) => [rowKey(row), row.getBoundingClientRect().top]))
+    renderThreads()
+    for (const row of rows()) {
+      const top = tops.get(rowKey(row))
+      if (top === undefined) {
+        if (tops.size > 0) row.classList.add('is-entering')
+        continue
+      }
+      const offset = top - row.getBoundingClientRect().top
+      if (offset === 0) continue
+      row.style.transition = 'none'
+      row.style.transform = `translateY(${String(offset)}px)`
+      row.getBoundingClientRect()
+      row.style.transition = ''
+      row.style.transform = ''
+    }
+  }
+  if (leavingRows.length === 0) {
+    slide()
+    return
+  }
+  for (const row of leavingRows) row.classList.add('is-leaving')
+  window.setTimeout(slide, tokenMs('--duration-normal'))
 }
 
 function render(): void {
@@ -386,6 +554,8 @@ plumeMail.onRefreshRequest(() => {
 
 function select(next: Partial<MailListQuery>): void {
   query = { ...query, ...next }
+  selected.clear()
+  selectionAnchor = null
   conversation.close(false)
   void load()
 }
@@ -427,6 +597,241 @@ threadsList.addEventListener('scroll', fillIfNeeded, { passive: true })
 
 const rows = (): HTMLElement[] => [...threadsList.querySelectorAll<HTMLElement>('[data-thread]')]
 
+const rowKey = (row: HTMLElement | undefined): string =>
+  `${row?.dataset['threadAccount'] ?? ''}/${row?.dataset['thread'] ?? ''}`
+
+const threadOfRow = (row: Element | null | undefined): MailThread | undefined =>
+  row instanceof HTMLElement
+    ? list.threads.find((thread) => threadKey(thread) === rowKey(row))
+    : undefined
+
+// ----- Sélection -----
+
+const selectedThreads = (): MailThread[] =>
+  visibleThreads().filter((thread) => selected.has(threadKey(thread)))
+
+function clearSelection(): void {
+  if (selected.size === 0) return
+  selected.clear()
+  selectionAnchor = null
+  renderThreads()
+}
+
+// Ctrl+clic : ajoute ou retire le fil ; Maj+clic : tous les fils entre le
+// dernier cliqué (ou le fil ouvert) et celui-ci.
+function selectRow(thread: MailThread, range: boolean): void {
+  const key = threadKey(thread)
+  const open = conversation.current()
+  const anchor = selectionAnchor ?? (open ? threadKey(open) : null)
+  if (range && anchor !== null) {
+    const keys = visibleThreads().map(threadKey)
+    const from = keys.indexOf(anchor)
+    const to = keys.indexOf(key)
+    if (from >= 0 && to >= 0) {
+      const [start, end] = from < to ? [from, to] : [to, from]
+      for (const item of keys.slice(start, end + 1)) selected.add(item)
+    } else selected.add(key)
+  } else if (selected.has(key)) selected.delete(key)
+  else selected.add(key)
+  while (selected.size > MAX_MAIL_SELECTION) {
+    const first = selected.values().next().value
+    if (first === undefined) break
+    selected.delete(first)
+  }
+  selectionAnchor = key
+  renderThreads()
+}
+
+// ----- Ranger -----
+
+// Ce que dit la notification après une action, selon le nombre de fils.
+function actionLabel(action: MailThreadAction, count: number): string | null {
+  const many = count > 1
+  const subject = many ? `${String(count)} conversations` : 'Conversation'
+  switch (action) {
+    case 'archive':
+      return `${subject} archivée${many ? 's' : ''}`
+    case 'unarchive':
+      return `${subject} remise${many ? 's' : ''} dans la boîte de réception`
+    case 'trash':
+      return `${subject} placée${many ? 's' : ''} dans la corbeille`
+    case 'untrash':
+      return `${subject} restaurée${many ? 's' : ''}`
+    default:
+      return null
+  }
+}
+
+// Applique une action à des fils : tout de suite dans la page, puis chez
+// Gmail. Les fils qui quittent la boîte s'effacent ; la notification
+// propose « Annuler » (undoable). Si Gmail refuse, tout revient comme avant.
+async function runThreadAction(
+  threads: readonly MailThread[],
+  action: MailThreadAction,
+  undoable = true
+): Promise<void> {
+  if (threads.length === 0) return
+  const before = threads.map((thread) => ({ thread, saved: { ...thread } }))
+  for (const thread of threads) Object.assign(thread, applyThreadAction(thread, action))
+  const leaving = threads.filter((thread) => !matchesFolder(thread, query.folder))
+  for (const thread of leaving) selected.delete(threadKey(thread))
+  const open = conversation.current()
+  // Le fil ouvert quitte la boîte, ou on le marque non lu : il se ferme
+  // (rouvert, il serait de nouveau marqué comme lu).
+  if (open && threads.includes(open) && (leaving.includes(open) || action === 'unread')) {
+    conversation.close(false)
+  }
+  conversation.refreshActions()
+  renderThreadsAnimated(leaving)
+
+  const result = await plumeMail.modifyThreads({
+    action,
+    threads: threads.map(({ accountId, id }) => ({ accountId, threadId: id }))
+  })
+  if (!result.ok) {
+    for (const { thread, saved } of before) Object.assign(thread, saved)
+    conversation.refreshActions()
+    renderThreadsAnimated([])
+    showToast({ text: MAIL_ERROR_MESSAGES[result.error], tone: 'error' })
+    void refresh()
+    return
+  }
+  void updateUnread()
+  const label = actionLabel(action, threads.length)
+  if (!undoable || label === null) return
+  showToast({
+    text: label,
+    action: {
+      label: 'Annuler',
+      run: () => void runThreadAction(threads, MAIL_THREAD_UNDO[action], false)
+    }
+  })
+}
+
+// Fils visés par une commande : les fils choisis, sinon celui qui a le
+// clavier dans la liste, sinon le fil ouvert.
+function targetThreads(): MailThread[] {
+  const chosen = selectedThreads()
+  if (chosen.length > 0) return chosen
+  const focused = threadOfRow(document.activeElement?.closest('[data-thread]'))
+  if (focused && threadsList.contains(document.activeElement)) return [focused]
+  const open = conversation.current()
+  return open ? [open] : []
+}
+
+// Commande de la palette, d'un bouton ou d'une touche, sur les fils visés.
+async function runCommand(command: ThreadCommand): Promise<void> {
+  const threads = targetThreads()
+  if (command === 'archive') {
+    await runThreadAction(
+      threads.filter(({ inInbox, inTrash }) => inInbox && !inTrash),
+      'archive'
+    )
+  } else if (command === 'trash') {
+    // Pas de suppression définitive : rien à faire dans la corbeille.
+    await runThreadAction(
+      threads.filter(({ inTrash }) => !inTrash),
+      'trash'
+    )
+  } else if (command === 'restore') {
+    await runThreadAction(
+      threads.filter(({ inTrash }) => inTrash),
+      'untrash'
+    )
+  } else if (command === 'toggleRead') {
+    await runThreadAction(threads, threads.some(({ unread }) => unread) ? 'read' : 'unread', false)
+  } else {
+    await runThreadAction(
+      threads,
+      threads.some(({ starred }) => !starred) ? 'star' : 'unstar',
+      false
+    )
+  }
+}
+
+// Supprimer un message seul, ou le marquer comme non lu (en-tête du vrai mail).
+async function runMessageAction(message: MailMessage, action: 'trash' | 'unread'): Promise<void> {
+  const open = conversation.current()
+  if (!open) return
+  const ref = { accountId: open.accountId, messageId: message.id }
+  if (action === 'unread') {
+    Object.assign(open, applyThreadAction(open, 'unread'))
+    conversation.close(false)
+    renderThreads()
+    const result = await plumeMail.modifyMessage({ action, message: ref })
+    if (!result.ok) showToast({ text: MAIL_ERROR_MESSAGES[result.error], tone: 'error' })
+    void updateUnread()
+    return
+  }
+  conversation.removeMessage(message.id)
+  const result = await plumeMail.modifyMessage({ action: 'trash', message: ref })
+  if (!result.ok) {
+    conversation.reload()
+    showToast({ text: MAIL_ERROR_MESSAGES[result.error], tone: 'error' })
+    return
+  }
+  showToast({
+    text: 'Message placé dans la corbeille',
+    action: {
+      label: 'Annuler',
+      run: () => {
+        void plumeMail.modifyMessage({ action: 'untrash', message: ref }).then(() => {
+          if (conversation.current() === open) conversation.reload()
+        })
+      }
+    }
+  })
+  void refresh()
+}
+
+// ----- Écrire -----
+
+// Correspondants déjà vus dans les mails chargés, sans ses propres adresses.
+function contacts(): string[] {
+  const own = new Set(state.accounts.map(({ email }) => email.toLowerCase()))
+  const found = new Map<string, string>()
+  const add = (header: string): void => {
+    for (const part of splitRecipientList(header)) {
+      const recipient = parseRecipient(part)
+      if (!recipient) continue
+      const key = recipient.email.toLowerCase()
+      if (own.has(key)) continue
+      // Le nom le plus complet l'emporte.
+      const current = found.get(key)
+      if (current === undefined || (recipient.name !== '' && !current.includes('<'))) {
+        found.set(key, formatRecipient(recipient))
+      }
+    }
+  }
+  for (const thread of list.threads) for (const address of thread.addresses) add(address)
+  return [...found.values()]
+}
+
+// Commande de la palette (ou lien mailto:).
+function handleAction(action: MailPageAction): void {
+  if (!hasState) {
+    waitingActions.push(action)
+    return
+  }
+  if (state.accounts.length === 0) return
+  if (action.type === 'compose') newMessage.open(action.prefill)
+  else void runPageCommand(action.type)
+}
+
+async function runPageCommand(command: MailPageCommand): Promise<void> {
+  if (command === 'reply' || command === 'replyAll' || command === 'forward') {
+    // Un fil de la liste a le clavier sans être ouvert : il s'ouvre d'abord.
+    const focused = threadOfRow(document.activeElement?.closest('[data-thread]'))
+    if (focused && focused !== conversation.current()) {
+      openThread(focused, command)
+      return
+    }
+    conversation.reply(command)
+    return
+  }
+  await runCommand(command)
+}
+
 function rowOf(thread: MailThread): HTMLElement | undefined {
   return rows().find(
     (row) =>
@@ -438,31 +843,87 @@ function rowOf(thread: MailThread): HTMLElement | undefined {
 const conversation = setupConversation({
   account: accountOf,
   askRemoteImages: () => state.askRemoteImages,
+  contacts,
   onRead: (thread) => {
     thread.unread = false
-    rowOf(thread)?.classList.remove('is-unread')
+    renderThreads()
+    conversation.refreshActions()
     void updateUnread()
   },
   onClose: (thread, restoreFocus) => {
     for (const row of threadsList.querySelectorAll('.is-open')) row.classList.remove('is-open')
     if (restoreFocus) rowOf(thread)?.focus()
+  },
+  threadCommand: (command) => {
+    const open = conversation.current()
+    if (!open) return
+    // Les boutons du haut visent le fil ouvert, pas la sélection.
+    selected.clear()
+    void runCommand(command)
+  },
+  messageAction: (message, action) => {
+    void runMessageAction(message, action)
+  },
+  onSent: () => {
+    void refresh()
   }
 })
 
-// Un clic sur un fil : sa conversation, à droite.
+// Nouveau message, à la place de la conversation.
+const newMessage = setupNewMessage({
+  accounts: () => state.accounts,
+  defaultAccount: () =>
+    query.accountId ??
+    state.accounts.find(({ needsReconnect }) => !needsReconnect)?.id ??
+    state.accounts[0]?.id ??
+    null,
+  contacts,
+  onOpen: () => {
+    conversation.close(false)
+  },
+  onClose: () => {
+    if (!conversation.current()) app.classList.remove('is-reading')
+  },
+  onSent: () => {
+    void refresh()
+  }
+})
+
+// Ouvre la conversation d'un fil (et, s'il y a lieu, sa zone de réponse).
+function openThread(thread: MailThread, replyMode?: MailPageCommand): void {
+  newMessage.close()
+  for (const other of threadsList.querySelectorAll('.is-open')) other.classList.remove('is-open')
+  rowOf(thread)?.classList.add('is-open')
+  const mode =
+    replyMode === 'reply' || replyMode === 'replyAll' || replyMode === 'forward'
+      ? replyMode
+      : undefined
+  conversation.open(thread, mode)
+}
+
+// Un clic sur un fil : sa conversation, à droite. Ctrl+clic (Cmd+clic sous
+// macOS) et Maj+clic le choisissent sans l'ouvrir.
 threadsList.addEventListener('click', (event) => {
   if (!(event.target instanceof Element)) return
   const row = event.target.closest<HTMLElement>('[data-thread]')
-  const thread = list.threads.find(
-    ({ id, accountId }) =>
-      id === row?.dataset['thread'] && accountId === row.dataset['threadAccount']
-  )
+  const thread = threadOfRow(row)
   if (!row || !thread) return
+  if (event.ctrlKey || event.metaKey || event.shiftKey) {
+    selectRow(thread, event.shiftKey)
+    return
+  }
+  if (selected.size > 0) clearSelection()
+  selectionAnchor = threadKey(thread)
   // Le fil déjà ouvert : rien à relire.
   if (row.classList.contains('is-open') && conversation.current()) return
-  for (const other of threadsList.querySelectorAll('.is-open')) other.classList.remove('is-open')
-  row.classList.add('is-open')
-  conversation.open(thread)
+  openThread(thread)
+})
+// Entrée ou Espace sur un fil : comme un clic.
+threadsList.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' && event.key !== ' ') return
+  if (!(event.target instanceof HTMLElement) || !event.target.matches('[data-thread]')) return
+  event.preventDefault()
+  event.target.click()
 })
 
 // La liste change de largeur (un fil ouvert, le vrai mail, une fenêtre plus
@@ -494,18 +955,49 @@ function moveInList(step: 1 | -1): void {
   next?.scrollIntoView({ block: 'nearest' })
 }
 
+// Touches simples de rangement et d'écriture.
+const COMMAND_KEYS: Readonly<Record<string, MailPageCommand | 'compose'>> = {
+  e: 'archive',
+  '#': 'trash',
+  Delete: 'trash',
+  s: 'toggleStar',
+  r: 'reply',
+  a: 'replyAll',
+  f: 'forward',
+  c: 'compose'
+}
+
 document.addEventListener('keydown', (event) => {
-  if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return
+  if (event.defaultPrevented) return
+  // # s'obtient avec AltGr sur un clavier AZERTY (Ctrl+Alt sous Windows).
+  const isAltGraphHash = event.key === '#' && event.getModifierState('AltGraph')
+  if ((event.ctrlKey || event.altKey || event.metaKey) && !isAltGraphHash) return
   if (isTyping(event.target)) return
   if (app.hidden) return
+  if (event.key === 'Escape' && selected.size > 0) {
+    clearSelection()
+    event.preventDefault()
+    return
+  }
+  if (event.key === 'Escape' && newMessage.isOpen()) {
+    newMessage.close()
+    event.preventDefault()
+    return
+  }
   if (conversation.handleKey(event)) {
     event.preventDefault()
     return
   }
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
-  if (key === 'ArrowDown' || key === 'j') moveInList(1)
+  if (key === 'u' && event.shiftKey) void runPageCommand('toggleRead')
+  else if (key === 'ArrowDown' || key === 'j') moveInList(1)
   else if (key === 'ArrowUp' || key === 'k') moveInList(-1)
-  else return
+  else {
+    const command = event.shiftKey && key !== '#' ? undefined : COMMAND_KEYS[key]
+    if (command === undefined) return
+    if (command === 'compose') newMessage.open(null)
+    else void runPageCommand(command)
+  }
   event.preventDefault()
 })
 
@@ -516,6 +1008,11 @@ for (const button of document.querySelectorAll('[data-add-account]')) {
 element('[data-nav-action="add"]').prepend(mailIcon('add'))
 element('[data-nav-action="settings"]').prepend(mailIcon('settings'))
 element('[data-open-settings]').addEventListener('click', plumeMail.openSettings)
+const composeButton = element('[data-compose-open]')
+composeButton.append(mailIcon('compose'))
+composeButton.addEventListener('click', () => {
+  newMessage.open(null)
+})
 
 // Nouvel état : les comptes ont pu changer (connecté, retiré, renommé). Un
 // compte ajouté ou retiré relit la liste ; le compte choisi, s'il a été
@@ -528,8 +1025,16 @@ function onState(next: MailState): void {
   const after = state.accounts.map(({ id, needsReconnect }) => `${id}${String(needsReconnect)}`)
   if (query.accountId !== null && !accountOf(query.accountId)) query.accountId = null
   render()
+  newMessage.refreshAccounts()
   if (before.join() !== after.join()) void load()
+  if (!hasState) {
+    hasState = true
+    for (const action of waitingActions.splice(0)) handleAction(action)
+  }
 }
 
 plumeMail.onStateChange(onState)
+// Abonné avant de demander l'état : le main envoie les commandes en attente
+// (lien mailto: qui vient d'ouvrir Plume Mail) dès qu'on le lui demande.
+plumeMail.onAction(handleAction)
 void plumeMail.getState().then(onState)

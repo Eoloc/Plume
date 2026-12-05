@@ -469,6 +469,19 @@ export interface CommandArgs {
   'mail.settings': undefined
   // ID client et code secret du client OAuth (Google Cloud), enregistrés chiffrés.
   'mail.setClient': { clientId: string; clientSecret: string }
+  // Nouveau message : ouvre Plume Mail (ou l'affiche) sur un message vide.
+  'mail.compose': undefined
+  // Commandes de la page de Plume Mail affichée, sur le fil choisi (ou les
+  // fils sélectionnés) : comme les touches E, #, Maj+U, S, R, A et F de la
+  // page. Proposées seulement quand l'onglet Plume Mail est affiché.
+  'mail.archive': undefined
+  'mail.trash': undefined
+  'mail.restore': undefined
+  'mail.toggleRead': undefined
+  'mail.toggleStar': undefined
+  'mail.reply': undefined
+  'mail.replyAll': undefined
+  'mail.forward': undefined
 }
 
 export type CommandId = keyof CommandArgs
@@ -1937,6 +1950,53 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['mail', 'oauth', 'client'],
     shortcuts: [],
     hiddenInPalette: true
+  },
+  // Les touches simples (C, E, #…) ne valent que dans la page de Plume Mail :
+  // elles ne sont pas des raccourcis de Plume, qui les prendraient partout.
+  'mail.compose': {
+    label: 'Plume Mail : nouveau message',
+    keywords: ['mail', 'écrire', 'rédiger', 'envoyer', 'courriel', 'e-mail', 'message', 'C'],
+    shortcuts: []
+  },
+  'mail.archive': {
+    label: 'Mail : archiver',
+    keywords: ['mail', 'ranger', 'conversation', 'boîte', 'E'],
+    shortcuts: []
+  },
+  'mail.trash': {
+    label: 'Mail : supprimer',
+    keywords: ['mail', 'corbeille', 'effacer', 'conversation', '#'],
+    shortcuts: []
+  },
+  'mail.restore': {
+    label: 'Mail : restaurer (sortir de la corbeille)',
+    keywords: ['mail', 'corbeille', 'récupérer', 'annuler'],
+    shortcuts: []
+  },
+  'mail.toggleRead': {
+    label: 'Mail : marquer comme lu / non lu',
+    keywords: ['mail', 'lu', 'non lu', 'nouveau', 'Maj+U'],
+    shortcuts: []
+  },
+  'mail.toggleStar': {
+    label: 'Mail : suivre / ne plus suivre',
+    keywords: ['mail', 'étoile', 'suivi', 'important', 'favori', 'S'],
+    shortcuts: []
+  },
+  'mail.reply': {
+    label: 'Mail : répondre',
+    keywords: ['mail', 'réponse', 'écrire', 'R'],
+    shortcuts: []
+  },
+  'mail.replyAll': {
+    label: 'Mail : répondre à tous',
+    keywords: ['mail', 'réponse', 'tous', 'A'],
+    shortcuts: []
+  },
+  'mail.forward': {
+    label: 'Mail : transférer',
+    keywords: ['mail', 'faire suivre', 'envoyer', 'F'],
+    shortcuts: []
   }
 }
 

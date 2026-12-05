@@ -93,6 +93,13 @@ export function mailWindowFromEvent(
   return window && !window.isDestroyed() ? window : null
 }
 
+// Pages de Plume Mail d'une fenêtre.
+export function mailPagesOf(window: Electron.BrowserWindow): Electron.WebContents[] {
+  return [...mailWindows]
+    .filter(([webContents, owner]) => owner === window && !webContents.isDestroyed())
+    .map(([webContents]) => webContents)
+}
+
 // Envoie un message aux pages de Plume Mail (celles d'une fenêtre, ou toutes).
 export function sendToMailPages(
   channel: string,

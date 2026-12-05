@@ -39,7 +39,8 @@ import {
   isMailAccountId,
   isMailAccountName,
   isMailClientValue,
-  isMailUrl
+  isMailUrl,
+  type MailPageCommand
 } from '../shared/mail'
 import { isPassword, isPasswordId, isPasswordPromptAnswer, isUsername } from '../shared/passwords'
 import { IPC_CHANNELS, MAX_ADDRESS_LENGTH, MAX_FIND_TEXT_LENGTH, type TabId } from '../shared/ipc'
@@ -111,8 +112,10 @@ import { getMailAccounts, setMailClient, updateMailAccount } from './mail/accoun
 import {
   connectMailAccount,
   notifyMailSettings,
+  openMailCompose,
   removeMailAccountWithConfirm,
-  requestMailRefresh
+  requestMailRefresh,
+  runMailPageCommand
 } from './mail'
 import { getPalette, type Palette } from './palette'
 import { getPanels, type Panels } from './panels'
@@ -383,6 +386,17 @@ function isMailClient(arg: unknown): arg is CommandArgs['mail.setClient'] {
   if (typeof arg !== 'object' || arg === null) return false
   const { clientId, clientSecret } = arg as Record<string, unknown>
   return isMailClientValue(clientId) && isMailClientValue(clientSecret)
+}
+
+// Commande de la page de Plume Mail (archiver, répondre…) : la page affichée
+// l'applique au fil choisi. Rien dans une fenêtre privée, qui n'a pas Plume Mail.
+function mailPageCommand(command: MailPageCommand): CommandHandler<undefined> {
+  return {
+    isValidArg: isNothing,
+    run: ({ window }) => {
+      if (!isPrivateWindow(window)) runMailPageCommand(window, command)
+    }
+  }
 }
 
 // Un nouveau nom, ou une nouvelle adresse qui doit être une page web.
@@ -2179,6 +2193,23 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       })
     }
   },
+  // Sans compte connecté, Plume Mail s'ouvre sur son accueil.
+  'mail.compose': {
+    isValidArg: isNothing,
+    run: ({ window, tabs, preview }) => {
+      if (isPrivateWindow(window)) return
+      preview.close()
+      if (!openMailCompose(window, null)) tabs.openMail()
+    }
+  },
+  'mail.archive': mailPageCommand('archive'),
+  'mail.trash': mailPageCommand('trash'),
+  'mail.restore': mailPageCommand('restore'),
+  'mail.toggleRead': mailPageCommand('toggleRead'),
+  'mail.toggleStar': mailPageCommand('toggleStar'),
+  'mail.reply': mailPageCommand('reply'),
+  'mail.replyAll': mailPageCommand('replyAll'),
+  'mail.forward': mailPageCommand('forward'),
   'profile.settings': {
     isValidArg: isNothing,
     run: ({ tabs, palette, panels }) => {

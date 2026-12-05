@@ -92,7 +92,15 @@ export const IPC_CHANNELS = {
   mailReconnect: 'mail:reconnect',
   mailOpenInBrowser: 'mail:open-in-browser',
   mailOpenSettings: 'mail:open-settings',
-  mailRefreshRequest: 'mail:refresh-request'
+  mailRefreshRequest: 'mail:refresh-request',
+  // Commande de la palette pour la page (archiver, répondre, nouveau message…).
+  mailAction: 'mail:action',
+  mailModifyThreads: 'mail:modify-threads',
+  mailModifyMessage: 'mail:modify-message',
+  mailSend: 'mail:send',
+  mailCancelSend: 'mail:cancel-send',
+  mailSaveDraft: 'mail:save-draft',
+  mailDeleteDraft: 'mail:delete-draft'
 } as const
 
 // Longueur maximale acceptée pour une adresse à ouvrir (vérifiée côté main).

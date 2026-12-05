@@ -14,33 +14,71 @@
 // chose a changé, ou si Google ne garde plus cet historyId.
 //
 // Fil ouvert : le main le lit en entier et le marque comme lu. Il garde, pour
-// la page, la source de chaque pièce (image intégrée, pièce jointe) : la page
-// ne peut demander que les pièces des messages qu'on lui a remis.
+// la page, la source de chaque pièce (image intégrée, pièce jointe) et les
+// en-têtes de chaque message : la page ne peut demander que les pièces des
+// messages qu'on lui a remis, et ne répond qu'à eux.
+//
+// Ranger (archiver, supprimer, lu / non lu, suivre) : la page retire ou
+// change le fil tout de suite ; le main fait la modification chez Gmail et
+// l'applique aussi à la liste qu'il garde pour la page (fils suivants).
+//
+// Envoi : le main construit le message (src/main/mail/mime.ts), avec
+// l'historique cité ou le message transféré et ses pièces jointes, puis
+// attend MAIL_UNDO_DELAY_MS avant de l'envoyer : « Annuler » le retient
+// d'ici là. L'attente a lieu ici, pas dans la page : fermer l'onglet ne
+// perd pas le message. Brouillons d'un nouveau message : drafts.create puis
+// drafts.update chez Gmail ; envoyé, le brouillon est supprimé.
 
 import { BrowserWindow, dialog, ipcMain, net, shell } from 'electron'
 import { IPC_CHANNELS } from '../../shared/ipc'
 import {
   isMailAccountId,
+  isMailDraftRef,
   isMailListQuery,
+  isMailMessageActionRequest,
+  isMailOutgoing,
   isMailPartRef,
+  isMailThreadActionRequest,
   isMailThreadRef,
+  MAIL_UNDO_DELAY_MS,
+  MAX_MAIL_ATTACHMENTS_BYTES,
   type MailAccount,
   type MailAccountId,
+  type MailComposePrefill,
   type MailConnection,
   type MailConversation,
+  type MailDraftRef,
   type MailErrorKind,
   type MailFolder,
   type MailList,
   type MailListQuery,
+  type MailMessageActionRequest,
+  type MailOutgoing,
+  type MailPageAction,
+  type MailPageCommand,
   type MailPartRef,
   type MailResult,
+  type MailSendResult,
   type MailState,
   type MailThread,
+  type MailThreadAction,
+  type MailThreadActionRequest,
   type MailThreadRef
 } from '../../shared/mail'
-import { mergeThreads } from '../../shared/mail-list'
+import {
+  parseMailto,
+  parseRecipient,
+  parseRecipients,
+  quoteDate,
+  quoteForward,
+  quoteReply,
+  splitRecipientList,
+  type Recipient
+} from '../../shared/mail-compose'
+import { applyThreadAction, matchesFolder, mergeThreads } from '../../shared/mail-list'
 import { ignoreHistoryPrefix } from '../history'
 import {
+  mailPagesOf,
   mailWindowFromEvent,
   sendToInterfaces,
   sendToMailPages,
@@ -70,7 +108,15 @@ import {
   startAuthorization,
   type Authorization
 } from './oauth'
-import { failureKind, MailFailure, type MailProvider, type PartSource } from './provider'
+import { setMailtoHandler } from './mailto'
+import { buildMime, replyReferences, type MimeAttachment } from './mime'
+import {
+  failureKind,
+  MailFailure,
+  type MailProvider,
+  type PartSource,
+  type ReplyHeaders
+} from './provider'
 import { downloadMailAttachment, setupMailBackground } from './session'
 
 // Fils demandés à chaque compte par page de la liste.
@@ -93,8 +139,24 @@ const FOLDER_LABELS: Readonly<Record<MailFolder, readonly string[]>> = {
   inbox: ['INBOX'],
   unread: ['UNREAD'],
   sent: ['SENT'],
-  all: []
+  all: [],
+  trash: ['TRASH']
 }
+
+// Libellés ajoutés et retirés par chaque action sur un fil (la corbeille a
+// ses propres appels : threads.trash et threads.untrash).
+const THREAD_LABELS: Readonly<
+  Record<Exclude<MailThreadAction, 'trash' | 'untrash'>, { add: string[]; remove: string[] }>
+> = {
+  archive: { add: [], remove: ['INBOX'] },
+  unarchive: { add: ['INBOX'], remove: [] },
+  read: { add: [], remove: ['UNREAD'] },
+  unread: { add: ['UNREAD'], remove: [] },
+  star: { add: ['STARRED'], remove: [] },
+  unstar: { add: [], remove: ['STARRED'] }
+}
+// Appels menés en même temps pour ranger plusieurs fils.
+const ACTION_CONCURRENCY = 5
 
 const accessTokens = new Map<MailAccountId, { token: string; expiresAt: number }>()
 const pendingTokens = new Map<MailAccountId, Promise<string>>()
@@ -128,8 +190,34 @@ interface Listing {
 const listings = new WeakMap<Electron.WebContents, Listing>()
 // Pièces du fil ouvert par chaque page, par « compte/message/partie ».
 const openParts = new WeakMap<Electron.WebContents, Map<string, PartSource>>()
-// Fils en train d'être marqués comme lus : le nombre de non lus les attend.
+// Fil ouvert par chaque page, avec les en-têtes de ses messages : on ne
+// répond qu'à un message de ce fil.
+const openThreads = new WeakMap<
+  Electron.WebContents,
+  { conversation: MailConversation; replyHeaders: Map<string, ReplyHeaders> }
+>()
+// Modifications en cours (lu, archivé…) : le nombre de non lus les attend.
 const pendingReads = new Set<Promise<unknown>>()
+// Envois qui attendent la fin du délai d'annulation, par identifiant d'envoi.
+const pendingSends = new Map<string, { cancel: () => void }>()
+// Nom affiché de chaque compte (« Envoyer en tant que » de Gmail).
+const senderNames = new Map<MailAccountId, Promise<string>>()
+// Pages prêtes à recevoir une commande de la palette, et commandes arrivées
+// avant (nouveau message d'un lien mailto: qui vient d'ouvrir Plume Mail).
+const readyPages = new WeakSet<Electron.WebContents>()
+const watchedPages = new WeakSet<Electron.WebContents>()
+const queuedActions = new WeakMap<Electron.WebContents, MailPageAction[]>()
+
+// Garde une modification en cours, pour que le nombre de non lus l'attende.
+function track<T>(promise: Promise<T>): Promise<T> {
+  const tracked: Promise<unknown> = promise
+    .catch(() => undefined)
+    .finally(() => {
+      pendingReads.delete(tracked)
+    })
+  pendingReads.add(tracked)
+  return promise
+}
 
 const partKey = (accountId: MailAccountId, messageId: string, partId: string): string =>
   `${accountId}/${messageId}/${partId}`
@@ -195,11 +283,13 @@ function providerFor(account: MailAccount): MailProvider {
   return createGmail(account.id, account.email, (force) => accessToken(account.id, force))
 }
 
-function toMailList({ accounts }: Listing): MailList {
+// Liste de la page : les fils de ses comptes qui ont encore leur place dans
+// la boîte (un fil archivé ou supprimé entre-temps n'y est plus).
+function toMailList({ query, accounts }: Listing): MailList {
   return {
     threads: mergeThreads(
       accounts.map(({ threads, nextPageToken }) => ({ threads, hasMore: nextPageToken !== null }))
-    ),
+    ).filter((thread) => matchesFolder(thread, query.folder)),
     hasMore: accounts.some(({ nextPageToken, error }) => nextPageToken !== null && error === null),
     errors: accounts.flatMap(({ accountId, error }) => (error ? [{ accountId, error }] : []))
   }
@@ -329,21 +419,21 @@ async function conversationFor(
   if (!account) return { ok: false, error: 'unknown' }
   const provider = providerFor(account)
   try {
-    const { conversation, unread, sources } = await provider.readThread(ref.threadId)
+    const { conversation, unread, sources, replyHeaders } = await provider.readThread(ref.threadId)
     openParts.set(
       page,
       new Map(
         sources.map((source) => [partKey(account.id, source.messageId, source.part.partId), source])
       )
     )
+    openThreads.set(page, { conversation, replyHeaders })
     if (unread) {
-      const marking: Promise<unknown> = provider
-        .modifyLabels(ref.threadId, [], ['UNREAD'])
-        .catch(() => undefined)
-        .finally(() => {
-          pendingReads.delete(marking)
-        })
-      pendingReads.add(marking)
+      void track(provider.modifyLabels(ref.threadId, [], ['UNREAD'])).then(
+        () => {
+          updateListing(page, [ref], 'read')
+        },
+        () => undefined
+      )
     }
     return { ok: true, value: conversation }
   } catch (error) {
@@ -409,6 +499,335 @@ async function unreadCount(): Promise<number | null> {
   )
   const known = counts.filter((count) => count !== null)
   return known.length === 0 ? null : known.reduce((sum, count) => sum + count, 0)
+}
+
+// ----- Ranger ses mails -----
+
+const sameThread = (thread: MailThread, ref: MailThreadRef): boolean =>
+  thread.id === ref.threadId && thread.accountId === ref.accountId
+
+// Applique une action faite chez Gmail aux fils gardés pour la page : les
+// fils suivants (défilement) et le prochain refresh en tiennent compte.
+function updateListing(
+  page: Electron.WebContents,
+  refs: readonly MailThreadRef[],
+  action: MailThreadAction
+): void {
+  const listing = listings.get(page)
+  if (!listing) return
+  for (const item of listing.accounts) {
+    item.threads = item.threads.map((thread) =>
+      refs.some((ref) => sameThread(thread, ref)) ? applyThreadAction(thread, action) : thread
+    )
+  }
+}
+
+async function modifyThread(
+  provider: MailProvider,
+  threadId: string,
+  action: MailThreadAction
+): Promise<void> {
+  if (action === 'trash') return provider.trash(threadId)
+  if (action === 'untrash') {
+    // Sorti de la corbeille, le fil revient dans la boîte de réception.
+    await provider.untrash(threadId)
+    return provider.modifyLabels(threadId, ['INBOX'], [])
+  }
+  const { add, remove } = THREAD_LABELS[action]
+  return provider.modifyLabels(threadId, add, remove)
+}
+
+// Archive, supprime, marque ou suit des fils, quelques-uns à la fois. La
+// page les a déjà changés : en cas d'erreur, elle les remet comme avant.
+async function modifyThreadsFor(
+  page: Electron.WebContents,
+  { action, threads }: MailThreadActionRequest
+): Promise<MailResult<null>> {
+  const errors: MailErrorKind[] = []
+  const queue = [...threads]
+  const worker = async (): Promise<void> => {
+    for (let ref = queue.shift(); ref; ref = queue.shift()) {
+      const account = getMailAccount(ref.accountId)
+      try {
+        if (!account) throw new MailFailure('unknown')
+        await track(modifyThread(providerFor(account), ref.threadId, action))
+        updateListing(page, [ref], action)
+      } catch (failure) {
+        errors.push(failureKind(failure))
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(ACTION_CONCURRENCY, threads.length) }, worker))
+  const [error] = errors
+  return error === undefined ? { ok: true, value: null } : { ok: false, error }
+}
+
+// Supprime un message du fil ouvert (ou le sort de la corbeille), ou le
+// marque comme non lu.
+async function modifyMessageFor(
+  page: Electron.WebContents,
+  { action, message }: MailMessageActionRequest
+): Promise<MailResult<null>> {
+  const open = openThreads.get(page)?.conversation
+  const account = getMailAccount(message.accountId)
+  const isOpen =
+    open?.accountId === message.accountId &&
+    open.messages.some(({ id }) => id === message.messageId)
+  if (!account || !isOpen) return { ok: false, error: 'unknown' }
+  const provider = providerFor(account)
+  try {
+    if (action === 'trash') await track(provider.trashMessage(message.messageId))
+    else if (action === 'untrash') await track(provider.untrashMessage(message.messageId))
+    else {
+      await track(provider.modifyMessageLabels(message.messageId, ['UNREAD'], []))
+      updateListing(page, [{ accountId: account.id, threadId: open.threadId }], 'unread')
+    }
+    return { ok: true, value: null }
+  } catch (error) {
+    return { ok: false, error: failureKind(error) }
+  }
+}
+
+// ----- Écrire et envoyer -----
+
+// Nom affiché du compte dans « De : », lu une fois chez Gmail.
+function senderNameOf(account: MailAccount): Promise<string> {
+  let name = senderNames.get(account.id)
+  if (!name) {
+    name = providerFor(account)
+      .senderName()
+      .catch(() => {
+        senderNames.delete(account.id)
+        return ''
+      })
+    senderNames.set(account.id, name)
+  }
+  return name
+}
+
+type Prepared =
+  | { ok: true; raw: Buffer; threadId: string | null }
+  | { ok: false; error: MailErrorKind | 'invalidRecipients' | 'tooLarge' }
+
+// Adresses d'un champ. Pour un brouillon (lenient), une adresse encore mal
+// tapée est laissée de côté ; pour un envoi, elle arrête tout.
+function recipientsOf(text: string, lenient: boolean): Recipient[] | null {
+  if (!lenient) return parseRecipients(text)
+  return splitRecipientList(text).flatMap((part) => {
+    const recipient = parseRecipient(part)
+    return recipient ? [recipient] : []
+  })
+}
+
+// Construit le message : destinataires vérifiés, historique cité (réponse)
+// ou message transféré et ses pièces jointes (transfert), en-têtes du fil.
+// Ne lève jamais d'erreur : elle est renvoyée.
+async function prepareMessage(
+  page: Electron.WebContents,
+  outgoing: MailOutgoing,
+  lenient: boolean
+): Promise<Prepared> {
+  const account = getMailAccount(outgoing.accountId)
+  if (!account) return { ok: false, error: 'unknown' }
+  const to = recipientsOf(outgoing.to, lenient)
+  const cc = recipientsOf(outgoing.cc, lenient)
+  const bcc = recipientsOf(outgoing.bcc, lenient)
+  if (!to || !cc || !bcc) return { ok: false, error: 'invalidRecipients' }
+  if (!lenient && to.length + cc.length + bcc.length === 0) {
+    return { ok: false, error: 'invalidRecipients' }
+  }
+  let { text, html } = outgoing
+  let inReplyTo: string | null = null
+  let references: string | null = null
+  let threadId: string | null = null
+  const attachments: MimeAttachment[] = outgoing.attachments.map(({ name, mimeType, data }) => ({
+    filename: name,
+    mimeType,
+    data: Buffer.from(data.buffer, data.byteOffset, data.byteLength)
+  }))
+  const { context } = outgoing
+  if (context) {
+    const open = openThreads.get(page)
+    const original = open?.conversation.messages.find(({ id }) => id === context.messageId)
+    if (
+      !open ||
+      !original ||
+      open.conversation.accountId !== account.id ||
+      open.conversation.threadId !== context.threadId
+    ) {
+      return { ok: false, error: 'unknown' }
+    }
+    const headers = open.replyHeaders.get(original.id)
+    inReplyTo = headers?.messageId || null
+    references = replyReferences(headers?.references ?? '', headers?.messageId ?? '')
+    threadId = context.threadId
+    const quote =
+      context.kind === 'reply'
+        ? quoteReply(original, quoteDate(original.date))
+        : quoteForward(original, quoteDate(original.date))
+    text += quote.text
+    html += quote.html
+    if (context.kind === 'forward') {
+      try {
+        for (const partId of context.forwardParts) {
+          const source = partFor(page, { accountId: account.id, messageId: original.id, partId })
+          if (!source) continue
+          attachments.push({
+            filename: source.part.filename || 'piece-jointe',
+            mimeType: source.part.mimeType,
+            data: await readPart(account.id, source)
+          })
+        }
+      } catch (error) {
+        return { ok: false, error: failureKind(error) }
+      }
+    }
+  }
+  const size = attachments.reduce((sum, { data }) => sum + data.byteLength, 0)
+  if (size > MAX_MAIL_ATTACHMENTS_BYTES) return { ok: false, error: 'tooLarge' }
+  const raw = buildMime({
+    from: { name: await senderNameOf(account), email: account.email },
+    to,
+    cc,
+    bcc,
+    subject: outgoing.subject,
+    text,
+    html,
+    attachments,
+    inReplyTo,
+    references,
+    date: new Date()
+  })
+  return { ok: true, raw, threadId }
+}
+
+// Envoie un message au bout du délai d'annulation. Le message est construit
+// pendant ce temps ; « Annuler » (cancelSend) l'arrête avant son départ.
+async function sendFor(
+  page: Electron.WebContents,
+  outgoing: MailOutgoing
+): Promise<MailSendResult> {
+  const { sendId } = outgoing
+  const prepared = prepareMessage(page, outgoing, false).catch((): Prepared => ({
+    ok: false,
+    error: 'unknown'
+  }))
+  const isConfirmed = await new Promise<boolean>((resolve) => {
+    const timer = setTimeout(() => {
+      pendingSends.delete(sendId)
+      resolve(true)
+    }, MAIL_UNDO_DELAY_MS)
+    pendingSends.set(sendId, {
+      cancel: () => {
+        clearTimeout(timer)
+        pendingSends.delete(sendId)
+        resolve(false)
+      }
+    })
+  })
+  if (!isConfirmed) return { status: 'cancelled' }
+  const message = await prepared
+  if (!message.ok) return { status: 'failed', error: message.error }
+  const account = getMailAccount(outgoing.accountId)
+  if (!account) return { status: 'failed', error: 'unknown' }
+  const provider = providerFor(account)
+  try {
+    await provider.send(message.raw, message.threadId)
+  } catch (error) {
+    return { status: 'failed', error: failureKind(error) }
+  }
+  // Le brouillon de ce message n'a plus lieu d'être.
+  if (outgoing.draftId !== null) void provider.deleteDraft(outgoing.draftId).catch(() => undefined)
+  return { status: 'sent' }
+}
+
+// « Annuler » : vrai si l'envoi a été retenu à temps.
+function cancelSend(sendId: string): boolean {
+  const pending = pendingSends.get(sendId)
+  pending?.cancel()
+  return pending !== undefined
+}
+
+// Enregistre le brouillon chez Gmail : le met à jour s'il existe encore,
+// sinon le crée. Renvoie son identifiant.
+async function saveDraftFor(
+  page: Electron.WebContents,
+  outgoing: MailOutgoing
+): Promise<MailResult<string>> {
+  const account = getMailAccount(outgoing.accountId)
+  const message = await prepareMessage(page, outgoing, true)
+  if (!account || !message.ok) return { ok: false, error: 'unknown' }
+  const provider = providerFor(account)
+  try {
+    if (outgoing.draftId !== null) {
+      try {
+        await provider.updateDraft(outgoing.draftId, message.raw, message.threadId)
+        return { ok: true, value: outgoing.draftId }
+      } catch (error) {
+        // Hors ligne : on réessaiera ; brouillon effacé dans Gmail : un nouveau.
+        const kind = failureKind(error)
+        if (kind === 'offline' || kind === 'reconnect') throw error
+      }
+    }
+    return { ok: true, value: await provider.createDraft(message.raw, message.threadId) }
+  } catch (error) {
+    return { ok: false, error: failureKind(error) }
+  }
+}
+
+function deleteDraft({ accountId, draftId }: MailDraftRef): void {
+  const account = getMailAccount(accountId)
+  if (account)
+    void providerFor(account)
+      .deleteDraft(draftId)
+      .catch(() => undefined)
+}
+
+// ----- Commandes de la palette et liens mailto: -----
+
+// Transmet une commande à une page de Plume Mail ; si elle n'est pas encore
+// prête (elle vient de s'ouvrir, ou se recharge), elle l'attend.
+function deliverAction(page: Electron.WebContents, action: MailPageAction): void {
+  if (page.isDestroyed()) return
+  if (readyPages.has(page)) {
+    page.send(IPC_CHANNELS.mailAction, action)
+    return
+  }
+  queuedActions.set(page, [...(queuedActions.get(page) ?? []), action])
+}
+
+// La page vient de demander son état : elle est prête, les commandes
+// arrivées avant lui parviennent.
+function markReady(page: Electron.WebContents): void {
+  readyPages.add(page)
+  if (!watchedPages.has(page)) {
+    watchedPages.add(page)
+    page.on('did-start-loading', () => {
+      readyPages.delete(page)
+    })
+  }
+  const queued = queuedActions.get(page) ?? []
+  queuedActions.delete(page)
+  for (const action of queued) deliverAction(page, action)
+}
+
+// Commande de la palette pour la page de Plume Mail de la fenêtre (archiver,
+// répondre…) : la page l'applique au fil choisi.
+export function runMailPageCommand(window: Electron.BrowserWindow, command: MailPageCommand): void {
+  for (const page of mailPagesOf(window)) deliverAction(page, { type: command })
+}
+
+// Ouvre Plume Mail sur un nouveau message (prérempli par un lien mailto:).
+// Faux si Plume Mail ne peut pas s'en charger : fenêtre privée, aucun compte.
+export function openMailCompose(
+  window: Electron.BrowserWindow,
+  prefill: MailComposePrefill | null
+): boolean {
+  if (isPrivateWindow(window) || getMailAccounts().length === 0) return false
+  const page = getTabManager(window)?.openMail() ?? null
+  if (!page) return false
+  deliverAction(page, { type: 'compose', prefill })
+  return true
 }
 
 // Page de Google qui refuse la connexion dans Plume (« Ce navigateur n'est
@@ -533,6 +952,7 @@ export async function removeMailAccountWithConfirm(
   const token = await removeMailAccount(id)
   accessTokens.delete(id)
   historyIds.delete(id)
+  senderNames.delete(id)
   forgetGmailAccount(id)
   const isRevoked = token !== null && (await revokeToken(token))
   if (!isRevoked && !window.isDestroyed()) {
@@ -585,6 +1005,7 @@ export function setupMail(): void {
   // Page de Plume Mail seulement.
   ipcMain.handle(IPC_CHANNELS.mailGetState, (event) => {
     checkMailSender(event)
+    markReady(event.sender)
     return mailState()
   })
   ipcMain.handle(IPC_CHANNELS.mailList, (event, query: unknown) => {
@@ -614,6 +1035,30 @@ export function setupMail(): void {
     checkMailSender(event)
     return unreadCount()
   })
+  ipcMain.handle(IPC_CHANNELS.mailModifyThreads, (event, request: unknown) => {
+    checkMailSender(event)
+    if (!isMailThreadActionRequest(request)) throw new Error('Demande invalide')
+    return modifyThreadsFor(event.sender, request)
+  })
+  ipcMain.handle(IPC_CHANNELS.mailModifyMessage, (event, request: unknown) => {
+    checkMailSender(event)
+    if (!isMailMessageActionRequest(request)) throw new Error('Demande invalide')
+    return modifyMessageFor(event.sender, request)
+  })
+  ipcMain.handle(IPC_CHANNELS.mailSend, (event, outgoing: unknown) => {
+    checkMailSender(event)
+    if (!isMailOutgoing(outgoing)) throw new Error('Message invalide')
+    return sendFor(event.sender, outgoing)
+  })
+  ipcMain.handle(IPC_CHANNELS.mailCancelSend, (event, sendId: unknown) => {
+    checkMailSender(event)
+    return typeof sendId === 'string' && cancelSend(sendId)
+  })
+  ipcMain.handle(IPC_CHANNELS.mailSaveDraft, (event, outgoing: unknown) => {
+    checkMailSender(event)
+    if (!isMailOutgoing(outgoing)) throw new Error('Brouillon invalide')
+    return saveDraftFor(event.sender, outgoing)
+  })
   // Messages sans réponse : ceux d'un autre émetteur sont ignorés.
   ipcMain.on(IPC_CHANNELS.mailAddAccount, (event) => {
     const window = mailWindowFromEvent(event)
@@ -632,5 +1077,14 @@ export function setupMail(): void {
   ipcMain.on(IPC_CHANNELS.mailOpenSettings, (event) => {
     const window = mailWindowFromEvent(event)
     if (window) getPanels(window)?.open('settings', null, 'mail')
+  })
+  ipcMain.on(IPC_CHANNELS.mailDeleteDraft, (event, ref: unknown) => {
+    if (mailWindowFromEvent(event) && isMailDraftRef(ref)) deleteDraft(ref)
+  })
+
+  // Lien mailto: d'une page web ou d'un mail : un nouveau message prérempli.
+  setMailtoHandler((window, address) => {
+    const prefill = parseMailto(address)
+    return prefill !== null && openMailCompose(window, prefill)
   })
 }

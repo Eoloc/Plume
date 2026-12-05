@@ -13,6 +13,13 @@
 //   pendant ce temps s'ouvre directement : le vrai mail reste en place, vide,
 //   le temps de lire le fil, puis montre son message ou se referme. Dans une
 //   fenêtre étroite, le message recouvre la conversation (bouton retour).
+// - Réponse : la zone d'écriture en bas de la conversation (mail-composer.ts).
+//   La bulle envoyée apparaît tout de suite à droite, grisée jusqu'à la
+//   confirmation de Gmail ; en cas d'erreur, elle le dit et propose
+//   « Réessayer ». On répond au message affiché en vrai mail, sinon au dernier.
+// - Ranger : en haut de la conversation (archiver, supprimer, lu / non lu,
+//   suivre) et dans l'en-tête du vrai mail (supprimer ce message, le marquer
+//   non lu) ; la page (mail.ts) fait le reste.
 //
 // Tout ce qui vient d'un message est inséré comme du texte ou construit
 // élément par élément ; son HTML ne va que dans l'iframe.
@@ -25,16 +32,25 @@ import {
   type MailAccountId,
   type MailConversation,
   type MailMessage,
+  type MailOutgoing,
   type MailPart,
   type MailPartRef,
   type MailThread
 } from '../shared/mail'
+import {
+  forwardSubject,
+  hasOtherRecipients,
+  replyRecipients,
+  replySubject
+} from '../shared/mail-compose'
 import { displayName, emailAddress, splitAddresses } from '../shared/mail-list'
 import { countLabel, initials } from '../shared/mail-text'
 import { SPACE_COLORS } from '../shared/space-colors'
+import { createComposer, type ComposerSnapshot, type ReplyMode } from './mail-composer'
 import { renderLines, summarize, type MessageSummary } from './mail-content'
 import { frameDocument, type InlineImages } from './mail-frame'
 import { mailIcon, type MailIcon } from './mail-icons'
+import { newSendId, sendErrorText, sendWithUndo } from './mail-send'
 
 // Part de la conversation quand le vrai mail est ouvert, mémorisée par la page.
 const SPLIT_RATIO_KEY = 'plume-mail:conversation-ratio'
@@ -42,19 +58,32 @@ const DEFAULT_SPLIT_RATIO = 0.4
 // Pièce jointe image au-delà de laquelle aucune miniature n'est demandée.
 const MAX_THUMBNAIL_BYTES = 4 * 1024 * 1024
 
+// Actions sur le fil, en haut de la conversation (comme les touches E, #,
+// Maj+U et S).
+export type ThreadCommand = 'archive' | 'restore' | 'trash' | 'toggleRead' | 'toggleStar'
+
 // Ce que la conversation demande au reste de la page.
 export interface ConversationHost {
   account: (id: MailAccountId) => MailAccount | undefined
   askRemoteImages: () => boolean
+  // Correspondants déjà vus, pour compléter les adresses.
+  contacts: () => readonly string[]
   // Le fil vient d'être lu : la liste et le titre de l'onglet se mettent à jour.
   onRead: (thread: MailThread) => void
   // La conversation s'est fermée ; restoreFocus : par Échap ou ✕, la liste
   // reprend alors le clavier.
   onClose: (thread: MailThread, restoreFocus: boolean) => void
+  threadCommand: (command: ThreadCommand) => void
+  // Supprimer ce message, ou le marquer comme non lu (en-tête du vrai mail).
+  messageAction: (message: MailMessage, action: 'trash' | 'unread') => void
+  // Une réponse est partie : la liste se met à jour.
+  onSent: () => void
 }
 
 export interface ConversationView {
-  open: (thread: MailThread) => void
+  // replyMode : la zone de réponse s'ouvre ainsi une fois le fil lu (R, A, F
+  // sur un fil de la liste).
+  open: (thread: MailThread, replyMode?: ReplyMode) => void
   // restoreFocus : rendre le clavier à la liste (faux quand on change de boîte
   // ou qu'on tape une recherche).
   close: (restoreFocus: boolean) => void
@@ -63,6 +92,13 @@ export interface ConversationView {
   refreshImages: () => void
   // Échap, ↑ / ↓ et Entrée dans la conversation ; vrai si la touche a servi.
   handleKey: (event: KeyboardEvent) => boolean
+  // Ouvre la zone de réponse (R, A, F) ; faux si aucun fil n'est ouvert.
+  reply: (mode: ReplyMode) => boolean
+  // Le fil a changé (lu, suivi, archivé) : les boutons du haut suivent.
+  refreshActions: () => void
+  // Un message supprimé quitte la conversation ; reload relit le fil (Annuler).
+  removeMessage: (messageId: string) => void
+  reload: () => void
 }
 
 const { plumeMail } = window
@@ -116,6 +152,12 @@ function iconButton(button: HTMLElement, icon: MailIcon): void {
   button.replaceChildren(mailIcon(icon))
 }
 
+// Libellé et infobulle d'un bouton, avec sa touche (« Archiver (E) »).
+function labelButton(button: HTMLElement, label: string, key: string | null): void {
+  button.title = key === null ? label : `${label} (${key})`
+  button.setAttribute('aria-label', label)
+}
+
 export function setupConversation(host: ConversationHost): ConversationView {
   const app = element('[data-app]')
   const reading = element('[data-reading]')
@@ -138,6 +180,19 @@ export function setupConversation(host: ConversationHost): ConversationView {
   iconButton(closeButton, 'close')
   iconButton(viewerClose, 'close')
   iconButton(viewerBack, 'back')
+  const replyBox = element('[data-reply]')
+  const threadButtons = new Map<ThreadCommand, HTMLElement>(
+    (['archive', 'restore', 'trash', 'toggleRead', 'toggleStar'] as const).map((command) => [
+      command,
+      element(`[data-thread-command="${command}"]`)
+    ])
+  )
+  const messageUnread = element('[data-message-action="unread"]')
+  const messageTrash = element('[data-message-action="trash"]')
+  iconButton(messageUnread, 'unread')
+  iconButton(messageTrash, 'trash')
+  labelButton(messageUnread, 'Marquer ce message comme non lu', null)
+  labelButton(messageTrash, 'Supprimer ce message', null)
 
   let thread: MailThread | null = null
   let conversation: MailConversation | null = null
@@ -148,6 +203,212 @@ export function setupConversation(host: ConversationHost): ConversationView {
   let viewed: { message: MailMessage; images: InlineImages } | null = null
   // Messages dont on a demandé les images distantes (réglage « demander »).
   const remoteShown = new Set<string>()
+  // Mode de réponse à ouvrir une fois le fil lu (R, A, F depuis la liste).
+  let pendingReply: ReplyMode | null = null
+
+  // ----- Boutons du fil -----
+
+  for (const [command, button] of threadButtons) {
+    button.addEventListener('click', () => {
+      host.threadCommand(command)
+    })
+  }
+  const buttonOf = (command: ThreadCommand): HTMLElement =>
+    threadButtons.get(command) ?? element(`[data-thread-command="${command}"]`)
+  iconButton(buttonOf('archive'), 'archive')
+  iconButton(buttonOf('restore'), 'restore')
+  iconButton(buttonOf('trash'), 'trash')
+  labelButton(buttonOf('archive'), 'Archiver', 'E')
+  labelButton(buttonOf('restore'), 'Restaurer', null)
+  labelButton(buttonOf('trash'), 'Supprimer', '#')
+
+  function refreshActions(): void {
+    const current = thread
+    if (!current) return
+    buttonOf('archive').hidden = !current.inInbox || current.inTrash
+    buttonOf('restore').hidden = !current.inTrash
+    buttonOf('trash').hidden = current.inTrash
+    const read = buttonOf('toggleRead')
+    iconButton(read, current.unread ? 'read' : 'unread')
+    labelButton(read, current.unread ? 'Marquer comme lu' : 'Marquer comme non lu', 'Maj+U')
+    const star = buttonOf('toggleStar')
+    iconButton(star, 'star')
+    star.classList.toggle('is-starred', current.starred)
+    star.setAttribute('aria-pressed', String(current.starred))
+    labelButton(star, current.starred ? 'Ne plus suivre' : 'Suivre', 'S')
+  }
+
+  messageUnread.addEventListener('click', () => {
+    if (viewed) host.messageAction(viewed.message, 'unread')
+  })
+  // Le seul message du fil : c'est le fil entier qui part à la corbeille.
+  messageTrash.addEventListener('click', () => {
+    if (!viewed) return
+    if ((conversation?.messages.length ?? 0) <= 1) host.threadCommand('trash')
+    else host.messageAction(viewed.message, 'trash')
+  })
+
+  // ----- Réponse -----
+
+  const composer = createComposer({
+    kind: 'reply',
+    accounts: () => [],
+    contacts: host.contacts,
+    dropZone: pane,
+    onSend: () => {
+      sendReply()
+    },
+    onChange: () => undefined,
+    onModeChange: (mode) => {
+      applyMode(mode)
+      composer.focus(mode === 'forward' ? 'to' : 'body')
+    }
+  })
+  replyBox.append(composer.root)
+  replyBox.hidden = true
+
+  // Message auquel on répond : celui du vrai mail ouvert, sinon le dernier.
+  function replyTarget(): MailMessage | undefined {
+    const shownId = viewed?.message.id
+    return conversation?.messages.find(({ id }) => id === shownId) ?? conversation?.messages.at(-1)
+  }
+
+  function applyMode(mode: ReplyMode): void {
+    const target = replyTarget()
+    const account = conversation ? host.account(conversation.accountId) : undefined
+    if (!target || !account) return
+    composer.setMode(mode, hasOtherRecipients(target, account.email))
+    if (mode === 'forward') {
+      composer.setRecipients('', '')
+      composer.setForwardParts(target.parts.filter(({ isInline }) => !isInline))
+    } else {
+      const { to, cc } = replyRecipients(target, account.email, mode === 'replyAll')
+      composer.setRecipients(to, cc)
+    }
+  }
+
+  function reply(mode: ReplyMode): boolean {
+    if (!conversation) {
+      if (!thread) return false
+      pendingReply = mode
+      return true
+    }
+    applyMode(mode)
+    composer.focus(mode === 'forward' ? 'to' : 'body')
+    return true
+  }
+
+  // Bulle d'un message en cours d'envoi, à droite, grisée.
+  function pendingBubble(outgoing: MailOutgoing, account: MailAccount): HTMLElement {
+    const message: MailMessage = {
+      id: `envoi-${outgoing.sendId}`,
+      from: account.email,
+      to: outgoing.to,
+      cc: outgoing.cc,
+      replyTo: '',
+      date: Date.now(),
+      subject: outgoing.subject,
+      isOwn: true,
+      text: outgoing.text,
+      html: outgoing.html,
+      parts: outgoing.attachments.map(({ name, mimeType, data }, index) => ({
+        partId: String(index),
+        filename: name,
+        mimeType,
+        size: data.byteLength,
+        contentId: null,
+        isInline: false
+      })),
+      isNewsletter: false
+    }
+    const isGrouped = messagesBox.lastElementChild?.classList.contains('is-own') ?? false
+    const item = bubble(message, summarize(message), isGrouped)
+    // Pas de vrai mail pour une bulle qui n'est pas encore partie.
+    delete item.dataset['message']
+    item.classList.add('is-pending')
+    item.setAttribute('aria-busy', 'true')
+    for (const chipButton of item.querySelectorAll('[data-open-message]')) {
+      chipButton.removeAttribute('data-open-message')
+    }
+    item.querySelector('.mail-bubble__hint')?.remove()
+    messagesBox.append(item)
+    requestAnimationFrame(() => {
+      foldLongTexts()
+      messagesBox.scrollTop = messagesBox.scrollHeight
+    })
+    return item
+  }
+
+  function sendReply(): void {
+    const account = conversation ? host.account(conversation.accountId) : undefined
+    const target = replyTarget()
+    if (!conversation || !account || !target) return
+    const values = composer.values()
+    const mode = composer.mode()
+    const outgoing: MailOutgoing = {
+      sendId: newSendId(),
+      accountId: account.id,
+      to: values.to,
+      cc: values.cc,
+      bcc: values.bcc,
+      subject:
+        mode === 'forward'
+          ? forwardSubject(target.subject || conversation.subject)
+          : replySubject(conversation.subject),
+      text: values.content.text,
+      html: values.content.html,
+      attachments: values.attachments,
+      context: {
+        kind: mode === 'forward' ? 'forward' : 'reply',
+        threadId: conversation.threadId,
+        messageId: target.id,
+        forwardParts: values.forwardParts
+      },
+      draftId: null
+    }
+    const snapshot = composer.snapshot()
+    composer.clear()
+    applyMode('reply')
+    void deliver(outgoing, pendingBubble(outgoing, account), snapshot)
+  }
+
+  // Envoie (avec « Annuler » pendant 5 s) et met la bulle à jour.
+  async function deliver(
+    outgoing: MailOutgoing,
+    item: HTMLElement,
+    snapshot: ComposerSnapshot
+  ): Promise<void> {
+    item.classList.add('is-pending')
+    item.classList.remove('is-failed')
+    item.querySelector('.mail-bubble__failure')?.remove()
+    const result = await sendWithUndo(outgoing)
+    if (result.status === 'sent') host.onSent()
+    if (!item.isConnected) return
+    item.classList.remove('is-pending')
+    item.removeAttribute('aria-busy')
+    if (result.status === 'sent') return
+    if (result.status === 'cancelled') {
+      // Le message revient dans la zone de réponse, comme dans Gmail.
+      item.remove()
+      if (composer.isBlank()) composer.restore(snapshot)
+      composer.focus()
+      return
+    }
+    item.classList.add('is-failed')
+    const failure = document.createElement('p')
+    failure.className = 'mail-bubble__failure'
+    const text = document.createElement('span')
+    text.textContent = sendErrorText(result)
+    const retry = document.createElement('button')
+    retry.type = 'button'
+    retry.className = 'mail-link'
+    retry.textContent = 'Réessayer'
+    retry.addEventListener('click', () => {
+      void deliver({ ...outgoing, sendId: newSendId() }, item, snapshot)
+    })
+    failure.append(text, retry)
+    item.append(failure)
+  }
 
   const storedRatio = Number(localStorage.getItem(SPLIT_RATIO_KEY))
   let ratio = Number.isFinite(storedRatio) && storedRatio > 0 ? storedRatio : DEFAULT_SPLIT_RATIO
@@ -267,11 +528,16 @@ export function setupConversation(host: ConversationHost): ConversationView {
         return bubble(message, summaries[index] as MessageSummary, isGrouped)
       })
     )
+    replyBox.hidden = false
+    applyMode('reply')
+    const replyMode = pendingReply
+    pendingReply = null
     requestAnimationFrame(() => {
       foldLongTexts()
       // Comme une messagerie : on arrive sur le dernier message.
       messagesBox.scrollTop = messagesBox.scrollHeight
-      bubbles().at(-1)?.focus({ preventScroll: true })
+      if (replyMode) reply(replyMode)
+      else bubbles().at(-1)?.focus({ preventScroll: true })
     })
     // Fil d'un seul message mis en forme (lettre d'information…) : le vrai
     // mail s'ouvre tout de suite.
@@ -290,14 +556,18 @@ export function setupConversation(host: ConversationHost): ConversationView {
     }
   }
 
-  function open(next: MailThread): void {
+  function open(next: MailThread, replyMode?: ReplyMode): void {
     // Vrai mail ouvert : il garde sa place, vide, sans que les colonnes
     // bougent, jusqu'à ce que le nouveau fil soit lu (renderConversation).
     if (viewer.hidden) closeViewer(false)
     else clearViewer()
     thread = next
     conversation = null
+    pendingReply = replyMode ?? null
     remoteShown.clear()
+    composer.clear()
+    replyBox.hidden = true
+    refreshActions()
     const id = ++readId
     const account = host.account(next.accountId)
     app.classList.add('is-reading')
@@ -326,10 +596,23 @@ export function setupConversation(host: ConversationHost): ConversationView {
     readId++
     thread = null
     conversation = null
+    pendingReply = null
     app.classList.remove('is-reading')
     pane.hidden = true
     messagesBox.replaceChildren()
+    composer.clear()
+    replyBox.hidden = true
     if (closed) host.onClose(closed, restoreFocus)
+  }
+
+  // Un message supprimé (en-tête du vrai mail) quitte la conversation.
+  function removeMessage(messageId: string): void {
+    if (!conversation) return
+    if (viewed?.message.id === messageId) closeViewer(false)
+    conversation.messages = conversation.messages.filter(({ id }) => id !== messageId)
+    bubbles()
+      .find((item) => item.dataset['message'] === messageId)
+      ?.remove()
   }
 
   // ----- Vrai mail -----
@@ -598,6 +881,12 @@ export function setupConversation(host: ConversationHost): ConversationView {
     close,
     current: () => thread,
     refreshImages: renderFrame,
-    handleKey
+    handleKey,
+    reply,
+    refreshActions,
+    removeMessage,
+    reload: () => {
+      if (thread) open(thread)
+    }
   }
 }
