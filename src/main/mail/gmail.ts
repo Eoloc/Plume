@@ -12,20 +12,30 @@
 // message, ses en-têtes, sa partie text/plain, sa partie text/html et la
 // liste de ses pièces (pièces jointes, images intégrées), dont le contenu
 // n'est lu qu'à la demande (messages.attachments.get).
+//
+// Les brouillons d'un fil (libellé DRAFT) n'apparaissent ni dans la liste ni
+// dans la conversation. Un message de plus de quelques Mo (pièces jointes)
+// part par le point d'accès /upload de Gmail plutôt qu'en JSON.
 
 import { net } from 'electron'
 import type { MailAccountId, MailMessage, MailPart, MailThread } from '../../shared/mail'
 import { decodeEntities, displayName, emailAddress, splitAddresses } from '../../shared/mail-list'
+import { uploadBody } from './mime'
 import {
   MailFailure,
   type MailProvider,
   type PartSource,
+  type ReplyHeaders,
   type ThreadContent,
   type ThreadPage,
   type ThreadQuery
 } from './provider'
 
 const API_URL = 'https://gmail.googleapis.com/gmail/v1/users/me'
+const UPLOAD_URL = 'https://gmail.googleapis.com/upload/gmail/v1/users/me'
+// Au-delà, un message part par /upload (uploadType=multipart) : en JSON, son
+// contenu en base64 grossit d'un tiers, et Gmail limite la taille d'une requête.
+const UPLOAD_THRESHOLD_BYTES = 3 * 1024 * 1024
 // Appels threads.get menés en même temps.
 const METADATA_CONCURRENCY = 5
 // Fils gardés en mémoire, tous comptes confondus.
@@ -165,9 +175,22 @@ function collectParts(
   return sources
 }
 
+const hasLabel = (message: GmailMessage, label: string): boolean =>
+  message.labelIds?.includes(label) ?? false
+
+// Messages d'un fil, sans ses brouillons ni ceux mis seuls à la corbeille
+// (sauf s'il n'a que cela : un brouillon seul, un fil entier à la corbeille).
+function sentMessages(thread: GmailThread): GmailMessage[] {
+  const all = thread.messages ?? []
+  const sent = all.filter((message) => !hasLabel(message, 'DRAFT'))
+  const kept = sent.length > 0 ? sent : all
+  const shown = kept.filter((message) => !hasLabel(message, 'TRASH'))
+  return shown.length > 0 ? shown : kept
+}
+
 // Résumé d'un fil pour la liste.
 function summarize(accountId: MailAccountId, email: string, thread: GmailThread): MailThread {
-  const messages = thread.messages ?? []
+  const messages = sentMessages(thread)
   const first = messages[0]
   const last = messages.at(-1)
   const own = email.toLowerCase()
@@ -178,6 +201,11 @@ function summarize(accountId: MailAccountId, email: string, thread: GmailThread)
     if (name !== '' && !senders.includes(name)) senders.push(name)
   }
   const recipients = splitAddresses(header(last?.payload, 'To')).map(displayName)
+  const addresses = [
+    ...messages.map((message) => header(message.payload, 'From')),
+    ...splitAddresses(header(last?.payload, 'To')),
+    ...splitAddresses(header(last?.payload, 'Cc'))
+  ].filter((address) => address.includes('@'))
   return {
     accountId,
     id: thread.id,
@@ -188,7 +216,13 @@ function summarize(accountId: MailAccountId, email: string, thread: GmailThread)
     recipients,
     date: Number(last?.internalDate ?? 0),
     messageCount: messages.length,
-    unread: messages.some(({ labelIds }) => labelIds?.includes('UNREAD') ?? false)
+    unread: messages.some((message) => hasLabel(message, 'UNREAD')),
+    starred: messages.some((message) => hasLabel(message, 'STARRED')),
+    inInbox: messages.some((message) => hasLabel(message, 'INBOX')),
+    // À la corbeille : tous ses messages (un message supprimé seul laisse
+    // le reste du fil à sa place).
+    inTrash: messages.length > 0 && messages.every((message) => hasLabel(message, 'TRASH')),
+    addresses: [...new Set(addresses)]
   }
 }
 
@@ -200,21 +234,32 @@ export function createGmail(
 ): MailProvider {
   // Appel à l'API ; un jeton refusé (401) est renouvelé une fois. null :
   // la ressource n'existe pas (404).
+  // upload : envoi par le point d'accès /upload (message lourd), en
+  // multipart/related : les métadonnées en JSON, puis le message.
   const call = async <T>(
     path: string,
-    init: { method?: string; body?: string } = {},
+    init: { method?: string; body?: string; upload?: { metadata: unknown; raw: Buffer } } = {},
     retried = false
   ): Promise<T | null> => {
     const token = await accessToken(retried)
+    const upload = init.upload ? uploadBody(init.upload.metadata, init.upload.raw) : null
+    const url = upload
+      ? `${UPLOAD_URL}/${path}${path.includes('?') ? '&' : '?'}uploadType=multipart`
+      : `${API_URL}/${path}`
+    const contentType = upload
+      ? upload.contentType
+      : init.body === undefined
+        ? null
+        : 'application/json'
     let response: Response
     try {
-      response = await net.fetch(`${API_URL}/${path}`, {
+      response = await net.fetch(url, {
         method: init.method ?? 'GET',
         headers: {
           Authorization: `Bearer ${token}`,
-          ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' })
+          ...(contentType === null ? {} : { 'Content-Type': contentType })
         },
-        ...(init.body === undefined ? {} : { body: init.body })
+        ...(upload ? { body: upload.body } : init.body === undefined ? {} : { body: init.body })
       })
     } catch (error) {
       throw new MailFailure('offline', String(error))
@@ -236,7 +281,7 @@ export function createGmail(
     const key = `${accountId}:${id}`
     const cached = threadCache.get(key)
     if (cached && cached.historyId === historyId) return cached.thread
-    const fields = ['From', 'To', 'Subject', 'Date']
+    const fields = ['From', 'To', 'Cc', 'Subject', 'Date']
       .map((name) => `metadataHeaders=${name}`)
       .join('&')
     const path = `threads/${encodeURIComponent(id)}?format=metadata&${fields}`
@@ -257,6 +302,8 @@ export function createGmail(
     listThreads: async ({ labelIds, search, pageToken, pageSize }: ThreadQuery) => {
       const params = new URLSearchParams({ maxResults: String(pageSize) })
       for (const label of labelIds) params.append('labelIds', label)
+      // La corbeille n'est listée que si on la demande expressément.
+      if (labelIds.includes('TRASH')) params.set('includeSpamTrash', 'true')
       if (search.trim() !== '') params.set('q', search.trim())
       if (pageToken) params.set('pageToken', pageToken)
       const path = `threads?${params.toString()}`
@@ -279,6 +326,7 @@ export function createGmail(
       const thread = required(await call<GmailThread>(path), path)
       const own = email.toLowerCase()
       const sources: PartSource[] = []
+      const replyHeaders = new Map<string, ReplyHeaders>()
       // Texte d'une partie : déjà dans le message, ou à lire comme une pièce jointe.
       const text = async (messageId: string, part: GmailPart | null): Promise<string> => {
         if (!part) return ''
@@ -290,8 +338,12 @@ export function createGmail(
         return decodeText(part, Buffer.from(attachment?.data ?? '', 'base64url'))
       }
       const messages = await Promise.all(
-        (thread.messages ?? []).map(async (message): Promise<MailMessage> => {
+        sentMessages(thread).map(async (message): Promise<MailMessage> => {
           const { payload } = message
+          replyHeaders.set(message.id, {
+            messageId: header(payload, 'Message-ID').trim(),
+            references: header(payload, 'References').trim()
+          })
           const [plain, html] = await Promise.all([
             text(message.id, findPart(payload, 'text/plain')),
             text(message.id, findPart(payload, 'text/html'))
@@ -304,6 +356,7 @@ export function createGmail(
             from,
             to: header(payload, 'To'),
             cc: header(payload, 'Cc'),
+            replyTo: header(payload, 'Reply-To'),
             date: Number(message.internalDate ?? 0),
             subject: header(payload, 'Subject').trim(),
             isOwn: (message.labelIds?.includes('SENT') ?? false) || emailAddress(from) === own,
@@ -324,7 +377,8 @@ export function createGmail(
         unread: (thread.messages ?? []).some(
           ({ labelIds }) => labelIds?.includes('UNREAD') ?? false
         ),
-        sources
+        sources,
+        replyHeaders
       }
       return content
     },
@@ -335,14 +389,62 @@ export function createGmail(
       return Buffer.from(attachment.data ?? '', 'base64url')
     },
 
+    senderName: async () => {
+      const result = await call<{
+        sendAs?: { sendAsEmail?: string; displayName?: string; isPrimary?: boolean }[]
+      }>('settings/sendAs')
+      const own = email.toLowerCase()
+      const entry =
+        result?.sendAs?.find((item) => item.sendAsEmail?.toLowerCase() === own) ??
+        result?.sendAs?.find((item) => item.isPrimary === true)
+      return entry?.displayName?.trim() ?? ''
+    },
+
     send: async (raw, threadId) => {
-      await call('messages/send', {
-        method: 'POST',
-        body: JSON.stringify({
-          raw: raw.toString('base64url'),
-          ...(threadId === null ? {} : { threadId })
-        })
-      })
+      const thread = threadId === null ? {} : { threadId }
+      await call(
+        'messages/send',
+        raw.byteLength > UPLOAD_THRESHOLD_BYTES
+          ? { method: 'POST', upload: { metadata: thread, raw } }
+          : { method: 'POST', body: JSON.stringify({ raw: raw.toString('base64url'), ...thread }) }
+      )
+    },
+
+    createDraft: async (raw, threadId) => {
+      const thread = threadId === null ? {} : { threadId }
+      const draft = await call<{ id?: string }>(
+        'drafts',
+        raw.byteLength > UPLOAD_THRESHOLD_BYTES
+          ? { method: 'POST', upload: { metadata: { message: thread }, raw } }
+          : {
+              method: 'POST',
+              body: JSON.stringify({ message: { raw: raw.toString('base64url'), ...thread } })
+            }
+      )
+      return required(draft?.id ?? null, 'drafts')
+    },
+
+    updateDraft: async (draftId, raw, threadId) => {
+      const thread = threadId === null ? {} : { threadId }
+      const path = `drafts/${encodeURIComponent(draftId)}`
+      const updated = await call(
+        path,
+        raw.byteLength > UPLOAD_THRESHOLD_BYTES
+          ? { method: 'PUT', upload: { metadata: { id: draftId, message: thread }, raw } }
+          : {
+              method: 'PUT',
+              body: JSON.stringify({
+                id: draftId,
+                message: { raw: raw.toString('base64url'), ...thread }
+              })
+            }
+      )
+      // Brouillon effacé entre-temps (dans Gmail) : la page en créera un autre.
+      required(updated, path)
+    },
+
+    deleteDraft: async (draftId) => {
+      await call(`drafts/${encodeURIComponent(draftId)}`, { method: 'DELETE' })
     },
 
     modifyLabels: async (threadId, add, remove) => {
@@ -354,6 +456,25 @@ export function createGmail(
 
     trash: async (threadId) => {
       await call(`threads/${encodeURIComponent(threadId)}/trash`, { method: 'POST' })
+    },
+
+    untrash: async (threadId) => {
+      await call(`threads/${encodeURIComponent(threadId)}/untrash`, { method: 'POST' })
+    },
+
+    modifyMessageLabels: async (messageId, add, remove) => {
+      await call(`messages/${encodeURIComponent(messageId)}/modify`, {
+        method: 'POST',
+        body: JSON.stringify({ addLabelIds: add, removeLabelIds: remove })
+      })
+    },
+
+    trashMessage: async (messageId) => {
+      await call(`messages/${encodeURIComponent(messageId)}/trash`, { method: 'POST' })
+    },
+
+    untrashMessage: async (messageId) => {
+      await call(`messages/${encodeURIComponent(messageId)}/untrash`, { method: 'POST' })
     },
 
     inboxUnread: async () => {

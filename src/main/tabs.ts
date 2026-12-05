@@ -117,6 +117,7 @@ import {
 import { selectExtensionTab, trackExtensionTab } from './extensions'
 import { recordFavicon, recordTitle, recordVisit } from './history'
 import { registerMailPage, sendToInterfaces, windowFromEvent } from './ipc-guard'
+import { isMailtoUrl, openMailto } from './mail/mailto'
 import { mailPreferences, watchMailView } from './mail/session'
 import { isPopup, watchPopups } from './popup-window'
 import { getPrivateSession } from './private-window'
@@ -613,10 +614,14 @@ export class TabManager {
     const { webContents } = view
     this.onWebContents(webContents, 'mail')
     registerMailPage(this.window, webContents)
-    watchMailView(view, (url) => {
-      const mail = this.allTabs().find((tab) => tab.view.webContents === webContents)
-      this.create({ url, activate: true, openerId: mail?.id ?? null })
-    })
+    watchMailView(
+      view,
+      (url) => {
+        const mail = this.allTabs().find((tab) => tab.view.webContents === webContents)
+        this.create({ url, activate: true, openerId: mail?.id ?? null })
+      },
+      (url) => openMailto(this.window, url)
+    )
     return view
   }
 
@@ -628,17 +633,19 @@ export class TabManager {
   // Ouvre Plume Mail dans un nouvel onglet de l'espace affiché ou, si la
   // fenêtre en a déjà un, l'affiche (au besoin avec son espace). Jamais dans
   // une fenêtre privée.
-  openMail(): void {
-    if (this.isPrivate) return
+  // Renvoie sa page (null dans une fenêtre privée).
+  openMail(): Electron.WebContents | null {
+    if (this.isPrivate) return null
     const existing = this.mailTab()
     if (existing) {
       this.activatePage(existing.view.webContents)
-      return
+      return existing.view.webContents
     }
     const tab = this.addTab(this.createMailPage(), null, this.current, true)
     tab.favicon = MAIL_FAVICON
     this.load(tab, MAIL_URL)
     this.activate(tab.id)
+    return tab.view.webContents
   }
 
   // Ouvre une page web pour Plume Mail (la page de connexion de Google) dans
@@ -1580,6 +1587,11 @@ export class TabManager {
     // Lien suivi dans la page même : seul celui d'un onglet épinglé vers un
     // autre site part dans un aperçu.
     webContents.on('will-navigate', (event) => {
+      // Lien mailto: : un nouveau message dans Plume Mail, s'il a un compte.
+      if (isMailtoUrl(event.url) && openMailto(this.window, event.url)) {
+        event.preventDefault()
+        return
+      }
       const open = this.previewOpener
       if (!open || event.isSameDocument || !isWebUrl(event.url)) return
       if (!opensPreviewFromPin(event.url)) return
@@ -1596,7 +1608,10 @@ export class TabManager {
     // d'un onglet épinglé vers un autre site.
     webContents.setWindowOpenHandler((details) => {
       const { url, disposition } = details
-      if (!isWebUrl(url)) return { action: 'deny' }
+      if (!isWebUrl(url)) {
+        if (isMailtoUrl(url)) openMailto(this.window, url)
+        return { action: 'deny' }
+      }
       if (isPopup(details)) return { action: 'allow' }
       const isShiftClick = disposition === 'new-window'
       const isPinnedLink = disposition === 'foreground-tab' && opensPreviewFromPin(url)

@@ -52,6 +52,12 @@
 
       <main class="mail-list">
         <div class="mail-list__header">
+          <!-- Plusieurs fils choisis (Ctrl+clic, Maj+clic) : leur nombre et
+               ce qu'on peut en faire, à la place de la recherche. -->
+          <div class="mail-selection" data-selection hidden>
+            <span class="mail-selection__count" data-selection-count></span>
+            <div class="mail-selection__actions" data-selection-actions></div>
+          </div>
           <input
             class="mail-search"
             type="search"
@@ -62,6 +68,13 @@
             maxlength="512"
             data-search
           />
+          <button
+            class="mail-icon-button mail-list__compose"
+            type="button"
+            title="Nouveau message (C)"
+            aria-label="Nouveau message"
+            data-compose-open
+          ></button>
         </div>
         <div class="mail-banners" data-banners></div>
         <div class="mail-threads" role="list" aria-label="Fils de discussion" data-threads></div>
@@ -78,6 +91,22 @@
               <h1 class="mail-pane-header__title" data-conversation-subject></h1>
               <p class="mail-pane-header__meta" data-conversation-meta></p>
             </div>
+            <!-- Ranger le fil : boutons discrets, libellé et touche en infobulle. -->
+            <div class="mail-pane-actions">
+              <button class="mail-icon-button" type="button" data-thread-command="archive"></button>
+              <button class="mail-icon-button" type="button" data-thread-command="restore"></button>
+              <button class="mail-icon-button" type="button" data-thread-command="trash"></button>
+              <button
+                class="mail-icon-button"
+                type="button"
+                data-thread-command="toggleRead"
+              ></button>
+              <button
+                class="mail-icon-button mail-star"
+                type="button"
+                data-thread-command="toggleStar"
+              ></button>
+            </div>
             <button
               class="mail-icon-button"
               type="button"
@@ -92,6 +121,32 @@
             aria-label="Messages"
             data-conversation-messages
           ></div>
+          <!-- Zone de réponse (mail-composer.ts), comme une messagerie. -->
+          <div class="mail-conversation__reply" data-reply hidden></div>
+        </section>
+
+        <!-- Nouveau message (mail-new-message.ts), à la place de la conversation. -->
+        <section class="mail-compose" aria-label="Nouveau message" data-compose hidden>
+          <header class="mail-pane-header">
+            <div class="mail-pane-header__text">
+              <h1 class="mail-pane-header__title">Nouveau message</h1>
+            </div>
+            <button
+              class="mail-icon-button"
+              type="button"
+              title="Supprimer le brouillon"
+              aria-label="Supprimer le brouillon"
+              data-compose-discard
+            ></button>
+            <button
+              class="mail-icon-button"
+              type="button"
+              title="Fermer (Échap) : le brouillon reste dans Gmail"
+              aria-label="Fermer le nouveau message"
+              data-compose-close
+            ></button>
+          </header>
+          <div class="mail-compose__body" data-compose-body></div>
         </section>
 
         <!-- Écart entre la conversation et le vrai mail : on le tire pour changer leur part. -->
@@ -118,6 +173,10 @@
             <div class="mail-pane-header__text">
               <h2 class="mail-pane-header__title" data-viewer-subject></h2>
               <dl class="mail-viewer__fields" data-viewer-fields></dl>
+            </div>
+            <div class="mail-pane-actions">
+              <button class="mail-icon-button" type="button" data-message-action="unread"></button>
+              <button class="mail-icon-button" type="button" data-message-action="trash"></button>
             </div>
             <button
               class="mail-icon-button mail-viewer__close"
@@ -157,6 +216,8 @@
       </button>
       <div class="mail-banners" data-welcome-banners></div>
     </div>
+    <!-- Notifications (« Conversation archivée · Annuler », « Envoi… »). -->
+    <div class="mail-toasts" data-toasts></div>
     <script type="module" src="./mail.ts"></script>
   </body>
 </html>
