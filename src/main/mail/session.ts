@@ -24,6 +24,7 @@ import { app, nativeTheme, net, protocol, session, type WebContentsView } from '
 import { isWebUrl } from '../../shared/address'
 import { isMailUrl, MAIL_BACKGROUND, MAIL_SCHEME } from '../../shared/mail'
 import { watchDownloads } from '../downloads'
+import { isMailtoUrl } from './mailto'
 import { devServerUrl } from '../interface-page'
 
 const MAIL_PARTITION = 'persist:plume-mail'
@@ -157,8 +158,13 @@ export function setupMailBackground(): void {
 
 // Prépare la vue d'un onglet Plume Mail : son fond, et sa navigation
 // verrouillée. Un lien vers un site (clic, target=_blank, window.open)
-// s'ouvre dans un onglet normal (openTab) ; rien d'autre ne quitte la page.
-export function watchMailView(view: WebContentsView, openTab: (url: string) => void): void {
+// s'ouvre dans un onglet normal (openTab), un lien mailto: dans un nouveau
+// message (openMailto) ; rien d'autre ne quitte la page.
+export function watchMailView(
+  view: WebContentsView,
+  openTab: (url: string) => void,
+  openMailto: (url: string) => void
+): void {
   view.setBackgroundColor(backgroundColor())
   mailViews.add(view)
   const { webContents } = view
@@ -169,6 +175,7 @@ export function watchMailView(view: WebContentsView, openTab: (url: string) => v
     if (isMailUrl(event.url)) return
     event.preventDefault()
     if (isWebUrl(event.url)) openTab(event.url)
+    else if (isMailtoUrl(event.url)) openMailto(event.url)
   })
   // Le vrai mail (iframe sandbox, src/renderer/mail-frame.ts) ne quitte
   // jamais son contenu (about:srcdoc) : ses liens s'ouvrent dans un onglet
@@ -185,6 +192,7 @@ export function watchMailView(view: WebContentsView, openTab: (url: string) => v
   })
   webContents.setWindowOpenHandler(({ url }) => {
     if (isWebUrl(url)) openTab(url)
+    else if (isMailtoUrl(url)) openMailto(url)
     return { action: 'deny' }
   })
 }

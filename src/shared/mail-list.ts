@@ -1,7 +1,39 @@
 // Plume Mail : la liste des fils et les en-têtes des messages, en fonctions
 // pures (sans Electron ni DOM), testées par npm test (src/main/mail/mail-list.test.ts).
 
-import type { MailThread } from './mail'
+import type { MailFolder, MailThread, MailThreadAction } from './mail'
+
+// Vrai si le fil a sa place dans la boîte : la boîte de réception ne garde
+// que ses fils hors corbeille, la corbeille que les siens ; les autres boîtes
+// tout ce qui n'est pas à la corbeille. Un fil lu reste dans « Non lus »
+// jusqu'au prochain chargement, comme dans Gmail.
+export function matchesFolder(thread: MailThread, folder: MailFolder): boolean {
+  if (folder === 'trash') return thread.inTrash
+  if (folder === 'inbox') return thread.inInbox && !thread.inTrash
+  return !thread.inTrash
+}
+
+// Le fil tel qu'il sera une fois l'action faite chez Gmail (la page et le
+// main l'appliquent tout de suite, sans attendre une relecture).
+export function applyThreadAction(thread: MailThread, action: MailThreadAction): MailThread {
+  switch (action) {
+    case 'archive':
+    case 'unarchive':
+      return { ...thread, inInbox: action === 'unarchive' }
+    // Sorti de la corbeille, un fil revient dans la boîte de réception
+    // (« Déplacer vers la boîte de réception » de Gmail).
+    case 'trash':
+      return { ...thread, inTrash: true }
+    case 'untrash':
+      return { ...thread, inTrash: false, inInbox: true }
+    case 'read':
+    case 'unread':
+      return { ...thread, unread: action === 'unread' }
+    case 'star':
+    case 'unstar':
+      return { ...thread, starred: action === 'star' }
+  }
+}
 
 // Fils d'un compte déjà chargés, et s'il en reste à charger.
 export interface MailSource {

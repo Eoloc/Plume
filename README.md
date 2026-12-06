@@ -290,7 +290,7 @@ navigation privée.
   « Retirer » se règlent dans Paramètres > Mail ; retirer un compte révoque son accès chez
   Google.
 - **Liste** : à gauche « Toutes les boîtes » puis chaque compte, et les boîtes (réception, non
-  lus, envoyés, tous les messages) ; au centre les fils, chacun bordé de la couleur de son
+  lus, envoyés, tous les messages, corbeille) ; au centre les fils, chacun bordé de la couleur de son
   compte, chargés au défilement ; en haut une recherche avec la syntaxe de Gmail (`from:`,
   `has:attachment`…). Le titre de l'onglet compte les fils non lus de la boîte de réception
   (« Mail (3) »).
@@ -310,8 +310,36 @@ navigation privée.
   conversation se resserre ; sous 760 px, une seule colonne à la fois (bouton retour).
   Les images distantes s'affichent comme dans Gmail ; le réglage « Demander avant d'afficher
   les images distantes » (Paramètres > Mail, ou la palette) les cache derrière « Afficher ».
-- **Clavier** : dans la liste ↑ / ↓ (ou J / K) et Entrée ; dans la conversation ↑ / ↓ entre les
-  bulles et Entrée pour le vrai mail ; Échap pour revenir.
+- **Répondre** : en bas de la conversation, une zone « Répondre… » comme dans une messagerie ;
+  elle s'ouvre au clic : Répondre, Répondre à tous (sans sa propre adresse) ou Transférer (avec
+  les pièces jointes du message), destinataires modifiables, mise en forme simple (gras,
+  italique, lien, liste), pièces jointes (bouton, glisser-déposer d'un fichier, image collée).
+  Envoyer : Ctrl+Entrée. Le compte d'envoi est celui qui a reçu le fil, et l'historique cité
+  (« Le … a écrit : ») est ajouté sous la réponse pour le destinataire, sans s'afficher dans la
+  conversation. On répond au message ouvert en vrai mail, sinon au dernier.
+- **Nouveau message** : bouton discret en haut de la liste, touche C ou « Plume Mail : nouveau
+  message » dans la palette. Compte d'envoi (celui choisi à gauche par défaut), À / Cc / Cci,
+  objet. Les adresses se complètent à partir des correspondants des mails chargés (pas
+  d'accès aux contacts Google). Le brouillon est enregistré chez Gmail trois secondes après la
+  dernière frappe (`drafts.create` puis `drafts.update`) : fermer l'onglet ne perd rien.
+- **Envoi** : le message part au bout de 5 s ; d'ici là, « Envoi… · Annuler » le retient (il
+  revient alors dans la zone d'écriture). La bulle envoyée apparaît tout de suite à droite,
+  grisée jusqu'à la confirmation de Gmail ; en cas d'erreur, elle le dit et propose
+  « Réessayer ». Limite de Gmail : 25 Mo de pièces jointes.
+- **Ranger** : archiver, supprimer (corbeille, jamais de suppression définitive), lu / non lu,
+  suivre (étoile). Au survol d'un fil, en haut de la conversation, dans la palette (« Mail :
+  archiver »…, proposées quand l'onglet Plume Mail est affiché) et au clavier. Sur un seul
+  message, depuis l'en-tête du vrai mail : supprimer, marquer non lu. Ctrl+clic et Maj+clic
+  choisissent plusieurs fils, à archiver ou supprimer d'un coup. Le fil quitte la liste tout de
+  suite, puis « Conversation archivée · Annuler » reste 5 s ; si Gmail refuse, il revient et un
+  message l'explique. Dans la corbeille, « Restaurer » le remet dans la boîte de réception.
+- **Liens `mailto:`** : cliqués dans une page web ou dans un mail, ils ouvrent un nouveau
+  message prérempli (destinataires, objet, texte), si au moins un compte est connecté ; sinon
+  le comportement habituel.
+- **Clavier** (jamais pendant la saisie, et sans masquer un raccourci de Plume) : dans la liste
+  ↑ / ↓ (ou J / K) et Entrée ; dans la conversation ↑ / ↓ entre les bulles et Entrée pour le
+  vrai mail ; Échap pour revenir. E archiver, # ou Suppr supprimer, Maj+U lu / non lu, S
+  suivre, R répondre, A répondre à tous, F transférer, C nouveau message.
 - **Fraîcheur** : la liste se met à jour toutes les 60 s tant que l'onglet est affiché, et avec
   « Plume Mail : actualiser ». Seuls les changements sont demandés à Gmail (`history.list`).
 
@@ -355,6 +383,16 @@ gratuitement, pour son usage personnel (aucune validation de Google n'est néces
   que `window.plumeMail`. Le main n'accepte les messages de Plume Mail que de cette page
   (`src/main/ipc-guard.ts`), et elle n'a accès à aucun autre canal. Elle ne quitte jamais
   `plume://mail` : un lien s'ouvre dans un onglet normal.
+- **Envoi** : le message est construit dans le main (`src/main/mail/mime.ts`, testé par
+  `src/main/mail/mime.test.ts`) : `multipart/alternative` (texte et HTML), `multipart/mixed`
+  avec les pièces jointes, en-têtes non ASCII encodés (RFC 2047), aucun retour à la ligne
+  accepté dans un en-tête ; `In-Reply-To` et `References` reprennent le message auquel on
+  répond, et l'envoi passe par `users.messages.send` avec le `threadId` du fil (au-delà de
+  3 Mo, par le point d'accès `/upload`). La page ne fournit que le texte, les adresses et ses
+  pièces jointes : le main vérifie leur forme et leur taille, et ne répond (ou ne transfère)
+  qu'un message du fil qu'il lui a remis. Le texte écrit ne garde que gras, italique, liens
+  http/https/mailto et listes (`src/renderer/mail-editor.ts`, testé) ; un texte collé
+  arrive en texte brut.
 - **Contenu des messages** : le HTML d'un message n'est jamais inséré dans la page. Une bulle
   est construite élément par élément à partir du texte (`src/renderer/mail-content.ts`). Le
   vrai mail s'affiche dans une `<iframe sandbox>` sans scripts ni accès à la page, avec sa
