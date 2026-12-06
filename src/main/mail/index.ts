@@ -13,7 +13,14 @@
 // dernier historyId de chaque compte ; la liste n'est relue que si quelque
 // chose a changé, ou si Google ne garde plus cet historyId.
 //
-// Fil ouvert : le main le lit en entier et le marque comme lu. Il garde, pour
+// Conversations (PLU-59) : la liste réunit les fils Gmail d'une même
+// conversation (groupThreads, src/shared/mail-list.ts) ; le main garde les
+// fils un par un et ne les regroupe qu'à l'envoi de la liste. Rien n'est
+// changé chez Gmail.
+//
+// Conversation ouverte : le main lit tous ses fils en entier, cherche aussi
+// dans le compte un fil plus ancien du même objet pas encore chargé dans la
+// liste, réunit leurs messages et les marque comme lus. Il garde, pour
 // la page, la source de chaque pièce (image intégrée, pièce jointe) et les
 // en-têtes de chaque message : la page ne peut demander que les pièces des
 // messages qu'on lui a remis, et ne répond qu'à eux.
@@ -33,13 +40,13 @@ import { BrowserWindow, dialog, ipcMain, net, shell } from 'electron'
 import { IPC_CHANNELS } from '../../shared/ipc'
 import {
   isMailAccountId,
+  isMailConversationRef,
   isMailDraftRef,
   isMailListQuery,
   isMailMessageActionRequest,
   isMailOutgoing,
   isMailPartRef,
   isMailThreadActionRequest,
-  isMailThreadRef,
   MAIL_UNDO_DELAY_MS,
   MAX_MAIL_ATTACHMENTS_BYTES,
   type MailAccount,
@@ -47,6 +54,7 @@ import {
   type MailComposePrefill,
   type MailConnection,
   type MailConversation,
+  type MailConversationRef,
   type MailDraftRef,
   type MailErrorKind,
   type MailFolder,
@@ -75,7 +83,14 @@ import {
   splitRecipientList,
   type Recipient
 } from '../../shared/mail-compose'
-import { applyThreadAction, matchesFolder, mergeThreads } from '../../shared/mail-list'
+import {
+  applyThreadAction,
+  groupThreads,
+  matchesFolder,
+  mergeMessages,
+  mergeThreads,
+  normalizeSubject
+} from '../../shared/mail-list'
 import { ignoreHistoryPrefix } from '../history'
 import {
   mailPagesOf,
@@ -115,7 +130,8 @@ import {
   MailFailure,
   type MailProvider,
   type PartSource,
-  type ReplyHeaders
+  type ReplyHeaders,
+  type ThreadContent
 } from './provider'
 import { downloadMailAttachment, setupMailBackground } from './session'
 
@@ -130,6 +146,12 @@ const TOKEN_MARGIN_MS = 60 * 1000
 const CONSENT_CLOSE_DELAY_MS = 1500
 // La page de retour reste hors de l'historique un moment après la connexion.
 const HISTORY_IGNORE_DELAY_MS = 10 * 1000
+// Fils cherchés par objet à l'ouverture d'une conversation (un fil plus
+// ancien, pas encore chargé dans la liste).
+const LINKED_SEARCH_SIZE = 10
+// Fils non lus de la boîte de réception lus pour les regrouper (titre de
+// l'onglet) ; au-delà, chacun compte pour une conversation.
+const UNREAD_SAMPLE_SIZE = 100
 // Au-delà, une image n'est pas envoyée à la page (image intégrée laissée vide,
 // pièce jointe sans miniature).
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
@@ -284,12 +306,16 @@ function providerFor(account: MailAccount): MailProvider {
 }
 
 // Liste de la page : les fils de ses comptes qui ont encore leur place dans
-// la boîte (un fil archivé ou supprimé entre-temps n'y est plus).
+// la boîte (un fil archivé ou supprimé entre-temps n'y est plus), réunis en
+// conversations.
 function toMailList({ query, accounts }: Listing): MailList {
   return {
     threads: mergeThreads(
-      accounts.map(({ threads, nextPageToken }) => ({ threads, hasMore: nextPageToken !== null }))
-    ).filter((thread) => matchesFolder(thread, query.folder)),
+      accounts.map(({ threads, nextPageToken }) => ({
+        threads: groupThreads(threads.filter((thread) => matchesFolder(thread, query.folder))),
+        hasMore: nextPageToken !== null
+      }))
+    ),
     hasMore: accounts.some(({ nextPageToken, error }) => nextPageToken !== null && error === null),
     errors: accounts.flatMap(({ accountId, error }) => (error ? [{ accountId, error }] : []))
   }
@@ -409,17 +435,84 @@ async function refreshFor(page: Electron.WebContents): Promise<MailList | null> 
   return toMailList(listing)
 }
 
-// Fil ouvert par une page : tous ses messages. S'il restait du non lu, il est
-// marqué comme lu chez Google, sans faire attendre la page.
+// Fils du compte à ajouter à une conversation : ceux du même objet qui vont
+// avec elle (mêmes critères que la liste) sans y être encore, par exemple un
+// fil plus ancien pas encore chargé dans la liste. Une recherche qui échoue
+// n'empêche pas d'ouvrir la conversation.
+async function linkedThreads(
+  provider: MailProvider,
+  contents: readonly ThreadContent[]
+): Promise<string[]> {
+  const summaries = contents.map(({ summary }) => summary)
+  const [first] = summaries
+  const subject = normalizeSubject(first?.subject ?? '')
+    .replace(/"/g, ' ')
+    .trim()
+  if (!first || subject === '' || summaries.some(({ isNewsletter }) => isNewsletter)) return []
+  const known = new Set(summaries.map(({ id }) => id))
+  try {
+    const page = await provider.listThreads({
+      labelIds: [],
+      search: `subject:"${subject}"`,
+      pageToken: null,
+      pageSize: LINKED_SEARCH_SIZE
+    })
+    const candidates = page.threads.filter(({ id }) => !known.has(id))
+    const group = groupThreads([...summaries, ...candidates]).find(({ threadIds }) =>
+      threadIds.includes(first.id)
+    )
+    return (group?.threadIds ?? []).filter((id) => !known.has(id))
+  } catch {
+    return []
+  }
+}
+
+// Lit des fils en entier ; ceux qui n'ont pas pu l'être (supprimés
+// entre-temps…) sont laissés de côté. Erreur si aucun n'a pu être lu.
+async function readThreads(
+  provider: MailProvider,
+  threadIds: readonly string[]
+): Promise<ThreadContent[]> {
+  const results = await Promise.allSettled(threadIds.map((id) => provider.readThread(id)))
+  const contents = results.flatMap((result) =>
+    result.status === 'fulfilled' ? [result.value] : []
+  )
+  const failure = results.find((result) => result.status === 'rejected')
+  if (contents.length === 0 && failure) throw failure.reason
+  return contents
+}
+
+// Conversation ouverte par une page : les messages de tous ses fils (et des
+// fils liés trouvés par objet), par date et sans doublon. S'il restait du non
+// lu, ses fils sont marqués comme lus chez Google, sans faire attendre la page.
 async function conversationFor(
   page: Electron.WebContents,
-  ref: MailThreadRef
+  ref: MailConversationRef
 ): Promise<MailResult<MailConversation>> {
   const account = getMailAccount(ref.accountId)
   if (!account) return { ok: false, error: 'unknown' }
   const provider = providerFor(account)
   try {
-    const { conversation, unread, sources, replyHeaders } = await provider.readThread(ref.threadId)
+    const requested = await readThreads(provider, ref.threadIds)
+    const linked = await linkedThreads(provider, requested)
+    const contents = [
+      ...requested,
+      ...(linked.length === 0 ? [] : await readThreads(provider, linked).catch(() => []))
+    ]
+    const replyHeaders = new Map(contents.flatMap((content) => [...content.replyHeaders]))
+    const messages = mergeMessages(
+      contents.flatMap(({ conversation }) => conversation.messages),
+      ({ id }) => replyHeaders.get(id)?.messageId ?? ''
+    )
+    const conversation: MailConversation = {
+      accountId: account.id,
+      threadIds: [...contents]
+        .sort((a, b) => b.summary.date - a.summary.date)
+        .map(({ summary }) => summary.id),
+      subject: messages[0]?.subject ?? '',
+      messages
+    }
+    const sources = contents.flatMap((content) => content.sources)
     openParts.set(
       page,
       new Map(
@@ -427,10 +520,12 @@ async function conversationFor(
       )
     )
     openThreads.set(page, { conversation, replyHeaders })
-    if (unread) {
-      void track(provider.modifyLabels(ref.threadId, [], ['UNREAD'])).then(
+    for (const { unread, summary } of contents) {
+      if (!unread) continue
+      const threadRef = { accountId: account.id, threadId: summary.id }
+      void track(provider.modifyLabels(summary.id, [], ['UNREAD'])).then(
         () => {
-          updateListing(page, [ref], 'read')
+          updateListing(page, [threadRef], 'read')
         },
         () => undefined
       )
@@ -484,18 +579,30 @@ async function downloadFor(page: Electron.WebContents, ref: MailPartRef): Promis
   }
 }
 
-// Fils non lus de la boîte de réception, tous comptes réunis ; null si
-// aucun compte n'a pu être lu.
+// Conversations non lues de la boîte de réception d'un compte : ses fils non
+// lus (les UNREAD_SAMPLE_SIZE plus récents) réunis comme dans la liste ;
+// chaque fil non lu au-delà compte pour une conversation.
+async function accountUnread(provider: MailProvider): Promise<number> {
+  const total = await provider.inboxUnread()
+  if (total <= 1) return total
+  const { threads } = await provider.listThreads({
+    labelIds: ['INBOX', 'UNREAD'],
+    search: '',
+    pageToken: null,
+    pageSize: UNREAD_SAMPLE_SIZE
+  })
+  const unread = threads.filter((thread) => thread.unread && matchesFolder(thread, 'inbox'))
+  return groupThreads(unread).length + Math.max(0, total - threads.length)
+}
+
+// Conversations non lues de la boîte de réception, tous comptes réunis ; null
+// si aucun compte n'a pu être lu.
 async function unreadCount(): Promise<number | null> {
   await Promise.allSettled([...pendingReads])
   const counts = await Promise.all(
     getMailAccounts()
       .filter(({ needsReconnect }) => !needsReconnect)
-      .map((account) =>
-        providerFor(account)
-          .inboxUnread()
-          .catch(() => null)
-      )
+      .map((account) => accountUnread(providerFor(account)).catch(() => null))
   )
   const known = counts.filter((count) => count !== null)
   return known.length === 0 ? null : known.reduce((sum, count) => sum + count, 0)
@@ -570,17 +677,18 @@ async function modifyMessageFor(
 ): Promise<MailResult<null>> {
   const open = openThreads.get(page)?.conversation
   const account = getMailAccount(message.accountId)
-  const isOpen =
-    open?.accountId === message.accountId &&
-    open.messages.some(({ id }) => id === message.messageId)
-  if (!account || !isOpen) return { ok: false, error: 'unknown' }
+  const target =
+    open?.accountId === message.accountId
+      ? open.messages.find(({ id }) => id === message.messageId)
+      : undefined
+  if (!account || !target) return { ok: false, error: 'unknown' }
   const provider = providerFor(account)
   try {
     if (action === 'trash') await track(provider.trashMessage(message.messageId))
     else if (action === 'untrash') await track(provider.untrashMessage(message.messageId))
     else {
       await track(provider.modifyMessageLabels(message.messageId, ['UNREAD'], []))
-      updateListing(page, [{ accountId: account.id, threadId: open.threadId }], 'unread')
+      updateListing(page, [{ accountId: account.id, threadId: target.threadId }], 'unread')
     }
     return { ok: true, value: null }
   } catch (error) {
@@ -649,11 +757,12 @@ async function prepareMessage(
   if (context) {
     const open = openThreads.get(page)
     const original = open?.conversation.messages.find(({ id }) => id === context.messageId)
+    // La réponse part dans le fil Gmail du message auquel on répond.
     if (
       !open ||
       !original ||
       open.conversation.accountId !== account.id ||
-      open.conversation.threadId !== context.threadId
+      original.threadId !== context.threadId
     ) {
       return { ok: false, error: 'unknown' }
     }
@@ -1023,7 +1132,7 @@ export function setupMail(): void {
   })
   ipcMain.handle(IPC_CHANNELS.mailConversation, (event, ref: unknown) => {
     checkMailSender(event)
-    if (!isMailThreadRef(ref)) throw new Error('Demande invalide')
+    if (!isMailConversationRef(ref)) throw new Error('Demande invalide')
     return conversationFor(event.sender, ref)
   })
   ipcMain.handle(IPC_CHANNELS.mailImage, (event, ref: unknown) => {

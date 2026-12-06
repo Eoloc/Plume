@@ -1,6 +1,8 @@
 // Plume Mail : la liste des fils et les en-têtes des messages, en fonctions
 // pures (sans Electron ni DOM), testées par npm test (src/main/mail/mail-list.test.ts).
 
+// Sans import de valeur depuis ./mail : les tests chargent ce fichier
+// directement dans Node.
 import type { MailFolder, MailThread, MailThreadAction } from './mail'
 
 // Vrai si le fil a sa place dans la boîte : la boîte de réception ne garde
@@ -58,6 +60,142 @@ export function mergeThreads(sources: readonly MailSource[]): MailThread[] {
     .flatMap(({ threads }) => threads)
     .filter(({ date }) => date >= horizon)
     .sort((a, b) => b.date - a.date)
+}
+
+// ----- Conversations (PLU-59) -----
+
+// Fils Gmail réunis au plus dans une conversation.
+export const MAX_CONVERSATION_THREADS = 50
+
+// Au-delà de cet écart entre deux fils (fin du premier, début du second), ils
+// ne se regroupent plus.
+export const CONVERSATION_GAP_MS = 60 * 24 * 60 * 60 * 1000
+
+// Préfixe de réponse ou de transfert, en tête d'objet : Re, Fwd, Fw, TR, Réf,
+// AW, WG, RV, R, avec ou sans numéro (« Re[2]: », « Re(2): ») et espace
+// avant les deux-points (« TR : »).
+const REPLY_PREFIX = /^\s*(?:re|fwd?|tr|r[ée]f|aw|wg|rv|r)\s*(?:\[\d+\]|\(\d+\))?\s*:\s*/iu
+
+// Vrai si l'objet commence par un préfixe de réponse ou de transfert.
+export function isReplySubject(subject: string): boolean {
+  return REPLY_PREFIX.test(subject)
+}
+
+// Objet sans ses préfixes (même répétés : « Re: TR: Re: »), espaces réunis,
+// en minuscules. Deux fils d'une même conversation ont le même.
+export function normalizeSubject(subject: string): string {
+  let rest = subject
+  for (let stripped = rest.replace(REPLY_PREFIX, ''); stripped !== rest;) {
+    rest = stripped
+    stripped = rest.replace(REPLY_PREFIX, '')
+  }
+  return rest.replace(/\s+/g, ' ').trim().toLowerCase()
+}
+
+// Vrai si deux fils (de même objet normalisé) appartiennent à la même
+// conversation : un correspondant commun (hors le compte), et le plus récent
+// commence moins de CONVERSATION_GAP_MS après la fin de l'autre. Le plus
+// récent doit aussi être une réponse ou un transfert (« Re: », « TR: »…) :
+// deux mails « Facture » d'un même expéditeur, à un mois d'écart, restent
+// deux lignes.
+function belongTogether(a: MailThread, b: MailThread): boolean {
+  const [earlier, later] = a.firstDate <= b.firstDate ? [a, b] : [b, a]
+  return (
+    isReplySubject(later.subject) &&
+    later.firstDate - earlier.date <= CONVERSATION_GAP_MS &&
+    a.correspondents.some((address) => b.correspondents.includes(address))
+  )
+}
+
+const unique = <T>(items: readonly T[]): T[] => [...new Set(items)]
+
+// Une ligne pour plusieurs fils : date et extrait du dernier message, total
+// des messages, non lue si l'un des fils l'est, correspondants réunis. Son
+// identifiant et son objet sont ceux du fil le plus ancien.
+function combine(threads: readonly MailThread[]): MailThread {
+  const byDate = [...threads].sort((a, b) => b.date - a.date)
+  const chronological = [...threads].sort((a, b) => a.firstDate - b.firstDate)
+  const latest = byDate[0] as MailThread
+  const oldest = chronological[0] as MailThread
+  if (threads.length === 1) return latest
+  return {
+    ...latest,
+    id: oldest.id,
+    threadIds: unique(byDate.flatMap(({ threadIds }) => threadIds)),
+    subject: oldest.subject,
+    senders: unique(chronological.flatMap(({ senders }) => senders)),
+    firstDate: oldest.firstDate,
+    messageCount: threads.reduce((sum, { messageCount }) => sum + messageCount, 0),
+    unread: threads.some(({ unread }) => unread),
+    starred: threads.some(({ starred }) => starred),
+    inInbox: threads.some(({ inInbox }) => inInbox),
+    inTrash: threads.every(({ inTrash }) => inTrash),
+    addresses: unique(byDate.flatMap(({ addresses }) => addresses)),
+    correspondents: unique(threads.flatMap(({ correspondents }) => correspondents)),
+    isNewsletter: false
+  }
+}
+
+// Réunit en conversations les fils Gmail d'un ou de plusieurs comptes (jamais
+// deux comptes ensemble), du plus récent au plus ancien. Un objet vide et une
+// lettre d'information restent seuls. Une conversation réunit au plus
+// MAX_CONVERSATION_THREADS fils.
+export function groupThreads(threads: readonly MailThread[]): MailThread[] {
+  const buckets = new Map<string, MailThread[]>()
+  const conversations: MailThread[] = []
+  for (const thread of threads) {
+    const subject = normalizeSubject(thread.subject)
+    if (subject === '' || thread.isNewsletter) {
+      conversations.push(thread)
+      continue
+    }
+    const key = `${thread.accountId}/${subject}`
+    buckets.set(key, [...(buckets.get(key) ?? []), thread])
+  }
+  for (const bucket of buckets.values()) {
+    // Union de groupes : chaque fil part seul, deux groupes se réunissent dès
+    // que deux de leurs fils vont ensemble.
+    const group = bucket.map((_thread, index) => index)
+    const members = bucket.map((thread) => [thread])
+    const root = (index: number): number => {
+      let current = index
+      while (group[current] !== current) current = group[current] as number
+      return current
+    }
+    bucket.forEach((a, i) => {
+      for (let j = i + 1; j < bucket.length; j++) {
+        const [left, right] = [root(i), root(j)]
+        const b = bucket[j] as MailThread
+        const size = (members[left]?.length ?? 0) + (members[right]?.length ?? 0)
+        if (left === right || size > MAX_CONVERSATION_THREADS || !belongTogether(a, b)) continue
+        group[right] = left
+        members[left] = [...(members[left] ?? []), ...(members[right] ?? [])]
+        members[right] = []
+      }
+    })
+    for (const [index, items] of members.entries()) {
+      if (root(index) === index && items.length > 0) conversations.push(combine(items))
+    }
+  }
+  return conversations.sort((a, b) => b.date - a.date)
+}
+
+// Messages de plusieurs fils réunis, du plus ancien au plus récent, sans
+// doublon : un message présent dans deux fils (même Message-ID) n'apparaît
+// qu'une fois. messageIdOf : son Message-ID (vide s'il n'en a pas).
+export function mergeMessages<T extends { id: string; date: number }>(
+  messages: readonly T[],
+  messageIdOf: (message: T) => string
+): T[] {
+  const seen = new Set<string>()
+  return [...messages]
+    .sort((a, b) => a.date - b.date)
+    .filter((message) => {
+      const key = messageIdOf(message).trim().toLowerCase() || `id:${message.id}`
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
 }
 
 // Remplace les entités HTML d'un texte (&amp;, &#39;, &eacute;…) par leurs

@@ -292,8 +292,18 @@ navigation privée.
 - **Liste** : à gauche « Toutes les boîtes » puis chaque compte, et les boîtes (réception, non
   lus, envoyés, tous les messages, corbeille) ; au centre les fils, chacun bordé de la couleur de son
   compte, chargés au défilement ; en haut une recherche avec la syntaxe de Gmail (`from:`,
-  `has:attachment`…). Le titre de l'onglet compte les fils non lus de la boîte de réception
-  (« Mail (3) »).
+  `has:attachment`…). Le titre de l'onglet compte les conversations non lues de la boîte de
+  réception (« Mail (3) »).
+- **Une ligne par conversation** (PLU-59) : comme dans une messagerie, une conversation
+  n'occupe qu'une ligne, qui remonte en haut à l'heure de son dernier message, avec le nombre
+  total de messages. Gmail range une réponse dans un fil à part quand elle n'a pas les en-têtes
+  de réponse (mail envoyé par un script, « Re: » écrit à la main) ; Plume Mail réunit ces fils
+  à l'affichage, sans rien changer chez Gmail, quand ils ont le même objet (sans « Re: »,
+  « TR: », « Fwd: »…), un correspondant commun, que le plus récent est une réponse ou un
+  transfert et qu'il commence moins de 60 jours après l'autre. Les lettres d'information et les
+  objets vides restent seuls. L'ouvrir montre les messages de tous ses fils (et d'un fil plus
+  ancien pas encore chargé, cherché par objet) ; archiver, supprimer, lu / non lu et suivre
+  s'appliquent à tous. Une réponse part dans le fil Gmail du message auquel on répond.
 - **Conversation** : un clic sur un fil l'ouvre comme une messagerie instantanée (et le marque
   comme lu) : une bulle par message, les vôtres à droite, sans l'historique cité ni la
   signature, avec leur mise en forme simple (gras, italique, souligné, barré, surligné, listes,
