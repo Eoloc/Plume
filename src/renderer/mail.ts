@@ -5,8 +5,10 @@
 //
 // - À gauche : « Toutes les boîtes », puis chaque compte avec sa couleur ; en
 //   dessous, les boîtes (réception, non lus, envoyés, tous les messages).
-// - Au centre : la recherche (syntaxe de Gmail), puis les fils de tous les
-//   comptes choisis, du plus récent au plus ancien, chargés au défilement.
+// - Au centre : la recherche (syntaxe de Gmail), puis les conversations de
+//   tous les comptes choisis, du plus récent au plus ancien, chargées au
+//   défilement. Une conversation (une ligne) peut réunir plusieurs fils Gmail
+//   (PLU-59) : chaque action vise tous ses fils.
 // - À droite : le fil choisi, en conversation ; un clic sur une bulle ouvre
 //   le vrai mail en vue partagée (mail-conversation.ts). La liste reste
 //   alors visible (compacte si la place manque) et la colonne des comptes se
@@ -28,8 +30,8 @@
 // toutes les 60 s tant que la page est affichée ; il ne relit que ce qui a
 // changé. Hors ligne, la page le dit et attend le retour du réseau, sans
 // réessayer en boucle. Tout texte venu d'un message est inséré comme du texte
-// (textContent), jamais comme du HTML. Le titre de l'onglet compte les fils
-// non lus de la boîte de réception (« Mail (3) »).
+// (textContent), jamais comme du HTML. Le titre de l'onglet compte les
+// conversations non lues de la boîte de réception (« Mail (3) »).
 
 import {
   MAIL_ERROR_MESSAGES,
@@ -487,8 +489,8 @@ function applyList(next: MailList): void {
   requestAnimationFrame(fillIfNeeded)
 }
 
-// Titre de l'onglet : « Mail (3) » s'il reste des fils non lus dans la boîte
-// de réception, tous comptes réunis.
+// Titre de l'onglet : « Mail (3) » s'il reste des conversations non lues dans
+// la boîte de réception, tous comptes réunis.
 async function updateUnread(): Promise<void> {
   const id = ++unreadId
   const count = state.accounts.length === 0 ? 0 : await plumeMail.unreadCount()
@@ -686,7 +688,9 @@ async function runThreadAction(
 
   const result = await plumeMail.modifyThreads({
     action,
-    threads: threads.map(({ accountId, id }) => ({ accountId, threadId: id }))
+    threads: threads.flatMap(({ accountId, threadIds }) =>
+      threadIds.map((threadId) => ({ accountId, threadId }))
+    )
   })
   if (!result.ok) {
     for (const { thread, saved } of before) Object.assign(thread, saved)
