@@ -15,6 +15,9 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedIndexedAccess": true,
     "isolatedModules": true,
+    // Le code partagé testé par npm test importe ses voisins avec
+    // l'extension .ts (src/shared/mail-compose.ts), comme l'exige Node.
+    "allowImportingTsExtensions": true,
     "esModuleInterop": true,
     "skipLibCheck": true
   },

@@ -7,12 +7,21 @@
 
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IPC_CHANNELS } from '../shared/ipc'
-import type { MailApi, MailConversation, MailList, MailResult, MailState } from '../shared/mail'
+import type {
+  MailApi,
+  MailConversation,
+  MailList,
+  MailPageAction,
+  MailResult,
+  MailSendResult,
+  MailState
+} from '../shared/mail'
 
 // Donnée transportée par chaque message envoyé du main vers la page.
 interface MainEvents {
   [IPC_CHANNELS.mailStateChanged]: MailState
   [IPC_CHANNELS.mailRefreshRequest]: null
+  [IPC_CHANNELS.mailAction]: MailPageAction
 }
 
 // Abonne la page à un message du main et renvoie la fonction de
@@ -56,7 +65,22 @@ const api: MailApi = {
   openSettings: () => {
     ipcRenderer.send(IPC_CHANNELS.mailOpenSettings)
   },
-  onRefreshRequest: (listener) => subscribe(IPC_CHANNELS.mailRefreshRequest, listener)
+  onRefreshRequest: (listener) => subscribe(IPC_CHANNELS.mailRefreshRequest, listener),
+  onAction: (listener) => subscribe(IPC_CHANNELS.mailAction, listener),
+  // Chaque demande est vérifiée par le main (forme, tailles, messages du fil ouvert).
+  modifyThreads: (request) =>
+    ipcRenderer.invoke(IPC_CHANNELS.mailModifyThreads, request) as Promise<MailResult<null>>,
+  modifyMessage: (request) =>
+    ipcRenderer.invoke(IPC_CHANNELS.mailModifyMessage, request) as Promise<MailResult<null>>,
+  send: (outgoing) =>
+    ipcRenderer.invoke(IPC_CHANNELS.mailSend, outgoing) as Promise<MailSendResult>,
+  cancelSend: (sendId) =>
+    ipcRenderer.invoke(IPC_CHANNELS.mailCancelSend, sendId) as Promise<boolean>,
+  saveDraft: (outgoing) =>
+    ipcRenderer.invoke(IPC_CHANNELS.mailSaveDraft, outgoing) as Promise<MailResult<string>>,
+  deleteDraft: (ref) => {
+    ipcRenderer.send(IPC_CHANNELS.mailDeleteDraft, ref)
+  }
 }
 
 contextBridge.exposeInMainWorld('plumeMail', api)

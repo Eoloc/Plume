@@ -5,9 +5,11 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import type { MailThread } from '../../shared/mail.ts'
 import {
+  applyThreadAction,
   decodeEntities,
   displayName,
   emailAddress,
+  matchesFolder,
   mergeThreads,
   splitAddresses
 } from '../../shared/mail-list.ts'
@@ -22,7 +24,11 @@ function thread(accountId: string, id: string, date: number): MailThread {
     recipients: [],
     date,
     messageCount: 1,
-    unread: false
+    unread: false,
+    starred: false,
+    inInbox: true,
+    inTrash: false,
+    addresses: []
   }
 }
 
@@ -90,5 +96,38 @@ describe('en-têtes', () => {
   test('entités HTML des extraits', () => {
     assert.equal(decodeEntities('L&#39;été &amp; l&apos;hiver'), "L'été & l'hiver")
     assert.equal(decodeEntities('&lt;b&gt; &#x41; &inconnue;'), '<b> A &inconnue;')
+  })
+})
+
+describe('matchesFolder et applyThreadAction', () => {
+  test('un fil archivé quitte la boîte de réception, pas « Tous les messages »', () => {
+    const archived = applyThreadAction(thread('perso', 'a', 1), 'archive')
+    assert.equal(matchesFolder(archived, 'inbox'), false)
+    assert.equal(matchesFolder(archived, 'all'), true)
+    assert.equal(matchesFolder(applyThreadAction(archived, 'unarchive'), 'inbox'), true)
+  })
+
+  test('un fil à la corbeille n’apparaît que dans la corbeille', () => {
+    const trashed = applyThreadAction(thread('perso', 't', 1), 'trash')
+    for (const folder of ['inbox', 'unread', 'sent', 'all'] as const) {
+      assert.equal(matchesFolder(trashed, folder), false, folder)
+    }
+    assert.equal(matchesFolder(trashed, 'trash'), true)
+  })
+
+  test('restaurer un fil le remet dans la boîte de réception', () => {
+    const archived = { ...thread('perso', 'r', 1), inInbox: false, inTrash: true }
+    const restored = applyThreadAction(archived, 'untrash')
+    assert.equal(matchesFolder(restored, 'inbox'), true)
+    assert.equal(matchesFolder(restored, 'trash'), false)
+  })
+
+  test('lu, non lu, suivi : le fil reste où il est', () => {
+    const base = thread('perso', 'l', 1)
+    assert.equal(applyThreadAction(base, 'unread').unread, true)
+    assert.equal(applyThreadAction({ ...base, unread: true }, 'read').unread, false)
+    assert.equal(applyThreadAction(base, 'star').starred, true)
+    assert.equal(applyThreadAction({ ...base, starred: true }, 'unstar').starred, false)
+    assert.equal(matchesFolder(applyThreadAction(base, 'star'), 'inbox'), true)
   })
 })

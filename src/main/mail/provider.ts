@@ -49,12 +49,21 @@ export interface PartSource {
   data: string | null
 }
 
-// Fil ouvert : ses messages pour la page, s'il restait du non lu, et la
-// source de chaque pièce, que la page désigne par messageId et partId.
+// En-têtes d'un message nécessaires pour y répondre dans le même fil.
+export interface ReplyHeaders {
+  // Message-ID (« <…@mail.gmail.com> ») et References du message.
+  messageId: string
+  references: string
+}
+
+// Fil ouvert : ses messages pour la page, s'il restait du non lu, la
+// source de chaque pièce, que la page désigne par messageId et partId, et
+// les en-têtes de réponse de chaque message (par son identifiant).
 export interface ThreadContent {
   conversation: MailConversation
   unread: boolean
   sources: PartSource[]
+  replyHeaders: Map<string, ReplyHeaders>
 }
 
 // Changements depuis un point de l'historique du compte : changed vrai si
@@ -69,14 +78,30 @@ export interface MailProvider {
   // Tous les messages d'un fil, avec leur texte, leur HTML et leurs pièces.
   readThread: (threadId: string) => Promise<ThreadContent>
   readAttachment: (ref: AttachmentRef) => Promise<Buffer>
+  // Nom affiché de l'adresse d'envoi (réglages « Envoyer en tant que » de
+  // Gmail) ; vide s'il n'y en a pas.
+  senderName: () => Promise<string>
   // Envoie un message déjà mis en forme (RFC 2822), dans un fil s'il y a lieu.
   send: (raw: Buffer, threadId: string | null) => Promise<void>
+  // Brouillons : création (renvoie son identifiant), mise à jour, suppression.
+  createDraft: (raw: Buffer, threadId: string | null) => Promise<string>
+  updateDraft: (draftId: string, raw: Buffer, threadId: string | null) => Promise<void>
+  deleteDraft: (draftId: string) => Promise<void>
   modifyLabels: (
     threadId: string,
     add: readonly string[],
     remove: readonly string[]
   ) => Promise<void>
   trash: (threadId: string) => Promise<void>
+  untrash: (threadId: string) => Promise<void>
+  // Un seul message : libellés, corbeille.
+  modifyMessageLabels: (
+    messageId: string,
+    add: readonly string[],
+    remove: readonly string[]
+  ) => Promise<void>
+  trashMessage: (messageId: string) => Promise<void>
+  untrashMessage: (messageId: string) => Promise<void>
   // Nombre de fils non lus dans la boîte de réception.
   inboxUnread: () => Promise<number>
   changesSince: (historyId: string) => Promise<HistoryChanges>
