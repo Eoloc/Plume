@@ -6,6 +6,7 @@
 // Google et les identifiants du client OAuth ne quittent jamais le main.
 
 import { isWebUrl } from './address'
+import { MAX_CONVERSATION_THREADS } from './mail-list'
 import { isSpaceColorId, type SpaceColorId } from './space-colors'
 
 // Adresse de Plume Mail. Le protocole plume: est servi par le main
@@ -195,18 +196,27 @@ export function isMailListQuery(value: unknown): value is MailListQuery {
   )
 }
 
-// Un fil de discussion dans la liste.
+// Une ligne de la liste : une conversation (PLU-59). Elle réunit un ou
+// plusieurs fils Gmail du même compte : une réponse écrite comme un nouveau
+// mail (« Re: » sans les en-têtes de réponse) forme chez Gmail un fil à part,
+// que Plume range avec les autres (groupThreads, src/shared/mail-list.ts).
+// Rien n'est changé chez Gmail.
 export interface MailThread {
   accountId: MailAccountId
+  // Le fil Gmail au premier message le plus ancien : il ne change pas quand
+  // une réponse arrive dans un nouveau fil.
   id: string
+  // Tous les fils Gmail de la conversation, du plus récent au plus ancien.
+  threadIds: string[]
   subject: string
   snippet: string
   // Expéditeurs des messages, du premier au dernier, sans doublon (« moi »
   // pour le compte lui-même), et destinataires du dernier message.
   senders: string[]
   recipients: string[]
-  // Date du dernier message (millisecondes depuis 1970).
+  // Dates du dernier et du premier message (millisecondes depuis 1970).
   date: number
+  firstDate: number
   messageCount: number
   unread: boolean
   // Suivi (étoile de Gmail), dans la boîte de réception, dans la corbeille.
@@ -216,6 +226,12 @@ export interface MailThread {
   // Adresses complètes (« Jean <jean@x.fr> ») des expéditeurs et des
   // destinataires du dernier message : les suggestions d'adresses en viennent.
   addresses: string[]
+  // Adresses e-mail (en minuscules) de tous les expéditeurs et destinataires
+  // (À, Cc), sans le compte lui-même : deux fils se regroupent s'ils en partagent une.
+  correspondents: string[]
+  // Vrai : un message porte l'en-tête List-Unsubscribe (lettre d'information,
+  // jamais regroupée).
+  isNewsletter: boolean
 }
 
 // Liste affichée : les fils de tous les comptes demandés, du plus récent au
@@ -227,7 +243,7 @@ export interface MailList {
   errors: { accountId: MailAccountId; error: MailErrorKind }[]
 }
 
-// Fil à lire, désigné par son compte et son identifiant chez Google.
+// Fil Gmail désigné par son compte et son identifiant chez Google.
 export interface MailThreadRef {
   accountId: MailAccountId
   threadId: string
@@ -241,6 +257,24 @@ export function isMailThreadRef(value: unknown): value is MailThreadRef {
   const { accountId, threadId } = value as Record<string, unknown>
   return (
     isMailAccountId(accountId) && typeof threadId === 'string' && GMAIL_ID_PATTERN.test(threadId)
+  )
+}
+
+// Conversation à ouvrir : son compte et ses fils Gmail.
+export interface MailConversationRef {
+  accountId: MailAccountId
+  threadIds: string[]
+}
+
+export function isMailConversationRef(value: unknown): value is MailConversationRef {
+  if (typeof value !== 'object' || value === null) return false
+  const { accountId, threadIds } = value as Record<string, unknown>
+  return (
+    isMailAccountId(accountId) &&
+    Array.isArray(threadIds) &&
+    threadIds.length > 0 &&
+    threadIds.length <= MAX_CONVERSATION_THREADS &&
+    threadIds.every((id) => typeof id === 'string' && GMAIL_ID_PATTERN.test(id))
   )
 }
 
@@ -266,6 +300,8 @@ export interface MailPart {
 // src/renderer/mail-content.ts (bulle) ou s'affiche dans une iframe isolée.
 export interface MailMessage {
   id: string
+  // Fil Gmail du message : une réponse y part.
+  threadId: string
   from: string
   to: string
   cc: string
@@ -282,10 +318,13 @@ export interface MailMessage {
   isNewsletter: boolean
 }
 
-// Un fil ouvert, avec tous ses messages, du plus ancien au plus récent.
+// Une conversation ouverte, avec tous les messages de ses fils, du plus
+// ancien au plus récent, sans doublon.
 export interface MailConversation {
   accountId: MailAccountId
-  threadId: string
+  // Ses fils Gmail, du plus récent au plus ancien ; parfois plus que ceux de
+  // la ligne (un fil plus ancien, pas encore chargé dans la liste).
+  threadIds: string[]
   subject: string
   messages: MailMessage[]
 }
@@ -346,6 +385,7 @@ export const MAIL_THREAD_UNDO: Readonly<Record<MailThreadAction, MailThreadActio
 // Fils choisis d'un coup (Ctrl+clic, Maj+clic) : au plus autant.
 export const MAX_MAIL_SELECTION = 200
 
+// Fils Gmail visés : tous ceux des conversations choisies.
 export interface MailThreadActionRequest {
   action: MailThreadAction
   threads: MailThreadRef[]
@@ -359,7 +399,7 @@ export function isMailThreadActionRequest(value: unknown): value is MailThreadAc
     (MAIL_THREAD_ACTIONS as readonly string[]).includes(action) &&
     Array.isArray(threads) &&
     threads.length > 0 &&
-    threads.length <= MAX_MAIL_SELECTION &&
+    threads.length <= MAX_MAIL_SELECTION * MAX_CONVERSATION_THREADS &&
     threads.every(isMailThreadRef)
   )
 }
@@ -570,15 +610,15 @@ export interface MailApi {
   // Changements depuis le dernier chargement (history.list de Gmail) : la
   // liste à jour, ou null si rien n'a changé.
   refresh: () => Promise<MailList | null>
-  // Tous les messages d'un fil ; l'ouvrir le marque comme lu.
-  conversation: (ref: MailThreadRef) => Promise<MailResult<MailConversation>>
+  // Tous les messages d'une conversation ; l'ouvrir la marque comme lue.
+  conversation: (ref: MailConversationRef) => Promise<MailResult<MailConversation>>
   // Image d'un message (intégrée, ou miniature d'une pièce jointe), en
   // adresse data: ; null si ce n'est pas une image ou si elle est trop lourde.
   image: (ref: MailPartRef) => Promise<string | null>
   // Télécharge une pièce jointe par le gestionnaire de téléchargements (Ctrl+J).
   download: (ref: MailPartRef) => void
-  // Nombre de fils non lus dans la boîte de réception, tous comptes réunis
-  // (titre de l'onglet) ; null s'il n'a pas pu être lu.
+  // Nombre de conversations non lues dans la boîte de réception, tous comptes
+  // réunis (titre de l'onglet) ; null s'il n'a pas pu être lu.
   unreadCount: () => Promise<number | null>
   // Connecte un compte Gmail (ou reconnecte celui-ci).
   addAccount: () => void

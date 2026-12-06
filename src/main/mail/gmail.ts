@@ -3,7 +3,8 @@
 // (https://developers.google.com/gmail/api/reference/rest).
 //
 // Chaque fil de la liste demande un appel threads.get (en format metadata :
-// seulement les en-têtes From, To, Subject et Date), au plus quelques-uns à
+// seulement les en-têtes From, To, Cc, Subject, Date et List-Unsubscribe,
+// de quoi regrouper les fils en conversations), au plus quelques-uns à
 // la fois pour rester sous les quotas de Google. Le résultat est gardé en
 // mémoire tant que le fil ne change pas (son historyId) : une liste rechargée
 // ne redemande que les fils qui ont bougé.
@@ -201,6 +202,12 @@ function summarize(accountId: MailAccountId, email: string, thread: GmailThread)
     if (name !== '' && !senders.includes(name)) senders.push(name)
   }
   const recipients = splitAddresses(header(last?.payload, 'To')).map(displayName)
+  const correspondents = messages
+    .flatMap((message) =>
+      ['From', 'To', 'Cc'].flatMap((name) => splitAddresses(header(message.payload, name)))
+    )
+    .map(emailAddress)
+    .filter((address) => address.includes('@') && address !== own)
   const addresses = [
     ...messages.map((message) => header(message.payload, 'From')),
     ...splitAddresses(header(last?.payload, 'To')),
@@ -209,12 +216,14 @@ function summarize(accountId: MailAccountId, email: string, thread: GmailThread)
   return {
     accountId,
     id: thread.id,
+    threadIds: [thread.id],
     subject: header(first?.payload, 'Subject').trim(),
     // Gmail renvoie l'extrait avec ses entités HTML (&#39;…).
     snippet: decodeEntities(last?.snippet ?? ''),
     senders,
     recipients,
     date: Number(last?.internalDate ?? 0),
+    firstDate: Number(first?.internalDate ?? 0),
     messageCount: messages.length,
     unread: messages.some((message) => hasLabel(message, 'UNREAD')),
     starred: messages.some((message) => hasLabel(message, 'STARRED')),
@@ -222,7 +231,9 @@ function summarize(accountId: MailAccountId, email: string, thread: GmailThread)
     // À la corbeille : tous ses messages (un message supprimé seul laisse
     // le reste du fil à sa place).
     inTrash: messages.length > 0 && messages.every((message) => hasLabel(message, 'TRASH')),
-    addresses: [...new Set(addresses)]
+    addresses: [...new Set(addresses)],
+    correspondents: [...new Set(correspondents)],
+    isNewsletter: messages.some((message) => header(message.payload, 'List-Unsubscribe') !== '')
   }
 }
 
@@ -281,7 +292,7 @@ export function createGmail(
     const key = `${accountId}:${id}`
     const cached = threadCache.get(key)
     if (cached && cached.historyId === historyId) return cached.thread
-    const fields = ['From', 'To', 'Cc', 'Subject', 'Date']
+    const fields = ['From', 'To', 'Cc', 'Subject', 'Date', 'List-Unsubscribe']
       .map((name) => `metadataHeaders=${name}`)
       .join('&')
     const path = `threads/${encodeURIComponent(id)}?format=metadata&${fields}`
@@ -353,6 +364,7 @@ export function createGmail(
           const from = header(payload, 'From')
           return {
             id: message.id,
+            threadId: thread.id,
             from,
             to: header(payload, 'To'),
             cc: header(payload, 'Cc'),
@@ -370,10 +382,12 @@ export function createGmail(
       const content: ThreadContent = {
         conversation: {
           accountId,
-          threadId: thread.id,
+          threadIds: [thread.id],
           subject: messages[0]?.subject ?? '',
           messages
         },
+        // Le format full porte tous les en-têtes : le résumé du fil en vient.
+        summary: summarize(accountId, email, thread),
         unread: (thread.messages ?? []).some(
           ({ labelIds }) => labelIds?.includes('UNREAD') ?? false
         ),

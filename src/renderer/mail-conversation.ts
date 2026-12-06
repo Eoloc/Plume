@@ -302,6 +302,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
   function pendingBubble(outgoing: MailOutgoing, account: MailAccount): HTMLElement {
     const message: MailMessage = {
       id: `envoi-${outgoing.sendId}`,
+      threadId: outgoing.context?.threadId ?? '',
       from: account.email,
       to: outgoing.to,
       cc: outgoing.cc,
@@ -360,7 +361,9 @@ export function setupConversation(host: ConversationHost): ConversationView {
       attachments: values.attachments,
       context: {
         kind: mode === 'forward' ? 'forward' : 'reply',
-        threadId: conversation.threadId,
+        // Dans le fil Gmail du message auquel on répond (une conversation
+        // peut en réunir plusieurs).
+        threadId: target.threadId,
         messageId: target.id,
         forwardParts: values.forwardParts
       },
@@ -577,7 +580,8 @@ export function setupConversation(host: ConversationHost): ConversationView {
       .filter((part) => part !== '')
       .join(' · ')
     messagesBox.replaceChildren(statusLine('Chargement…'))
-    void plumeMail.conversation({ accountId: next.accountId, threadId: next.id }).then((result) => {
+    const ref = { accountId: next.accountId, threadIds: next.threadIds }
+    void plumeMail.conversation(ref).then((result) => {
       if (id !== readId) return
       if (!result.ok) {
         closeViewer(false)
@@ -585,6 +589,15 @@ export function setupConversation(host: ConversationHost): ConversationView {
         return
       }
       conversation = result.value
+      // Le main a pu trouver un fil plus ancien de la conversation : les
+      // actions (archiver, lu…) le visent aussi.
+      next.threadIds = result.value.threadIds
+      meta.textContent = [
+        countLabel(result.value.messages.length, 'message', 'messages'),
+        account?.name ?? ''
+      ]
+        .filter((part) => part !== '')
+        .join(' · ')
       renderConversation(result.value)
       if (next.unread) host.onRead(next)
     })
