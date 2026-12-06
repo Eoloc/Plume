@@ -56,11 +56,13 @@ export interface ReplyHeaders {
   references: string
 }
 
-// Fil ouvert : ses messages pour la page, s'il restait du non lu, la
+// Fil ouvert : ses messages pour la page, son résumé (comme dans la liste,
+// pour le regrouper avec d'autres fils), s'il restait du non lu, la
 // source de chaque pièce, que la page désigne par messageId et partId, et
 // les en-têtes de réponse de chaque message (par son identifiant).
 export interface ThreadContent {
   conversation: MailConversation
+  summary: MailThread
   unread: boolean
   sources: PartSource[]
   replyHeaders: Map<string, ReplyHeaders>

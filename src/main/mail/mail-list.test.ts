@@ -6,31 +6,48 @@ import { describe, test } from 'node:test'
 import type { MailThread } from '../../shared/mail.ts'
 import {
   applyThreadAction,
+  CONVERSATION_GAP_MS,
   decodeEntities,
   displayName,
   emailAddress,
+  groupThreads,
+  isReplySubject,
   matchesFolder,
+  mergeMessages,
   mergeThreads,
+  normalizeSubject,
   splitAddresses
 } from '../../shared/mail-list.ts'
 
-function thread(accountId: string, id: string, date: number): MailThread {
+function thread(
+  accountId: string,
+  id: string,
+  date: number,
+  more: Partial<MailThread> = {}
+): MailThread {
   return {
     accountId,
     id,
+    threadIds: [id],
     subject: id,
     snippet: '',
     senders: [],
     recipients: [],
     date,
+    firstDate: date,
     messageCount: 1,
     unread: false,
     starred: false,
     inInbox: true,
     inTrash: false,
-    addresses: []
+    addresses: [],
+    correspondents: [],
+    isNewsletter: false,
+    ...more
   }
 }
+
+const DAY = 24 * 60 * 60 * 1000
 
 const ids = (threads: readonly MailThread[]): string[] => threads.map(({ id }) => id)
 
@@ -129,5 +146,138 @@ describe('matchesFolder et applyThreadAction', () => {
     assert.equal(applyThreadAction(base, 'star').starred, true)
     assert.equal(applyThreadAction({ ...base, starred: true }, 'unstar').starred, false)
     assert.equal(matchesFolder(applyThreadAction(base, 'star'), 'inbox'), true)
+  })
+})
+
+describe('normalizeSubject', () => {
+  test('retire les préfixes de réponse et de transfert, même répétés', () => {
+    const expected = '[test plume] point projet'
+    for (const subject of [
+      '[Test Plume] Point projet',
+      'Re: [Test Plume] Point projet',
+      'RE: RE: [Test Plume] Point projet',
+      'Fwd: Re: [Test Plume] Point projet',
+      'TR : [Test Plume] Point projet',
+      'Réf: [Test Plume] Point projet',
+      'AW: WG: RV: R: [Test Plume] Point projet',
+      'Re[2]: [Test Plume] Point projet',
+      'Re(3) : fw: [Test Plume]   Point   projet '
+    ]) {
+      assert.equal(normalizeSubject(subject), expected, subject)
+    }
+  })
+
+  test('ne retire que des préfixes en tête', () => {
+    assert.equal(normalizeSubject('Retour : le colis'), 'retour : le colis')
+    assert.equal(normalizeSubject('Point : Re: suite'), 'point : re: suite')
+    assert.equal(normalizeSubject('Re:'), '')
+    assert.equal(normalizeSubject(''), '')
+  })
+
+  test('reconnaît une réponse', () => {
+    assert.equal(isReplySubject('Re: Bonjour'), true)
+    assert.equal(isReplySubject('TR : Bonjour'), true)
+    assert.equal(isReplySubject('Bonjour'), false)
+    assert.equal(isReplySubject('Rendez-vous: lundi'), false)
+  })
+})
+
+describe('groupThreads', () => {
+  const marie = ['marie@exemple.fr']
+  const base = (id: string, subject: string, day: number, more: Partial<MailThread> = {}) =>
+    thread('perso', id, day * DAY, { subject, correspondents: marie, ...more })
+
+  test('réunit les réponses écrites comme de nouveaux mails, à l’heure de la dernière', () => {
+    const grouped = groupThreads([
+      base('t3', 'Re: Re: [Test Plume] Point projet', 3, { unread: true, snippet: 'Parfait' }),
+      base('autre', 'Recette de la tarte', 2),
+      base('t1', '[Test Plume] Point projet', 1, { messageCount: 1, senders: ['Marie'] }),
+      base('t2', 'Re: [Test Plume] Point projet', 2, { messageCount: 2, senders: ['moi'] })
+    ])
+    assert.deepEqual(ids(grouped), ['t1', 'autre'])
+    const [conversation] = grouped
+    assert.ok(conversation)
+    assert.deepEqual(conversation.threadIds, ['t3', 't2', 't1'])
+    assert.equal(conversation.subject, '[Test Plume] Point projet')
+    assert.equal(conversation.date, 3 * DAY)
+    assert.equal(conversation.firstDate, 1 * DAY)
+    assert.equal(conversation.messageCount, 4)
+    assert.equal(conversation.unread, true)
+    assert.equal(conversation.snippet, 'Parfait')
+    assert.deepEqual(conversation.senders, ['Marie', 'moi'])
+  })
+
+  test('ne réunit pas deux personnes différentes au même objet générique', () => {
+    const grouped = groupThreads([
+      base('a', 'Bonjour', 1, { correspondents: ['paul@exemple.fr'] }),
+      base('b', 'Re: Bonjour', 2, { correspondents: ['lea@exemple.fr'] })
+    ])
+    assert.equal(grouped.length, 2)
+  })
+
+  test('ne réunit pas deux mails sans « Re: » (factures mensuelles)', () => {
+    const grouped = groupThreads([base('janvier', 'Facture', 1), base('fevrier', 'Facture', 31)])
+    assert.equal(grouped.length, 2)
+  })
+
+  test('ne réunit pas des fils trop éloignés dans le temps', () => {
+    const far = 1 + CONVERSATION_GAP_MS / DAY + 1
+    const grouped = groupThreads([base('a', 'Projet', 1), base('b', 'Re: Projet', far)])
+    assert.equal(grouped.length, 2)
+    const near = groupThreads([base('a', 'Projet', 1), base('b', 'Re: Projet', far - 2)])
+    assert.equal(near.length, 1)
+  })
+
+  test('laisse seuls les lettres d’information, les objets vides et les autres comptes', () => {
+    assert.equal(
+      groupThreads([
+        base('a', 'La Gazette', 1, { isNewsletter: true }),
+        base('b', 'Re: La Gazette', 2)
+      ]).length,
+      2
+    )
+    assert.equal(groupThreads([base('a', '', 1), base('b', 'Re:', 2)]).length, 2)
+    assert.equal(
+      groupThreads([base('a', 'Projet', 1), { ...base('b', 'Re: Projet', 2), accountId: 'pro' }])
+        .length,
+      2
+    )
+  })
+
+  test('une conversation est dans la boîte si l’un de ses fils y est', () => {
+    const [conversation] = groupThreads([
+      base('a', 'Projet', 1, { inInbox: false }),
+      base('b', 'Re: Projet', 2)
+    ])
+    assert.ok(conversation)
+    assert.equal(matchesFolder(conversation, 'inbox'), true)
+    assert.equal(matchesFolder(applyThreadAction(conversation, 'archive'), 'inbox'), false)
+  })
+
+  test('mergeThreads trie les conversations par leur dernier message', () => {
+    const perso = groupThreads([base('a', 'Projet', 1), base('b', 'Re: Projet', 5)])
+    const pro = [thread('pro', 'p', 3 * DAY)]
+    const merged = mergeThreads([
+      { threads: perso, hasMore: false },
+      { threads: pro, hasMore: false }
+    ])
+    assert.deepEqual(ids(merged), ['a', 'p'])
+  })
+})
+
+describe('mergeMessages', () => {
+  test('par date, sans doublon de Message-ID', () => {
+    const messages = [
+      { id: 'm3', date: 3, messageId: '<c@x>' },
+      { id: 'm1', date: 1, messageId: '<a@x>' },
+      { id: 'm2', date: 2, messageId: '<B@x>' },
+      { id: 'm2bis', date: 2, messageId: '<b@x>' },
+      { id: 'sans', date: 4, messageId: '' }
+    ]
+    const merged = mergeMessages(messages, ({ messageId }) => messageId)
+    assert.deepEqual(
+      merged.map(({ id }) => id),
+      ['m1', 'm2', 'm3', 'sans']
+    )
   })
 })
