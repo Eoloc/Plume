@@ -53,7 +53,10 @@ const ICONS = {
     'M7 5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1',
     'M9 11l-1 1a2.5 2.5 0 0 1-3.5-3.5l1-1'
   ],
-  list: ['M6 4h7.5', 'M6 8h7.5', 'M6 12h7.5', 'M3 4h.01', 'M3 8h.01', 'M3 12h.01']
+  list: ['M6 4h7.5', 'M6 8h7.5', 'M6 12h7.5', 'M3 4h.01', 'M3 8h.01', 'M3 12h.01'],
+  // Ligne de réponse : coche d'un choix du menu « + », destinataires à déplier.
+  check: ['M3.5 8.5 6.5 11.5 12.5 4.5'],
+  chevron: ['M4.5 6.5 8 10l3.5-3.5']
 } as const
 
 export type MailIcon = keyof typeof ICONS

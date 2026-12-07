@@ -1044,11 +1044,14 @@ new ResizeObserver(([entry]) => {
   threadsList.querySelector('.is-open')?.scrollIntoView({ block: 'nearest' })
 }).observe(threadsList)
 
-// Vrai quand on écrit : les touches simples restent au champ.
+// Vrai quand on écrit : les touches simples restent au champ. La zone de
+// réponse compte tout entière (son « + », son menu, ses destinataires) : une
+// lettre tapée là n'archive ni ne supprime rien.
 function isTyping(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLElement &&
-    (target.isContentEditable || target.closest('input, textarea, select') !== null)
+    (target.isContentEditable ||
+      target.closest('input, textarea, select, .mail-composer--reply') !== null)
   )
 }
 

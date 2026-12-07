@@ -338,16 +338,24 @@ navigation privée.
   retour).
   Les images distantes s'affichent comme dans Gmail ; le réglage « Demander avant d'afficher
   les images distantes » (Paramètres > Mail, ou la palette) les cache derrière « Afficher ».
-- **Répondre** : en bas de la conversation, une zone « Répondre… » comme dans une messagerie ;
-  elle s'ouvre au clic : Répondre, Répondre à tous (sans sa propre adresse) ou Transférer (avec
-  les pièces jointes du message), destinataires modifiables, mise en forme simple (gras,
-  italique, lien, liste), pièces jointes (bouton, glisser-déposer d'un fichier, image collée).
-  Envoyer : Ctrl+Entrée. Le compte d'envoi est celui qui a reçu le fil, et l'historique cité
-  (« Le … a écrit : ») est ajouté sous la réponse pour le destinataire, sans s'afficher dans la
-  conversation. On répond au message ouvert en vrai mail, sinon au dernier.
+- **Répondre** : comme dans une messagerie, une ligne toujours prête en bas de la conversation :
+  « + » à gauche, le champ « Message… » (il grandit jusqu'à huit lignes environ, puis défile),
+  l'envoi rond à droite. **Entrée envoie**, Maj+Entrée va à la ligne (Ctrl+Entrée envoie aussi) ;
+  dans une liste à puces, Entrée crée une puce et une puce vide + Entrée sort de la liste.
+  Au-dessus du champ, une ligne discrète dit à qui part la réponse (« À Jean Dupont », « À tous
+  (3) ») : un clic déplie les champs À / Cc / Cci, modifiables. Le menu « + » range le reste :
+  Répondre, Répondre à tous (sans sa propre adresse), Transférer (avec les pièces jointes du
+  message), Joindre un fichier, Mise en forme (affiche la barre gras / italique / lien / liste ;
+  choix mémorisé). Ctrl+B et Ctrl+I marchent sans la barre. Les pièces jointes s'affichent en
+  pastilles au-dessus du champ ; un fichier glissé ou une image collée n'importe où dans la
+  conversation en devient une. Après l'envoi, le champ se vide et garde le clavier. Le compte
+  d'envoi est celui qui a reçu le fil, et l'historique cité (« Le … a écrit : ») est ajouté sous
+  la réponse pour le destinataire, sans s'afficher dans la conversation. On répond au message
+  ouvert en vrai mail, sinon au dernier.
 - **Nouveau message** : bouton discret en haut de la liste, touche C ou « Plume Mail : nouveau
   message » dans la palette. Compte d'envoi (celui choisi à gauche par défaut), À / Cc / Cci,
-  objet. Les adresses se complètent à partir des correspondants des mails chargés (pas
+  objet, mise en forme et Envoyer. Plus proche d'un mail, pour un texte plus long : Entrée va à
+  la ligne, **Ctrl+Entrée envoie** (Cmd+Entrée sous macOS). Les adresses se complètent à partir des correspondants des mails chargés (pas
   d'accès aux contacts Google). Le brouillon est enregistré chez Gmail trois secondes après la
   dernière frappe (`drafts.create` puis `drafts.update`) : fermer l'onglet ne perd rien.
 - **Envoi** : le message part au bout de 5 s ; d'ici là, « Envoi… · Annuler » le retient (il
@@ -364,11 +372,14 @@ navigation privée.
 - **Liens `mailto:`** : cliqués dans une page web ou dans un mail, ils ouvrent un nouveau
   message prérempli (destinataires, objet, texte), si au moins un compte est connecté ; sinon
   le comportement habituel.
-- **Clavier** (jamais pendant la saisie, et sans masquer un raccourci de Plume) : dans la liste
-  ↑ / ↓ (ou J / K) et Entrée ; dans la conversation ↑ / ↓ entre les bulles et Entrée pour le
-  vrai mail ; Échap pour revenir. E archiver, # ou Suppr supprimer, Maj+U lu / non lu, S
-  suivre, R répondre, A répondre à tous, F transférer, C nouveau message ; Ctrl+Maj+B déplie
-  ou replie le rail (dans la page seulement : les pages web gardent ce raccourci).
+- **Clavier** (jamais pendant la saisie, ni dans la zone de réponse, et sans masquer un
+  raccourci de Plume) : dans la liste ↑ / ↓ (ou J / K) et Entrée ; ouvrir une conversation
+  donne le clavier à la dernière bulle : ↑ / ↓ entre les bulles et Entrée pour le vrai mail ;
+  Échap pour revenir. E archiver, # ou Suppr supprimer, Maj+U lu / non lu, S suivre ; R
+  répondre, A répondre à tous, F transférer (ou un clic dans le champ) mettent le clavier dans
+  la zone de réponse, où les lettres s'écrivent ; C nouveau message. Dans la réponse, Entrée
+  envoie et Maj+Entrée va à la ligne ; dans le nouveau message, Ctrl+Entrée envoie. Ctrl+Maj+B
+  déplie ou replie le rail (dans la page seulement : les pages web gardent ce raccourci).
 - **Fraîcheur** : la liste se met à jour toutes les 60 s tant que l'onglet est affiché, et avec
   « Plume Mail : actualiser ». Seuls les changements sont demandés à Gmail (`history.list`).
 
