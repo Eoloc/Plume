@@ -59,20 +59,13 @@ import {
   type MailThreadAction
 } from '../shared/mail'
 import { formatRecipient, parseRecipient, splitRecipientList } from '../shared/mail-compose'
-import {
-  applyThreadAction,
-  avatarColor,
-  firstName,
-  matchesFolder,
-  peopleLabel,
-  threadPeople,
-  type MailPerson
-} from '../shared/mail-list'
-import { initials, snippetText } from '../shared/mail-text'
+import { applyThreadAction, matchesFolder, type MailPerson } from '../shared/mail-list'
+import { snippetText } from '../shared/mail-text'
 import { SPACE_COLORS } from '../shared/space-colors'
 import { setupConversation, type ThreadCommand } from './mail-conversation'
 import { mailIcon, type MailIcon } from './mail-icons'
 import { setupNewMessage } from './mail-new-message'
+import { conversationPeople, peopleAvatar, peopleText } from './mail-people'
 import { showToast } from './mail-toast'
 
 // Intervalle entre deux demandes de changements, page affichée.
@@ -399,28 +392,13 @@ function rowActions(thread: MailThread): HTMLElement {
   return actions
 }
 
-// Rond d'initiales d'une personne, à la couleur tirée de son adresse.
-function avatarFace(person: MailPerson): HTMLElement {
-  const face = document.createElement('span')
-  face.className = 'mail-avatar__face'
-  face.textContent = initials(person.name)
-  const color = String(avatarColor(person.email))
-  face.style.setProperty('--mail-avatar-bg', `var(--color-mail-avatar-${color}-bg)`)
-  face.style.setProperty('--mail-avatar-text', `var(--color-mail-avatar-${color}-text)`)
-  return face
-}
-
 // Avatar d'une conversation : un rond, ou deux petits ronds superposés à
 // plusieurs. Avec plusieurs comptes, une pastille de la couleur du compte.
 function threadAvatar(
   people: readonly MailPerson[],
   account: MailAccount | undefined
 ): HTMLElement {
-  const avatar = document.createElement('span')
-  avatar.className = 'mail-avatar'
-  avatar.setAttribute('aria-hidden', 'true')
-  avatar.classList.toggle('is-group', people.length > 1)
-  avatar.append(...people.slice(0, 2).map(avatarFace))
+  const avatar = peopleAvatar(people)
   if (account && state.accounts.length > 1) {
     const dot = document.createElement('span')
     dot.className = 'mail-avatar__account'
@@ -450,17 +428,13 @@ function threadRow(thread: MailThread): HTMLElement {
   row.dataset['threadAccount'] = thread.accountId
   if (account) row.style.setProperty('--mail-account-color', SPACE_COLORS[account.color].swatch)
 
-  // Un message à soi-même : personne d'autre, c'est « Vous ».
-  const found = threadPeople(thread)
-  const people =
-    found.length > 0 ? found : [{ name: 'Vous', email: account?.email ?? thread.accountId }]
-  const names = people.map(({ name }) => (people.length > 1 ? firstName(name) : name))
+  const people = conversationPeople(thread, account)
 
   const top = document.createElement('div')
   top.className = 'mail-thread__top'
   const who = document.createElement('span')
   who.className = 'mail-thread__people'
-  who.textContent = peopleLabel(names)
+  who.textContent = peopleText(people)
   top.append(who)
   if (thread.starred) {
     const star = mailIcon('star')
@@ -608,6 +582,8 @@ function fillIfNeeded(): void {
 function applyList(next: MailList): void {
   list = next
   render()
+  // Le fil ouvert suit : ses nouveaux messages s'ajoutent à la conversation.
+  conversation.sync(next.threads)
   requestAnimationFrame(fillIfNeeded)
 }
 
