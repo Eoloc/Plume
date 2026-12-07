@@ -115,6 +115,27 @@
   --color-mail-link: #8ab4f8;
   /* Étoile d'un fil suivi. */
   --color-mail-star: #f6c344;
+  /* Liste façon messagerie (PLU-61) : point et heure d'une conversation non
+     lue ; ronds d'initiales, une couleur par adresse (avatarColor,
+     src/shared/mail-list.ts : MAIL_AVATAR_COLORS couleurs). Texte sur fond :
+     contraste d'au moins 4,5:1 dans chaque thème. */
+  --color-mail-unread: #6f9cf2;
+  --color-mail-avatar-0-bg: #253a5f;
+  --color-mail-avatar-0-text: #bcd2fb;
+  --color-mail-avatar-1-bg: #1f4433;
+  --color-mail-avatar-1-text: #ace2c4;
+  --color-mail-avatar-2-bg: #3a2d5f;
+  --color-mail-avatar-2-text: #d4c6fa;
+  --color-mail-avatar-3-bg: #56263b;
+  --color-mail-avatar-3-text: #f6c2d5;
+  --color-mail-avatar-4-bg: #4b3a17;
+  --color-mail-avatar-4-text: #f0d69e;
+  --color-mail-avatar-5-bg: #1d4447;
+  --color-mail-avatar-5-text: #a6dfe2;
+  --color-mail-avatar-6-bg: #55301f;
+  --color-mail-avatar-6-text: #f7c6ab;
+  --color-mail-avatar-7-bg: #363b46;
+  --color-mail-avatar-7-text: #cbd1dc;
   /* Badge d'une extension (« 12 ») quand elle n'en choisit pas la couleur. */
   --color-extension-badge: #5f5f68;
   --color-extension-badge-text: #ffffff;
@@ -319,26 +340,38 @@
   --autofill-shadow-size: 16px;
   --autofill-max-accounts: 5;
 
-  /* Plume Mail : liseré de la couleur d'un compte, pastilles de couleur
-     (paramètres), colonne des comptes et des boîtes, largeur de la liste
-     quand un fil est ouvert, hauteur d'un fil de la liste. */
+  /* Plume Mail : liseré de la couleur d'un compte (paramètres), pastilles de
+     couleur (paramètres), rail des comptes et des boîtes et sa largeur
+     dépliée, largeur de la liste quand un fil est ouvert, hauteur d'une
+     conversation de la liste. */
   --mail-account-edge: 3px;
   --mail-swatch-size: 10px;
   --mail-swatch-checked-scale: 1.2;
+  --mail-rail-width: 48px;
   --mail-sidebar-width: 220px;
   --mail-list-width: 340px;
-  --mail-thread-height: 72px;
+  --mail-thread-height: 64px;
   --mail-search-height: 36px;
-  --mail-badge-height: 18px;
-  /* Vrai mail ouvert : rail des comptes et des boîtes, liste compacte (sans
-     l'extrait) quand la place manque, puis plus étroite encore, hauteur
-     d'un fil compact. Largeurs minimales de la conversation (la seconde dans
-     une fenêtre plus étroite) et du vrai mail, lues aussi par
+  /* Ligne d'une conversation : avatar (seul, puis deux ronds superposés),
+     cercle autour du second rond et de la pastille du compte, point non lu,
+     part de la ligne laissée à l'objet et son opacité. */
+  --mail-list-avatar-size: 40px;
+  --mail-list-avatar-group-size: 28px;
+  --mail-avatar-ring: 2px;
+  --mail-avatar-account-size: 10px;
+  --mail-unread-dot-size: 8px;
+  --mail-thread-subject-max-width: 40%;
+  --opacity-mail-subject: 0.85;
+  /* Vrai mail ouvert : liste compacte (sans l'objet, avatar plus petit) quand
+     la place manque, puis plus étroite encore, hauteur d'une conversation
+     compacte. Largeurs minimales de la conversation (la seconde dans une
+     fenêtre plus étroite) et du vrai mail, lues aussi par
      mail-conversation.ts. */
-  --mail-rail-width: 48px;
   --mail-list-compact-width: 260px;
   --mail-list-narrow-width: 220px;
   --mail-thread-compact-height: 52px;
+  --mail-list-avatar-compact-size: 32px;
+  --mail-list-avatar-group-compact-size: 22px;
   --mail-conversation-min-width: 280px;
   --mail-conversation-narrow-min-width: 200px;
   --mail-viewer-min-width: 360px;
@@ -473,6 +506,23 @@
     --color-mail-highlight: rgb(250 204 21 / 45%);
     --color-mail-link: #1a5fd0;
     --color-mail-star: #e0a100;
+    --color-mail-unread: #2f6fe0;
+    --color-mail-avatar-0-bg: #dbe6fc;
+    --color-mail-avatar-0-text: #1f4f9e;
+    --color-mail-avatar-1-bg: #d6efe0;
+    --color-mail-avatar-1-text: #1b6440;
+    --color-mail-avatar-2-bg: #e7dffb;
+    --color-mail-avatar-2-text: #55359e;
+    --color-mail-avatar-3-bg: #fbdee9;
+    --color-mail-avatar-3-text: #962b55;
+    --color-mail-avatar-4-bg: #f7e8c8;
+    --color-mail-avatar-4-text: #77510f;
+    --color-mail-avatar-5-bg: #d3eeef;
+    --color-mail-avatar-5-text: #145d62;
+    --color-mail-avatar-6-bg: #fde1d2;
+    --color-mail-avatar-6-text: #92401a;
+    --color-mail-avatar-7-bg: #e2e5eb;
+    --color-mail-avatar-7-text: #3c4656;
     --color-extension-badge: #5f5f68;
     --color-extension-badge-text: #ffffff;
   }

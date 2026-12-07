@@ -292,11 +292,18 @@ navigation privée.
   page s'ouvre dans le navigateur du système. Nom court (« Perso », « Pro »), couleur et
   « Retirer » se règlent dans Paramètres > Mail ; retirer un compte révoque son accès chez
   Google.
-- **Liste** : à gauche « Toutes les boîtes » puis chaque compte, et les boîtes (réception, non
-  lus, envoyés, tous les messages, corbeille) ; au centre les fils, chacun bordé de la couleur de son
-  compte, chargés au défilement ; en haut une recherche avec la syntaxe de Gmail (`from:`,
-  `has:attachment`…). Le titre de l'onglet compte les conversations non lues de la boîte de
-  réception (« Mail (3) »).
+- **Liste, comme une messagerie** (PLU-61) : deux colonnes, la liste et la conversation. À
+  gauche, un rail étroit : « Toutes les boîtes » et chaque compte (pastilles), puis Envoyés,
+  Tous les messages et Corbeille (icônes, libellés en infobulle) ; son bouton du bas, Ctrl+Maj+B
+  dans la page ou « Mail : déplier / replier les comptes et les boîtes » le déplie en colonne
+  (choix mémorisé). En haut de la liste, la recherche (syntaxe de Gmail en infobulle : `from:`,
+  `has:attachment`…) et les pastilles « Tous · Non lus » (boîte de réception, non lus). Chaque
+  conversation montre un rond d'initiales (couleur tirée de l'adresse ; deux ronds à plusieurs ;
+  avec plusieurs comptes, une pastille de la couleur du compte), les personnes sans soi-même
+  (« Jean », « Jean et Paul », « Jean, Paul et 2 autres » ; les destinataires dans Envoyés),
+  l'heure, puis la dernière phrase (« Vous : … » si elle vient du compte, sans l'historique cité
+  que Gmail met dans l'extrait) et l'objet en petit. Non lue : nom en gras et point bleu. Le
+  titre de l'onglet compte les conversations non lues de la boîte de réception (« Mail (3) »).
 - **Une ligne par conversation** (PLU-59) : comme dans une messagerie, une conversation
   n'occupe qu'une ligne, qui remonte en haut à l'heure de son dernier message, avec le nombre
   total de messages. Gmail range une réponse dans un fil à part quand elle n'a pas les en-têtes
@@ -317,10 +324,10 @@ navigation privée.
   par Ctrl+J). On tire l'écart entre les deux pour changer leur part ; Échap ou ✕ referme. Une
   lettre d'information (ou un fil d'un seul message mis en forme) s'ouvre directement ainsi.
   Dans une réponse, le message précédent cité est replié derrière « ··· », comme dans Gmail. La
-  liste des fils reste visible : un clic sur un autre fil l'ouvre aussitôt, et la colonne des
-  comptes se replie en rail (pastilles et icônes, libellés en infobulle). Quand la fenêtre
-  rétrécit, le rail s'efface, puis la liste devient compacte (sans l'extrait), puis la
-  conversation se resserre ; sous 760 px, une seule colonne à la fois (bouton retour).
+  liste des fils reste visible : un clic sur un autre fil l'ouvre aussitôt, et le rail reste
+  replié. Quand la fenêtre rétrécit, la liste devient compacte (sans l'objet), puis le rail
+  s'efface et la conversation se resserre ; sous 760 px, une seule colonne à la fois (bouton
+  retour).
   Les images distantes s'affichent comme dans Gmail ; le réglage « Demander avant d'afficher
   les images distantes » (Paramètres > Mail, ou la palette) les cache derrière « Afficher ».
 - **Répondre** : en bas de la conversation, une zone « Répondre… » comme dans une messagerie ;
@@ -352,7 +359,8 @@ navigation privée.
 - **Clavier** (jamais pendant la saisie, et sans masquer un raccourci de Plume) : dans la liste
   ↑ / ↓ (ou J / K) et Entrée ; dans la conversation ↑ / ↓ entre les bulles et Entrée pour le
   vrai mail ; Échap pour revenir. E archiver, # ou Suppr supprimer, Maj+U lu / non lu, S
-  suivre, R répondre, A répondre à tous, F transférer, C nouveau message.
+  suivre, R répondre, A répondre à tous, F transférer, C nouveau message ; Ctrl+Maj+B déplie
+  ou replie le rail (dans la page seulement : les pages web gardent ce raccourci).
 - **Fraîcheur** : la liste se met à jour toutes les 60 s tant que l'onglet est affiché, et avec
   « Plume Mail : actualiser ». Seuls les changements sont demandés à Gmail (`history.list`).
 
