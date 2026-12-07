@@ -12,6 +12,7 @@ import {
   linkify,
   newText,
   safeHref,
+  snippetText,
   textLines,
   textToHtml
 } from '../../shared/mail-text.ts'
@@ -132,6 +133,56 @@ describe('safeHref', () => {
     assert.equal(safeHref('data:text/html,<b>x</b>'), null)
     assert.equal(safeHref('file:///C:/Windows'), null)
     assert.equal(safeHref('pas une adresse'), null)
+  })
+})
+
+describe('snippetText', () => {
+  test("coupe l'annonce de Gmail en anglais", () => {
+    assert.equal(
+      snippetText(
+        'Oui ! J’apporte des chips. On Fri, Dec 04, 2026 08:33 PM, Alexandre <alex@exemple.fr> wrote: Coucou'
+      ),
+      'Oui ! J’apporte des chips.'
+    )
+  })
+
+  test("coupe l'annonce de Gmail en français, pas un « on » du texte", () => {
+    assert.equal(
+      snippetText(
+        'On se voit jeudi, le matin. Le jeu. 4 déc. 2026 à 10:12, Jean Dupont <jean@exemple.fr> a écrit : Salut'
+      ),
+      'On se voit jeudi, le matin.'
+    )
+  })
+
+  test("coupe l'en-tête d'Outlook et le message d'origine", () => {
+    assert.equal(
+      snippetText('Bien reçu. De : Jean Dupont Envoyé : jeudi 4 décembre 2026 À : Moi'),
+      'Bien reçu.'
+    )
+    assert.equal(snippetText('Ok. -----Original Message----- From: Jean'), 'Ok.')
+  })
+
+  test('coupe une annonce tronquée en fin d’extrait (Gmail coupe vers 200 caractères)', () => {
+    const text =
+      'Parfait, on part là-dessus : tests de Plume Mail demain, correctifs jusqu’au 12 ' +
+      'décembre, sortie de la 0.2 le 15 décembre. La synchronisation passe en 0.3. On Fri, Dec 0'
+    assert.equal(snippetText(text), text.slice(0, text.indexOf(' On Fri')))
+    const french = `${'Merci pour tout, à très vite. '.repeat(5)}Le jeu. 4 déc`
+    assert.equal(snippetText(french), french.slice(0, french.indexOf(' Le jeu')))
+    // Un extrait court n'est pas tronqué : rien ne part.
+    assert.equal(snippetText('Ok. On Fri, Dec 0'), 'Ok. On Fri, Dec 0')
+  })
+
+  test('laisse un extrait sans historique tel quel', () => {
+    const text = 'Il a écrit : « à bientôt », on verra lundi.'
+    assert.equal(snippetText(text), text)
+    assert.equal(snippetText('  Bonjour  '), 'Bonjour')
+  })
+
+  test('garde tout si le message ne contient que la citation', () => {
+    const text = 'On Fri, Dec 04, 2026 08:33 PM, Jean <jean@exemple.fr> wrote: Coucou'
+    assert.equal(snippetText(text), text)
   })
 })
 

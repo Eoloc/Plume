@@ -109,9 +109,10 @@ function belongTogether(a: MailThread, b: MailThread): boolean {
 
 const unique = <T>(items: readonly T[]): T[] => [...new Set(items)]
 
-// Une ligne pour plusieurs fils : date et extrait du dernier message, total
-// des messages, non lue si l'un des fils l'est, correspondants réunis. Son
-// identifiant et son objet sont ceux du fil le plus ancien.
+// Une ligne pour plusieurs fils : date, extrait et auteur (lastIsOwn) du
+// dernier message, total des messages, non lue si l'un des fils l'est,
+// correspondants réunis. Son identifiant et son objet sont ceux du fil le
+// plus ancien.
 function combine(threads: readonly MailThread[]): MailThread {
   const byDate = [...threads].sort((a, b) => b.date - a.date)
   const chronological = [...threads].sort((a, b) => a.firstDate - b.firstDate)
@@ -178,6 +179,63 @@ export function groupThreads(threads: readonly MailThread[]): MailThread[] {
     }
   }
   return conversations.sort((a, b) => b.date - a.date)
+}
+
+// ----- Ligne de la liste, façon messagerie (PLU-61) -----
+
+// Une personne d'une conversation : son nom (ou son adresse s'il n'en a pas)
+// et son adresse e-mail, en minuscules.
+export interface MailPerson {
+  name: string
+  email: string
+}
+
+// Les personnes d'une conversation, sans le compte lui-même : ses
+// expéditeurs, du premier au dernier, puis les destinataires du dernier
+// message (dans « Envoyés », ce sont donc eux). Sans doublon ; un nom
+// trouvé plus loin remplace une adresse seule.
+export function threadPeople(thread: MailThread): MailPerson[] {
+  const people = new Map<string, MailPerson>()
+  for (const header of thread.addresses) {
+    const email = emailAddress(header)
+    if (!thread.correspondents.includes(email)) continue
+    const name = displayName(header)
+    const known = people.get(email)
+    if (!known) people.set(email, { name, email })
+    else if (known.name.toLowerCase() === email && !name.includes('@')) known.name = name
+  }
+  return [...people.values()]
+}
+
+// Prénom d'une personne dans une conversation à plusieurs (« Jean Dupont » :
+// « Jean ») ; une adresse seule reste entière.
+export function firstName(name: string): string {
+  if (name.includes('@')) return name
+  return name.trim().split(/\s+/)[0] ?? name
+}
+
+// Les personnes d'une ligne : « Jean », « Jean et Paul », puis « Jean, Paul
+// et 2 autres ».
+export function peopleLabel(names: readonly string[]): string {
+  const [first = '', second = ''] = names
+  if (names.length <= 1) return first
+  if (names.length === 2) return `${first} et ${second}`
+  const others = names.length - 2
+  return `${first}, ${second} et ${String(others)} autre${others > 1 ? 's' : ''}`
+}
+
+// Nombre de couleurs d'avatar (--color-mail-avatar-<n>-bg et -text, tokens.css).
+export const MAIL_AVATAR_COLORS = 8
+
+// Couleur de l'avatar d'une adresse, de 0 à MAIL_AVATAR_COLORS - 1 : toujours
+// la même pour une adresse (hachage FNV-1a), quel que soit le fil ou le compte.
+export function avatarColor(email: string): number {
+  let hash = 0x811c9dc5
+  for (const char of email.trim().toLowerCase()) {
+    hash ^= char.codePointAt(0) ?? 0
+    hash = Math.imul(hash, 0x01000193) >>> 0
+  }
+  return hash % MAIL_AVATAR_COLORS
 }
 
 // Messages de plusieurs fils réunis, du plus ancien au plus récent, sans
