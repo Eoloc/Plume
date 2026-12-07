@@ -1,17 +1,24 @@
 // Plume Mail : la zone d'écriture, en deux formes.
 //
-// - Réponse (kind 'reply') : en bas de la conversation, comme une
-//   messagerie. Repliée, c'est une seule ligne « Répondre… » ; au clavier,
-//   elle s'ouvre : Répondre / Répondre à tous / Transférer, destinataires
-//   modifiables, mise en forme. Le champ grandit avec le texte.
-// - Nouveau message (kind 'new') : compte d'envoi, À / Cc / Cci, objet, texte.
+// - Réponse (kind 'reply', PLU-63) : en bas de la conversation, comme une
+//   messagerie. Une ligne toujours prête : « + » à gauche, le champ
+//   « Message… » qui grandit avec le texte, l'envoi rond à droite. Entrée
+//   envoie, Maj+Entrée va à la ligne. Au-dessus, discrètes : les pièces
+//   jointes en pastilles, « À Jean Dupont » (un clic déplie À / Cc / Cci) et,
+//   si on l'a demandée, la barre de mise en forme. Le menu « + » range le
+//   reste : Répondre / Répondre à tous / Transférer, Joindre un fichier,
+//   Mise en forme.
+// - Nouveau message (kind 'new') : compte d'envoi, À / Cc / Cci, objet,
+//   texte, barre de mise en forme et Envoyer. Plus proche d'un mail : Entrée
+//   va à la ligne, Ctrl+Entrée envoie.
 //
-// Les deux ont la même mise en forme simple (gras, italique, lien, liste),
-// les pièces jointes (bouton, glisser-déposer d'un fichier, coller une
-// image) et Envoyer (Ctrl+Entrée, Cmd+Entrée sous macOS). Les adresses
-// tapées sont complétées à partir des correspondants déjà vus dans les mails
-// chargés. Rien de ce qui est collé n'arrive tel quel : seul le texte brut est
-// inséré, et l'envoi ne garde qu'un HTML propre (mail-editor.ts).
+// Les deux ont la même mise en forme simple (gras, italique, lien, liste ;
+// Ctrl+B et Ctrl+I toujours actifs), les pièces jointes (glisser-déposer
+// d'un fichier, coller une image) et Ctrl+Entrée (Cmd+Entrée sous macOS)
+// pour envoyer. Les adresses tapées sont complétées à partir des
+// correspondants déjà vus dans les mails chargés. Rien de ce qui est collé
+// n'arrive tel quel : seul le texte brut est inséré, et l'envoi ne garde
+// qu'un HTML propre (mail-editor.ts).
 
 import { formatBytes } from '../shared/downloads'
 import { fold } from '../shared/fold'
@@ -24,9 +31,14 @@ import {
   type MailAttachmentInput,
   type MailPart
 } from '../shared/mail'
-import { parseRecipient, parseRecipients, splitRecipientList } from '../shared/mail-compose'
+import {
+  parseRecipient,
+  parseRecipients,
+  recipientsSummary,
+  splitRecipientList
+} from '../shared/mail-compose'
 import { escapeHtml, safeHref } from '../shared/mail-text'
-import { editorContent, setEditorText, type EditorContent } from './mail-editor'
+import { editorContent, enterAction, setEditorText, type EditorContent } from './mail-editor'
 import { mailIcon, type MailIcon } from './mail-icons'
 
 export type ReplyMode = 'reply' | 'replyAll' | 'forward'
@@ -35,6 +47,8 @@ export type ReplyMode = 'reply' | 'replyAll' | 'forward'
 const MAX_SUGGESTIONS = 6
 const IS_MAC = /Mac/i.test(navigator.platform)
 const SEND_SHORTCUT = IS_MAC ? '⌘+Entrée' : 'Ctrl+Entrée'
+// Barre de mise en forme d'une réponse affichée (choix mémorisé).
+const FORMAT_BAR_KEY = 'plume-mail-format-bar'
 
 const MODE_LABELS: Readonly<Record<ReplyMode, string>> = {
   reply: 'Répondre',
@@ -43,8 +57,8 @@ const MODE_LABELS: Readonly<Record<ReplyMode, string>> = {
 }
 
 const PLACEHOLDERS: Readonly<Record<ReplyMode, string>> = {
-  reply: 'Répondre…',
-  replyAll: 'Répondre à tous…',
+  reply: 'Message…',
+  replyAll: 'Message à tous…',
   forward: 'Ajouter un message…'
 }
 
@@ -171,9 +185,13 @@ const validMimeType = (type: string): string =>
 export function createComposer(options: ComposerOptions): Composer {
   const isReply = options.kind === 'reply'
   let mode: ReplyMode = 'reply'
+  let canReplyAll = false
   let attachments: Attachment[] = []
   let forwardParts: MailPart[] = []
   let nextAttachmentId = 0
+  // Réponse : champs À / Cc / Cci dépliés (sinon, « À Jean Dupont »).
+  let fieldsOpen = false
+  let formatBarShown = localStorage.getItem(FORMAT_BAR_KEY) === 'true'
 
   const root = document.createElement('form')
   root.className = `mail-composer mail-composer--${options.kind}`
@@ -181,24 +199,6 @@ export function createComposer(options: ComposerOptions): Composer {
   root.addEventListener('submit', (event) => {
     event.preventDefault()
   })
-
-  // ----- Réponse : Répondre / Répondre à tous / Transférer -----
-  const modes = document.createElement('div')
-  modes.className = 'mail-composer__modes'
-  modes.setAttribute('role', 'group')
-  modes.setAttribute('aria-label', 'Type de réponse')
-  const modeButtons = new Map<ReplyMode, HTMLButtonElement>()
-  for (const item of ['reply', 'replyAll', 'forward'] as const) {
-    const choice = button('mail-composer__mode', item, MODE_LABELS[item])
-    const text = document.createElement('span')
-    text.textContent = MODE_LABELS[item]
-    choice.append(text)
-    choice.addEventListener('click', () => {
-      if (item !== mode) options.onModeChange(item)
-    })
-    modeButtons.set(item, choice)
-    modes.append(choice)
-  }
 
   // ----- Champs -----
   const fields = document.createElement('div')
@@ -233,6 +233,21 @@ export function createComposer(options: ComposerOptions): Composer {
     cc.focus()
   })
 
+  // Réponse : à qui elle part, sur une ligne discrète ; un clic déplie les
+  // champs.
+  const recipients = document.createElement('button')
+  recipients.type = 'button'
+  recipients.className = 'mail-composer__recipients'
+  recipients.title = 'Modifier les destinataires'
+  const recipientsLabel = document.createElement('span')
+  recipientsLabel.className = 'mail-composer__recipients-text'
+  recipients.append(recipientsLabel, mailIcon('chevron'))
+  recipients.addEventListener('click', () => {
+    fieldsOpen = true
+    renderRecipients()
+    to.focus()
+  })
+
   // ----- Pièces jointes -----
   const attachmentList = document.createElement('ul')
   attachmentList.className = 'mail-composer__attachments'
@@ -262,10 +277,10 @@ export function createComposer(options: ComposerOptions): Composer {
   linkOk.textContent = 'Ajouter le lien'
   linkRow.append(linkInput, linkOk)
 
-  const bar = document.createElement('div')
-  bar.className = 'mail-composer__bar'
   const tools = document.createElement('div')
   tools.className = 'mail-composer__tools'
+  tools.setAttribute('role', 'toolbar')
+  tools.setAttribute('aria-label', 'Mise en forme')
   const bold = button('mail-icon-button', 'bold', 'Gras', `Gras (${IS_MAC ? '⌘' : 'Ctrl'}+B)`)
   const italic = button(
     'mail-icon-button',
@@ -276,20 +291,29 @@ export function createComposer(options: ComposerOptions): Composer {
   const link = button('mail-icon-button', 'link', 'Lien')
   const list = button('mail-icon-button', 'list', 'Liste à puces')
   const attach = button('mail-icon-button', 'attachment', 'Joindre un fichier')
-  tools.append(bold, italic, link, list, attach)
+  tools.append(bold, italic, link, list)
   const status = document.createElement('span')
   status.className = 'mail-composer__status'
   status.setAttribute('aria-live', 'polite')
-  const send = document.createElement('button')
-  send.type = 'button'
-  send.className = 'mail-button mail-button--primary mail-composer__send'
-  send.title = `Envoyer (${SEND_SHORTCUT})`
-  send.append(mailIcon('sent'))
-  const sendText = document.createElement('span')
-  sendText.textContent = 'Envoyer'
-  send.append(sendText)
-  bar.append(tools, status, send)
-  box.append(editor, linkRow, bar)
+  const send = isReply
+    ? button('mail-composer__send-round', 'sent', 'Envoyer', 'Envoyer (Entrée)')
+    : button('mail-button mail-button--primary mail-composer__send', 'sent', 'Envoyer')
+  if (!isReply) {
+    send.title = `Envoyer (${SEND_SHORTCUT})`
+    const sendText = document.createElement('span')
+    sendText.textContent = 'Envoyer'
+    send.append(sendText)
+  }
+
+  // Réponse : « + » (le menu), le champ, l'envoi rond.
+  const plus = button('mail-composer__plus', 'add', 'Plus d’options')
+  plus.setAttribute('aria-haspopup', 'menu')
+  plus.setAttribute('aria-expanded', 'false')
+  const menu = document.createElement('div')
+  menu.className = 'mail-composer__menu'
+  menu.setAttribute('role', 'menu')
+  menu.setAttribute('aria-label', 'Options de la réponse')
+  menu.hidden = true
 
   const error = document.createElement('p')
   error.className = 'mail-composer__error'
@@ -301,9 +325,22 @@ export function createComposer(options: ComposerOptions): Composer {
   fileInput.multiple = true
   fileInput.hidden = true
 
-  if (isReply) root.append(modes)
-  root.append(fields, attachmentList, box, error, fileInput)
-  if (isReply) root.classList.add('is-collapsed')
+  if (isReply) {
+    const line = document.createElement('div')
+    line.className = 'mail-composer__line'
+    box.append(editor)
+    line.append(plus, box, send, menu)
+    tools.hidden = !formatBarShown
+    root.append(attachmentList, recipients, fields, tools, linkRow, line, error, fileInput)
+    fields.hidden = true
+  } else {
+    const bar = document.createElement('div')
+    bar.className = 'mail-composer__bar'
+    tools.append(attach)
+    bar.append(tools, status, send)
+    box.append(editor, linkRow, bar)
+    root.append(fields, attachmentList, box, error, fileInput)
+  }
 
   // ----- Suggestions d'adresses -----
 
@@ -492,8 +529,17 @@ export function createComposer(options: ComposerOptions): Composer {
     if (!hasFiles(event) || root.closest('[hidden]')) return
     event.preventDefault()
     root.classList.remove('is-dropping')
-    expand()
     void addFiles([...(event.dataTransfer?.files ?? [])])
+  })
+  // Une image collée n'importe où dans la zone (une bulle a le clavier, par
+  // exemple) devient aussi une pièce jointe ; le champ gère son propre
+  // collage, plus bas.
+  options.dropZone.addEventListener('paste', (event) => {
+    if (event.defaultPrevented || root.closest('[hidden]')) return
+    const files = [...(event.clipboardData?.files ?? [])]
+    if (files.length === 0) return
+    event.preventDefault()
+    void addFiles(files)
   })
 
   // ----- Texte et mise en forme -----
@@ -578,12 +624,147 @@ export function createComposer(options: ComposerOptions): Composer {
     if (!hasFiles(event)) event.preventDefault()
   })
 
+  // Le curseur est-il dans une liste à puces du texte ?
+  function isInList(): boolean {
+    const node = getSelection()?.anchorNode ?? null
+    const element = node instanceof Element ? node : (node?.parentElement ?? null)
+    return element !== null && editor.contains(element) && element.closest('li') !== null
+  }
+
+  // Entrée : envoyer ou aller à la ligne (enterAction, mail-editor.ts).
+  // Ailleurs que dans le texte (destinataires, objet), seul Ctrl+Entrée envoie.
   root.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && (IS_MAC ? event.metaKey : event.ctrlKey)) {
-      event.preventDefault()
-      trySend()
-    }
+    if (event.key !== 'Enter' || event.defaultPrevented) return
+    const inEditor = event.target === editor
+    const action = enterAction(event, {
+      sendOnEnter: isReply && inEditor,
+      inList: inEditor && isInList(),
+      isMac: IS_MAC
+    })
+    if (action !== 'send') return
+    event.preventDefault()
+    trySend()
   })
+
+  // ----- Menu « + » (réponse) -----
+
+  function menuItem(
+    role: 'menuitem' | 'menuitemradio' | 'menuitemcheckbox',
+    icon: MailIcon,
+    label: string,
+    checked: boolean | null,
+    action: () => void
+  ): HTMLButtonElement {
+    const item = document.createElement('button')
+    item.type = 'button'
+    item.className = 'mail-composer__menu-item'
+    item.setAttribute('role', role)
+    item.tabIndex = -1
+    const text = document.createElement('span')
+    text.className = 'mail-composer__menu-label'
+    text.textContent = label
+    item.append(mailIcon(icon), text)
+    if (checked !== null) {
+      item.setAttribute('aria-checked', String(checked))
+      const mark = mailIcon('check')
+      mark.classList.add('mail-composer__menu-check')
+      item.append(mark)
+    }
+    item.addEventListener('click', () => {
+      closeMenu(false)
+      action()
+    })
+    return item
+  }
+
+  function menuItems(): HTMLButtonElement[] {
+    return [...menu.querySelectorAll<HTMLButtonElement>('.mail-composer__menu-item')]
+  }
+
+  function openMenu(): void {
+    const separator = document.createElement('div')
+    separator.className = 'mail-composer__menu-separator'
+    separator.setAttribute('role', 'separator')
+    const modeItems = (['reply', 'replyAll', 'forward'] as const)
+      .filter((item) => item !== 'replyAll' || canReplyAll || mode === 'replyAll')
+      .map((item) =>
+        menuItem('menuitemradio', item, MODE_LABELS[item], item === mode, () => {
+          if (item !== mode) options.onModeChange(item)
+          else editor.focus()
+        })
+      )
+    menu.replaceChildren(
+      ...modeItems,
+      separator,
+      menuItem('menuitem', 'attachment', 'Joindre un fichier', null, () => {
+        fileInput.click()
+      }),
+      menuItem('menuitemcheckbox', 'formatting', 'Mise en forme', formatBarShown, () => {
+        formatBarShown = !formatBarShown
+        localStorage.setItem(FORMAT_BAR_KEY, String(formatBarShown))
+        tools.hidden = !formatBarShown
+        if (!formatBarShown) linkRow.hidden = true
+        editor.focus()
+      })
+    )
+    menu.hidden = false
+    plus.setAttribute('aria-expanded', 'true')
+    plus.classList.add('is-active')
+    menuItems()[0]?.focus()
+  }
+
+  function closeMenu(returnFocus: boolean): void {
+    if (menu.hidden) return
+    menu.hidden = true
+    plus.setAttribute('aria-expanded', 'false')
+    plus.classList.remove('is-active')
+    if (returnFocus) plus.focus()
+  }
+
+  plus.addEventListener('click', () => {
+    if (menu.hidden) openMenu()
+    else closeMenu(true)
+  })
+  menu.addEventListener('keydown', (event) => {
+    const items = menuItems()
+    const index = items.findIndex((item) => item === document.activeElement)
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      items[(index + step + items.length) % items.length]?.focus()
+    } else if (event.key === 'Home' || event.key === 'End') {
+      items.at(event.key === 'Home' ? 0 : -1)?.focus()
+    } else if (event.key === 'Escape') {
+      closeMenu(true)
+    } else {
+      if (event.key === 'Tab') closeMenu(false)
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+  })
+  // Un clic ailleurs ferme le menu.
+  document.addEventListener('pointerdown', (event) => {
+    const target = event.target as Node | null
+    if (!menu.hidden && !menu.contains(target) && !plus.contains(target)) closeMenu(false)
+  })
+  // Envoyer d'un clic laisse le clavier au champ, prêt pour la suite.
+  if (isReply) {
+    send.addEventListener('mousedown', (event) => {
+      event.preventDefault()
+    })
+  }
+
+  // Réponse : « À Jean Dupont », ou les champs dépliés (Transférer, adresse
+  // à corriger, ou un clic sur la ligne).
+  function renderRecipients(): void {
+    if (!isReply) return
+    const summary = recipientsSummary(to.value, cc.value, mode === 'replyAll')
+    // Personne à qui répondre : les champs, pour en ajouter.
+    const open = fieldsOpen || summary === ''
+    recipientsLabel.textContent = summary
+    recipients.hidden = open
+    fields.hidden = !open
+  }
 
   // ----- État -----
 
@@ -615,7 +796,8 @@ export function createComposer(options: ComposerOptions): Composer {
           ccRow.hidden = false
           bccRow.hidden = false
         }
-        expand()
+        fieldsOpen = true
+        renderRecipients()
         input.focus()
         return
       }
@@ -632,20 +814,6 @@ export function createComposer(options: ComposerOptions): Composer {
   })
   accountSelect.addEventListener('change', () => {
     options.onChange()
-  })
-
-  // Réponse repliée : elle s'ouvre au clavier, et se replie quand on la
-  // quitte sans rien y avoir écrit.
-  function expand(): void {
-    root.classList.remove('is-collapsed')
-  }
-  root.addEventListener('focusin', expand)
-  root.addEventListener('pointerdown', expand)
-  root.addEventListener('focusout', (event) => {
-    if (!isReply || root.contains(event.relatedTarget as Node | null)) return
-    if (isBlank() && mode === 'reply' && error.hidden && linkRow.hidden) {
-      root.classList.add('is-collapsed')
-    }
   })
 
   function isBlank(): boolean {
@@ -677,7 +845,16 @@ export function createComposer(options: ComposerOptions): Composer {
     ccRow.hidden = !hasCopies
     bccRow.hidden = !hasCopies
     showCopies.hidden = hasCopies
+    renderRecipients()
     update()
+  }
+
+  // Réponse : le choix affiché (Répondre, Répondre à tous, Transférer).
+  function applyMode(next: ReplyMode): void {
+    mode = next
+    editor.dataset['placeholder'] = PLACEHOLDERS[next]
+    fieldsOpen = next === 'forward'
+    renderRecipients()
   }
 
   function clear(): void {
@@ -695,7 +872,9 @@ export function createComposer(options: ComposerOptions): Composer {
     status.textContent = ''
     setError(null)
     renderAttachments()
-    if (isReply) root.classList.add('is-collapsed')
+    closeMenu(false)
+    fieldsOpen = false
+    renderRecipients()
     update()
   }
 
@@ -704,8 +883,9 @@ export function createComposer(options: ComposerOptions): Composer {
   return {
     root,
     focus: (target = 'body') => {
-      expand()
       if (target === 'to' || (to.value.trim() === '' && !isReply)) {
+        fieldsOpen = true
+        renderRecipients()
         to.focus()
         return
       }
@@ -737,15 +917,9 @@ export function createComposer(options: ComposerOptions): Composer {
       refreshAccounts()
       accountSelect.value = id
     },
-    setMode: (next, canReplyAll) => {
-      mode = next
-      for (const [item, choice] of modeButtons) {
-        choice.setAttribute('aria-pressed', String(item === next))
-        choice.classList.toggle('is-active', item === next)
-      }
-      const replyAll = modeButtons.get('replyAll')
-      if (replyAll) replyAll.hidden = !canReplyAll && next !== 'replyAll'
-      editor.dataset['placeholder'] = PLACEHOLDERS[next]
+    setMode: (next, replyAllUseful) => {
+      canReplyAll = replyAllUseful
+      applyMode(next)
       if (next !== 'forward') {
         forwardParts = []
         renderAttachments()
@@ -782,8 +956,9 @@ export function createComposer(options: ComposerOptions): Composer {
       ccRow.hidden = !hasCopies
       bccRow.hidden = !hasCopies
       showCopies.hidden = hasCopies
+      // Le message revient tel qu'il était (Répondre à tous, Transférer…).
+      if (isReply) applyMode(saved.mode)
       renderAttachments()
-      expand()
       update()
     },
     clear,

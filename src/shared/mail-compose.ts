@@ -126,6 +126,24 @@ export function hasOtherRecipients(
   return one.to !== all.to || all.cc !== ''
 }
 
+// Ligne discrète au-dessus d'une réponse : à qui elle part. « À Jean
+// Dupont », « À Jean Dupont et Marie » ; en Répondre à tous, « À tous (3) »
+// (À et Cc ensemble). Vide s'il n'y a encore personne.
+export function recipientsSummary(to: string, cc: string, all: boolean): string {
+  const recipients = splitRecipientList([to, cc].join(','))
+  if (recipients.length === 0) return ''
+  if (all) return `À tous (${String(recipients.length)})`
+  const names = recipients.map((part) => {
+    const recipient = parseRecipient(part)
+    return recipient ? recipient.name || recipient.email : part
+  })
+  const [first = '', second = ''] = names
+  if (names.length === 1) return `À ${first}`
+  if (names.length === 2) return `À ${first} et ${second}`
+  const others = names.length - 1
+  return `À ${first} et ${String(others)} autres`
+}
+
 // Lien mailto: (RFC 6068) : destinataires, copie, objet et texte. null si
 // ce n'est pas un lien mailto:.
 export function parseMailto(address: string): MailComposePrefill | null {
