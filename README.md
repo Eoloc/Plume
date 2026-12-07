@@ -139,10 +139,12 @@ une fois la CI passée. Rien à lancer, aucun commit sur `main`.
 3. Il choisit le numéro (`scripts/next-version.mjs`) : le plus grand tag `v*` + 1 au correctif
    (`v0.1.4` → `v0.1.5`), crée le tag sur ce commit et lance le workflow **Publication**
    (`.github/workflows/release.yml`).
-4. **Publication** construit l'installeur Windows (avec son `latest.yml`, lu par les Plume
-   installés) et l'image disque macOS au numéro du tag, les envoie dans une release en brouillon,
-   ajoute les notes de version (titres des pull requests fusionnées depuis la version
-   précédente), puis la publie une fois complète.
+4. **Publication** crée d'abord la release du tag, en brouillon (une seule par version), puis
+   construit l'installeur Windows (avec son `latest.yml`, lu par les Plume installés) et l'image
+   disque macOS au numéro du tag et les envoie dans ce brouillon. Elle ajoute les notes de version
+   (titres des pull requests fusionnées depuis la version précédente), vérifie que la release
+   contient exactement `latest.yml`, `Plume-Setup-<version>.exe`, son `.blockmap` et
+   `Plume-<version>-universal.dmg`, puis la publie.
 
 Ce qui **ne publie rien** : une fusion qui ne change que la documentation (`*.md`, `docs/`), les
 workflows (`.github/`) ou `scripts/` ; une CI rouge ; une pull request pas encore fusionnée.
@@ -155,9 +157,10 @@ workflows (`.github/`) ou `scripts/` ; une CI rouge ; une pull request pas encor
   `package.json` ne garde que cette base : le numéro de chaque version vient des tags.
 - **Avec un tag, comme avant** : `git tag v0.3.0` puis `git push origin v0.3.0` publie cette
   version (plus récente que la dernière release).
-- **Si une publication échoue** (construction Windows ou macOS), la release reste en brouillon et
-  rien n'est proposé aux Plume installés : page de l'exécution > **Re-run failed jobs**. Sinon,
-  ses changements partent avec la version suivante.
+- **Si une publication échoue** (construction Windows ou macOS, ou release incomplète : le job
+  « Publier la release » liste les fichiers manquants), la release reste en brouillon et rien
+  n'est proposé aux Plume installés : page de l'exécution > **Re-run all jobs** (le brouillon
+  existant est repris, pas dupliqué). Sinon, ses changements partent avec la version suivante.
 
 Le dépôt est public : les Plume installés lisent ses releases sans jeton (aucun n'est inscrit
 dans l'application).
