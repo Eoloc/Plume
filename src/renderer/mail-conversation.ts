@@ -399,6 +399,8 @@ export function setupConversation(host: ConversationHost): ConversationView {
     const snapshot = composer.snapshot()
     composer.clear()
     applyMode('reply')
+    // Comme dans une messagerie : le champ vide garde le clavier.
+    composer.focus()
     void deliver(outgoing, pendingBubble(outgoing, account), snapshot)
   }
 
