@@ -16,9 +16,21 @@
 # package.json (npm version, sans commit) avant electron-builder, pour que
 # l'application, l'installeur et latest.yml le portent.
 #
+# Une seule release par version (PLU-60). Le job « brouillon » crée la release
+# en brouillon avant toute construction (ou reprend celle d'une exécution
+# précédente) : electron-builder la trouve par son tag et y envoie ses fichiers
+# sans en créer d'autre. Sans ce brouillon, ses envois en parallèle créaient
+# chacun leur release, et la publication prenait l'une des deux au hasard.
+# La suite travaille sur l'identifiant de cette release, jamais sur le tag.
+#
 # La release reste en brouillon tant que tous ses fichiers ne sont pas envoyés :
-# un Plume installé ne voit jamais une release à moitié remplie. Si la
-# construction Windows ou macOS échoue, elle reste en brouillon.
+# un Plume installé ne voit jamais une release à moitié remplie. Avant de la
+# publier, « Publier la release » vérifie qu'elle contient exactement latest.yml,
+# l'installeur, son .blockmap et le .dmg, et que latest.yml décrit bien cet
+# installeur ; sinon le job échoue (en rouge) et la release reste en brouillon.
+# Si la construction Windows ou macOS échoue, elle reste aussi en brouillon.
+# Une fois la release publiée, les autres brouillons du même tag (créés par
+# erreur) sont supprimés.
 #
 # Linux (PLU-36) : pas encore de paquet. Le jour venu, un job sur
 # ubuntu-latest (electron-builder --linux --publish always) ajoutera l'AppImage
@@ -79,12 +91,61 @@ jobs:
           VERSION_DEMANDEE: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
 
+  brouillon:
+    name: Brouillon de la release
+    needs: version
+    runs-on: ubuntu-latest
+    # bash explicite : avec -o pipefail, un appel gh qui échoue dans un tube
+    # fait échouer l'étape.
+    defaults:
+      run:
+        shell: bash
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.brouillon.outputs.release_id }}
+    steps:
+      # Un brouillon pour ce tag : celui d'une exécution précédente s'il existe
+      # (relance du workflow), sinon un nouveau. S'il y en a plusieurs, on ne
+      # devine pas lequel garder : c'est à trier à la main.
+      - name: Créer ou reprendre le brouillon
+        id: brouillon
+        run: |
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2>/dev/null; then
+            echo "::error::Le tag $TAG n'existe pas dans le dépôt."
+            exit 1
+          fi
+          brouillons=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            | jq -s -r --arg tag "$TAG" '[.[][] | select(.draft and .tag_name == $tag) | .id] | join(" ")')
+          read -r -a ids <<< "$brouillons"
+          case ${#ids[@]} in
+            0)
+              release_id=$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" \
+                -f tag_name="$TAG" -f name="Plume $VERSION" -f body="" -F draft=true --jq .id)
+              echo "Brouillon $release_id créé pour $TAG." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            1)
+              release_id=${ids[0]}
+              echo "Brouillon $release_id repris pour $TAG (exécution précédente)." >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            *)
+              echo "::error::${#ids[@]} brouillons pour $TAG (${ids[*]}) : n'en garder qu'un (ou aucun) dans les releases du dépôt, puis relancer."
+              exit 1
+              ;;
+          esac
+          echo "release_id=$release_id" >> "$GITHUB_OUTPUT"
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+
   windows:
     name: Installeur Windows
-    needs: version
+    needs: [version, brouillon]
     runs-on: windows-latest
-    # Seul electron-builder écrit dans le dépôt : il crée la release en
-    # brouillon et y envoie l'installeur, son .blockmap et latest.yml.
+    # electron-builder trouve le brouillon par son tag (releaseType: draft) et
+    # y envoie l'installeur, son .blockmap et latest.yml. Son journal ne doit
+    # plus afficher « creating GitHub release ».
     permissions:
       contents: write
     steps:
@@ -122,19 +183,26 @@ jobs:
 
   publish:
     name: Publier la release
-    needs: [version, windows, mac]
+    needs: [version, brouillon, windows, mac]
     runs-on: ubuntu-latest
+    # bash explicite : avec -o pipefail, un appel gh qui échoue dans un tube
+    # fait échouer l'étape.
+    defaults:
+      run:
+        shell: bash
     permissions:
       contents: write
     env:
       TAG: ${{ needs.version.outputs.tag }}
       VERSION: ${{ needs.version.outputs.version }}
       PRECEDENTE: ${{ needs.version.outputs.precedente }}
+      RELEASE_ID: ${{ needs.brouillon.outputs.release_id }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/download-artifact@v8
         with:
           name: Plume-macOS
+          path: mac
 
       # Titres des pull requests fusionnées depuis la release précédente, mis
       # en français.
@@ -157,10 +225,86 @@ jobs:
           fi
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
 
-      # Le .dmg rejoint l'installeur Windows, puis la release quitte son état de
-      # brouillon : les Plume installés la voient à leur prochaine vérification.
-      - name: Ajouter le .dmg et publier
+      # Le .dmg rejoint l'installeur Windows dans le brouillon (celui d'une
+      # exécution précédente est remplacé).
+      - name: Ajouter le .dmg
         run: |
-          gh release upload "$TAG" ./*.dmg --clobber --repo "$GITHUB_REPOSITORY"
-          gh release edit "$TAG" --title "Plume $VERSION" --notes-file notes.md \
-            --draft=false --latest --repo "$GITHUB_REPOSITORY"
+          dmg="Plume-$VERSION-universal.dmg"
+          if [ ! -f "mac/$dmg" ]; then
+            echo "::error::$dmg absent de l'artefact Plume-macOS (contenu : $(find mac -type f -printf '%f ')))."
+            exit 1
+          fi
+          ancien=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
+            | jq -r --arg nom "$dmg" '.assets[] | select(.name == $nom) | .id')
+          if [ -n "$ancien" ]; then
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$ancien"
+          fi
+          gh api -X POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$dmg" \
+            -H "Content-Type: application/octet-stream" --input "mac/$dmg" --silent
+
+      # Rien n'est publié s'il manque un fichier (ou s'il y en a un en trop), ou
+      # si latest.yml ne décrit pas l'installeur de cette version : un Plume
+      # installé n'y trouverait pas sa mise à jour.
+      - name: Vérifier la release
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" > release.json
+          attendus=$(printf '%s\n' latest.yml "Plume-Setup-$VERSION.exe" \
+            "Plume-Setup-$VERSION.exe.blockmap" "Plume-$VERSION-universal.dmg" | sort)
+          presents=$(jq -r '.assets[].name' release.json | sort)
+          manquants=$(comm -23 <(echo "$attendus") <(echo "$presents") | paste -sd ' ' -)
+          en_trop=$(comm -13 <(echo "$attendus") <(echo "$presents") | paste -sd ' ' -)
+          erreur=false
+          if [ -n "$manquants" ]; then
+            echo "::error::Fichiers manquants dans la release $TAG : $manquants"
+            erreur=true
+          fi
+          if [ -n "$en_trop" ]; then
+            echo "::error::Fichiers inattendus dans la release $TAG : $en_trop"
+            erreur=true
+          fi
+          if [ "$erreur" = true ]; then exit 1; fi
+
+          # latest.yml : la version publiée, et l'installeur de la même
+          # construction (même nom, même taille).
+          latest_id=$(jq -r '.assets[] | select(.name == "latest.yml") | .id' release.json)
+          gh api -H "Accept: application/octet-stream" \
+            "repos/$GITHUB_REPOSITORY/releases/assets/$latest_id" > latest.yml
+          version_yml=$(sed -n 's/^version: *//p' latest.yml | tr -d "'\"")
+          chemin_yml=$(sed -n 's/^path: *//p' latest.yml | tr -d "'\"")
+          taille_yml=$(awk '/^ +size:/ { print $2; exit }' latest.yml)
+          taille_exe=$(jq -r --arg nom "Plume-Setup-$VERSION.exe" '.assets[] | select(.name == $nom) | .size' release.json)
+          if [ "$version_yml" != "$VERSION" ]; then
+            echo "::error::latest.yml annonce la version « $version_yml » au lieu de $VERSION."
+            erreur=true
+          fi
+          if [ "$chemin_yml" != "Plume-Setup-$VERSION.exe" ]; then
+            echo "::error::latest.yml désigne « $chemin_yml » au lieu de Plume-Setup-$VERSION.exe."
+            erreur=true
+          fi
+          if [ "$taille_yml" != "$taille_exe" ]; then
+            echo "::error::latest.yml annonce $taille_yml octets, l'installeur de la release en fait $taille_exe : ils ne viennent pas de la même construction."
+            erreur=true
+          fi
+          if [ "$erreur" = true ]; then exit 1; fi
+          echo "Release $TAG complète : $(echo "$presents" | paste -sd ' ' -)." >> "$GITHUB_STEP_SUMMARY"
+
+      # La release quitte son état de brouillon : les Plume installés la voient
+      # à leur prochaine vérification.
+      - name: Publier
+        run: |
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
+            -f name="Plume $VERSION" -F body=@notes.md -F draft=false -f make_latest=true \
+            --jq '"Release publiée : \(.html_url)"' >> "$GITHUB_STEP_SUMMARY"
+
+      # Filet de sécurité : les autres brouillons de ce tag (créés par erreur)
+      # sont supprimés. Seulement des brouillons, seulement ce tag : ni le tag
+      # ni les releases publiées ne sont touchés.
+      - name: Supprimer les brouillons en double
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            | jq -s -r --arg tag "$TAG" --argjson garder "$RELEASE_ID" \
+              '.[][] | select(.draft and .tag_name == $tag and .id != $garder) | .id' \
+            | while read -r id; do
+                gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+                echo "::warning::Brouillon en double $id supprimé pour $TAG."
+              done
