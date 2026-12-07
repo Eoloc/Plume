@@ -482,6 +482,10 @@ export interface CommandArgs {
   'mail.reply': undefined
   'mail.replyAll': undefined
   'mail.forward': undefined
+  // Déplie ou replie la colonne des comptes et des boîtes de la page de
+  // Plume Mail affichée (rail étroit par défaut, PLU-61), comme Ctrl+Maj+B
+  // dans la page.
+  'mail.toggleNav': undefined
 }
 
 export type CommandId = keyof CommandArgs
@@ -1996,6 +2000,13 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'mail.forward': {
     label: 'Mail : transférer',
     keywords: ['mail', 'faire suivre', 'envoyer', 'F'],
+    shortcuts: []
+  },
+  // Ctrl+Maj+B ne vaut que dans la page : un raccourci de Plume le
+  // prendrait aussi aux pages web.
+  'mail.toggleNav': {
+    label: 'Mail : déplier / replier les comptes et les boîtes',
+    keywords: ['mail', 'rail', 'colonne', 'comptes', 'boîtes', 'dossiers', 'Ctrl+Maj+B'],
     shortcuts: []
   }
 }

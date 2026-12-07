@@ -428,7 +428,9 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'mail.toggleStar': '',
   'mail.reply': '',
   'mail.replyAll': '',
-  'mail.forward': ''
+  'mail.forward': '',
+  // Colonne des comptes et des boîtes : un panneau latéral.
+  'mail.toggleNav': ''
 }
 const ICON_GLOBE = ''
 const ICON_SEARCH = ''
@@ -672,6 +674,7 @@ function isAvailable(
     case 'mail.reply':
     case 'mail.replyAll':
     case 'mail.forward':
+    case 'mail.toggleNav':
       return (
         active !== undefined && isMailUrl(active.url) && (current.mail?.accounts.length ?? 0) > 0
       )

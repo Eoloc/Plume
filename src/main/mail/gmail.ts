@@ -225,6 +225,10 @@ function summarize(accountId: MailAccountId, email: string, thread: GmailThread)
     date: Number(last?.internalDate ?? 0),
     firstDate: Number(first?.internalDate ?? 0),
     messageCount: messages.length,
+    // Envoyé par le compte : libellé SENT, ou son adresse en expéditeur.
+    lastIsOwn:
+      last !== undefined &&
+      (hasLabel(last, 'SENT') || emailAddress(header(last.payload, 'From')) === own),
     unread: messages.some((message) => hasLabel(message, 'UNREAD')),
     starred: messages.some((message) => hasLabel(message, 'STARRED')),
     inInbox: messages.some((message) => hasLabel(message, 'INBOX')),
