@@ -42,9 +42,10 @@ nsis:
 # dans les releases GitHub du dépôt par le workflow .github/workflows/release.yml.
 # electron-builder inscrit cette adresse dans l'application (app-update.yml),
 # où electron-updater lit latest.yml. Dépôt à garder identique à
-# UPDATE_REPOSITORY (src/shared/updates.ts). La release est d'abord créée en
-# brouillon : elle n'est publiée, donc proposée aux Plume installés, qu'une
-# fois tous ses fichiers envoyés.
+# UPDATE_REPOSITORY (src/shared/updates.ts). release.yml crée d'abord la
+# release en brouillon ; electron-builder la trouve par son tag (v<version>)
+# et y envoie ses fichiers. Elle n'est publiée, donc proposée aux Plume
+# installés, qu'une fois tous ses fichiers envoyés et vérifiés.
 publish:
   provider: github
   owner: Eoloc
