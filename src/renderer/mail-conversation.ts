@@ -1,11 +1,17 @@
 // Plume Mail : le fil ouvert, en conversation, et le vrai mail d'un message.
 //
 // - Conversation : une bulle par message, comme dans une messagerie
-//   instantanée. Les messages du compte lui-même sont à droite, les autres à
-//   gauche ; ceux qui se suivent du même expéditeur sont regroupés. Une bulle
-//   ne montre que le nouveau texte (mail-content.ts), replié au-delà d'une
-//   douzaine de lignes, et des pastilles (images, pièces jointes, mise en
-//   forme) qui invitent à ouvrir le vrai mail.
+//   instantanée (PLU-62). En haut, les personnes (sans soi), l'objet en
+//   petit. Les messages du compte lui-même sont à droite, en couleur
+//   d'accent, les autres à gauche, en gris. Ceux qui se suivent du même
+//   expéditeur forment un groupe, coupé après une heure d'écart ou à un
+//   nouveau jour (mail-timeline.ts) : le nom en tête d'un groupe des autres,
+//   l'avatar à côté de sa dernière bulle, l'heure dessous ; un séparateur
+//   entre deux jours. Une bulle ne montre que le nouveau texte
+//   (mail-content.ts), replié au-delà d'une douzaine de lignes, et des
+//   pastilles (images, pièces jointes, mise en forme) qui invitent à ouvrir
+//   le vrai mail. Un message arrivé pendant la lecture (actualisation de la
+//   liste) s'ajoute en bas, sans relire toute la conversation.
 // - Vrai mail : un clic sur une bulle partage la zone de lecture, la
 //   conversation à gauche, le message à droite, dans une iframe isolée
 //   (mail-frame.ts) ; la liste des fils reste visible à côté. On tire l'écart
@@ -44,12 +50,14 @@ import {
   replySubject
 } from '../shared/mail-compose'
 import { displayName, emailAddress, splitAddresses } from '../shared/mail-list'
-import { countLabel, initials } from '../shared/mail-text'
+import { countLabel } from '../shared/mail-text'
+import { dayLabel, groupMessages } from '../shared/mail-timeline'
 import { SPACE_COLORS } from '../shared/space-colors'
 import { createComposer, type ComposerSnapshot, type ReplyMode } from './mail-composer'
 import { renderLines, summarize, type MessageSummary } from './mail-content'
 import { frameDocument, type InlineImages } from './mail-frame'
 import { mailIcon, type MailIcon } from './mail-icons'
+import { conversationPeople, peopleAvatar, peopleText } from './mail-people'
 import { newSendId, sendErrorText, sendWithUndo } from './mail-send'
 
 // Part de la conversation quand le vrai mail est ouvert, mémorisée par la page.
@@ -57,6 +65,9 @@ const SPLIT_RATIO_KEY = 'plume-mail:conversation-ratio'
 const DEFAULT_SPLIT_RATIO = 0.4
 // Pièce jointe image au-delà de laquelle aucune miniature n'est demandée.
 const MAX_THUMBNAIL_BYTES = 4 * 1024 * 1024
+// Distance du bas sous laquelle on est « en bas » de la conversation : un
+// nouveau message y fait descendre la vue.
+const AT_BOTTOM_MARGIN_PX = 48
 
 // Actions sur le fil, en haut de la conversation (comme les touches E, #,
 // Maj+U et S).
@@ -99,6 +110,9 @@ export interface ConversationView {
   // Un message supprimé quitte la conversation ; reload relit le fil (Annuler).
   removeMessage: (messageId: string) => void
   reload: () => void
+  // La liste vient d'être relue : le fil ouvert suit, et ses nouveaux
+  // messages s'ajoutent en bas de la conversation.
+  sync: (threads: readonly MailThread[]) => void
 }
 
 const { plumeMail } = window
@@ -109,26 +123,20 @@ function element(selector: string): HTMLElement {
   return found
 }
 
-const isSameDay = (a: Date, b: Date): boolean => a.toDateString() === b.toDateString()
-
-// Heure d'une bulle : l'heure aujourd'hui, sinon le jour et l'heure.
-function bubbleTime(time: number): string {
-  const date = new Date(time)
-  const hour = date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
-  if (isSameDay(date, new Date())) return hour
-  const day = date.toLocaleDateString('fr-FR', {
-    day: 'numeric',
-    month: 'short',
-    ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' })
-  })
-  return `${day}, ${hour}`
-}
+// Heure sous un groupe de bulles ; le jour est dans le séparateur au-dessus.
+const hourOf = (time: number): string =>
+  new Date(time).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
 
 const fullDate = (time: number): string =>
   new Date(time).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' })
 
 const senderName = (message: MailMessage): string =>
   message.isOwn ? 'Moi' : displayName(message.from) || '(expéditeur inconnu)'
+
+// Ce qui sépare deux groupes de bulles : l'adresse de l'expéditeur, une même
+// clé pour tous les messages du compte lui-même (alias compris).
+const senderKey = (message: MailMessage): string =>
+  message.isOwn ? '' : emailAddress(message.from)
 
 // Extension affichée à la place d'une miniature (« PDF », « DOCX »).
 function extensionOf(part: MailPart): string {
@@ -162,7 +170,8 @@ export function setupConversation(host: ConversationHost): ConversationView {
   const app = element('[data-app]')
   const reading = element('[data-reading]')
   const pane = element('[data-conversation]')
-  const subject = element('[data-conversation-subject]')
+  const headerAvatar = element('[data-conversation-avatar]')
+  const peopleTitle = element('[data-conversation-people]')
   const meta = element('[data-conversation-meta]')
   const messagesBox = element('[data-conversation-messages]')
   const handle = element('[data-split-handle]')
@@ -205,6 +214,15 @@ export function setupConversation(host: ConversationHost): ConversationView {
   const remoteShown = new Set<string>()
   // Mode de réponse à ouvrir une fois le fil lu (R, A, F depuis la liste).
   let pendingReply: ReplyMode | null = null
+  // Réponses envoyées d'ici, montrées avant que Gmail ne les renvoie dans la
+  // conversation ; sent : celles que Gmail a acceptées.
+  let locals: MailMessage[] = []
+  const sent = new Set<string>()
+  // Bulle de chaque message affiché, gardée d'une mise en page à l'autre
+  // (texte déplié, clavier, vrai mail ouvert).
+  const articles = new Map<string, HTMLElement>()
+  // Numéro de la dernière relecture d'un fil déjà ouvert (sync).
+  let syncId = 0
 
   // ----- Boutons du fil -----
 
@@ -322,8 +340,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
       })),
       isNewsletter: false
     }
-    const isGrouped = messagesBox.lastElementChild?.classList.contains('is-own') ?? false
-    const item = bubble(message, summarize(message), isGrouped)
+    const item = bubble(message, summarize(message))
     // Pas de vrai mail pour une bulle qui n'est pas encore partie.
     delete item.dataset['message']
     item.classList.add('is-pending')
@@ -332,12 +349,22 @@ export function setupConversation(host: ConversationHost): ConversationView {
       chipButton.removeAttribute('data-open-message')
     }
     item.querySelector('.mail-bubble__hint')?.remove()
-    messagesBox.append(item)
+    item.classList.add('is-new')
+    articles.set(message.id, item)
+    locals.push(message)
+    // On vient d'écrire : la conversation descend sur la bulle, toujours.
+    layout(true, true)
     requestAnimationFrame(() => {
-      foldLongTexts()
-      messagesBox.scrollTop = messagesBox.scrollHeight
+      foldLongTexts([item])
     })
     return item
+  }
+
+  // Une réponse retenue (Annuler) quitte la conversation.
+  function removeLocal(id: string): void {
+    locals = locals.filter((message) => message.id !== id)
+    sent.delete(id)
+    layout(false, false)
   }
 
   function sendReply(): void {
@@ -385,6 +412,10 @@ export function setupConversation(host: ConversationHost): ConversationView {
     item.classList.remove('is-failed')
     item.querySelector('.mail-bubble__failure')?.remove()
     const result = await sendWithUndo(outgoing)
+    // Message de la bulle (son identifiant reste celui du premier envoi,
+    // même après « Réessayer »).
+    const local = locals.find((message) => articles.get(message.id) === item)
+    if (result.status === 'sent' && local) sent.add(local.id)
     if (result.status === 'sent') host.onSent()
     if (!item.isConnected) return
     item.classList.remove('is-pending')
@@ -392,7 +423,8 @@ export function setupConversation(host: ConversationHost): ConversationView {
     if (result.status === 'sent') return
     if (result.status === 'cancelled') {
       // Le message revient dans la zone de réponse, comme dans Gmail.
-      item.remove()
+      if (local) removeLocal(local.id)
+      else item.remove()
       if (composer.isBlank()) composer.restore(snapshot)
       composer.focus()
       return
@@ -433,43 +465,23 @@ export function setupConversation(host: ConversationHost): ConversationView {
     return line
   }
 
-  function bubble(message: MailMessage, summary: MessageSummary, isGrouped: boolean): HTMLElement {
+  // Une bulle : le nouveau texte du message et ses pastilles ; la date
+  // complète en infobulle. Le nom, l'avatar et l'heure sont ceux du groupe.
+  function bubble(message: MailMessage, summary: MessageSummary): HTMLElement {
     const article = document.createElement('article')
     article.className = 'mail-bubble'
-    article.classList.toggle('is-own', message.isOwn)
-    article.classList.toggle('is-grouped', isGrouped)
     article.tabIndex = 0
     article.setAttribute('role', 'listitem')
     article.dataset['message'] = message.id
-    const name = senderName(message)
-    article.setAttribute('aria-label', `${name}, ${fullDate(message.date)}`)
-
-    if (!isGrouped) {
-      const header = document.createElement('div')
-      header.className = 'mail-bubble__meta'
-      if (!message.isOwn) {
-        const avatar = document.createElement('span')
-        avatar.className = 'mail-bubble__avatar'
-        avatar.textContent = initials(name)
-        avatar.setAttribute('aria-hidden', 'true')
-        header.append(avatar)
-      }
-      const nameLabel = document.createElement('span')
-      nameLabel.className = 'mail-bubble__name'
-      nameLabel.textContent = name
-      nameLabel.title = message.from
-      const time = document.createElement('time')
-      time.className = 'mail-bubble__time'
-      time.dateTime = new Date(message.date).toISOString()
-      time.textContent = bubbleTime(message.date)
-      time.title = fullDate(message.date)
-      header.append(nameLabel, time)
-      article.append(header)
-    }
+    article.setAttribute('aria-label', `${senderName(message)}, ${fullDate(message.date)}`)
+    // L'apparition ne se rejoue pas quand la bulle change de groupe.
+    article.addEventListener('animationend', () => {
+      article.classList.remove('is-new')
+    })
 
     const body = document.createElement('div')
     body.className = 'mail-bubble__body'
-    body.title = isGrouped ? fullDate(message.date) : ''
+    body.title = fullDate(message.date)
     const chips: HTMLButtonElement[] = []
     if (summary.images > 0) chips.push(chip('image', countLabel(summary.images, 'image', 'images')))
     if (summary.attachments > 0) {
@@ -508,37 +520,179 @@ export function setupConversation(host: ConversationHost): ConversationView {
   }
 
   // Les longs messages se replient : « Afficher plus » n'apparaît que si le
-  // texte dépasse vraiment la hauteur repliée.
-  function foldLongTexts(): void {
-    for (const text of messagesBox.querySelectorAll<HTMLElement>('.mail-bubble__text')) {
-      const more = text.nextElementSibling
-      if (!(more instanceof HTMLElement)) continue
+  // texte dépasse vraiment la hauteur repliée. Seulement pour les bulles
+  // neuves : un texte déplié à la main le reste.
+  function foldLongTexts(items: readonly HTMLElement[]): void {
+    for (const item of items) {
+      const text = item.querySelector<HTMLElement>('.mail-bubble__text')
+      const more = text?.nextElementSibling
+      if (!text || !(more instanceof HTMLElement)) continue
       const overflows = text.scrollHeight > text.clientHeight + 1
       text.classList.toggle('is-folded', overflows)
       more.hidden = !overflows
     }
   }
 
+  // Messages affichés, du plus ancien au plus récent : ceux de Gmail, puis
+  // les réponses envoyées d'ici qu'il n'a pas encore renvoyées.
+  function displayed(): MailMessage[] {
+    return [...(conversation?.messages ?? []), ...locals].sort((a, b) => a.date - b.date)
+  }
+
+  const groupKey = (messages: readonly MailMessage[]): string =>
+    messages.map(({ id }) => id).join(' ')
+
+  // Bulle d'un message : celle déjà affichée, sinon une neuve (ajoutée à fresh).
+  function articleOf(message: MailMessage, fresh: HTMLElement[], animate: boolean): HTMLElement {
+    const known = articles.get(message.id)
+    if (known) return known
+    const item = bubble(message, summarize(message))
+    item.classList.toggle('is-new', animate)
+    articles.set(message.id, item)
+    fresh.push(item)
+    return item
+  }
+
+  // Avatar (groupes des autres) à côté de la dernière bulle, et heure du
+  // dernier message dessous.
+  function groupFooter(group: HTMLElement, last: MailMessage): void {
+    group.querySelector(':scope > .mail-group__avatar')?.remove()
+    group.querySelector(':scope > .mail-group__time')?.remove()
+    if (!last.isOwn) {
+      const avatar = peopleAvatar([{ name: senderName(last), email: emailAddress(last.from) }])
+      avatar.classList.add('mail-group__avatar')
+      group.prepend(avatar)
+    }
+    const time = document.createElement('time')
+    time.className = 'mail-group__time'
+    time.dateTime = new Date(last.date).toISOString()
+    time.textContent = hourOf(last.date)
+    time.title = fullDate(last.date)
+    group.append(time)
+  }
+
+  // Groupe de bulles d'un même expéditeur : son nom en tête (les autres
+  // seulement, jamais soi), les bulles, puis l'avatar et l'heure.
+  function groupElement(
+    messages: readonly MailMessage[],
+    fresh: HTMLElement[],
+    animate: boolean
+  ): HTMLElement {
+    const [first] = messages
+    const last = messages.at(-1)
+    const group = document.createElement('div')
+    group.className = 'mail-group'
+    group.classList.toggle('is-own', first?.isOwn ?? false)
+    group.dataset['group'] = groupKey(messages)
+    const column = document.createElement('div')
+    column.className = 'mail-group__bubbles'
+    if (first && !first.isOwn) {
+      const name = document.createElement('span')
+      name.className = 'mail-group__name'
+      name.textContent = senderName(first)
+      name.title = first.from
+      column.append(name)
+    }
+    column.append(...messages.map((message) => articleOf(message, fresh, animate)))
+    group.append(column)
+    if (last) groupFooter(group, last)
+    return group
+  }
+
+  // Séparateur entre deux jours : « Aujourd'hui », « Hier », « lundi 1 décembre ».
+  function daySeparator(time: number): HTMLElement {
+    const line = document.createElement('p')
+    line.className = 'mail-day'
+    line.setAttribute('aria-hidden', 'true')
+    const label = document.createElement('span')
+    label.textContent = dayLabel(time, Date.now())
+    line.append(label)
+    return line
+  }
+
+  // Met la conversation en page en ne touchant qu'à ce qui a changé : les
+  // groupes du début restent tels quels, un groupe qui s'allonge reçoit ses
+  // nouvelles bulles, la suite est refaite (en reprenant les bulles déjà
+  // affichées). animate : les bulles neuves apparaissent en glissant.
+  // toBottom : descendre sur la dernière bulle (sinon seulement si on y était).
+  function layout(animate: boolean, toBottom: boolean): void {
+    const messages = displayed()
+    const groups = groupMessages(messages, senderKey)
+    const blocks = [...messagesBox.querySelectorAll<HTMLElement>(':scope > [data-group]')]
+    const wasAtBottom =
+      messagesBox.scrollHeight - messagesBox.scrollTop - messagesBox.clientHeight <=
+      AT_BOTTOM_MARGIN_PX
+    const focused = messagesBox.contains(document.activeElement) ? document.activeElement : null
+    const fresh: HTMLElement[] = []
+
+    let kept = 0
+    let anchor: Element | null = null
+    for (const group of groups) {
+      const block = blocks[kept]
+      if (!block) break
+      const key = groupKey(group.messages)
+      const shown = block.dataset['group'] ?? ''
+      if (shown === key) {
+        anchor = block
+        kept++
+        continue
+      }
+      // Même début : le groupe s'allonge de nouveaux messages.
+      if (shown !== '' && key.startsWith(`${shown} `)) {
+        const count = shown.split(' ').length
+        block
+          .querySelector(':scope > .mail-group__bubbles')
+          ?.append(
+            ...group.messages.slice(count).map((message) => articleOf(message, fresh, animate))
+          )
+        block.dataset['group'] = key
+        const last = group.messages.at(-1)
+        if (last) groupFooter(block, last)
+        anchor = block
+        kept++
+      }
+      break
+    }
+    // Le reste est refait : séparateurs et groupes suivants.
+    let next = anchor ? anchor.nextElementSibling : messagesBox.firstElementChild
+    while (next) {
+      const following = next.nextElementSibling
+      next.remove()
+      next = following
+    }
+    for (const group of groups.slice(kept)) {
+      const [first] = group.messages
+      if (group.newDay && first) messagesBox.append(daySeparator(first.date))
+      messagesBox.append(groupElement(group.messages, fresh, animate))
+    }
+
+    const ids = new Set(messages.map(({ id }) => id))
+    for (const id of articles.keys()) if (!ids.has(id)) articles.delete(id)
+    // Une bulle qui avait le clavier et a changé de groupe le reprend.
+    if (
+      focused instanceof HTMLElement &&
+      focused.isConnected &&
+      document.activeElement !== focused
+    ) {
+      focused.focus({ preventScroll: true })
+    }
+    requestAnimationFrame(() => {
+      foldLongTexts(fresh)
+      if (toBottom || wasAtBottom) messagesBox.scrollTop = messagesBox.scrollHeight
+    })
+  }
+
   function renderConversation(current: MailConversation): void {
     const summaries = current.messages.map(summarize)
-    messagesBox.replaceChildren(
-      ...current.messages.map((message, index) => {
-        const previous = current.messages[index - 1]
-        const isGrouped =
-          previous !== undefined &&
-          previous.isOwn === message.isOwn &&
-          emailAddress(previous.from) === emailAddress(message.from)
-        return bubble(message, summaries[index] as MessageSummary, isGrouped)
-      })
-    )
+    messagesBox.replaceChildren()
+    articles.clear()
+    // Comme une messagerie : on arrive sur le dernier message.
+    layout(false, true)
     replyBox.hidden = false
     applyMode('reply')
     const replyMode = pendingReply
     pendingReply = null
     requestAnimationFrame(() => {
-      foldLongTexts()
-      // Comme une messagerie : on arrive sur le dernier message.
-      messagesBox.scrollTop = messagesBox.scrollHeight
       if (replyMode) reply(replyMode)
       else bubbles().at(-1)?.focus({ preventScroll: true })
     })
@@ -559,6 +713,31 @@ export function setupConversation(host: ConversationHost): ConversationView {
     }
   }
 
+  // En-tête : les personnes de la conversation (sans soi), avec leurs ronds
+  // comme dans la liste, la liste complète en infobulle ; dessous, en petit,
+  // l'objet, le nombre de messages et le compte.
+  function renderHeader(current: MailThread, count: number): void {
+    const account = host.account(current.accountId)
+    const people = conversationPeople(current, account)
+    headerAvatar.replaceChildren(peopleAvatar(people))
+    peopleTitle.textContent = peopleText(people)
+    peopleTitle.title = people
+      .map(({ name, email }) => (name === email || name === 'Vous' ? name : `${name} <${email}>`))
+      .join(', ')
+    const subjectText = current.subject || '(sans objet)'
+    const subjectLine = document.createElement('span')
+    subjectLine.className = 'mail-pane-header__subject'
+    subjectLine.textContent = subjectText
+    subjectLine.title = subjectText
+    const details = document.createElement('span')
+    details.className = 'mail-pane-header__details'
+    details.textContent = [countLabel(count, 'message', 'messages'), account?.name ?? '']
+      .filter((part) => part !== '')
+      .map((part) => ` · ${part}`)
+      .join('')
+    meta.replaceChildren(subjectLine, details)
+  }
+
   function open(next: MailThread, replyMode?: ReplyMode): void {
     // Vrai mail ouvert : il garde sa place, vide, sans que les colonnes
     // bougent, jusqu'à ce que le nouveau fil soit lu (renderConversation).
@@ -566,19 +745,18 @@ export function setupConversation(host: ConversationHost): ConversationView {
     else clearViewer()
     thread = next
     conversation = null
+    locals = []
+    sent.clear()
     pendingReply = replyMode ?? null
     remoteShown.clear()
     composer.clear()
     replyBox.hidden = true
     refreshActions()
     const id = ++readId
-    const account = host.account(next.accountId)
     app.classList.add('is-reading')
     pane.hidden = false
-    subject.textContent = next.subject || '(sans objet)'
-    meta.textContent = [countLabel(next.messageCount, 'message', 'messages'), account?.name ?? '']
-      .filter((part) => part !== '')
-      .join(' · ')
+    renderHeader(next, next.messageCount)
+    articles.clear()
     messagesBox.replaceChildren(statusLine('Chargement…'))
     const ref = { accountId: next.accountId, threadIds: next.threadIds }
     void plumeMail.conversation(ref).then((result) => {
@@ -592,14 +770,60 @@ export function setupConversation(host: ConversationHost): ConversationView {
       // Le main a pu trouver un fil plus ancien de la conversation : les
       // actions (archiver, lu…) le visent aussi.
       next.threadIds = result.value.threadIds
-      meta.textContent = [
-        countLabel(result.value.messages.length, 'message', 'messages'),
-        account?.name ?? ''
-      ]
-        .filter((part) => part !== '')
-        .join(' · ')
+      renderHeader(next, result.value.messages.length)
       renderConversation(result.value)
       if (next.unread) host.onRead(next)
+    })
+  }
+
+  // La liste relue (toutes les 60 s, ou après un envoi) : le fil ouvert est
+  // remplacé par sa nouvelle version. S'il a changé (nouveau message), la
+  // conversation est relue et ses nouveaux messages s'ajoutent en bas, sans
+  // tout refaire ; la vue ne descend que si on était déjà en bas.
+  function sync(threads: readonly MailThread[]): void {
+    const current = thread
+    if (!current || !conversation) return
+    const fresh = threads.find(
+      (candidate) =>
+        candidate.accountId === current.accountId &&
+        (candidate.id === current.id ||
+          candidate.threadIds.some((threadId) => current.threadIds.includes(threadId)))
+    )
+    if (!fresh || fresh === current) return
+    const changed = fresh.date !== current.date || fresh.messageCount !== current.messageCount
+    fresh.threadIds = [...new Set([...fresh.threadIds, ...current.threadIds])]
+    thread = fresh
+    refreshActions()
+    if (!changed) return
+    const id = readId
+    const currentSync = ++syncId
+    const ref = { accountId: fresh.accountId, threadIds: fresh.threadIds }
+    void plumeMail.conversation(ref).then((result) => {
+      if (id !== readId || currentSync !== syncId || !result.ok || !conversation) return
+      const known = new Set(conversation.messages.map((message) => message.id))
+      // Les réponses envoyées d'ici que Gmail renvoie maintenant : leur
+      // bulle provisoire laisse la place à la vraie.
+      let ownAdded = result.value.messages.filter(
+        (message) => message.isOwn && !known.has(message.id)
+      ).length
+      locals = locals.filter((local) => {
+        if (ownAdded === 0 || !sent.has(local.id)) return true
+        ownAdded--
+        sent.delete(local.id)
+        return false
+      })
+      conversation = result.value
+      fresh.threadIds = result.value.threadIds
+      const shownId = viewed?.message.id
+      if (
+        shownId !== undefined &&
+        !result.value.messages.some((message) => message.id === shownId)
+      ) {
+        closeViewer(false)
+      }
+      renderHeader(fresh, result.value.messages.length)
+      layout(true, false)
+      if (fresh.unread) host.onRead(fresh)
     })
   }
 
@@ -609,9 +833,12 @@ export function setupConversation(host: ConversationHost): ConversationView {
     readId++
     thread = null
     conversation = null
+    locals = []
+    sent.clear()
     pendingReply = null
     app.classList.remove('is-reading')
     pane.hidden = true
+    articles.clear()
     messagesBox.replaceChildren()
     composer.clear()
     replyBox.hidden = true
@@ -623,9 +850,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
     if (!conversation) return
     if (viewed?.message.id === messageId) closeViewer(false)
     conversation.messages = conversation.messages.filter(({ id }) => id !== messageId)
-    bubbles()
-      .find((item) => item.dataset['message'] === messageId)
-      ?.remove()
+    layout(false, false)
   }
 
   // ----- Vrai mail -----
@@ -900,6 +1125,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
     removeMessage,
     reload: () => {
       if (thread) open(thread)
-    }
+    },
+    sync
   }
 }

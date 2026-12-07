@@ -104,11 +104,23 @@
   --color-progress-track: rgb(255 255 255 / 10%);
   /* Téléchargement en échec ; page non chiffrée (liste des comptes). */
   --color-danger: #ff8a80;
-  /* Plume Mail : bulles des autres et du compte lui-même, texte surligné,
-     carte claire du vrai mail (le message garde ses couleurs, même en thème
-     sombre), liens des bulles. */
-  --color-mail-bubble: rgb(255 255 255 / 7%);
-  --color-mail-bubble-own: rgb(91 141 239 / 24%);
+  /* Plume Mail : bulles des autres (gris plein, texte secondaire, pastilles)
+     et du compte lui-même (couleur d'accent pleine, texte blanc, texte
+     secondaire, pastilles, liens, surlignage, contour au survol), texte
+     surligné, carte claire du vrai mail (le message garde ses couleurs, même
+     en thème sombre), liens des bulles. Contraste d'au moins 4,5:1 pour
+     chaque texte sur sa bulle ou sa pastille, dans chaque thème (PLU-62). */
+  --color-mail-bubble: #2e2e35;
+  --color-mail-bubble-muted: #a9a9b2;
+  --color-mail-bubble-chip: #3b3b43;
+  --color-mail-bubble-own: #2459c8;
+  --color-mail-bubble-own-text: #ffffff;
+  --color-mail-bubble-own-muted: #e3ebfb;
+  --color-mail-bubble-own-chip: #1d48a4;
+  --color-mail-bubble-own-chip-hover: #1a3f8f;
+  --color-mail-bubble-own-ring: rgb(255 255 255 / 55%);
+  --color-mail-bubble-own-highlight: #fde68a;
+  --color-mail-bubble-own-highlight-text: #1c1c21;
   --color-mail-bubble-hover: rgb(255 255 255 / 14%);
   --color-mail-highlight: rgb(250 204 21 / 35%);
   --color-mail-card: #ffffff;
@@ -375,12 +387,16 @@
   --mail-conversation-min-width: 280px;
   --mail-conversation-narrow-min-width: 200px;
   --mail-viewer-min-width: 360px;
-  /* Conversation : largeur et rayon des bulles, lignes montrées avant
-     « Afficher plus », initiales de l'expéditeur, pastilles et icônes. */
-  --mail-bubble-max-width: 82%;
-  --mail-bubble-radius: 14px;
+  /* Conversation : largeur des bulles (une ligne de lecture confortable,
+     même sur un grand écran), rayon (et rayon réduit du côté où deux bulles
+     d'un groupe se touchent), écart entre elles, lignes montrées avant
+     « Afficher plus », avatar d'un groupe, pastilles et icônes. */
+  --mail-bubble-max-width: min(82%, 62ch);
+  --mail-bubble-radius: 18px;
+  --mail-bubble-radius-joined: 6px;
+  --mail-bubble-gap: 2px;
   --mail-bubble-folded-lines: 12;
-  --mail-avatar-size: 24px;
+  --mail-avatar-size: 28px;
   --mail-chip-height: 22px;
   --mail-icon-size: 14px;
   --mail-icon-stroke: 1.4;
@@ -500,8 +516,13 @@
     --color-progress-paused: #6f6f78;
     --color-progress-track: rgb(0 0 0 / 8%);
     --color-danger: #c42b1c;
-    --color-mail-bubble: rgb(0 0 0 / 5%);
-    --color-mail-bubble-own: rgb(91 141 239 / 16%);
+    --color-mail-bubble: #ececf1;
+    --color-mail-bubble-muted: #5f5f68;
+    --color-mail-bubble-chip: #dcdce3;
+    --color-mail-bubble-own: #1f57d1;
+    --color-mail-bubble-own-muted: #e3ebfb;
+    --color-mail-bubble-own-chip: #1a4aaf;
+    --color-mail-bubble-own-chip-hover: #163f96;
     --color-mail-bubble-hover: rgb(0 0 0 / 10%);
     --color-mail-highlight: rgb(250 204 21 / 45%);
     --color-mail-link: #1a5fd0;
