@@ -388,7 +388,8 @@ export function createGmail(
           accountId,
           threadIds: [thread.id],
           subject: messages[0]?.subject ?? '',
-          messages
+          messages,
+          hasOlder: false
         },
         // Le format full porte tous les en-têtes : le résumé du fil en vient.
         summary: summarize(accountId, email, thread),

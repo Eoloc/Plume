@@ -71,6 +71,7 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   archiveDelay: 'Archiver les onglets inactifs après…',
   adblockLevel: 'Niveau du bloqueur de publicités',
   devToolsDock: 'Position des outils de développement',
+  mailGrouping: 'Plume Mail : regrouper les conversations…',
   spaces: 'Aller à l’espace…',
   spaceNew: 'Nouvel espace : saisir son nom',
   spaceName: 'Nom de l’espace',

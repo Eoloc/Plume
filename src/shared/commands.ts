@@ -22,7 +22,13 @@ import type {
   PermissionRequestId,
   PermissionSetting
 } from './permissions'
-import type { ArchiveDelay, SearchEngineId, ThemeSetting, WindowControlsSetting } from './settings'
+import type {
+  ArchiveDelay,
+  MailGrouping,
+  SearchEngineId,
+  ThemeSetting,
+  WindowControlsSetting
+} from './settings'
 import type { Shortcut } from './shortcuts'
 import type { SpaceColorId } from './space-colors'
 import type { ProfileId, SpaceId } from './spaces'
@@ -465,6 +471,12 @@ export interface CommandArgs {
   'mail.refresh': undefined
   // Images distantes des messages : les afficher (par défaut) ou demander.
   'mail.toggleRemoteImages': undefined
+  // Lignes de la liste de Plume Mail (PLU-64) : la palette propose les deux
+  // choix ; par sujet (une ligne par conversation sur un objet) ou par
+  // personne (une ligne par correspondant ou groupe, comme Messenger).
+  'mail.grouping': undefined
+  'mail.groupBySubject': undefined
+  'mail.groupByPeople': undefined
   // Ouvre les paramètres sur la section « Mail ».
   'mail.settings': undefined
   // ID client et code secret du client OAuth (Google Cloud), enregistrés chiffrés.
@@ -509,6 +521,7 @@ export type PaletteMenu =
   | 'archiveDelay'
   | 'adblockLevel'
   | 'devToolsDock'
+  | 'mailGrouping'
 
 // Commande qui fait partie d'une liste de choix, avec la valeur qu'elle choisit :
 // la palette s'en sert pour marquer le choix actuel.
@@ -523,6 +536,7 @@ export type CommandChoice =
   | { menu: 'archiveDelay'; value: ArchiveDelay }
   | { menu: 'adblockLevel'; value: AdblockLevel }
   | { menu: 'devToolsDock'; value: DevToolsDock }
+  | { menu: 'mailGrouping'; value: MailGrouping }
 
 export interface CommandInfo {
   // Nom affiché à l'utilisateur (infobulles, palette).
@@ -1943,6 +1957,23 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     label: 'Plume Mail : activer / désactiver « Demander avant d’afficher les images distantes »',
     keywords: ['mail', 'images', 'distantes', 'suivi', 'pixels', 'confidentialité', 'bloquer'],
     shortcuts: []
+  },
+  'mail.grouping': {
+    label: 'Plume Mail : regrouper par sujet / par personne',
+    keywords: ['mail', 'regrouper', 'conversations', 'sujet', 'objet', 'personne', 'messenger'],
+    shortcuts: []
+  },
+  'mail.groupBySubject': {
+    label: 'Plume Mail : regrouper par sujet',
+    keywords: ['mail', 'conversations', 'objet', 'fil', 'liste'],
+    shortcuts: [],
+    choice: { menu: 'mailGrouping', value: 'subject' }
+  },
+  'mail.groupByPeople': {
+    label: 'Plume Mail : regrouper par personne',
+    keywords: ['mail', 'conversations', 'correspondant', 'groupe', 'messenger', 'liste'],
+    shortcuts: [],
+    choice: { menu: 'mailGrouping', value: 'people' }
   },
   'mail.settings': {
     label: 'Paramètres de Plume Mail',

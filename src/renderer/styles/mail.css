@@ -327,6 +327,49 @@ button {
   box-shadow: 0 0 0 2px var(--color-focus-ring);
 }
 
+/* « Sujet · Personne » (PLU-64), à droite des pastilles : deux choix collés,
+   l'actif en relief comme une pastille choisie. */
+.mail-grouping {
+  display: flex;
+  gap: var(--tab-gap);
+  margin-left: auto;
+  padding: var(--tab-gap);
+  border-radius: calc(var(--mail-chip-height) / 2);
+  background: var(--color-control-hover);
+}
+
+.mail-grouping__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  height: calc(var(--mail-chip-height) - 2 * var(--tab-gap));
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: calc(var(--mail-chip-height) / 2);
+  outline: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.mail-grouping__option:hover {
+  color: var(--color-text);
+}
+
+.mail-grouping__option.is-active {
+  background: var(--color-segment-selected);
+  box-shadow: var(--shadow-segment-selected);
+  color: var(--color-text);
+  font-weight: var(--font-weight-medium);
+}
+
+.mail-grouping__option:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
 .mail-banners {
   display: flex;
   flex-direction: column;
@@ -680,6 +723,28 @@ button {
 
 .mail-day:first-child {
   margin-top: 0;
+}
+
+/* Changement d'objet (Par personne) : comme un séparateur de jour ; un objet
+   trop long se coupe. */
+.mail-subject-change span {
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* « Messages plus anciens », en tête d'une conversation « Par personne ». */
+.mail-older {
+  flex-shrink: 0;
+  margin: 0 0 var(--space-2);
+  text-align: center;
+  font-size: var(--font-size-small);
+}
+
+.mail-older .mail-link:disabled {
+  color: var(--color-text-muted);
+  cursor: default;
 }
 
 /* Groupe : l'avatar dans la première colonne, aligné sur la dernière bulle ;
@@ -1128,7 +1193,8 @@ button {
     --mail-list-avatar-group-size: var(--mail-list-avatar-group-compact-size);
   }
 
-  .mail.is-viewing .mail-thread__subject {
+  .mail.is-viewing .mail-thread__subject,
+  .mail.is-viewing .mail-grouping__label {
     display: none;
   }
 }
@@ -1531,6 +1597,7 @@ button {
 /* Réponse : ce qui s'affiche au-dessus du champ s'aligne sur lui (après le
    « + »). */
 .mail-composer--reply > .mail-composer__fields,
+.mail-composer--reply > .mail-composer__subject,
 .mail-composer--reply > .mail-composer__tools,
 .mail-composer--reply > .mail-composer__link,
 .mail-composer--reply > .mail-composer__attachments,
@@ -1540,6 +1607,7 @@ button {
 }
 
 .mail-composer--reply > .mail-composer__fields,
+.mail-composer--reply > .mail-composer__subject,
 .mail-composer--reply > .mail-composer__tools,
 .mail-composer--reply > .mail-composer__recipients {
   animation: mail-fade-in var(--duration-fast) var(--ease-out);

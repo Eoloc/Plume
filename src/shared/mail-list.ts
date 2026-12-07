@@ -181,6 +181,77 @@ export function groupThreads(threads: readonly MailThread[]): MailThread[] {
   return conversations.sort((a, b) => b.date - a.date)
 }
 
+// ----- Par personne (PLU-64) -----
+
+// Expéditeur d'une lettre d'information : la première adresse de ses
+// expéditeurs qui n'est pas le compte ; vide s'il n'y en a pas.
+function newsletterSender(thread: MailThread): string {
+  for (const header of thread.addresses) {
+    const email = emailAddress(header)
+    if (thread.correspondents.includes(email)) return email
+  }
+  return ''
+}
+
+// Ce qui réunit les fils d'une même ligne « Par personne », sans le compte :
+// l'ensemble de ses correspondants (« jean@x.fr,paul@y.fr », triés), ou son
+// expéditeur pour une lettre d'information (« de:lettre@monde.fr ») ; vide
+// pour un mail envoyé à soi-même (la ligne « Vous »).
+export function peopleKey(thread: MailThread): string {
+  const sender = thread.isNewsletter ? newsletterSender(thread) : ''
+  if (sender !== '') return `de:${sender}`
+  return [...new Set(thread.correspondents.map((email) => email.toLowerCase()))].sort().join(',')
+}
+
+// Adresse utilisable dans une recherche Gmail : sans espace, guillemet,
+// parenthèse ni accolade, qui changeraient le sens de la recherche.
+const isSearchableAddress = (email: string): boolean => /^[^\s"(){}]+@[^\s"(){}]+$/.test(email)
+
+// Recherche Gmail qui retrouve les fils d'une ligne « Par personne » (ceux qui
+// ne sont pas encore chargés) : chaque correspondant en expéditeur ou en
+// destinataire, l'expéditeur d'une lettre d'information, ou les mails à
+// soi-même. La recherche ratisse plus large : on garde ensuite les fils de
+// même clé. null : une adresse ne se prête pas à la recherche.
+export function peopleSearch(key: string): string | null {
+  if (key === '') return 'from:me to:me'
+  if (key.startsWith('de:')) {
+    const sender = key.slice(3)
+    return isSearchableAddress(sender) ? `from:${sender}` : null
+  }
+  const emails = key.split(',')
+  if (!emails.every(isSearchableAddress)) return null
+  return emails.map((email) => `{from:${email} to:${email} cc:${email}}`).join(' ')
+}
+
+// Réunit les fils d'un ou de plusieurs comptes (jamais deux comptes ensemble)
+// par personnes, comme Messenger : une ligne par ensemble de correspondants
+// (Jean seul et Jean avec Paul font deux lignes), par expéditeur pour les
+// lettres d'information, et une ligne « Vous » pour les mails à soi-même. Ni
+// délai ni objet : c'est la même personne. Une ligne réunit au plus
+// MAX_CONVERSATION_THREADS fils ; les plus anciens au-delà en forment une autre.
+// Son objet est celui du fil le plus récent.
+export function groupByPeople(threads: readonly MailThread[]): MailThread[] {
+  const buckets = new Map<string, MailThread[]>()
+  for (const thread of threads) {
+    const key = `${thread.accountId}/${peopleKey(thread)}`
+    buckets.set(key, [...(buckets.get(key) ?? []), thread])
+  }
+  const rows: MailThread[] = []
+  for (const bucket of buckets.values()) {
+    const byDate = [...bucket].sort((a, b) => b.date - a.date)
+    for (let start = 0; start < byDate.length; start += MAX_CONVERSATION_THREADS) {
+      const items = byDate.slice(start, start + MAX_CONVERSATION_THREADS)
+      const latest = items[0] as MailThread
+      rows.push({
+        ...combine(items),
+        subject: latest.subject,
+        isNewsletter: items.every(({ isNewsletter }) => isNewsletter)
+      })
+    }
+  }
+  return rows.sort((a, b) => b.date - a.date)
+}
+
 // ----- Ligne de la liste, façon messagerie (PLU-61) -----
 
 // Une personne d'une conversation : son nom (ou son adresse s'il n'en a pas)
