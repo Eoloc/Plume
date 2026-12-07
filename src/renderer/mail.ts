@@ -3,23 +3,28 @@
 // (window.plumeMail, src/preload/mail.ts) les comptes, les fils et les
 // messages, et lui confie tout le reste (connexion d'un compte, paramètres).
 //
-// - À gauche : « Toutes les boîtes », puis chaque compte avec sa couleur ; en
-//   dessous, les boîtes (réception, non lus, envoyés, tous les messages).
-// - Au centre : la recherche (syntaxe de Gmail), puis les conversations de
-//   tous les comptes choisis, du plus récent au plus ancien, chargées au
-//   défilement. Une conversation (une ligne) peut réunir plusieurs fils Gmail
-//   (PLU-59) : chaque action vise tous ses fils.
+// Deux colonnes, comme une messagerie (PLU-61), plus un rail étroit :
+// - Le rail : « Toutes les boîtes » et chaque compte (pastilles de couleur),
+//   puis les boîtes Envoyés, Tous les messages et Corbeille (icônes),
+//   libellés en infobulle. Son bouton du bas (ou Ctrl+Maj+B) le déplie en
+//   colonne avec les libellés ; ce choix est mémorisé.
+// - La liste : la recherche (syntaxe de Gmail), les pastilles « Tous · Non
+//   lus » (boîte de réception, non lus), puis les conversations de tous les
+//   comptes choisis, du plus récent au plus ancien, chargées au défilement :
+//   initiales, personnes, dernière phrase et heure. Une conversation (une
+//   ligne) peut réunir plusieurs fils Gmail (PLU-59) : chaque action vise
+//   tous ses fils.
 // - À droite : le fil choisi, en conversation ; un clic sur une bulle ouvre
 //   le vrai mail en vue partagée (mail-conversation.ts). La liste reste
-//   alors visible (compacte si la place manque) et la colonne des comptes se
-//   replie en rail : pastilles et icônes, libellés en infobulle (mail.css).
+//   alors visible (compacte si la place manque) et le rail reste replié.
 //
 // Clavier, seulement dans cette page et jamais quand on écrit dans un champ :
 // ↑ / ↓ (ou J / K) dans la liste, Entrée pour ouvrir, Échap pour revenir ;
 // ↑ / ↓ entre les bulles, Entrée pour le vrai mail. Ranger : E archiver,
 // # ou Suppr supprimer, Maj+U lu / non lu, S suivre ; écrire : R répondre,
 // A répondre à tous, F transférer, C nouveau message. Une touche avec Ctrl,
-// Alt ou Cmd reste aux raccourcis de Plume (sauf # tapé avec AltGr).
+// Alt ou Cmd reste aux raccourcis de Plume (sauf # tapé avec AltGr, et
+// Ctrl+Maj+B, qu'aucun raccourci de Plume ne prend).
 //
 // Ranger est immédiat et réversible : le fil quitte la liste tout de suite
 // (animation courte), puis « Conversation archivée · Annuler » reste 5 s. Si
@@ -43,6 +48,7 @@ import {
   type MailAccount,
   type MailAccountId,
   type MailErrorKind,
+  type MailFolder,
   type MailList,
   type MailListQuery,
   type MailMessage,
@@ -53,7 +59,16 @@ import {
   type MailThreadAction
 } from '../shared/mail'
 import { formatRecipient, parseRecipient, splitRecipientList } from '../shared/mail-compose'
-import { applyThreadAction, matchesFolder } from '../shared/mail-list'
+import {
+  applyThreadAction,
+  avatarColor,
+  firstName,
+  matchesFolder,
+  peopleLabel,
+  threadPeople,
+  type MailPerson
+} from '../shared/mail-list'
+import { initials, snippetText } from '../shared/mail-text'
 import { SPACE_COLORS } from '../shared/space-colors'
 import { setupConversation, type ThreadCommand } from './mail-conversation'
 import { mailIcon, type MailIcon } from './mail-icons'
@@ -66,10 +81,24 @@ const REFRESH_INTERVAL_MS = 60 * 1000
 const SEARCH_DELAY_MS = 400
 // Distance du bas de la liste à partir de laquelle les fils suivants se chargent.
 const LOAD_MORE_MARGIN_PX = 600
-// Nombre d'expéditeurs affichés pour un fil, avant « … ».
-const MAX_SENDERS = 3
+// Rail déplié en colonne (Ctrl+Maj+B), mémorisé d'une ouverture à l'autre.
+const NAV_OPEN_KEY = 'plume-mail:nav-open'
+// Boîtes du rail ; la boîte de réception et les non lus sont les pastilles
+// « Tous · Non lus » en haut de la liste.
+const RAIL_FOLDERS: readonly MailFolder[] = ['sent', 'all', 'trash']
+const FILTER_FOLDERS: readonly MailFolder[] = ['inbox', 'unread']
+const FILTER_LABELS: Readonly<Partial<Record<MailFolder, string>>> = {
+  inbox: 'Tous',
+  unread: 'Non lus'
+}
 
 const { plumeMail } = window
+
+// La page de Plume Mail n'a pas window.plume (src/renderer/platform.ts).
+const IS_MAC = /Mac/i.test(navigator.platform)
+
+// Commandes de la palette qui visent les fils (toutes sauf le rail).
+type ThreadPageCommand = Exclude<MailPageCommand, 'toggleNav'>
 
 function element(selector: string): HTMLElement {
   const found = document.querySelector<HTMLElement>(selector)
@@ -81,6 +110,8 @@ const app = element('[data-app]')
 const welcome = element('[data-welcome]')
 const accountsNav = element('[data-accounts]')
 const foldersNav = element('[data-folders]')
+const filtersBar = element('[data-filters]')
+const navToggle = element('[data-nav-toggle]')
 const search = document.querySelector<HTMLInputElement>('[data-search]')
 if (!search) throw new Error('Recherche de Plume Mail introuvable')
 const banners = element('[data-banners]')
@@ -185,14 +216,58 @@ function renderNav(): void {
   accountsNav.replaceChildren(all, ...accounts)
 
   foldersNav.replaceChildren(
-    ...MAIL_FOLDERS.map((folder) => {
+    ...RAIL_FOLDERS.map((folder) => {
       const item = navItem(MAIL_FOLDER_LABELS[folder], query.folder === folder, null)
       item.dataset['folder'] = folder
-      // Une boîte n'a pas de pastille, mais une icône, montrée dans le rail.
+      // Une boîte n'a pas de pastille, mais une icône.
       item.querySelector('.mail-nav__dot')?.replaceWith(mailIcon(folder))
       return item
     })
   )
+}
+
+// Pastilles de filtre en haut de la liste, comme dans Messenger : « Tous »
+// (boîte de réception) et « Non lus ». Une boîte choisie dans le rail
+// (Envoyés…) s'y ajoute, active : on voit où l'on est, « Tous » y ramène.
+function renderFilters(): void {
+  const folders = FILTER_FOLDERS.includes(query.folder)
+    ? FILTER_FOLDERS
+    : [...FILTER_FOLDERS, query.folder]
+  filtersBar.replaceChildren(
+    ...folders.map((folder) => {
+      const pill = document.createElement('button')
+      pill.type = 'button'
+      pill.className = 'mail-filter'
+      const isActive = folder === query.folder
+      pill.classList.toggle('is-active', isActive)
+      pill.setAttribute('aria-pressed', String(isActive))
+      pill.dataset['folder'] = folder
+      pill.textContent = FILTER_LABELS[folder] ?? MAIL_FOLDER_LABELS[folder]
+      pill.title = MAIL_FOLDER_LABELS[folder]
+      return pill
+    })
+  )
+}
+
+// Rail déplié ou replié (bouton du bas, Ctrl+Maj+B) ; le choix est mémorisé.
+let isNavOpen = localStorage.getItem(NAV_OPEN_KEY) === 'true'
+
+function renderNavToggle(): void {
+  app.classList.toggle('is-nav-open', isNavOpen)
+  const label = isNavOpen
+    ? 'Replier les comptes et les boîtes'
+    : 'Déplier les comptes et les boîtes'
+  navToggle.title = `${label} (${IS_MAC ? '⌘+Maj+B' : 'Ctrl+Maj+B'})`
+  navToggle.setAttribute('aria-label', label)
+  navToggle.setAttribute('aria-expanded', String(isNavOpen))
+  const text = navToggle.querySelector('.mail-nav__label')
+  if (text) text.textContent = isNavOpen ? 'Replier' : 'Déplier'
+}
+
+function toggleNav(): void {
+  isNavOpen = !isNavOpen
+  localStorage.setItem(NAV_OPEN_KEY, String(isNavOpen))
+  renderNavToggle()
 }
 
 // Bandeau d'un message (erreur, connexion en cours), avec un bouton s'il y a
@@ -324,6 +399,39 @@ function rowActions(thread: MailThread): HTMLElement {
   return actions
 }
 
+// Rond d'initiales d'une personne, à la couleur tirée de son adresse.
+function avatarFace(person: MailPerson): HTMLElement {
+  const face = document.createElement('span')
+  face.className = 'mail-avatar__face'
+  face.textContent = initials(person.name)
+  const color = String(avatarColor(person.email))
+  face.style.setProperty('--mail-avatar-bg', `var(--color-mail-avatar-${color}-bg)`)
+  face.style.setProperty('--mail-avatar-text', `var(--color-mail-avatar-${color}-text)`)
+  return face
+}
+
+// Avatar d'une conversation : un rond, ou deux petits ronds superposés à
+// plusieurs. Avec plusieurs comptes, une pastille de la couleur du compte.
+function threadAvatar(
+  people: readonly MailPerson[],
+  account: MailAccount | undefined
+): HTMLElement {
+  const avatar = document.createElement('span')
+  avatar.className = 'mail-avatar'
+  avatar.setAttribute('aria-hidden', 'true')
+  avatar.classList.toggle('is-group', people.length > 1)
+  avatar.append(...people.slice(0, 2).map(avatarFace))
+  if (account && state.accounts.length > 1) {
+    const dot = document.createElement('span')
+    dot.className = 'mail-avatar__account'
+    avatar.append(dot)
+  }
+  return avatar
+}
+
+// Une conversation, comme dans une messagerie : l'avatar, puis les personnes
+// (sans soi) et l'heure, puis la dernière phrase (« Vous : » si elle vient
+// du compte) et l'objet en petit. Non lue : nom en gras et point à droite.
 function threadRow(thread: MailThread): HTMLElement {
   const account = accountOf(thread.accountId)
   const row = document.createElement('div')
@@ -342,26 +450,18 @@ function threadRow(thread: MailThread): HTMLElement {
   row.dataset['threadAccount'] = thread.accountId
   if (account) row.style.setProperty('--mail-account-color', SPACE_COLORS[account.color].swatch)
 
+  // Un message à soi-même : personne d'autre, c'est « Vous ».
+  const found = threadPeople(thread)
   const people =
-    query.folder === 'sent'
-      ? `À : ${thread.recipients.join(', ')}`
-      : thread.senders.length > MAX_SENDERS
-        ? `${thread.senders.slice(0, MAX_SENDERS).join(', ')}…`
-        : thread.senders.join(', ')
+    found.length > 0 ? found : [{ name: 'Vous', email: account?.email ?? thread.accountId }]
+  const names = people.map(({ name }) => (people.length > 1 ? firstName(name) : name))
 
   const top = document.createElement('div')
   top.className = 'mail-thread__top'
-  const senders = document.createElement('span')
-  senders.className = 'mail-thread__senders'
-  senders.textContent = people
-  top.append(senders)
-  if (thread.messageCount > 1) {
-    const count = document.createElement('span')
-    count.className = 'mail-thread__count'
-    count.textContent = String(thread.messageCount)
-    count.title = `${String(thread.messageCount)} messages`
-    top.append(count)
-  }
+  const who = document.createElement('span')
+  who.className = 'mail-thread__people'
+  who.textContent = peopleLabel(names)
+  top.append(who)
   if (thread.starred) {
     const star = mailIcon('star')
     star.classList.add('mail-thread__star')
@@ -374,14 +474,35 @@ function threadRow(thread: MailThread): HTMLElement {
   date.title = new Date(thread.date).toLocaleString('fr-FR')
   top.append(date)
 
+  const bottom = document.createElement('div')
+  bottom.className = 'mail-thread__bottom'
+  const snippet = document.createElement('span')
+  snippet.className = 'mail-thread__snippet'
+  const text = snippetText(thread.snippet)
+  snippet.textContent = thread.lastIsOwn ? `Vous : ${text}` : text
   const subject = document.createElement('span')
   subject.className = 'mail-thread__subject'
   subject.textContent = thread.subject || '(sans objet)'
-  const snippet = document.createElement('span')
-  snippet.className = 'mail-thread__snippet'
-  snippet.textContent = thread.snippet
-  row.append(top, subject, snippet, rowActions(thread))
-  if (account && state.accounts.length > 1) row.title = account.email
+  bottom.append(snippet, subject)
+  if (thread.unread) {
+    const dot = document.createElement('span')
+    dot.className = 'mail-thread__dot'
+    dot.title = 'Non lu'
+    bottom.append(dot)
+  }
+
+  const body = document.createElement('div')
+  body.className = 'mail-thread__body'
+  body.append(top, bottom)
+  row.append(threadAvatar(people, account), body, rowActions(thread))
+  // Infobulle : toutes les personnes, le nombre de messages et le compte.
+  row.title = [
+    people.map(({ name }) => name).join(', '),
+    thread.messageCount > 1 ? `${String(thread.messageCount)} messages` : '',
+    account && state.accounts.length > 1 ? account.email : ''
+  ]
+    .filter((part) => part !== '')
+    .join(' · ')
   return row
 }
 
@@ -472,6 +593,7 @@ function render(): void {
   app.hidden = !hasAccounts
   welcome.hidden = hasAccounts
   renderNav()
+  renderFilters()
   renderBanners()
   renderThreads()
 }
@@ -556,6 +678,8 @@ plumeMail.onRefreshRequest(() => {
 
 function select(next: Partial<MailListQuery>): void {
   query = { ...query, ...next }
+  renderNav()
+  renderFilters()
   selected.clear()
   selectionAnchor = null
   conversation.close(false)
@@ -575,12 +699,15 @@ accountsNav.addEventListener('click', (event) => {
   if (accountId !== query.accountId) select({ accountId })
 })
 
-foldersNav.addEventListener('click', (event) => {
+// Une boîte du rail, ou une pastille de filtre.
+function onFolderClick(event: MouseEvent): void {
   if (!(event.target instanceof Element)) return
   const folder = event.target.closest<HTMLElement>('[data-folder]')?.dataset['folder']
   const chosen = MAIL_FOLDERS.find((other) => other === folder)
   if (chosen && chosen !== query.folder) select({ folder: chosen })
-})
+}
+foldersNav.addEventListener('click', onFolderClick)
+filtersBar.addEventListener('click', onFolderClick)
 
 let searchTimer: number | undefined
 search.addEventListener('input', () => {
@@ -819,10 +946,11 @@ function handleAction(action: MailPageAction): void {
   }
   if (state.accounts.length === 0) return
   if (action.type === 'compose') newMessage.open(action.prefill)
+  else if (action.type === 'toggleNav') toggleNav()
   else void runPageCommand(action.type)
 }
 
-async function runPageCommand(command: MailPageCommand): Promise<void> {
+async function runPageCommand(command: ThreadPageCommand): Promise<void> {
   if (command === 'reply' || command === 'replyAll' || command === 'forward') {
     // Un fil de la liste a le clavier sans être ouvert : il s'ouvre d'abord.
     const focused = threadOfRow(document.activeElement?.closest('[data-thread]'))
@@ -960,7 +1088,7 @@ function moveInList(step: 1 | -1): void {
 }
 
 // Touches simples de rangement et d'écriture.
-const COMMAND_KEYS: Readonly<Record<string, MailPageCommand | 'compose'>> = {
+const COMMAND_KEYS: Readonly<Record<string, ThreadPageCommand | 'compose'>> = {
   e: 'archive',
   '#': 'trash',
   Delete: 'trash',
@@ -973,6 +1101,19 @@ const COMMAND_KEYS: Readonly<Record<string, MailPageCommand | 'compose'>> = {
 
 document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented) return
+  // Ctrl+Maj+B (Cmd+Maj+B sous macOS) : déplier ou replier le rail, même
+  // en écrivant (aucun champ ne s'en sert).
+  if (
+    (IS_MAC ? event.metaKey : event.ctrlKey) &&
+    event.shiftKey &&
+    !event.altKey &&
+    event.key.toLowerCase() === 'b' &&
+    !app.hidden
+  ) {
+    toggleNav()
+    event.preventDefault()
+    return
+  }
   // # s'obtient avec AltGr sur un clavier AZERTY (Ctrl+Alt sous Windows).
   const isAltGraphHash = event.key === '#' && event.getModifierState('AltGraph')
   if ((event.ctrlKey || event.altKey || event.metaKey) && !isAltGraphHash) return
@@ -1008,9 +1149,12 @@ document.addEventListener('keydown', (event) => {
 for (const button of document.querySelectorAll('[data-add-account]')) {
   button.addEventListener('click', plumeMail.addAccount)
 }
-// Icônes des boutons du bas de la colonne, seules visibles dans le rail.
+// Icônes des boutons du bas du rail (le libellé ne s'affiche que déplié).
 element('[data-nav-action="add"]').prepend(mailIcon('add'))
 element('[data-nav-action="settings"]').prepend(mailIcon('settings'))
+navToggle.prepend(mailIcon('sidebar'))
+navToggle.addEventListener('click', toggleNav)
+renderNavToggle()
 element('[data-open-settings]').addEventListener('click', plumeMail.openSettings)
 const composeButton = element('[data-compose-open]')
 composeButton.append(mailIcon('compose'))

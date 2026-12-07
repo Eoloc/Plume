@@ -218,6 +218,8 @@ export interface MailThread {
   date: number
   firstDate: number
   messageCount: number
+  // Vrai : le dernier message vient du compte lui-même (« Vous : » dans la liste).
+  lastIsOwn: boolean
   unread: boolean
   // Suivi (étoile de Gmail), dans la boîte de réception, dans la corbeille.
   starred: boolean
@@ -578,10 +580,19 @@ export interface MailComposePrefill {
 }
 
 // Ce que la palette demande à la page de Plume Mail affichée : agir sur le
-// fil choisi (comme les touches E, #, Maj+U, S, R, A, F), ou écrire un
-// nouveau message (C, lien mailto:).
+// fil choisi (comme les touches E, #, Maj+U, S, R, A, F), déplier ou replier
+// la colonne des comptes et des boîtes (Ctrl+Maj+B), ou écrire un nouveau
+// message (C, lien mailto:).
 export type MailPageCommand =
-  'archive' | 'trash' | 'restore' | 'toggleRead' | 'toggleStar' | 'reply' | 'replyAll' | 'forward'
+  | 'archive'
+  | 'trash'
+  | 'restore'
+  | 'toggleRead'
+  | 'toggleStar'
+  | 'reply'
+  | 'replyAll'
+  | 'forward'
+  | 'toggleNav'
 
 export type MailPageAction =
   { type: MailPageCommand } | { type: 'compose'; prefill: MailComposePrefill | null }

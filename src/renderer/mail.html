@@ -17,18 +17,18 @@
     <link rel="stylesheet" href="./styles/mail.css" />
   </head>
   <body>
-    <!-- Plume Mail (plume://mail), dans un onglet : à gauche les comptes et les
-         boîtes, au centre la liste des fils de tous les comptes, à droite la
-         conversation du fil ouvert. Le vrai mail d'un message partage la
-         zone de lecture avec la conversation ; la liste reste visible et les
-         comptes se replient en rail. Rempli par mail.ts, qui ne parle au main
-         que par window.plumeMail (src/preload/mail.ts). -->
+    <!-- Plume Mail (plume://mail), dans un onglet, comme une messagerie : à
+         gauche un rail étroit (comptes et boîtes, dépliable), puis la liste
+         des conversations de tous les comptes, à droite la conversation
+         ouverte. Le vrai mail d'un message partage la zone de lecture avec
+         la conversation ; la liste reste visible. Rempli par mail.ts, qui ne
+         parle au main que par window.plumeMail (src/preload/mail.ts). -->
     <div class="mail" data-app hidden>
       <nav class="mail-nav" aria-label="Comptes et boîtes">
         <div class="mail-nav__group" role="list" data-accounts></div>
         <div class="mail-nav__group" role="list" data-folders></div>
         <div class="mail-nav__footer">
-          <!-- Rail (vrai mail ouvert) : l'icône seule, le libellé en infobulle. -->
+          <!-- Rail : l'icône seule, le libellé en infobulle ; déplié, les deux. -->
           <button
             class="mail-link mail-nav__action"
             type="button"
@@ -47,6 +47,10 @@
           >
             <span class="mail-nav__label">Paramètres</span>
           </button>
+          <!-- Déplier ou replier le rail (Ctrl+Maj+B) : titre posé par mail.ts. -->
+          <button class="mail-link mail-nav__action" type="button" data-nav-toggle>
+            <span class="mail-nav__label"></span>
+          </button>
         </div>
       </nav>
 
@@ -61,7 +65,8 @@
           <input
             class="mail-search"
             type="search"
-            placeholder="Rechercher (from:, has:attachment, is:starred…)"
+            placeholder="Rechercher"
+            title="Recherche avec la syntaxe de Gmail : from:, to:, subject:, has:attachment, is:starred…"
             aria-label="Rechercher dans les messages, avec la syntaxe de Gmail"
             autocomplete="off"
             spellcheck="false"
@@ -76,8 +81,10 @@
             data-compose-open
           ></button>
         </div>
+        <!-- Pastilles « Tous · Non lus » (mail.ts), comme dans Messenger. -->
+        <div class="mail-filters" role="group" aria-label="Filtrer" data-filters></div>
         <div class="mail-banners" data-banners></div>
-        <div class="mail-threads" role="list" aria-label="Fils de discussion" data-threads></div>
+        <div class="mail-threads" role="list" aria-label="Conversations" data-threads></div>
         <p class="mail-list__status" data-status></p>
       </main>
 

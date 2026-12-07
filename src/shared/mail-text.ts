@@ -187,6 +187,45 @@ export function newText<T extends RichLine>(lines: readonly T[]): T[] {
   return result
 }
 
+// Extrait d'un message pour la liste (PLU-61) : sa dernière phrase, sans
+// l'historique cité que Gmail y laisse sur la même ligne (« Parfait. On Fri,
+// Dec 4, 2026 at 08:33 PM Jean <jean@x.fr> wrote: … », « Le jeu. 4 déc. 2026
+// à 10:12, Jean a écrit : … », « De : Jean Envoyé : … » d'Outlook). L'annonce
+// commence au dernier « On » / « Le » avant « wrote: » / « a écrit : » suivi
+// d'une année ou d'une heure. Gmail coupant l'extrait vers 200 caractères,
+// une annonce tronquée en fin d'extrait (« … On Fri, Dec 0 ») part aussi.
+const SNIPPET_ATTRIBUTION_END = /(a\s+écrit|wrote|schrieb|escribió|ha\s+scritto|schreef)\s*:/i
+const SNIPPET_ATTRIBUTION_START = /(^|\s)(Le|On|Am|El|Il|Op)\s/g
+const SNIPPET_DATE = /\d{4}|\d{1,2}[:h]\d{2}/
+const SNIPPET_TRUNCATED_ATTRIBUTION =
+  /[.!?…)]\s+(On\s(Mon|Tue|Wed|Thu|Fri|Sat|Sun),|Le\s(lun|mar|mer|jeu|ven|sam|dim)\.)[^]*$/u
+// Longueur à partir de laquelle Gmail a sans doute coupé l'extrait.
+const SNIPPET_TRUNCATED_LENGTH = 150
+const SNIPPET_QUOTED_HEADER =
+  /(^|\s)\*?(De|From|Von|Da)\s?:.{0,200}?\s\*?(Envoyé|Sent|Gesendet|Inviato)\s?:/
+const SNIPPET_ORIGINAL =
+  /(^|\s)-{2,}\s*(original message|message d['’]origine|ursprüngliche nachricht|mensaje original)/i
+
+export function snippetText(snippet: string): string {
+  const cuts = [SNIPPET_QUOTED_HEADER, SNIPPET_ORIGINAL].map(
+    (pattern) => pattern.exec(snippet)?.index ?? snippet.length
+  )
+  const end = SNIPPET_ATTRIBUTION_END.exec(snippet)
+  if (end) {
+    const before = snippet.slice(0, end.index)
+    let start = -1
+    for (const match of before.matchAll(SNIPPET_ATTRIBUTION_START)) {
+      if (SNIPPET_DATE.test(before.slice(match.index))) start = match.index
+    }
+    if (start >= 0) cuts.push(start)
+  } else if (snippet.length >= SNIPPET_TRUNCATED_LENGTH) {
+    const truncated = SNIPPET_TRUNCATED_ATTRIBUTION.exec(snippet)
+    if (truncated) cuts.push(truncated.index + 1)
+  }
+  const kept = snippet.slice(0, Math.min(...cuts)).trim()
+  return kept === '' ? snippet.trim() : kept
+}
+
 // Texte à insérer dans du HTML : &, <, >, " et ' deviennent des entités.
 export function escapeHtml(text: string): string {
   return text

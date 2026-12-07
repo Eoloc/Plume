@@ -1,12 +1,13 @@
 /* Plume Mail (mail.html, dans un onglet) : une page opaque, aux couleurs de la
-   carte des pages (--color-surface), dans le thème affiché. Trois colonnes :
-   comptes et boîtes, liste des fils, zone de lecture (conversation du fil
-   ouvert). Le vrai mail partage ensuite la zone de lecture avec la
-   conversation (.is-viewing) : la liste reste visible et les comptes se
-   replient en rail. Quand la fenêtre rétrécit, on renonce dans l'ordre au
-   rail, à l'extrait des fils, puis à la largeur de la conversation ; sous
-   760 px, une seule colonne à la fois. Toutes les valeurs passent par les
-   design tokens (tokens.css). */
+   carte des pages (--color-surface), dans le thème affiché. Deux colonnes,
+   comme une messagerie (PLU-61) : la liste des conversations et la zone de
+   lecture (conversation ouverte), à droite d'un rail étroit (comptes et
+   boîtes), qu'on déplie en colonne (.is-nav-open). Le vrai mail partage
+   ensuite la zone de lecture avec la conversation (.is-viewing) : la liste
+   reste visible et le rail replié. Quand la fenêtre rétrécit, on renonce
+   dans l'ordre à l'objet des conversations (liste compacte), puis au rail et
+   à la largeur de la conversation ; sous 760 px, une seule colonne à la
+   fois. Toutes les valeurs passent par les design tokens (tokens.css). */
 
 *,
 *::before,
@@ -58,27 +59,87 @@ button {
   display: none;
 }
 
-/* Colonne des comptes et des boîtes. */
+/* Rail des comptes et des boîtes : pastilles des comptes, icônes des
+   boîtes et des boutons du bas, libellés en infobulle. */
 .mail-nav {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
+  align-items: center;
   gap: var(--space-4);
-  width: var(--mail-sidebar-width);
-  padding: var(--space-4) var(--space-2);
+  width: var(--mail-rail-width);
+  padding: var(--space-4) 0;
   border-right: var(--border-width) solid var(--color-separator);
   user-select: none;
-  animation: mail-nav-in var(--duration-normal) var(--ease-out);
+  animation: mail-rail-in var(--duration-normal) var(--ease-out);
 }
 
-/* Vrai mail ouvert : la colonne se replie en rail, pastilles des comptes et
-   icônes des boîtes, libellés en infobulle. Elle entre en fondu, et de même
-   quand elle se déplie (nom d'animation différent : elle repart). */
-.mail.is-viewing .mail-nav {
+.mail-nav__item {
+  justify-content: center;
+  width: var(--tab-height);
+  padding: 0;
+}
+
+.mail-nav .mail-nav__label,
+.mail-nav__warning {
+  display: none;
+}
+
+/* Compte à reconnecter : dans le rail, sa pastille est cerclée de rouge. */
+.mail-nav__item.needs-reconnect .mail-nav__dot {
+  box-shadow:
+    0 0 0 var(--border-width) var(--color-surface),
+    0 0 0 calc(var(--border-width) * 3) var(--color-danger);
+}
+
+.mail-nav__action {
+  display: flex;
   align-items: center;
-  width: var(--mail-rail-width);
-  padding-inline: 0;
-  animation-name: mail-rail-in;
+  justify-content: center;
+  gap: var(--space-2);
+  width: var(--control-size);
+  height: var(--control-size);
+  border-radius: var(--radius-control);
+}
+
+.mail-nav__action:hover,
+.mail-nav__action:focus-visible {
+  background: var(--color-control-hover);
+  text-decoration: none;
+}
+
+/* Rail déplié (bouton du bas, Ctrl+Maj+B), quand la place le permet et que
+   le vrai mail n'est pas ouvert : une colonne avec les libellés. Elle entre
+   en fondu, et le rail en glissant (nom d'animation différent : il repart). */
+@media (min-width: 960px) {
+  .mail.is-nav-open:not(.is-viewing) .mail-nav {
+    align-items: stretch;
+    width: var(--mail-sidebar-width);
+    padding-inline: var(--space-2);
+    animation-name: mail-nav-in;
+  }
+
+  .mail.is-nav-open:not(.is-viewing) .mail-nav__item {
+    justify-content: flex-start;
+    width: auto;
+    padding: 0 var(--space-2);
+  }
+
+  .mail.is-nav-open:not(.is-viewing) .mail-nav .mail-nav__label,
+  .mail.is-nav-open:not(.is-viewing) .mail-nav__warning {
+    display: block;
+  }
+
+  .mail.is-nav-open:not(.is-viewing) .mail-nav__item.needs-reconnect .mail-nav__dot {
+    box-shadow: none;
+  }
+
+  .mail.is-nav-open:not(.is-viewing) .mail-nav__action {
+    justify-content: flex-start;
+    width: 100%;
+    padding: 0 var(--space-2);
+    text-align: left;
+  }
 }
 
 @keyframes mail-nav-in {
@@ -92,51 +153,6 @@ button {
     opacity: 0;
     transform: translateX(calc(-1 * var(--space-2)));
   }
-}
-
-.mail.is-viewing .mail-nav__item {
-  justify-content: center;
-  width: var(--tab-height);
-  padding: 0;
-}
-
-.mail.is-viewing .mail-nav .mail-nav__label,
-.mail.is-viewing .mail-nav__warning {
-  display: none;
-}
-
-/* Compte à reconnecter : dans le rail, sa pastille est cerclée de rouge. */
-.mail.is-viewing .mail-nav__item.needs-reconnect .mail-nav__dot {
-  box-shadow:
-    0 0 0 var(--border-width) var(--color-surface),
-    0 0 0 calc(var(--border-width) * 3) var(--color-danger);
-}
-
-/* Icônes des boîtes et des boutons du bas : dans le rail seulement. */
-.mail-nav .mail-icon {
-  display: none;
-}
-
-.mail.is-viewing .mail-nav .mail-icon {
-  display: block;
-}
-
-.mail.is-viewing .mail-nav__footer {
-  align-items: center;
-  padding: 0;
-}
-
-.mail.is-viewing .mail-nav__action {
-  display: grid;
-  place-items: center;
-  width: var(--control-size);
-  height: var(--control-size);
-  border-radius: var(--radius-control);
-}
-
-.mail.is-viewing .mail-nav__action:hover,
-.mail.is-viewing .mail-nav__action:focus-visible {
-  background: var(--color-control-hover);
 }
 
 .mail-nav__group {
@@ -208,10 +224,10 @@ button {
 .mail-nav__footer {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: center;
+  align-self: stretch;
   gap: var(--space-1);
   margin-top: auto;
-  padding: 0 var(--space-2);
 }
 
 /* Bouton discret, en texte. */
@@ -273,6 +289,44 @@ button {
   color: var(--color-text-muted);
 }
 
+/* Pastilles « Tous · Non lus », sous la recherche, comme dans Messenger. */
+.mail-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  padding: 0 var(--space-4) var(--space-2);
+}
+
+.mail-filter {
+  height: var(--mail-chip-height);
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: calc(var(--mail-chip-height) / 2);
+  outline: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.mail-filter:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.mail-filter.is-active {
+  background: var(--color-segment-selected);
+  box-shadow: var(--shadow-segment-selected);
+  color: var(--color-text);
+  font-weight: var(--font-weight-medium);
+}
+
+.mail-filter:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
 .mail-banners {
   display: flex;
   flex-direction: column;
@@ -314,19 +368,18 @@ button {
   padding: 0 var(--space-2) var(--space-2);
 }
 
-/* Un fil : liseré de la couleur de son compte, expéditeurs, nombre de
-   messages et date, puis objet et extrait. En gras s'il reste du non lu. */
+/* Une conversation, comme dans une messagerie : l'avatar, puis deux lignes,
+   les personnes et l'heure, la dernière phrase et l'objet en petit. Non
+   lue : nom en gras et point de couleur à droite. */
 .mail-thread {
   display: flex;
-  flex-direction: column;
   flex-shrink: 0;
-  justify-content: center;
-  gap: var(--tab-gap);
+  align-items: center;
+  gap: var(--space-3);
   min-height: var(--mail-thread-height);
-  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border: none;
   position: relative;
-  border-left: var(--mail-account-edge) solid var(--mail-account-color, transparent);
   border-radius: var(--radius-control);
   outline: none;
   background: transparent;
@@ -352,37 +405,84 @@ button {
   box-shadow: 0 0 0 2px var(--color-focus-ring);
 }
 
-.mail-thread__top {
+/* Avatar : un rond d'initiales, à la couleur tirée de l'adresse (mail.ts) ;
+   à plusieurs, deux petits ronds superposés. La pastille du compte se pose
+   en bas à droite, cerclée du fond de la page. */
+.mail-avatar {
+  position: relative;
+  flex-shrink: 0;
+  width: var(--mail-list-avatar-size);
+  height: var(--mail-list-avatar-size);
+}
+
+.mail-avatar__face {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--mail-avatar-bg);
+  color: var(--mail-avatar-text);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-strong);
+  line-height: 1;
+}
+
+.mail-avatar.is-group .mail-avatar__face {
+  inset: auto;
+  top: 0;
+  left: 0;
+  width: var(--mail-list-avatar-group-size);
+  height: var(--mail-list-avatar-group-size);
+  font-size: var(--font-size-icon);
+}
+
+.mail-avatar.is-group .mail-avatar__face + .mail-avatar__face {
+  top: auto;
+  right: 0;
+  bottom: 0;
+  left: auto;
+  box-shadow: 0 0 0 var(--mail-avatar-ring) var(--color-surface);
+}
+
+.mail-avatar__account {
+  position: absolute;
+  right: calc(-1 * var(--mail-avatar-ring));
+  bottom: calc(-1 * var(--mail-avatar-ring));
+  width: var(--mail-avatar-account-size);
+  height: var(--mail-avatar-account-size);
+  border-radius: 50%;
+  background: var(--mail-account-color);
+  box-shadow: 0 0 0 var(--mail-avatar-ring) var(--color-surface);
+}
+
+.mail-thread__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--tab-gap);
+  min-width: 0;
+}
+
+.mail-thread__top,
+.mail-thread__bottom {
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
   min-width: 0;
 }
 
-.mail-thread__senders,
-.mail-thread__subject,
-.mail-thread__snippet {
+.mail-thread__people,
+.mail-thread__snippet,
+.mail-thread__subject {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.mail-thread__senders {
+.mail-thread__people {
   flex: 1;
-}
-
-.mail-thread__count {
-  flex-shrink: 0;
-  min-width: var(--mail-badge-height);
-  height: var(--mail-badge-height);
-  padding: 0 var(--space-1);
-  border-radius: calc(var(--mail-badge-height) / 2);
-  background: var(--color-field-bg);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-small);
-  line-height: var(--mail-badge-height);
-  text-align: center;
 }
 
 .mail-thread__date {
@@ -392,18 +492,50 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
-.mail-thread__snippet {
+/* La dernière phrase d'abord, puis « · l'objet », discret : il prend au
+   plus une part de la ligne et disparaît en premier quand la liste est
+   compacte. Le point non lu reste au bout, sous l'heure. */
+.mail-thread__bottom {
+  gap: var(--space-1);
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
 }
 
-.mail-thread.is-unread .mail-thread__senders,
-.mail-thread.is-unread .mail-thread__subject {
+.mail-thread__snippet {
+  flex: 0 1 auto;
+}
+
+.mail-thread__subject {
+  flex: 0 1 auto;
+  max-width: var(--mail-thread-subject-max-width);
+  opacity: var(--opacity-mail-subject);
+}
+
+.mail-thread__snippet:not(:empty) + .mail-thread__subject::before {
+  content: '·\00a0';
+}
+
+.mail-thread__dot {
+  flex-shrink: 0;
+  align-self: center;
+  margin-left: auto;
+  width: var(--mail-unread-dot-size);
+  height: var(--mail-unread-dot-size);
+  border-radius: 50%;
+  background: var(--color-mail-unread);
+}
+
+.mail-thread.is-unread .mail-thread__people {
   font-weight: var(--font-weight-strong);
 }
 
-.mail-thread.is-unread .mail-thread__date {
+.mail-thread.is-unread .mail-thread__snippet {
   color: var(--color-text);
+  font-weight: var(--font-weight-medium);
+}
+
+.mail-thread.is-unread .mail-thread__date {
+  color: var(--color-mail-unread);
   font-weight: var(--font-weight-strong);
 }
 
@@ -837,32 +969,36 @@ button {
   background: var(--color-mail-card);
 }
 
-/* Vrai mail ouvert, la fenêtre rétrécit : d'abord le rail des comptes s'efface… */
-@media (max-width: 1279px) {
-  .mail.is-viewing .mail-nav {
-    display: none;
-  }
-}
-
-/* … puis la liste devient compacte : expéditeur, heure et objet, sans
-   l'extrait… */
+/* Vrai mail ouvert, la fenêtre rétrécit : d'abord la liste devient compacte
+   (avatar plus petit, sans l'objet)… */
 @media (max-width: 1119px) {
   .mail.is-viewing .mail-list {
     flex-basis: var(--mail-list-compact-width);
   }
 
   .mail.is-viewing .mail-thread {
+    gap: var(--space-2);
     min-height: var(--mail-thread-compact-height);
   }
 
-  .mail.is-viewing .mail-thread__snippet {
+  .mail.is-viewing .mail-avatar {
+    --mail-list-avatar-size: var(--mail-list-avatar-compact-size);
+    --mail-list-avatar-group-size: var(--mail-list-avatar-group-compact-size);
+  }
+
+  .mail.is-viewing .mail-thread__subject {
     display: none;
   }
 }
 
-/* … puis la liste se resserre encore et la conversation descend à une
-   largeur minimale plus petite, pour laisser le vrai mail lisible. */
+/* … puis le rail s'efface, la liste se resserre encore et la conversation
+   descend à une largeur minimale plus petite, pour laisser le vrai mail
+   lisible. */
 @media (max-width: 959px) {
+  .mail.is-viewing .mail-nav {
+    display: none;
+  }
+
   .mail.is-viewing .mail-list {
     flex-basis: var(--mail-list-narrow-width);
   }

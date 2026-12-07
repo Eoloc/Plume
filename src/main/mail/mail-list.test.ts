@@ -6,17 +6,22 @@ import { describe, test } from 'node:test'
 import type { MailThread } from '../../shared/mail.ts'
 import {
   applyThreadAction,
+  avatarColor,
   CONVERSATION_GAP_MS,
   decodeEntities,
   displayName,
   emailAddress,
+  firstName,
   groupThreads,
   isReplySubject,
+  MAIL_AVATAR_COLORS,
   matchesFolder,
   mergeMessages,
   mergeThreads,
   normalizeSubject,
-  splitAddresses
+  peopleLabel,
+  splitAddresses,
+  threadPeople
 } from '../../shared/mail-list.ts'
 
 function thread(
@@ -36,6 +41,7 @@ function thread(
     date,
     firstDate: date,
     messageCount: 1,
+    lastIsOwn: false,
     unread: false,
     starred: false,
     inInbox: true,
@@ -207,6 +213,19 @@ describe('groupThreads', () => {
     assert.deepEqual(conversation.senders, ['Marie', 'moi'])
   })
 
+  test('« Vous : » vient du dernier message de la conversation', () => {
+    const [mine] = groupThreads([
+      base('a', 'Projet', 1),
+      base('b', 'Re: Projet', 2, { lastIsOwn: true })
+    ])
+    assert.equal(mine?.lastIsOwn, true)
+    const [theirs] = groupThreads([
+      base('a', 'Projet', 1, { lastIsOwn: true }),
+      base('b', 'Re: Projet', 2)
+    ])
+    assert.equal(theirs?.lastIsOwn, false)
+  })
+
   test('ne réunit pas deux personnes différentes au même objet générique', () => {
     const grouped = groupThreads([
       base('a', 'Bonjour', 1, { correspondents: ['paul@exemple.fr'] }),
@@ -262,6 +281,59 @@ describe('groupThreads', () => {
       { threads: pro, hasMore: false }
     ])
     assert.deepEqual(ids(merged), ['a', 'p'])
+  })
+})
+
+describe('ligne de la liste', () => {
+  test('les personnes, sans le compte lui-même, sans doublon', () => {
+    const people = threadPeople(
+      thread('perso', 'a', 1, {
+        addresses: [
+          'jean@exemple.fr',
+          'Moi <moi@exemple.fr>',
+          'Paul Martin <paul@exemple.fr>',
+          'Jean Dupont <JEAN@exemple.fr>',
+          'Moi <moi@exemple.fr>'
+        ],
+        correspondents: ['jean@exemple.fr', 'paul@exemple.fr']
+      })
+    )
+    assert.deepEqual(people, [
+      { name: 'Jean Dupont', email: 'jean@exemple.fr' },
+      { name: 'Paul Martin', email: 'paul@exemple.fr' }
+    ])
+  })
+
+  test('un message à soi-même : personne', () => {
+    const own = thread('perso', 'a', 1, { addresses: ['moi@exemple.fr'], correspondents: [] })
+    assert.deepEqual(threadPeople(own), [])
+  })
+
+  test('noms : un, deux, puis « et N autres »', () => {
+    assert.equal(peopleLabel([]), '')
+    assert.equal(peopleLabel(['Jean']), 'Jean')
+    assert.equal(peopleLabel(['Jean', 'Paul']), 'Jean et Paul')
+    assert.equal(peopleLabel(['Jean', 'Paul', 'Marie']), 'Jean, Paul et 1 autre')
+    assert.equal(peopleLabel(['Jean', 'Paul', 'Marie', 'Luc']), 'Jean, Paul et 2 autres')
+  })
+
+  test('prénom dans une conversation à plusieurs', () => {
+    assert.equal(firstName('Jean Dupont'), 'Jean')
+    assert.equal(firstName('  Marie  '), 'Marie')
+    assert.equal(firstName('jean.dupont@exemple.fr'), 'jean.dupont@exemple.fr')
+  })
+
+  test("couleur d'avatar stable, tirée de l'adresse", () => {
+    assert.equal(avatarColor('jean@exemple.fr'), avatarColor('jean@exemple.fr'))
+    assert.equal(avatarColor(' Jean@Exemple.fr '), avatarColor('jean@exemple.fr'))
+    const colors = new Set<number>()
+    for (let index = 0; index < 200; index++) {
+      const color = avatarColor(`personne${String(index)}@exemple.fr`)
+      assert.ok(Number.isInteger(color) && color >= 0 && color < MAIL_AVATAR_COLORS)
+      colors.add(color)
+    }
+    // Les adresses se répartissent sur toute la palette.
+    assert.equal(colors.size, MAIL_AVATAR_COLORS)
   })
 })
 
