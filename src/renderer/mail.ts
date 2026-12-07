@@ -9,11 +9,12 @@
 //   libellés en infobulle. Son bouton du bas (ou Ctrl+Maj+B) le déplie en
 //   colonne avec les libellés ; ce choix est mémorisé.
 // - La liste : la recherche (syntaxe de Gmail), les pastilles « Tous · Non
-//   lus » (boîte de réception, non lus), puis les conversations de tous les
-//   comptes choisis, du plus récent au plus ancien, chargées au défilement :
-//   initiales, personnes, dernière phrase et heure. Une conversation (une
-//   ligne) peut réunir plusieurs fils Gmail (PLU-59) : chaque action vise
-//   tous ses fils.
+//   lus » (boîte de réception, non lus) et le choix « Sujet · Personne », puis
+//   les conversations de tous les comptes choisis, du plus récent au plus
+//   ancien, chargées au défilement : initiales, personnes, dernière phrase et
+//   heure. Une conversation (une ligne) peut réunir plusieurs fils Gmail :
+//   ceux d'un même objet (Par sujet, PLU-59) ou tous ceux des mêmes personnes
+//   (Par personne, comme Messenger, PLU-64). Chaque action vise tous ses fils.
 // - À droite : le fil choisi, en conversation ; un clic sur une bulle ouvre
 //   le vrai mail en vue partagée (mail-conversation.ts). La liste reste
 //   alors visible (compacte si la place manque) et le rail reste replié.
@@ -38,6 +39,7 @@
 // (textContent), jamais comme du HTML. Le titre de l'onglet compte les
 // conversations non lues de la boîte de réception (« Mail (3) »).
 
+import { COMMANDS, type CommandId } from '../shared/commands'
 import {
   MAIL_ERROR_MESSAGES,
   MAIL_FOLDER_LABELS,
@@ -61,6 +63,7 @@ import {
 import { formatRecipient, parseRecipient, splitRecipientList } from '../shared/mail-compose'
 import { applyThreadAction, matchesFolder, type MailPerson } from '../shared/mail-list'
 import { snippetText } from '../shared/mail-text'
+import type { MailGrouping } from '../shared/settings'
 import { SPACE_COLORS } from '../shared/space-colors'
 import { setupConversation, type ThreadCommand } from './mail-conversation'
 import { mailIcon, type MailIcon } from './mail-icons'
@@ -84,6 +87,17 @@ const FILTER_LABELS: Readonly<Partial<Record<MailFolder, string>>> = {
   inbox: 'Tous',
   unread: 'Non lus'
 }
+// Choix « Sujet · Personne » (PLU-64) : libellé court, icône, et la commande
+// de la palette qui fait la même chose (son libellé en infobulle).
+const GROUPINGS: readonly {
+  value: MailGrouping
+  label: string
+  icon: MailIcon
+  command: CommandId
+}[] = [
+  { value: 'subject', label: 'Sujet', icon: 'subject', command: 'mail.groupBySubject' },
+  { value: 'people', label: 'Personne', icon: 'people', command: 'mail.groupByPeople' }
+]
 
 const { plumeMail } = window
 
@@ -120,8 +134,12 @@ let state: MailState = {
   encryption: true,
   accounts: [],
   connection: { isPending: false, error: null },
-  askRemoteImages: false
+  askRemoteImages: false,
+  grouping: 'subject'
 }
+// Regroupement de la liste affichée : quand le réglage change, la liste est
+// regroupée (regroup).
+let listGrouping: MailGrouping = 'subject'
 let query: MailListQuery = { accountId: null, folder: 'inbox', search: '' }
 let list: MailList = { threads: [], hasMore: false, errors: [] }
 let isLoading = false
@@ -219,6 +237,35 @@ function renderNav(): void {
   )
 }
 
+// Choix « Sujet · Personne », à droite des pastilles : deux icônes, avec leur
+// libellé quand la liste a la place.
+function groupingSwitch(): HTMLElement {
+  const group = document.createElement('div')
+  group.className = 'mail-grouping'
+  group.setAttribute('role', 'radiogroup')
+  group.setAttribute('aria-label', 'Regrouper les conversations')
+  group.append(
+    ...GROUPINGS.map(({ value, label, icon, command }) => {
+      const option = document.createElement('button')
+      option.type = 'button'
+      option.className = 'mail-grouping__option'
+      option.setAttribute('role', 'radio')
+      const isActive = value === state.grouping
+      option.classList.toggle('is-active', isActive)
+      option.setAttribute('aria-checked', String(isActive))
+      option.dataset['grouping'] = value
+      option.title = COMMANDS[command].label
+      option.setAttribute('aria-label', `Par ${label.toLowerCase()}`)
+      const text = document.createElement('span')
+      text.className = 'mail-grouping__label'
+      text.textContent = label
+      option.append(mailIcon(icon), text)
+      return option
+    })
+  )
+  return group
+}
+
 // Pastilles de filtre en haut de la liste, comme dans Messenger : « Tous »
 // (boîte de réception) et « Non lus ». Une boîte choisie dans le rail
 // (Envoyés…) s'y ajoute, active : on voit où l'on est, « Tous » y ramène.
@@ -238,7 +285,8 @@ function renderFilters(): void {
       pill.textContent = FILTER_LABELS[folder] ?? MAIL_FOLDER_LABELS[folder]
       pill.title = MAIL_FOLDER_LABELS[folder]
       return pill
-    })
+    }),
+    groupingSwitch()
   )
 }
 
@@ -598,6 +646,7 @@ async function updateUnread(): Promise<void> {
 
 async function load(): Promise<void> {
   if (state.accounts.length === 0) return
+  listGrouping = state.grouping
   const id = ++requestId
   isLoading = true
   isLoadingMore = false
@@ -650,6 +699,56 @@ window.addEventListener('online', () => {
 // « Plume Mail : actualiser » (palette).
 plumeMail.onRefreshRequest(() => {
   void load()
+})
+
+// Même ligne dans l'autre regroupement : mêmes fils (le plus ancien, le
+// dernier message et le nombre de messages).
+const sameRow = (a: MailThread, b: MailThread): boolean =>
+  a.accountId === b.accountId &&
+  a.id === b.id &&
+  a.date === b.date &&
+  a.messageCount === b.messageCount
+
+// Le regroupement a changé (bouton, palette, paramètres) : le main regroupe
+// les fils qu'il garde, sans relire Gmail. La boîte, le compte et la recherche
+// restent ; la conversation ouverte se referme, sauf si la même ligne existe
+// dans l'autre regroupement (elle s'y rouvre).
+async function regroup(): Promise<void> {
+  listGrouping = state.grouping
+  if (state.accounts.length === 0) return
+  if (isLoading) {
+    void load()
+    return
+  }
+  const open = conversation.current()
+  const id = ++requestId
+  isLoadingMore = false
+  selected.clear()
+  selectionAnchor = null
+  const next = await plumeMail.refresh()
+  if (id !== requestId) return
+  if (next === null) {
+    void load()
+    return
+  }
+  const same = open ? next.threads.find((row) => sameRow(row, open)) : undefined
+  if (open && !same) conversation.close(false)
+  applyList(next)
+  if (same) openThread(same)
+  void updateUnread()
+}
+
+// Un clic sur « Sujet » ou « Personne » : le choix est mémorisé par le main,
+// qui renvoie le nouvel état à toutes les pages de Plume Mail.
+filtersBar.addEventListener('click', (event) => {
+  if (!(event.target instanceof Element)) return
+  const value = event.target.closest<HTMLElement>('[data-grouping]')?.dataset['grouping']
+  const grouping = GROUPINGS.find((item) => item.value === value)?.value
+  if (!grouping || grouping === state.grouping) return
+  state = { ...state, grouping }
+  renderFilters()
+  plumeMail.setGrouping(grouping)
+  void regroup()
 })
 
 function select(next: Partial<MailListQuery>): void {
@@ -749,10 +848,20 @@ function selectRow(thread: MailThread, range: boolean): void {
 
 // ----- Ranger -----
 
-// Ce que dit la notification après une action, selon le nombre de fils.
-function actionLabel(action: MailThreadAction, count: number): string | null {
-  const many = count > 1
-  const subject = many ? `${String(count)} conversations` : 'Conversation'
+// Ce que dit la notification après une action, selon le nombre de lignes.
+// Par personne, une ligne de plusieurs fils le dit : « 12 conversations avec
+// Jean archivées ».
+function actionLabel(action: MailThreadAction, threads: readonly MailThread[]): string | null {
+  const [only] = threads
+  const count = threads.length
+  const scope =
+    listGrouping === 'people' && only && count === 1 && only.threadIds.length > 1
+      ? `${String(only.threadIds.length)} conversations avec ${peopleText(
+          conversationPeople(only, accountOf(only.accountId))
+        )}`
+      : null
+  const many = count > 1 || scope !== null
+  const subject = scope ?? (many ? `${String(count)} conversations` : 'Conversation')
   switch (action) {
     case 'archive':
       return `${subject} archivée${many ? 's' : ''}`
@@ -804,7 +913,7 @@ async function runThreadAction(
     return
   }
   void updateUnread()
-  const label = actionLabel(action, threads.length)
+  const label = actionLabel(action, threads)
   if (!undoable || label === null) return
   showToast({
     text: label,
@@ -951,6 +1060,7 @@ function rowOf(thread: MailThread): HTMLElement | undefined {
 const conversation = setupConversation({
   account: accountOf,
   askRemoteImages: () => state.askRemoteImages,
+  byPeople: () => listGrouping === 'people',
   contacts,
   onRead: (thread) => {
     thread.unread = false
@@ -1154,6 +1264,7 @@ function onState(next: MailState): void {
   render()
   newMessage.refreshAccounts()
   if (before.join() !== after.join()) void load()
+  else if (hasState && state.grouping !== listGrouping) void regroup()
   if (!hasState) {
     hasState = true
     for (const action of waitingActions.splice(0)) handleAction(action)

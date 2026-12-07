@@ -54,6 +54,18 @@ const ICONS = {
     'M9 11l-1 1a2.5 2.5 0 0 1-3.5-3.5l1-1'
   ],
   list: ['M6 4h7.5', 'M6 8h7.5', 'M6 12h7.5', 'M3 4h.01', 'M3 8h.01', 'M3 12h.01'],
+  // Regrouper la liste (PLU-64) : par sujet (une bulle), par personne (deux personnes).
+  subject: [
+    'M3.5 2.5h9a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7.5l-3 2.5v-2.5h-1a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z',
+    'M5.5 5.5h5',
+    'M5.5 7.5h3'
+  ],
+  people: [
+    'M6 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+    'M1.5 13.5a4.5 4.5 0 0 1 9 0',
+    'M10.5 2.7a2.5 2.5 0 0 1 0 4.6',
+    'M12 9.4a4.5 4.5 0 0 1 2.5 4.1'
+  ],
   // Ligne de réponse : coche d'un choix du menu « + », destinataires à déplier.
   check: ['M3.5 8.5 6.5 11.5 12.5 4.5'],
   chevron: ['M4.5 6.5 8 10l3.5-3.5']

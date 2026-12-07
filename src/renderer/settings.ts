@@ -38,6 +38,7 @@ import {
 import {
   SEARCH_ENGINES,
   type ArchiveDelay,
+  type MailGrouping,
   type Settings,
   type ThemeSetting,
   type WindowControlsSetting
@@ -60,6 +61,7 @@ type SettingsMenu =
   | 'archiveDelay'
   | 'adblockLevel'
   | 'devToolsDock'
+  | 'mailGrouping'
 
 const MENU_SETTINGS = {
   theme: 'theme',
@@ -68,7 +70,8 @@ const MENU_SETTINGS = {
   searchEngine: 'searchEngine',
   archiveDelay: 'archiveDelay',
   adblockLevel: 'adblockLevel',
-  devToolsDock: 'devToolsDock'
+  devToolsDock: 'devToolsDock',
+  mailGrouping: 'mailGrouping'
 } as const satisfies Record<SettingsMenu, keyof Settings>
 
 function isSettingsMenu(value: unknown): value is SettingsMenu {
@@ -130,6 +133,11 @@ const DEVTOOLS_DOCK_LABELS: Readonly<Record<DevToolsDock, string>> = {
   window: 'Fenêtre'
 }
 
+const MAIL_GROUPING_LABELS: Readonly<Record<MailGrouping, string>> = {
+  subject: 'Par sujet',
+  people: 'Par personne'
+}
+
 const ARCHIVE_DELAY_LABELS: Readonly<Record<ArchiveDelay, string>> = {
   '12h': '12 h',
   '24h': '24 h',
@@ -153,6 +161,8 @@ function choiceLabel(choice: SettingsChoice): string {
       return ADBLOCK_LEVEL_LABELS[choice.value]
     case 'devToolsDock':
       return DEVTOOLS_DOCK_LABELS[choice.value]
+    case 'mailGrouping':
+      return MAIL_GROUPING_LABELS[choice.value]
   }
 }
 

@@ -63,6 +63,14 @@ export function isArchiveDelay(value: unknown): value is ArchiveDelay {
   return value === '12h' || value === '24h' || value === '7d' || value === 'never'
 }
 
+// Plume Mail (PLU-64) : une ligne par conversation sur un objet (« subject »,
+// PLU-59) ou par personne et groupe de personnes (« people », comme Messenger).
+export type MailGrouping = 'subject' | 'people'
+
+export function isMailGrouping(value: unknown): value is MailGrouping {
+  return value === 'subject' || value === 'people'
+}
+
 export interface Settings {
   // Moteur utilisé quand le texte saisi dans la palette n'est pas une adresse.
   searchEngine: SearchEngineId
@@ -94,6 +102,8 @@ export interface Settings {
   // Plume Mail : vrai, les images distantes d'un message attendent qu'on
   // clique sur « Afficher » ; faux, elles s'affichent comme dans Gmail.
   mailAskRemoteImages: boolean
+  // Plume Mail : lignes de la liste par sujet ou par personne.
+  mailGrouping: MailGrouping
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -109,5 +119,6 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   adblockLevel: DEFAULT_ADBLOCK_LEVEL,
   autoInstallUpdates: true,
   devToolsDock: DEFAULT_DEVTOOLS_DOCK,
-  mailAskRemoteImages: false
+  mailAskRemoteImages: false,
+  mailGrouping: 'subject'
 }

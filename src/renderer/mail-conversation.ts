@@ -12,17 +12,23 @@
 //   pastilles (images, pièces jointes, mise en forme) qui invitent à ouvrir
 //   le vrai mail. Un message arrivé pendant la lecture (actualisation de la
 //   liste) s'ajoute en bas, sans relire toute la conversation.
-// - Vrai mail : un clic sur une bulle partage la zone de lecture, la
-//   conversation à gauche, le message à droite, dans une iframe isolée
-//   (mail-frame.ts) ; la liste des fils reste visible à côté. On tire l'écart
-//   entre les deux pour changer leur part, mémorisée. Un autre fil choisi
-//   pendant ce temps s'ouvre directement : le vrai mail reste en place, vide,
-//   le temps de lire le fil, puis montre son message ou se referme. Dans une
-//   fenêtre étroite, le message recouvre la conversation (bouton retour).
+// - Par personne (PLU-64) : la conversation réunit tous les échanges avec ces
+//   personnes. Une petite ligne « Objet : … » signale chaque changement
+//   d'objet ; seuls les messages les plus récents sont lus d'abord, et
+//   remonter en haut charge les plus anciens (« Messages plus anciens »),
+//   sans faire sauter la vue.
+// - Vrai mail : il ne s'ouvre jamais tout seul (PLU-64), seulement par un
+//   clic sur une bulle ou une pastille, ou Entrée sur une bulle. Il partage
+//   alors la zone de lecture, la conversation à gauche, le message à droite,
+//   dans une iframe isolée (mail-frame.ts) ; la liste des fils reste visible
+//   à côté. On tire l'écart entre les deux pour changer leur part, mémorisée.
+//   Choisir un autre fil le referme aussitôt. Dans une fenêtre étroite, le
+//   message recouvre la conversation (bouton retour).
 // - Réponse : la zone d'écriture en bas de la conversation (mail-composer.ts).
 //   La bulle envoyée apparaît tout de suite à droite, grisée jusqu'à la
 //   confirmation de Gmail ; en cas d'erreur, elle le dit et propose
 //   « Réessayer ». On répond au message affiché en vrai mail, sinon au dernier.
+//   Par personne, le menu « + » propose aussi un nouveau sujet.
 // - Ranger : en haut de la conversation (archiver, supprimer, lu / non lu,
 //   suivre) et dans l'en-tête du vrai mail (supprimer ce message, le marquer
 //   non lu) ; la page (mail.ts) fait le reste.
@@ -44,12 +50,20 @@ import {
   type MailThread
 } from '../shared/mail'
 import {
+  formatRecipient,
   forwardSubject,
   hasOtherRecipients,
   replyRecipients,
   replySubject
 } from '../shared/mail-compose'
-import { displayName, emailAddress, splitAddresses } from '../shared/mail-list'
+import {
+  displayName,
+  emailAddress,
+  MAX_CONVERSATION_THREADS,
+  normalizeSubject,
+  splitAddresses,
+  threadPeople
+} from '../shared/mail-list'
 import { countLabel } from '../shared/mail-text'
 import { dayLabel, groupMessages } from '../shared/mail-timeline'
 import { SPACE_COLORS } from '../shared/space-colors'
@@ -68,6 +82,8 @@ const MAX_THUMBNAIL_BYTES = 4 * 1024 * 1024
 // Distance du bas sous laquelle on est « en bas » de la conversation : un
 // nouveau message y fait descendre la vue.
 const AT_BOTTOM_MARGIN_PX = 48
+// Distance du haut sous laquelle les messages plus anciens se chargent (Par personne).
+const LOAD_OLDER_MARGIN_PX = 200
 
 // Actions sur le fil, en haut de la conversation (comme les touches E, #,
 // Maj+U et S).
@@ -77,6 +93,8 @@ export type ThreadCommand = 'archive' | 'restore' | 'trash' | 'toggleRead' | 'to
 export interface ConversationHost {
   account: (id: MailAccountId) => MailAccount | undefined
   askRemoteImages: () => boolean
+  // Vrai : la liste est regroupée par personne (PLU-64).
+  byPeople: () => boolean
   // Correspondants déjà vus, pour compléter les adresses.
   contacts: () => readonly string[]
   // Le fil vient d'être lu : la liste et le titre de l'onglet se mettent à jour.
@@ -223,6 +241,19 @@ export function setupConversation(host: ConversationHost): ConversationView {
   const articles = new Map<string, HTMLElement>()
   // Numéro de la dernière relecture d'un fil déjà ouvert (sync).
   let syncId = 0
+  // Conversation « Par personne » : d'autres messages restent à charger, et
+  // un chargement est en cours (en haut de la conversation).
+  let byPeople = false
+  let hasOlder = false
+  let isLoadingOlder = false
+  // Le dernier chargement a échoué (hors ligne…) : on attend un clic pour réessayer.
+  let olderFailed = false
+  const olderLine = document.createElement('p')
+  olderLine.className = 'mail-older'
+  const olderButton = document.createElement('button')
+  olderButton.type = 'button'
+  olderButton.className = 'mail-link'
+  olderLine.append(olderButton)
 
   // ----- Boutons du fil -----
 
@@ -240,20 +271,38 @@ export function setupConversation(host: ConversationHost): ConversationView {
   labelButton(buttonOf('restore'), 'Restaurer', null)
   labelButton(buttonOf('trash'), 'Supprimer', '#')
 
+  // « Par personne », les actions visent toutes les conversations chargées
+  // avec ces personnes, et le disent : « les 12 conversations avec Jean ».
+  // null : une seule conversation.
+  function scopeLabel(current: MailThread): string | null {
+    if (!byPeople || current.threadIds.length <= 1) return null
+    const people = peopleText(conversationPeople(current, host.account(current.accountId)))
+    return `les ${String(current.threadIds.length)} conversations avec ${people}`
+  }
+
   function refreshActions(): void {
     const current = thread
     if (!current) return
+    const scope = scopeLabel(current)
+    const scoped = (verb: string): string => (scope === null ? verb : `${verb} ${scope}`)
     buttonOf('archive').hidden = !current.inInbox || current.inTrash
     buttonOf('restore').hidden = !current.inTrash
     buttonOf('trash').hidden = current.inTrash
+    labelButton(buttonOf('archive'), scoped('Archiver'), 'E')
+    labelButton(buttonOf('restore'), scoped('Restaurer'), null)
+    labelButton(buttonOf('trash'), scoped('Supprimer'), '#')
     const read = buttonOf('toggleRead')
     iconButton(read, current.unread ? 'read' : 'unread')
-    labelButton(read, current.unread ? 'Marquer comme lu' : 'Marquer comme non lu', 'Maj+U')
+    const readLabel =
+      scope === null
+        ? `Marquer comme ${current.unread ? 'lu' : 'non lu'}`
+        : `Marquer ${scope} comme ${current.unread ? 'lues' : 'non lues'}`
+    labelButton(read, readLabel, 'Maj+U')
     const star = buttonOf('toggleStar')
     iconButton(star, 'star')
     star.classList.toggle('is-starred', current.starred)
     star.setAttribute('aria-pressed', String(current.starred))
-    labelButton(star, current.starred ? 'Ne plus suivre' : 'Suivre', 'S')
+    labelButton(star, scoped(current.starred ? 'Ne plus suivre' : 'Suivre'), 'S')
   }
 
   messageUnread.addEventListener('click', () => {
@@ -279,11 +328,18 @@ export function setupConversation(host: ConversationHost): ConversationView {
     onChange: () => undefined,
     onModeChange: (mode) => {
       applyMode(mode)
-      composer.focus(mode === 'forward' ? 'to' : 'body')
+      composer.focus(focusTarget(mode))
     }
   })
   replyBox.append(composer.root)
   replyBox.hidden = true
+
+  // Où va le clavier : les destinataires d'un transfert, l'objet d'un
+  // nouveau sujet, sinon le texte.
+  function focusTarget(mode: ReplyMode): 'body' | 'to' | 'subject' {
+    if (mode === 'forward') return 'to'
+    return mode === 'newSubject' ? 'subject' : 'body'
+  }
 
   // Message auquel on répond : celui du vrai mail ouvert, sinon le dernier.
   function replyTarget(): MailMessage | undefined {
@@ -291,12 +347,22 @@ export function setupConversation(host: ConversationHost): ConversationView {
     return conversation?.messages.find(({ id }) => id === shownId) ?? conversation?.messages.at(-1)
   }
 
+  // Nouveau sujet : les personnes de la conversation (soi-même pour la ligne « Vous »).
+  function peopleRecipients(account: MailAccount): string {
+    const people = thread ? threadPeople(thread) : []
+    if (people.length === 0) return account.email
+    return people.map(({ name, email }) => formatRecipient({ name, email })).join(', ')
+  }
+
   function applyMode(mode: ReplyMode): void {
     const target = replyTarget()
     const account = conversation ? host.account(conversation.accountId) : undefined
     if (!target || !account) return
-    composer.setMode(mode, hasOtherRecipients(target, account.email))
-    if (mode === 'forward') {
+    composer.setMode(mode, hasOtherRecipients(target, account.email), byPeople)
+    if (mode === 'newSubject') {
+      composer.setRecipients(peopleRecipients(account), '')
+      composer.setSubject('')
+    } else if (mode === 'forward') {
       composer.setRecipients('', '')
       composer.setForwardParts(target.parts.filter(({ isInline }) => !isInline))
     } else {
@@ -312,7 +378,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
       return true
     }
     applyMode(mode)
-    composer.focus(mode === 'forward' ? 'to' : 'body')
+    composer.focus(focusTarget(mode))
     return true
   }
 
@@ -373,27 +439,36 @@ export function setupConversation(host: ConversationHost): ConversationView {
     if (!conversation || !account || !target) return
     const values = composer.values()
     const mode = composer.mode()
+    // Par personne, la réponse reprend l'objet du message auquel on répond.
+    const repliedSubject = byPeople ? target.subject || conversation.subject : conversation.subject
+    const subject =
+      mode === 'newSubject'
+        ? values.subject.trim()
+        : mode === 'forward'
+          ? forwardSubject(target.subject || conversation.subject)
+          : replySubject(repliedSubject)
     const outgoing: MailOutgoing = {
       sendId: newSendId(),
       accountId: account.id,
       to: values.to,
       cc: values.cc,
       bcc: values.bcc,
-      subject:
-        mode === 'forward'
-          ? forwardSubject(target.subject || conversation.subject)
-          : replySubject(conversation.subject),
+      subject,
       text: values.content.text,
       html: values.content.html,
       attachments: values.attachments,
-      context: {
-        kind: mode === 'forward' ? 'forward' : 'reply',
-        // Dans le fil Gmail du message auquel on répond (une conversation
-        // peut en réunir plusieurs).
-        threadId: target.threadId,
-        messageId: target.id,
-        forwardParts: values.forwardParts
-      },
+      // Nouveau sujet : un nouveau fil Gmail, sans en-têtes de réponse.
+      context:
+        mode === 'newSubject'
+          ? null
+          : {
+              kind: mode === 'forward' ? 'forward' : 'reply',
+              // Dans le fil Gmail du message auquel on répond (une conversation
+              // peut en réunir plusieurs).
+              threadId: target.threadId,
+              messageId: target.id,
+              forwardParts: values.forwardParts
+            },
       draftId: null
     }
     const snapshot = composer.snapshot()
@@ -612,20 +687,52 @@ export function setupConversation(host: ConversationHost): ConversationView {
     return line
   }
 
+  // Changement d'objet (Par personne) : « Objet : Facture de décembre », centré
+  // comme un séparateur de jour.
+  function subjectSeparator(subject: string): HTMLElement {
+    const line = document.createElement('p')
+    line.className = 'mail-day mail-subject-change'
+    const label = document.createElement('span')
+    label.textContent = `Objet : ${subject || '(sans objet)'}`
+    label.title = label.textContent
+    line.append(label)
+    return line
+  }
+
+  // Ligne « Messages plus anciens », en tête de la conversation « Par personne ».
+  function renderOlder(): void {
+    olderButton.textContent = isLoadingOlder
+      ? 'Chargement…'
+      : olderFailed
+        ? 'Messages plus anciens : réessayer'
+        : 'Messages plus anciens'
+    olderButton.disabled = isLoadingOlder
+    if (byPeople && hasOlder && conversation) {
+      if (messagesBox.firstElementChild !== olderLine) messagesBox.prepend(olderLine)
+    } else olderLine.remove()
+  }
+
   // Met la conversation en page en ne touchant qu'à ce qui a changé : les
   // groupes du début restent tels quels, un groupe qui s'allonge reçoit ses
   // nouvelles bulles, la suite est refaite (en reprenant les bulles déjà
   // affichées). animate : les bulles neuves apparaissent en glissant.
   // toBottom : descendre sur la dernière bulle (sinon seulement si on y était).
-  function layout(animate: boolean, toBottom: boolean): void {
+  // keepPosition : des messages plus anciens arrivent au-dessus ; ce qu'on
+  // regardait reste à sa place à l'écran.
+  function layout(animate: boolean, toBottom: boolean, keepPosition = false): void {
     const messages = displayed()
-    const groups = groupMessages(messages, senderKey)
+    // Par personne, un changement d'objet commence aussi un nouveau groupe.
+    const groups = groupMessages(messages, (message) =>
+      byPeople ? `${senderKey(message)}\n${normalizeSubject(message.subject)}` : senderKey(message)
+    )
     const blocks = [...messagesBox.querySelectorAll<HTMLElement>(':scope > [data-group]')]
     const wasAtBottom =
       messagesBox.scrollHeight - messagesBox.scrollTop - messagesBox.clientHeight <=
       AT_BOTTOM_MARGIN_PX
+    const fromBottom = messagesBox.scrollHeight - messagesBox.scrollTop
     const focused = messagesBox.contains(document.activeElement) ? document.activeElement : null
     const fresh: HTMLElement[] = []
+    const previousOf = new Map(messages.map((message, index) => [message.id, messages[index - 1]]))
 
     let kept = 0
     let anchor: Element | null = null
@@ -655,18 +762,26 @@ export function setupConversation(host: ConversationHost): ConversationView {
       }
       break
     }
-    // Le reste est refait : séparateurs et groupes suivants.
+    // Le reste est refait : séparateurs et groupes suivants (la ligne
+    // « Messages plus anciens » reste en tête).
     let next = anchor ? anchor.nextElementSibling : messagesBox.firstElementChild
     while (next) {
       const following = next.nextElementSibling
-      next.remove()
+      if (next !== olderLine) next.remove()
       next = following
     }
     for (const group of groups.slice(kept)) {
       const [first] = group.messages
       if (group.newDay && first) messagesBox.append(daySeparator(first.date))
+      if (byPeople && first) {
+        const previous = previousOf.get(first.id)
+        if (!previous || normalizeSubject(previous.subject) !== normalizeSubject(first.subject)) {
+          messagesBox.append(subjectSeparator(first.subject))
+        }
+      }
       messagesBox.append(groupElement(group.messages, fresh, animate))
     }
+    renderOlder()
 
     const ids = new Set(messages.map(({ id }) => id))
     for (const id of articles.keys()) if (!ids.has(id)) articles.delete(id)
@@ -678,14 +793,23 @@ export function setupConversation(host: ConversationHost): ConversationView {
     ) {
       focused.focus({ preventScroll: true })
     }
+    if (keepPosition) {
+      // Les bulles neuves sont au-dessus de la vue : repliées tout de suite,
+      // pour que la vue ne bouge plus ensuite.
+      foldLongTexts(fresh)
+      messagesBox.scrollTop = messagesBox.scrollHeight - fromBottom
+      return
+    }
     requestAnimationFrame(() => {
       foldLongTexts(fresh)
       if (toBottom || wasAtBottom) messagesBox.scrollTop = messagesBox.scrollHeight
+      loadOlderIfNeeded()
     })
   }
 
-  function renderConversation(current: MailConversation): void {
-    const summaries = current.messages.map(summarize)
+  // Le vrai mail ne s'ouvre jamais tout seul (PLU-64) : une lettre
+  // d'information s'affiche en bulle, comme les autres messages.
+  function renderConversation(): void {
     messagesBox.replaceChildren()
     articles.clear()
     // Comme une messagerie : on arrive sur le dernier message.
@@ -698,26 +822,50 @@ export function setupConversation(host: ConversationHost): ConversationView {
       if (replyMode) reply(replyMode)
       else bubbles().at(-1)?.focus({ preventScroll: true })
     })
-    // Fil d'un seul message mis en forme (lettre d'information…) : le vrai
-    // mail s'ouvre tout de suite.
-    const [only] = current.messages
-    const [onlySummary] = summaries
-    if (
-      current.messages.length === 1 &&
-      only &&
-      onlySummary &&
-      (only.isNewsletter || onlySummary.isFormatted)
-    ) {
-      void openViewer(only)
-    } else if (!viewer.hidden) {
-      // Laissé ouvert pendant la lecture d'un autre fil (open) : il se referme.
-      closeViewer(false)
+  }
+
+  // Par personne : remonter près du haut charge les messages plus anciens, et
+  // une conversation trop courte pour défiler les charge d'elle-même.
+  function loadOlderIfNeeded(): void {
+    if (byPeople && hasOlder && !olderFailed && messagesBox.scrollTop <= LOAD_OLDER_MARGIN_PX) {
+      void loadOlder()
     }
+  }
+
+  async function loadOlder(): Promise<void> {
+    if (!byPeople || !hasOlder || isLoadingOlder || !conversation) return
+    const id = readId
+    isLoadingOlder = true
+    renderOlder()
+    const result = await plumeMail.olderMessages()
+    if (id !== readId) return
+    isLoadingOlder = false
+    olderFailed = !result.ok
+    if (!result.ok) {
+      renderOlder()
+      return
+    }
+    conversation = result.value
+    hasOlder = result.value.hasOlder
+    adoptThreadIds(result.value)
+    if (thread) renderHeader(thread, result.value.messages.length)
+    refreshActions()
+    layout(false, false, true)
+  }
+
+  // Fils visés par les actions (archiver, lu…) : ceux que le main a lus ; par
+  // personne, ceux de la ligne aussi, même pas encore lus.
+  function adoptThreadIds(value: MailConversation): void {
+    if (!thread) return
+    thread.threadIds = byPeople
+      ? [...new Set([...thread.threadIds, ...value.threadIds])]
+      : value.threadIds
   }
 
   // En-tête : les personnes de la conversation (sans soi), avec leurs ronds
   // comme dans la liste, la liste complète en infobulle ; dessous, en petit,
-  // l'objet, le nombre de messages et le compte.
+  // l'objet, le nombre de messages et le compte. Par personne, pas d'objet :
+  // les lignes « Objet : … » le donnent dans la conversation.
   function renderHeader(current: MailThread, count: number): void {
     const account = host.account(current.accountId)
     const people = conversationPeople(current, account)
@@ -726,27 +874,35 @@ export function setupConversation(host: ConversationHost): ConversationView {
     peopleTitle.title = people
       .map(({ name, email }) => (name === email || name === 'Vous' ? name : `${name} <${email}>`))
       .join(', ')
+    const details = document.createElement('span')
+    details.className = 'mail-pane-header__details'
+    const parts = [countLabel(count, 'message', 'messages'), account?.name ?? ''].filter(
+      (part) => part !== ''
+    )
+    if (byPeople) {
+      details.textContent = parts.join(' · ')
+      meta.replaceChildren(details)
+      return
+    }
     const subjectText = current.subject || '(sans objet)'
     const subjectLine = document.createElement('span')
     subjectLine.className = 'mail-pane-header__subject'
     subjectLine.textContent = subjectText
     subjectLine.title = subjectText
-    const details = document.createElement('span')
-    details.className = 'mail-pane-header__details'
-    details.textContent = [countLabel(count, 'message', 'messages'), account?.name ?? '']
-      .filter((part) => part !== '')
-      .map((part) => ` · ${part}`)
-      .join('')
+    details.textContent = parts.map((part) => ` · ${part}`).join('')
     meta.replaceChildren(subjectLine, details)
   }
 
   function open(next: MailThread, replyMode?: ReplyMode): void {
-    // Vrai mail ouvert : il garde sa place, vide, sans que les colonnes
-    // bougent, jusqu'à ce que le nouveau fil soit lu (renderConversation).
-    if (viewer.hidden) closeViewer(false)
-    else clearViewer()
+    // Un vrai mail ouvert se referme tout de suite : la liste et la
+    // conversation reprennent leur largeur pendant la lecture du fil.
+    closeViewer(false)
     thread = next
     conversation = null
+    byPeople = host.byPeople()
+    hasOlder = false
+    isLoadingOlder = false
+    olderFailed = false
     locals = []
     sent.clear()
     pendingReply = replyMode ?? null
@@ -760,20 +916,26 @@ export function setupConversation(host: ConversationHost): ConversationView {
     renderHeader(next, next.messageCount)
     articles.clear()
     messagesBox.replaceChildren(statusLine('Chargement…'))
-    const ref = { accountId: next.accountId, threadIds: next.threadIds }
+    const ref = {
+      accountId: next.accountId,
+      threadIds: next.threadIds.slice(0, MAX_CONVERSATION_THREADS),
+      byPeople,
+      keepOlder: false
+    }
     void plumeMail.conversation(ref).then((result) => {
       if (id !== readId) return
       if (!result.ok) {
-        closeViewer(false)
         messagesBox.replaceChildren(statusLine(MAIL_ERROR_MESSAGES[result.error]))
         return
       }
       conversation = result.value
+      hasOlder = result.value.hasOlder
       // Le main a pu trouver un fil plus ancien de la conversation : les
       // actions (archiver, lu…) le visent aussi.
-      next.threadIds = result.value.threadIds
+      adoptThreadIds(result.value)
+      refreshActions()
       renderHeader(next, result.value.messages.length)
-      renderConversation(result.value)
+      renderConversation()
       if (next.unread) host.onRead(next)
     })
   }
@@ -781,7 +943,8 @@ export function setupConversation(host: ConversationHost): ConversationView {
   // La liste relue (toutes les 60 s, ou après un envoi) : le fil ouvert est
   // remplacé par sa nouvelle version. S'il a changé (nouveau message), la
   // conversation est relue et ses nouveaux messages s'ajoutent en bas, sans
-  // tout refaire ; la vue ne descend que si on était déjà en bas.
+  // tout refaire ; la vue ne descend que si on était déjà en bas. Par
+  // personne, les messages plus anciens déjà chargés restent.
   function sync(threads: readonly MailThread[]): void {
     const current = thread
     if (!current || !conversation) return
@@ -793,13 +956,19 @@ export function setupConversation(host: ConversationHost): ConversationView {
     )
     if (!fresh || fresh === current) return
     const changed = fresh.date !== current.date || fresh.messageCount !== current.messageCount
+    const rowThreadIds = fresh.threadIds
     fresh.threadIds = [...new Set([...fresh.threadIds, ...current.threadIds])]
     thread = fresh
     refreshActions()
     if (!changed) return
     const id = readId
     const currentSync = ++syncId
-    const ref = { accountId: fresh.accountId, threadIds: fresh.threadIds }
+    const ref = {
+      accountId: fresh.accountId,
+      threadIds: (byPeople ? rowThreadIds : fresh.threadIds).slice(0, MAX_CONVERSATION_THREADS),
+      byPeople,
+      keepOlder: byPeople
+    }
     void plumeMail.conversation(ref).then((result) => {
       if (id !== readId || currentSync !== syncId || !result.ok || !conversation) return
       const known = new Set(conversation.messages.map((message) => message.id))
@@ -815,7 +984,8 @@ export function setupConversation(host: ConversationHost): ConversationView {
         return false
       })
       conversation = result.value
-      fresh.threadIds = result.value.threadIds
+      hasOlder = result.value.hasOlder
+      adoptThreadIds(result.value)
       const shownId = viewed?.message.id
       if (
         shownId !== undefined &&
@@ -823,6 +993,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
       ) {
         closeViewer(false)
       }
+      refreshActions()
       renderHeader(fresh, result.value.messages.length)
       layout(true, false)
       if (fresh.unread) host.onRead(fresh)
@@ -835,6 +1006,8 @@ export function setupConversation(host: ConversationHost): ConversationView {
     readId++
     thread = null
     conversation = null
+    hasOlder = false
+    isLoadingOlder = false
     locals = []
     sent.clear()
     pendingReply = null
@@ -987,18 +1160,6 @@ export function setupConversation(host: ConversationHost): ConversationView {
     renderFrame()
   }
 
-  // Le vrai mail vidé, sans se fermer : en-tête, pièces jointes et carte vides.
-  function clearViewer(): void {
-    viewId++
-    viewed = null
-    viewerSubject.textContent = ''
-    viewerFields.replaceChildren()
-    attachmentsList.replaceChildren()
-    attachmentsList.hidden = true
-    notice.hidden = true
-    replaceFrame(null)
-  }
-
   function closeViewer(focusBubble: boolean): void {
     const shown = viewed?.message.id ?? null
     viewId++
@@ -1035,6 +1196,11 @@ export function setupConversation(host: ConversationHost): ConversationView {
     const message = messageOf(item?.dataset['message'])
     if (message) void openViewer(message)
   })
+
+  olderButton.addEventListener('click', () => {
+    void loadOlder()
+  })
+  messagesBox.addEventListener('scroll', loadOlderIfNeeded, { passive: true })
 
   closeButton.addEventListener('click', () => {
     close(true)

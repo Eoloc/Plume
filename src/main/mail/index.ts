@@ -18,9 +18,16 @@
 // fils un par un et ne les regroupe qu'à l'envoi de la liste. Rien n'est
 // changé chez Gmail.
 //
+// Par personne (PLU-64) : selon le réglage mailGrouping, la liste réunit
+// plutôt tous les fils d'un même ensemble de correspondants (groupByPeople).
+// Changer de réglage regroupe les fils déjà gardés, sans relire Gmail.
+//
 // Conversation ouverte : le main lit tous ses fils en entier, cherche aussi
 // dans le compte un fil plus ancien du même objet pas encore chargé dans la
-// liste, réunit leurs messages et les marque comme lus. Il garde, pour
+// liste, réunit leurs messages et les marque comme lus. « Par personne », il
+// ne lit d'abord que les fils les plus récents (une vingtaine de messages) ;
+// « Messages plus anciens » lit la suite : les autres fils de la ligne, puis
+// ceux que la recherche Gmail des mêmes personnes trouve, page par page. Il garde, pour
 // la page, la source de chaque pièce (image intégrée, pièce jointe) et les
 // en-têtes de chaque message : la page ne peut demander que les pièces des
 // messages qu'on lui a remis, et ne répond qu'à eux.
@@ -85,12 +92,16 @@ import {
 } from '../../shared/mail-compose'
 import {
   applyThreadAction,
+  groupByPeople,
   groupThreads,
   matchesFolder,
   mergeMessages,
   mergeThreads,
-  normalizeSubject
+  normalizeSubject,
+  peopleKey,
+  peopleSearch
 } from '../../shared/mail-list'
+import { isMailGrouping, type MailGrouping } from '../../shared/settings'
 import { ignoreHistoryPrefix } from '../history'
 import {
   mailPagesOf,
@@ -101,7 +112,7 @@ import {
 } from '../ipc-guard'
 import { getPanels } from '../panels'
 import { isPrivateWindow } from '../private-window'
-import { getSettings } from '../settings'
+import { getSettings, updateSettings } from '../settings'
 import { getTabManager } from '../tabs'
 import {
   getMailAccount,
@@ -149,6 +160,14 @@ const HISTORY_IGNORE_DELAY_MS = 10 * 1000
 // Fils cherchés par objet à l'ouverture d'une conversation (un fil plus
 // ancien, pas encore chargé dans la liste).
 const LINKED_SEARCH_SIZE = 10
+// Conversation « Par personne » : messages lus à l'ouverture, puis à chaque
+// « Messages plus anciens » (environ : un fil est toujours lu en entier),
+// fils lus en même temps, et fils demandés par page à la recherche Gmail,
+// avec au plus autant de pages parcourues pour un chargement.
+const PEOPLE_PAGE_MESSAGES = 20
+const PEOPLE_READ_BATCH = 5
+const PEOPLE_SEARCH_SIZE = 25
+const PEOPLE_SEARCH_PAGES = 4
 // Fils non lus de la boîte de réception lus pour les regrouper (titre de
 // l'onglet) ; au-delà, chacun compte pour une conversation.
 const UNREAD_SAMPLE_SIZE = 100
@@ -203,13 +222,31 @@ interface AccountListing {
   error: MailErrorKind | null
 }
 
-// Liste affichée par une page de Plume Mail.
+// Liste affichée par une page de Plume Mail, et le regroupement de sa
+// dernière version envoyée.
 interface Listing {
   query: MailListQuery
   accounts: AccountListing[]
+  grouping: MailGrouping
+}
+
+// Conversation « Par personne » ouverte par une page : ses fils lus (par
+// identifiant), ceux qu'on connaît sans les avoir lus (du plus récent au plus
+// ancien), et la recherche Gmail des autres (null : plus rien à chercher).
+interface PeopleConversation {
+  accountId: MailAccountId
+  key: string
+  contents: Map<string, ThreadContent>
+  pending: string[]
+  search: string | null
+  pageToken: string | null
 }
 
 const listings = new WeakMap<Electron.WebContents, Listing>()
+const openPeople = new WeakMap<Electron.WebContents, PeopleConversation>()
+// Numéro de la dernière conversation ouverte par chaque page : une lecture
+// dépassée par une autre ouverture ne remplace pas ce que la page affiche.
+const openCounts = new WeakMap<Electron.WebContents, number>()
 // Pièces du fil ouvert par chaque page, par « compte/message/partie ».
 const openParts = new WeakMap<Electron.WebContents, Map<string, PartSource>>()
 // Fil ouvert par chaque page, avec les en-têtes de ses messages : on ne
@@ -248,7 +285,8 @@ function mailState(): MailState {
   return {
     ...getMailAccountsState(),
     connection,
-    askRemoteImages: getSettings().mailAskRemoteImages
+    askRemoteImages: getSettings().mailAskRemoteImages,
+    grouping: getSettings().mailGrouping
   }
 }
 
@@ -305,14 +343,21 @@ function providerFor(account: MailAccount): MailProvider {
   return createGmail(account.id, account.email, (force) => accessToken(account.id, force))
 }
 
+// Lignes de la liste selon le réglage : par sujet (PLU-59) ou par personne.
+function groupForList(threads: readonly MailThread[]): MailThread[] {
+  return getSettings().mailGrouping === 'people' ? groupByPeople(threads) : groupThreads(threads)
+}
+
 // Liste de la page : les fils de ses comptes qui ont encore leur place dans
 // la boîte (un fil archivé ou supprimé entre-temps n'y est plus), réunis en
 // conversations.
-function toMailList({ query, accounts }: Listing): MailList {
+function toMailList(listing: Listing): MailList {
+  const { query, accounts } = listing
+  listing.grouping = getSettings().mailGrouping
   return {
     threads: mergeThreads(
       accounts.map(({ threads, nextPageToken }) => ({
-        threads: groupThreads(threads.filter((thread) => matchesFolder(thread, query.folder))),
+        threads: groupForList(threads.filter((thread) => matchesFolder(thread, query.folder))),
         hasMore: nextPageToken !== null
       }))
     ),
@@ -365,7 +410,8 @@ async function listFor(page: Electron.WebContents, query: MailListQuery): Promis
       nextPageToken: null,
       pages: 0,
       error: null
-    }))
+    })),
+    grouping: getSettings().mailGrouping
   }
   listings.set(page, listing)
   await Promise.all(listing.accounts.map((account) => loadAccount(query, account)))
@@ -417,10 +463,13 @@ async function hasChanged(item: AccountListing): Promise<boolean> {
 }
 
 // Changements depuis le dernier chargement : la liste relue, ou null si rien
-// n'a changé. Les comptes connectés ou retirés depuis comptent comme un changement.
+// n'a changé. Les comptes connectés ou retirés depuis comptent comme un
+// changement. Le regroupement a changé (par sujet, par personne) : les fils
+// gardés sont regroupés tout de suite, sans rien demander à Gmail.
 async function refreshFor(page: Electron.WebContents): Promise<MailList | null> {
   const listing = listings.get(page)
   if (!listing) return null
+  if (listing.grouping !== getSettings().mailGrouping) return toMailList(listing)
   const expected = queryAccounts(listing.query).map(({ id }) => id)
   const current = listing.accounts.map(({ accountId }) => accountId)
   if (expected.join() !== current.join()) return listFor(page, listing.query)
@@ -482,16 +531,84 @@ async function readThreads(
   return contents
 }
 
+// Conversation remise à la page : les messages de ses fils lus, par date et
+// sans doublon. La page ne peut ensuite demander que leurs pièces, et ne
+// répondre qu'à eux.
+function showConversation(
+  page: Electron.WebContents,
+  account: MailAccount,
+  contents: readonly ThreadContent[],
+  hasOlder: boolean
+): MailConversation {
+  const replyHeaders = new Map(contents.flatMap((content) => [...content.replyHeaders]))
+  const messages = mergeMessages(
+    contents.flatMap(({ conversation }) => conversation.messages),
+    ({ id }) => replyHeaders.get(id)?.messageId ?? ''
+  )
+  const conversation: MailConversation = {
+    accountId: account.id,
+    threadIds: [...contents]
+      .sort((a, b) => b.summary.date - a.summary.date)
+      .map(({ summary }) => summary.id),
+    subject: messages[0]?.subject ?? '',
+    messages,
+    hasOlder
+  }
+  const sources = contents.flatMap((content) => content.sources)
+  openParts.set(
+    page,
+    new Map(
+      sources.map((source) => [partKey(account.id, source.messageId, source.part.partId), source])
+    )
+  )
+  openThreads.set(page, { conversation, replyHeaders })
+  return conversation
+}
+
+// Marque des fils comme lus chez Google, sans faire attendre la page.
+function markThreadsRead(
+  page: Electron.WebContents,
+  account: MailAccount,
+  provider: MailProvider,
+  threadIds: readonly string[]
+): void {
+  for (const threadId of threadIds) {
+    const threadRef = { accountId: account.id, threadId }
+    void track(provider.modifyLabels(threadId, [], ['UNREAD'])).then(
+      () => {
+        updateListing(page, [threadRef], 'read')
+      },
+      () => undefined
+    )
+  }
+}
+
+// Fils qui viennent d'être lus : ceux qui avaient du non lu sont marqués comme lus.
+function markRead(
+  page: Electron.WebContents,
+  account: MailAccount,
+  provider: MailProvider,
+  contents: readonly ThreadContent[]
+): void {
+  const unread = contents.filter(({ unread }) => unread).map(({ summary }) => summary.id)
+  markThreadsRead(page, account, provider, unread)
+}
+
 // Conversation ouverte par une page : les messages de tous ses fils (et des
 // fils liés trouvés par objet), par date et sans doublon. S'il restait du non
-// lu, ses fils sont marqués comme lus chez Google, sans faire attendre la page.
+// lu, ses fils sont marqués comme lus.
 async function conversationFor(
   page: Electron.WebContents,
   ref: MailConversationRef
 ): Promise<MailResult<MailConversation>> {
+  const count = (openCounts.get(page) ?? 0) + (ref.keepOlder ? 0 : 1)
+  openCounts.set(page, count)
+  const isCurrent = (): boolean => openCounts.get(page) === count
+  if (ref.byPeople) return peopleConversationFor(page, ref, isCurrent)
   const account = getMailAccount(ref.accountId)
   if (!account) return { ok: false, error: 'unknown' }
   const provider = providerFor(account)
+  openPeople.delete(page)
   try {
     const requested = await readThreads(provider, ref.threadIds)
     const linked = await linkedThreads(provider, requested)
@@ -499,38 +616,148 @@ async function conversationFor(
       ...requested,
       ...(linked.length === 0 ? [] : await readThreads(provider, linked).catch(() => []))
     ]
-    const replyHeaders = new Map(contents.flatMap((content) => [...content.replyHeaders]))
-    const messages = mergeMessages(
-      contents.flatMap(({ conversation }) => conversation.messages),
-      ({ id }) => replyHeaders.get(id)?.messageId ?? ''
+    if (!isCurrent()) return { ok: false, error: 'unknown' }
+    markRead(page, account, provider, contents)
+    return { ok: true, value: showConversation(page, account, contents, false) }
+  } catch (error) {
+    return { ok: false, error: failureKind(error) }
+  }
+}
+
+const hasOlder = (people: PeopleConversation): boolean =>
+  people.pending.length > 0 || people.search !== null
+
+// Lit environ PEOPLE_PAGE_MESSAGES messages de plus d'une conversation « Par
+// personne », du plus récent au plus ancien : les fils connus pas encore lus,
+// puis, quand il n'y en a plus, la page suivante de la recherche Gmail des
+// mêmes personnes (seuls ses fils de même clé comptent). Erreur si rien n'a
+// pu être lu alors qu'il restait des fils.
+async function readOlder(
+  provider: MailProvider,
+  people: PeopleConversation
+): Promise<ThreadContent[]> {
+  const read: ThreadContent[] = []
+  let count = 0
+  let searches = 0
+  while (count < PEOPLE_PAGE_MESSAGES) {
+    if (people.pending.length > 0) {
+      const batch = people.pending.splice(0, PEOPLE_READ_BATCH)
+      const contents = await readThreads(provider, batch).catch((error: unknown) => {
+        if (read.length === 0) throw error
+        return []
+      })
+      for (const content of contents) people.contents.set(content.summary.id, content)
+      read.push(...contents)
+      count += contents.reduce((sum, { conversation }) => sum + conversation.messages.length, 0)
+      continue
+    }
+    if (people.search === null || searches >= PEOPLE_SEARCH_PAGES) break
+    searches++
+    const result = await provider.listThreads({
+      labelIds: [],
+      search: people.search,
+      pageToken: people.pageToken,
+      pageSize: PEOPLE_SEARCH_SIZE
+    })
+    people.pending.push(
+      ...result.threads
+        .filter(({ id }) => !people.contents.has(id) && !people.pending.includes(id))
+        .filter((thread) => peopleKey(thread) === people.key)
+        .map(({ id }) => id)
     )
-    const conversation: MailConversation = {
+    people.pageToken = result.nextPageToken
+    if (result.nextPageToken === null) people.search = null
+  }
+  return read
+}
+
+// Conversation « Par personne » : les fils les plus récents de la ligne
+// d'abord, les autres attendent « Messages plus anciens ». keepOlder (nouveau
+// message pendant la lecture) : les fils déjà lus restent, les plus récents
+// sont relus.
+async function peopleConversationFor(
+  page: Electron.WebContents,
+  ref: MailConversationRef,
+  isCurrent: () => boolean
+): Promise<MailResult<MailConversation>> {
+  const account = getMailAccount(ref.accountId)
+  if (!account) return { ok: false, error: 'unknown' }
+  const provider = providerFor(account)
+  const previous = ref.keepOlder ? openPeople.get(page) : undefined
+  if (!ref.keepOlder) openPeople.delete(page)
+  try {
+    // Les fils de la ligne, lus du plus récent au plus ancien (sans recherche).
+    const row: PeopleConversation = {
       accountId: account.id,
-      threadIds: [...contents]
-        .sort((a, b) => b.summary.date - a.summary.date)
-        .map(({ summary }) => summary.id),
-      subject: messages[0]?.subject ?? '',
-      messages
+      key: '',
+      contents: new Map(),
+      pending: [...ref.threadIds],
+      search: null,
+      pageToken: null
     }
-    const sources = contents.flatMap((content) => content.sources)
-    openParts.set(
-      page,
-      new Map(
-        sources.map((source) => [partKey(account.id, source.messageId, source.part.partId), source])
-      )
+    const fresh = await readOlder(provider, row)
+    const [first] = fresh
+    if (!first) return { ok: false, error: 'unknown' }
+    const key = peopleKey(first.summary)
+    const kept = previous?.accountId === account.id && previous.key === key ? previous : null
+    // Une autre conversation s'est ouverte entre-temps : celle-ci n'a plus cours.
+    if (!isCurrent() || (ref.keepOlder && (!kept || openPeople.get(page) !== kept))) {
+      return { ok: false, error: 'unknown' }
+    }
+    const people: PeopleConversation = kept ?? {
+      accountId: account.id,
+      key,
+      contents: new Map(),
+      pending: [],
+      search: peopleSearch(key),
+      pageToken: null
+    }
+    for (const content of fresh) people.contents.set(content.summary.id, content)
+    // Les fils de la ligne pas encore lus passent avant ceux déjà connus.
+    people.pending = [...new Set([...row.pending, ...people.pending])].filter(
+      (id) => !people.contents.has(id)
     )
-    openThreads.set(page, { conversation, replyHeaders })
-    for (const { unread, summary } of contents) {
-      if (!unread) continue
-      const threadRef = { accountId: account.id, threadId: summary.id }
-      void track(provider.modifyLabels(summary.id, [], ['UNREAD'])).then(
-        () => {
-          updateListing(page, [threadRef], 'read')
-        },
-        () => undefined
+    openPeople.set(page, people)
+    markRead(page, account, provider, fresh)
+    // Ouvrir la ligne la lit tout entière : ses fils non lus pas encore
+    // affichés (plus anciens) sont marqués comme lus aussi, sinon elle
+    // redeviendrait non lue à la prochaine actualisation.
+    if (!ref.keepOlder) {
+      const listed = listings.get(page)?.accounts.flatMap(({ threads }) => threads) ?? []
+      const unread = listed.filter(
+        (thread) =>
+          thread.accountId === account.id && thread.unread && row.pending.includes(thread.id)
+      )
+      markThreadsRead(
+        page,
+        account,
+        provider,
+        unread.map(({ id }) => id)
       )
     }
-    return { ok: true, value: conversation }
+    const contents = [...people.contents.values()]
+    return { ok: true, value: showConversation(page, account, contents, hasOlder(people)) }
+  } catch (error) {
+    return { ok: false, error: failureKind(error) }
+  }
+}
+
+// « Messages plus anciens » de la conversation « Par personne » ouverte :
+// elle revient tout entière, avec ses messages plus anciens.
+async function olderMessagesFor(page: Electron.WebContents): Promise<MailResult<MailConversation>> {
+  const people = openPeople.get(page)
+  const account = people ? getMailAccount(people.accountId) : undefined
+  if (!people || !account) return { ok: false, error: 'unknown' }
+  const provider = providerFor(account)
+  const count = openCounts.get(page)
+  try {
+    const older = await readOlder(provider, people)
+    if (openPeople.get(page) !== people || openCounts.get(page) !== count) {
+      return { ok: false, error: 'unknown' }
+    }
+    markRead(page, account, provider, older)
+    const contents = [...people.contents.values()]
+    return { ok: true, value: showConversation(page, account, contents, hasOlder(people)) }
   } catch (error) {
     return { ok: false, error: failureKind(error) }
   }
@@ -579,8 +806,9 @@ async function downloadFor(page: Electron.WebContents, ref: MailPartRef): Promis
   }
 }
 
-// Conversations non lues de la boîte de réception d'un compte : ses fils non
-// lus (les UNREAD_SAMPLE_SIZE plus récents) réunis comme dans la liste ;
+// Lignes non lues de la boîte de réception d'un compte : ses fils non lus
+// (les UNREAD_SAMPLE_SIZE plus récents) réunis comme dans la liste (par sujet
+// ou par personne) ;
 // chaque fil non lu au-delà compte pour une conversation.
 async function accountUnread(provider: MailProvider): Promise<number> {
   const total = await provider.inboxUnread()
@@ -592,7 +820,7 @@ async function accountUnread(provider: MailProvider): Promise<number> {
     pageSize: UNREAD_SAMPLE_SIZE
   })
   const unread = threads.filter((thread) => thread.unread && matchesFolder(thread, 'inbox'))
-  return groupThreads(unread).length + Math.max(0, total - threads.length)
+  return groupForList(unread).length + Math.max(0, total - threads.length)
 }
 
 // Conversations non lues de la boîte de réception, tous comptes réunis ; null
@@ -1082,6 +1310,13 @@ export function notifyMailSettings(): void {
   notifyState()
 }
 
+// Regroupe la liste par sujet ou par personne : le réglage est mémorisé, et
+// chaque page regroupe sa liste en recevant le nouvel état.
+export function setMailGrouping(grouping: MailGrouping): void {
+  updateSettings({ mailGrouping: grouping })
+  notifyState()
+}
+
 // « Plume Mail : actualiser » : les pages de Plume Mail de la fenêtre rechargent leur liste.
 export function requestMailRefresh(window: Electron.BrowserWindow): void {
   sendToMailPages(IPC_CHANNELS.mailRefreshRequest, null, window)
@@ -1135,6 +1370,10 @@ export function setupMail(): void {
     if (!isMailConversationRef(ref)) throw new Error('Demande invalide')
     return conversationFor(event.sender, ref)
   })
+  ipcMain.handle(IPC_CHANNELS.mailOlderMessages, (event) => {
+    checkMailSender(event)
+    return olderMessagesFor(event.sender)
+  })
   ipcMain.handle(IPC_CHANNELS.mailImage, (event, ref: unknown) => {
     checkMailSender(event)
     if (!isMailPartRef(ref)) throw new Error('Demande invalide')
@@ -1186,6 +1425,9 @@ export function setupMail(): void {
   ipcMain.on(IPC_CHANNELS.mailOpenSettings, (event) => {
     const window = mailWindowFromEvent(event)
     if (window) getPanels(window)?.open('settings', null, 'mail')
+  })
+  ipcMain.on(IPC_CHANNELS.mailSetGrouping, (event, grouping: unknown) => {
+    if (mailWindowFromEvent(event) && isMailGrouping(grouping)) setMailGrouping(grouping)
   })
   ipcMain.on(IPC_CHANNELS.mailDeleteDraft, (event, ref: unknown) => {
     if (mailWindowFromEvent(event) && isMailDraftRef(ref)) deleteDraft(ref)
