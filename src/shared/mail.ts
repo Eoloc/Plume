@@ -7,6 +7,7 @@
 
 import { isWebUrl } from './address'
 import { MAX_CONVERSATION_THREADS } from './mail-list'
+import type { MailGrouping } from './settings'
 import { isSpaceColorId, type SpaceColorId } from './space-colors'
 
 // Adresse de Plume Mail. Le protocole plume: est servi par le main
@@ -151,10 +152,12 @@ export interface MailConnection {
 
 // État complet de Plume Mail, pour sa page.
 // askRemoteImages : réglage « Images distantes : demander » (sinon, elles
-// s'affichent comme dans Gmail).
+// s'affichent comme dans Gmail). grouping : lignes de la liste par sujet ou
+// par personne (PLU-64).
 export interface MailState extends MailAccountsState {
   connection: MailConnection
   askRemoteImages: boolean
+  grouping: MailGrouping
 }
 
 // Boîtes proposées pour chaque compte (ou toutes réunies).
@@ -262,17 +265,25 @@ export function isMailThreadRef(value: unknown): value is MailThreadRef {
   )
 }
 
-// Conversation à ouvrir : son compte et ses fils Gmail.
+// Conversation à ouvrir : son compte et ses fils Gmail (du plus récent au
+// plus ancien). byPeople : une ligne « Par personne » (PLU-64), dont seuls les
+// fils les plus récents sont lus d'abord. keepOlder : relecture de la
+// conversation déjà ouverte (nouveau message) ; les messages plus anciens
+// déjà chargés restent.
 export interface MailConversationRef {
   accountId: MailAccountId
   threadIds: string[]
+  byPeople: boolean
+  keepOlder: boolean
 }
 
 export function isMailConversationRef(value: unknown): value is MailConversationRef {
   if (typeof value !== 'object' || value === null) return false
-  const { accountId, threadIds } = value as Record<string, unknown>
+  const { accountId, threadIds, byPeople, keepOlder } = value as Record<string, unknown>
   return (
     isMailAccountId(accountId) &&
+    typeof byPeople === 'boolean' &&
+    typeof keepOlder === 'boolean' &&
     Array.isArray(threadIds) &&
     threadIds.length > 0 &&
     threadIds.length <= MAX_CONVERSATION_THREADS &&
@@ -329,6 +340,9 @@ export interface MailConversation {
   threadIds: string[]
   subject: string
   messages: MailMessage[]
+  // « Par personne » : d'autres messages, plus anciens, restent à charger
+  // (« Messages plus anciens », en haut de la conversation).
+  hasOlder: boolean
 }
 
 // Pièce d'un message à demander au main (image intégrée, miniature, téléchargement).
@@ -623,6 +637,10 @@ export interface MailApi {
   refresh: () => Promise<MailList | null>
   // Tous les messages d'une conversation ; l'ouvrir la marque comme lue.
   conversation: (ref: MailConversationRef) => Promise<MailResult<MailConversation>>
+  // « Par personne » : la conversation ouverte avec ses messages plus anciens.
+  olderMessages: () => Promise<MailResult<MailConversation>>
+  // Regroupe la liste par sujet ou par personne (réglage mémorisé).
+  setGrouping: (grouping: MailGrouping) => void
   // Image d'un message (intégrée, ou miniature d'une pièce jointe), en
   // adresse data: ; null si ce n'est pas une image ou si elle est trop lourde.
   image: (ref: MailPartRef) => Promise<string | null>

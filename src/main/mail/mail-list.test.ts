@@ -12,6 +12,7 @@ import {
   displayName,
   emailAddress,
   firstName,
+  groupByPeople,
   groupThreads,
   isReplySubject,
   MAIL_AVATAR_COLORS,
@@ -19,7 +20,9 @@ import {
   mergeMessages,
   mergeThreads,
   normalizeSubject,
+  peopleKey,
   peopleLabel,
+  peopleSearch,
   splitAddresses,
   threadPeople
 } from '../../shared/mail-list.ts'
@@ -281,6 +284,116 @@ describe('groupThreads', () => {
       { threads: pro, hasMore: false }
     ])
     assert.deepEqual(ids(merged), ['a', 'p'])
+  })
+})
+
+describe('groupByPeople', () => {
+  const jean = 'Jean Dupont <jean@x.fr>'
+  const paul = 'Paul <paul@y.fr>'
+  const withPeople = (
+    accountId: string,
+    id: string,
+    date: number,
+    people: readonly string[],
+    more: Partial<MailThread> = {}
+  ): MailThread =>
+    thread(accountId, id, date, {
+      addresses: [...people],
+      correspondents: people.map(emailAddress),
+      ...more
+    })
+
+  test('une ligne par ensemble de correspondants, quels que soient les objets', () => {
+    const rows = groupByPeople([
+      withPeople('perso', 'facture', 3 * DAY, [jean], { subject: 'Facture', unread: true }),
+      withPeople('perso', 'vacances', 2 * DAY, [jean], { subject: 'Vacances' }),
+      withPeople('perso', 'ancien', DAY - 365 * DAY, [jean], { subject: 'Il y a un an' })
+    ])
+    assert.equal(rows.length, 1)
+    const [row] = rows
+    assert.ok(row)
+    assert.deepEqual(row.threadIds, ['facture', 'vacances', 'ancien'])
+    // Le fil le plus récent donne l'objet, la date et l'extrait ; le plus ancien l'identifiant.
+    assert.equal(row.subject, 'Facture')
+    assert.equal(row.date, 3 * DAY)
+    assert.equal(row.id, 'ancien')
+    assert.equal(row.messageCount, 3)
+    assert.equal(row.unread, true)
+  })
+
+  test('Jean seul et le groupe Jean, Paul font deux lignes', () => {
+    const rows = groupByPeople([
+      withPeople('perso', 'seul', 2, [jean]),
+      withPeople('perso', 'groupe', 1, [jean, paul]),
+      // L'ordre et la casse des adresses ne comptent pas.
+      withPeople('perso', 'groupe2', 0, ['PAUL <Paul@Y.fr>', jean])
+    ])
+    assert.deepEqual(
+      rows.map(({ threadIds }) => threadIds),
+      [['seul'], ['groupe', 'groupe2']]
+    )
+  })
+
+  test('les lettres d’information se regroupent par expéditeur', () => {
+    const monde = 'Le Monde <lettre@monde.fr>'
+    const rows = groupByPeople([
+      withPeople('perso', 'm1', 3, [monde, 'liste@monde.fr'], { isNewsletter: true }),
+      withPeople('perso', 'm2', 2, [monde], { isNewsletter: true }),
+      withPeople('perso', 'autre', 1, ['Autre <info@autre.fr>'], { isNewsletter: true })
+    ])
+    assert.deepEqual(
+      rows.map(({ threadIds }) => threadIds),
+      [['m1', 'm2'], ['autre']]
+    )
+    assert.equal(rows[0]?.isNewsletter, true)
+  })
+
+  test('les mails envoyés à soi-même forment la ligne « Vous »', () => {
+    const rows = groupByPeople([
+      withPeople('perso', 'note1', 2, []),
+      withPeople('perso', 'note2', 1, []),
+      withPeople('perso', 'jean', 0, [jean])
+    ])
+    assert.deepEqual(
+      rows.map(({ threadIds }) => threadIds),
+      [['note1', 'note2'], ['jean']]
+    )
+  })
+
+  test('jamais deux comptes ensemble', () => {
+    const rows = groupByPeople([
+      withPeople('perso', 'p', 2, [jean]),
+      withPeople('pro', 'b', 1, [jean])
+    ])
+    assert.equal(rows.length, 2)
+  })
+
+  test('au plus MAX_CONVERSATION_THREADS fils par ligne', () => {
+    const many = Array.from({ length: 60 }, (_item, index) =>
+      withPeople('perso', `f${String(index)}`, 1000 - index, [jean])
+    )
+    const rows = groupByPeople(many)
+    assert.deepEqual(
+      rows.map(({ threadIds }) => threadIds.length),
+      [50, 10]
+    )
+    assert.equal(rows[0]?.threadIds[0], 'f0')
+  })
+
+  test('clé et recherche Gmail', () => {
+    const group = withPeople('perso', 'g', 1, [paul, jean])
+    assert.equal(peopleKey(group), 'jean@x.fr,paul@y.fr')
+    assert.equal(
+      peopleSearch(peopleKey(group)),
+      '{from:jean@x.fr to:jean@x.fr cc:jean@x.fr} {from:paul@y.fr to:paul@y.fr cc:paul@y.fr}'
+    )
+    const letter = withPeople('perso', 'l', 1, ['Le Monde <lettre@monde.fr>'], {
+      isNewsletter: true
+    })
+    assert.equal(peopleKey(letter), 'de:lettre@monde.fr')
+    assert.equal(peopleSearch('de:lettre@monde.fr'), 'from:lettre@monde.fr')
+    assert.equal(peopleSearch(''), 'from:me to:me')
+    assert.equal(peopleSearch('jean@x.fr,"pirate"} OR {x@y.fr'), null)
   })
 })
 

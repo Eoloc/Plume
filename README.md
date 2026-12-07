@@ -314,6 +314,26 @@ navigation privée.
   objets vides restent seuls. L'ouvrir montre les messages de tous ses fils (et d'un fil plus
   ancien pas encore chargé, cherché par objet) ; archiver, supprimer, lu / non lu et suivre
   s'appliquent à tous. Une réponse part dans le fil Gmail du message auquel on répond.
+- **Par sujet ou par personne** (PLU-64) : le petit sélecteur « Sujet · Personne » en haut de
+  la liste (à droite des pastilles ; icônes seules quand la liste est compacte), la commande
+  « Plume Mail : regrouper par sujet / par personne » ou Paramètres > Mail choisissent comment
+  la liste se range ; le choix est mémorisé (par défaut : par sujet, comme ci-dessus). **Par
+  personne**, comme Messenger : une ligne par correspondant ou par groupe de correspondants
+  (même ensemble d'adresses, À et Cc compris : Jean seul et Jean avec Paul font deux lignes),
+  quels que soient l'objet et la date ; les lettres d'information se rangent par expéditeur
+  (une ligne « Le Monde ») et les mails envoyés à soi-même sur la ligne « Vous ». Au plus 50
+  fils Gmail par ligne. La ligne montre l'objet du dernier message, le titre de l'onglet compte
+  les lignes non lues du mode choisi. Ouverte, la conversation montre tous les échanges avec ces
+  personnes ; une petite ligne « Objet : … » signale chaque changement d'objet. Seuls les
+  messages les plus récents (une vingtaine) sont lus d'abord : remonter en haut charge les plus
+  anciens (« Messages plus anciens » : les autres fils de la ligne, puis la recherche Gmail de
+  ces adresses), sans faire sauter la vue. La réponse part dans le fil Gmail du message ouvert
+  en vrai mail, sinon du dernier, sous son objet ; « Nouveau sujet » (menu « + ») écrit un
+  nouveau mail aux mêmes personnes, avec un objet à saisir. Archiver, supprimer, lu / non lu et
+  suivre visent toutes les conversations chargées avec ces personnes (« Archiver les 12
+  conversations avec Jean »), avec « Annuler » comme d'habitude. Changer de mode garde la boîte,
+  le compte et la recherche ; la conversation ouverte se referme, sauf si la même ligne existe
+  dans l'autre mode.
 - **Conversation** : un clic sur un fil l'ouvre comme une messagerie instantanée (et le marque
   comme lu) : une bulle par message, les vôtres à droite, sans l'historique cité ni la
   signature, avec leur mise en forme simple (gras, italique, souligné, barré, surligné, listes,
@@ -327,13 +347,15 @@ navigation privée.
   jours (« Aujourd'hui », « Hier », « mardi 1 décembre »). Un message reçu pendant la lecture
   (actualisation toutes les 60 s) s'ajoute en bas, sans recharger la conversation ; la vue ne
   descend que si vous étiez déjà en bas.
-- **Vrai mail** : un clic sur une bulle partage la zone de lecture, la conversation à gauche, le
-  message à droite avec sa mise en forme, ses images et ses pièces jointes (« Télécharger » passe
-  par Ctrl+J). On tire l'écart entre les deux pour changer leur part ; Échap ou ✕ referme. Une
-  lettre d'information (ou un fil d'un seul message mis en forme) s'ouvre directement ainsi.
-  Dans une réponse, le message précédent cité est replié derrière « ··· », comme dans Gmail. La
-  liste des fils reste visible : un clic sur un autre fil l'ouvre aussitôt, et le rail reste
-  replié. Quand la fenêtre rétrécit, la liste devient compacte (sans l'objet), puis le rail
+- **Vrai mail** : il ne s'ouvre qu'au clic (sur une bulle ou une pastille, ou Entrée sur une
+  bulle choisie au clavier), jamais tout seul : une lettre d'information s'affiche en bulle comme
+  les autres messages (son texte, replié au-delà d'une douzaine de lignes, et ses pastilles ;
+  « Voir le mail » si elle n'est faite que d'images). Il partage alors la zone de lecture, la
+  conversation à gauche, le message à droite avec sa mise en forme, ses images et ses pièces
+  jointes (« Télécharger » passe par Ctrl+J). On tire l'écart entre les deux pour changer leur
+  part ; Échap ou ✕ referme. Dans une réponse, le message précédent cité est replié derrière
+  « ··· », comme dans Gmail. La liste des fils reste visible : un clic sur un autre fil l'ouvre
+  aussitôt et referme le vrai mail, et le rail reste replié. Quand la fenêtre rétrécit, la liste devient compacte (sans l'objet), puis le rail
   s'efface et la conversation se resserre ; sous 760 px, une seule colonne à la fois (bouton
   retour).
   Les images distantes s'affichent comme dans Gmail ; le réglage « Demander avant d'afficher
@@ -345,7 +367,7 @@ navigation privée.
   Au-dessus du champ, une ligne discrète dit à qui part la réponse (« À Jean Dupont », « À tous
   (3) ») : un clic déplie les champs À / Cc / Cci, modifiables. Le menu « + » range le reste :
   Répondre, Répondre à tous (sans sa propre adresse), Transférer (avec les pièces jointes du
-  message), Joindre un fichier, Mise en forme (affiche la barre gras / italique / lien / liste ;
+  message), Nouveau sujet (par personne seulement), Joindre un fichier, Mise en forme (affiche la barre gras / italique / lien / liste ;
   choix mémorisé). Ctrl+B et Ctrl+I marchent sans la barre. Les pièces jointes s'affichent en
   pastilles au-dessus du champ ; un fichier glissé ou une image collée n'importe où dans la
   conversation en devient une. Après l'envoi, le champ se vide et garde le clavier. Le compte

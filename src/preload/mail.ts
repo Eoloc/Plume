@@ -48,6 +48,11 @@ const api: MailApi = {
   refresh: () => ipcRenderer.invoke(IPC_CHANNELS.mailRefresh) as Promise<MailList | null>,
   conversation: (ref) =>
     ipcRenderer.invoke(IPC_CHANNELS.mailConversation, ref) as Promise<MailResult<MailConversation>>,
+  olderMessages: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.mailOlderMessages) as Promise<MailResult<MailConversation>>,
+  setGrouping: (grouping) => {
+    ipcRenderer.send(IPC_CHANNELS.mailSetGrouping, grouping)
+  },
   image: (ref) => ipcRenderer.invoke(IPC_CHANNELS.mailImage, ref) as Promise<string | null>,
   download: (ref) => {
     ipcRenderer.send(IPC_CHANNELS.mailDownload, ref)

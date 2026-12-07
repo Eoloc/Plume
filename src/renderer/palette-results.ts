@@ -416,6 +416,9 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'mail.colorAccount': '',
   'mail.refresh': '',
   'mail.toggleRemoteImages': '',
+  'mail.grouping': '',
+  'mail.groupBySubject': '',
+  'mail.groupByPeople': '',
   'mail.settings': '',
   'mail.setClient': '',
   // Nouveau message : un crayon ; ranger : archive, corbeille, annuler,
@@ -1135,7 +1138,8 @@ export function isMenu(mode: PaletteMode): mode is PaletteMenu {
     mode === 'historyClear' ||
     mode === 'archiveDelay' ||
     mode === 'adblockLevel' ||
-    mode === 'devToolsDock'
+    mode === 'devToolsDock' ||
+    mode === 'mailGrouping'
   )
 }
 
@@ -1183,6 +1187,8 @@ function isCurrentChoice(choice: CommandChoice | undefined, current: CurrentStat
       return choice.value === settings?.adblockLevel
     case 'devToolsDock':
       return choice.value === settings?.devToolsDock
+    case 'mailGrouping':
+      return choice.value === settings?.mailGrouping
     default:
       return false
   }

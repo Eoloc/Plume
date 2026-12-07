@@ -7,7 +7,9 @@
 //   jointes en pastilles, « À Jean Dupont » (un clic déplie À / Cc / Cci) et,
 //   si on l'a demandée, la barre de mise en forme. Le menu « + » range le
 //   reste : Répondre / Répondre à tous / Transférer, Joindre un fichier,
-//   Mise en forme.
+//   Mise en forme. Dans une conversation « Par personne » (PLU-64), il propose
+//   aussi « Nouveau sujet » : un nouveau mail aux mêmes personnes, avec un
+//   objet à saisir au-dessus du champ.
 // - Nouveau message (kind 'new') : compte d'envoi, À / Cc / Cci, objet,
 //   texte, barre de mise en forme et Envoyer. Plus proche d'un mail : Entrée
 //   va à la ligne, Ctrl+Entrée envoie.
@@ -41,7 +43,7 @@ import { escapeHtml, safeHref } from '../shared/mail-text'
 import { editorContent, enterAction, setEditorText, type EditorContent } from './mail-editor'
 import { mailIcon, type MailIcon } from './mail-icons'
 
-export type ReplyMode = 'reply' | 'replyAll' | 'forward'
+export type ReplyMode = 'reply' | 'replyAll' | 'forward' | 'newSubject'
 
 // Correspondants proposés au plus pendant la saisie d'une adresse.
 const MAX_SUGGESTIONS = 6
@@ -53,13 +55,22 @@ const FORMAT_BAR_KEY = 'plume-mail-format-bar'
 const MODE_LABELS: Readonly<Record<ReplyMode, string>> = {
   reply: 'Répondre',
   replyAll: 'Répondre à tous',
-  forward: 'Transférer'
+  forward: 'Transférer',
+  newSubject: 'Nouveau sujet'
+}
+
+const MODE_ICONS: Readonly<Record<ReplyMode, MailIcon>> = {
+  reply: 'reply',
+  replyAll: 'replyAll',
+  forward: 'forward',
+  newSubject: 'compose'
 }
 
 const PLACEHOLDERS: Readonly<Record<ReplyMode, string>> = {
   reply: 'Message…',
   replyAll: 'Message à tous…',
-  forward: 'Ajouter un message…'
+  forward: 'Ajouter un message…',
+  newSubject: 'Message…'
 }
 
 interface Attachment extends MailAttachmentInput {
@@ -110,15 +121,15 @@ export interface ComposerSnapshot {
 export interface Composer {
   root: HTMLElement
   // Donne le clavier au texte (ou au premier destinataire s'il est vide).
-  focus: (target?: 'body' | 'to') => void
+  focus: (target?: 'body' | 'to' | 'subject') => void
   values: () => ComposerValues
   setRecipients: (to: string, cc: string, bcc?: string) => void
   setSubject: (subject: string) => void
   setBody: (text: string) => void
   setAccount: (id: MailAccountId) => void
   // Réponse : le choix affiché ; « Répondre à tous » n'est proposé que s'il
-  // change quelque chose.
-  setMode: (mode: ReplyMode, canReplyAll: boolean) => void
+  // change quelque chose, « Nouveau sujet » que « Par personne ».
+  setMode: (mode: ReplyMode, canReplyAll: boolean, canNewSubject?: boolean) => void
   mode: () => ReplyMode
   setForwardParts: (parts: readonly MailPart[]) => void
   snapshot: () => ComposerSnapshot
@@ -186,6 +197,7 @@ export function createComposer(options: ComposerOptions): Composer {
   const isReply = options.kind === 'reply'
   let mode: ReplyMode = 'reply'
   let canReplyAll = false
+  let canNewSubject = false
   let attachments: Attachment[] = []
   let forwardParts: MailPart[] = []
   let nextAttachmentId = 0
@@ -224,7 +236,10 @@ export function createComposer(options: ComposerOptions): Composer {
   bccRow.hidden = true
   if (!isReply) fields.append(fieldRow('De', accountSelect))
   fields.append(toRow, ccRow, bccRow)
-  if (!isReply) fields.append(fieldRow('Objet', subject))
+  // Réponse : l'objet ne s'affiche que pour un nouveau sujet.
+  const subjectRow = fieldRow('Objet', subject)
+  if (!isReply) fields.append(subjectRow)
+  subjectRow.hidden = isReply
 
   showCopies.addEventListener('click', () => {
     ccRow.hidden = false
@@ -331,7 +346,18 @@ export function createComposer(options: ComposerOptions): Composer {
     box.append(editor)
     line.append(plus, box, send, menu)
     tools.hidden = !formatBarShown
-    root.append(attachmentList, recipients, fields, tools, linkRow, line, error, fileInput)
+    subjectRow.classList.add('mail-composer__subject')
+    root.append(
+      attachmentList,
+      recipients,
+      fields,
+      subjectRow,
+      tools,
+      linkRow,
+      line,
+      error,
+      fileInput
+    )
     fields.hidden = true
   } else {
     const bar = document.createElement('div')
@@ -646,6 +672,15 @@ export function createComposer(options: ComposerOptions): Composer {
     trySend()
   })
 
+  // Nouveau sujet : Entrée dans l'objet passe au message.
+  subject.addEventListener('keydown', (event) => {
+    if (!isReply || event.key !== 'Enter' || event.shiftKey || event.ctrlKey || event.metaKey) {
+      return
+    }
+    event.preventDefault()
+    editor.focus()
+  })
+
   // ----- Menu « + » (réponse) -----
 
   function menuItem(
@@ -685,10 +720,11 @@ export function createComposer(options: ComposerOptions): Composer {
     const separator = document.createElement('div')
     separator.className = 'mail-composer__menu-separator'
     separator.setAttribute('role', 'separator')
-    const modeItems = (['reply', 'replyAll', 'forward'] as const)
+    const modeItems = (['reply', 'replyAll', 'forward', 'newSubject'] as const)
       .filter((item) => item !== 'replyAll' || canReplyAll || mode === 'replyAll')
+      .filter((item) => item !== 'newSubject' || canNewSubject || mode === 'newSubject')
       .map((item) =>
-        menuItem('menuitemradio', item, MODE_LABELS[item], item === mode, () => {
+        menuItem('menuitemradio', MODE_ICONS[item], MODE_LABELS[item], item === mode, () => {
           if (item !== mode) options.onModeChange(item)
           else editor.focus()
         })
@@ -774,7 +810,9 @@ export function createComposer(options: ComposerOptions): Composer {
     const hasRecipients = splitRecipientList(recipientsText()).length > 0
     const hasContent =
       !editorContent(editor).isEmpty || attachments.length > 0 || (isReply && mode === 'forward')
-    return hasRecipients && hasContent
+    // Un nouveau sujet a besoin de son objet.
+    const hasSubject = !isReply || mode !== 'newSubject' || subject.value.trim() !== ''
+    return hasRecipients && hasContent && hasSubject
   }
 
   function update(): void {
@@ -788,6 +826,10 @@ export function createComposer(options: ComposerOptions): Composer {
   }
 
   function trySend(): void {
+    if (isReply && mode === 'newSubject' && subject.value.trim() === '') {
+      subject.focus()
+      return
+    }
     if (!canSend()) return
     for (const input of [to, cc, bcc]) {
       if (parseRecipients(input.value) === null) {
@@ -854,6 +896,7 @@ export function createComposer(options: ComposerOptions): Composer {
     mode = next
     editor.dataset['placeholder'] = PLACEHOLDERS[next]
     fieldsOpen = next === 'forward'
+    if (isReply) subjectRow.hidden = next !== 'newSubject'
     renderRecipients()
   }
 
@@ -883,6 +926,11 @@ export function createComposer(options: ComposerOptions): Composer {
   return {
     root,
     focus: (target = 'body') => {
+      if (target === 'subject') {
+        subjectRow.hidden = false
+        subject.focus()
+        return
+      }
       if (target === 'to' || (to.value.trim() === '' && !isReply)) {
         fieldsOpen = true
         renderRecipients()
@@ -917,8 +965,9 @@ export function createComposer(options: ComposerOptions): Composer {
       refreshAccounts()
       accountSelect.value = id
     },
-    setMode: (next, replyAllUseful) => {
+    setMode: (next, replyAllUseful, newSubjectAllowed = false) => {
       canReplyAll = replyAllUseful
+      canNewSubject = newSubjectAllowed
       applyMode(next)
       if (next !== 'forward') {
         forwardParts = []

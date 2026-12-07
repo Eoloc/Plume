@@ -115,7 +115,8 @@ import {
   openMailCompose,
   removeMailAccountWithConfirm,
   requestMailRefresh,
-  runMailPageCommand
+  runMailPageCommand,
+  setMailGrouping
 } from './mail'
 import { getPalette, type Palette } from './palette'
 import { getPanels, type Panels } from './panels'
@@ -2168,6 +2169,24 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     run: () => {
       updateSettings({ mailAskRemoteImages: !getSettings().mailAskRemoteImages })
       notifyMailSettings()
+    }
+  },
+  'mail.grouping': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('mailGrouping')
+    }
+  },
+  'mail.groupBySubject': {
+    isValidArg: isNothing,
+    run: () => {
+      setMailGrouping('subject')
+    }
+  },
+  'mail.groupByPeople': {
+    isValidArg: isNothing,
+    run: () => {
+      setMailGrouping('people')
     }
   },
   'mail.settings': {

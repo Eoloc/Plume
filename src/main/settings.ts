@@ -15,6 +15,7 @@ import { isDevToolsDock, isTabPosition } from '../shared/layout'
 import {
   DEFAULT_SETTINGS,
   isArchiveDelay,
+  isMailGrouping,
   isSearchEngineId,
   isThemeSetting,
   isWindowControlsSetting,
@@ -51,7 +52,8 @@ function loadSettings(): Settings {
     adblockLevel,
     autoInstallUpdates,
     devToolsDock,
-    mailAskRemoteImages
+    mailAskRemoteImages,
+    mailGrouping
   } = data
   return {
     searchEngine: isSearchEngineId(searchEngine) ? searchEngine : DEFAULT_SETTINGS.searchEngine,
@@ -79,7 +81,8 @@ function loadSettings(): Settings {
     mailAskRemoteImages:
       typeof mailAskRemoteImages === 'boolean'
         ? mailAskRemoteImages
-        : DEFAULT_SETTINGS.mailAskRemoteImages
+        : DEFAULT_SETTINGS.mailAskRemoteImages,
+    mailGrouping: isMailGrouping(mailGrouping) ? mailGrouping : DEFAULT_SETTINGS.mailGrouping
   }
 }
 
