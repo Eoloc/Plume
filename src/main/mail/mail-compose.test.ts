@@ -13,6 +13,7 @@ import {
   parseRecipients,
   quoteForward,
   quoteReply,
+  recipientsSummary,
   replyRecipients,
   replySubject
 } from '../../shared/mail-compose.ts'
@@ -159,5 +160,30 @@ describe('historique cité', () => {
   test('htmlBody : le contenu de <body>', () => {
     assert.equal(htmlBody('<html><body class="x"><p>a</p></body></html>'), '<p>a</p>')
     assert.equal(htmlBody('<p>b</p>'), '<p>b</p>')
+  })
+})
+
+describe('recipientsSummary', () => {
+  test('une, deux, puis plusieurs personnes, par leur nom', () => {
+    assert.equal(recipientsSummary('Jean Dupont <jean@x.fr>', '', false), 'À Jean Dupont')
+    assert.equal(
+      recipientsSummary('Jean Dupont <jean@x.fr>, marie@x.fr', '', false),
+      'À Jean Dupont et marie@x.fr'
+    )
+    assert.equal(
+      recipientsSummary('Jean <jean@x.fr>, Marie <marie@x.fr>', 'Paul <paul@x.fr>', false),
+      'À Jean et 2 autres'
+    )
+  })
+
+  test('Répondre à tous : le nombre, À et Cc ensemble', () => {
+    assert.equal(
+      recipientsSummary('Jean <jean@x.fr>, Marie <marie@x.fr>', 'Paul <paul@x.fr>', true),
+      'À tous (3)'
+    )
+  })
+
+  test('personne : vide', () => {
+    assert.equal(recipientsSummary('', ' ', false), '')
   })
 })

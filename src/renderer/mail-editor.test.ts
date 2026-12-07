@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { DOMParser as LinkedomParser } from 'linkedom'
-import { editorContent, setEditorText } from './mail-editor.ts'
+import { editorContent, enterAction, setEditorText, type EnterKey } from './mail-editor.ts'
 
 function editor(html: string): Element {
   const doc = new LinkedomParser().parseFromString(
@@ -68,5 +68,49 @@ describe('setEditorText', () => {
     const root = editor('ancien')
     setEditorText(root, 'Bonjour\n\nà bientôt')
     assert.equal(editorContent(root).text, 'Bonjour\n\nà bientôt')
+  })
+})
+
+describe('editorContent : sauts de ligne', () => {
+  test('Maj+Entrée (saut de ligne dans le texte) devient <br>', () => {
+    const content = editorContent(editor('Ligne 1\nLigne 2'))
+    assert.equal(content.text, 'Ligne 1\nLigne 2')
+    assert.equal(content.html, '<div dir="ltr">Ligne 1<br>Ligne 2</div>')
+  })
+})
+
+describe('enterAction', () => {
+  const plain: EnterKey = {
+    shiftKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    isComposing: false
+  }
+  const reply = { sendOnEnter: true, inList: false, isMac: false }
+
+  test('réponse : Entrée envoie, Maj+Entrée va à la ligne', () => {
+    assert.equal(enterAction(plain, reply), 'send')
+    assert.equal(enterAction({ ...plain, shiftKey: true }, reply), 'default')
+  })
+
+  test('Ctrl+Entrée envoie toujours (Cmd+Entrée sous macOS)', () => {
+    assert.equal(enterAction({ ...plain, ctrlKey: true }, reply), 'send')
+    assert.equal(enterAction({ ...plain, ctrlKey: true }, { ...reply, sendOnEnter: false }), 'send')
+    assert.equal(enterAction({ ...plain, metaKey: true }, { ...reply, isMac: true }), 'send')
+    assert.equal(enterAction({ ...plain, ctrlKey: true }, { ...reply, isMac: true }), 'default')
+  })
+
+  test('liste à puces : Entrée crée une puce', () => {
+    assert.equal(enterAction(plain, { ...reply, inList: true }), 'default')
+  })
+
+  test('composition IME : Entrée lui appartient', () => {
+    assert.equal(enterAction({ ...plain, isComposing: true }, reply), 'default')
+    assert.equal(enterAction({ ...plain, isComposing: true, ctrlKey: true }, reply), 'default')
+  })
+
+  test('nouveau message : Entrée va à la ligne', () => {
+    assert.equal(enterAction(plain, { ...reply, sendOnEnter: false }), 'default')
   })
 })

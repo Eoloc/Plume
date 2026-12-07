@@ -40,7 +40,9 @@ function walk(node: Node, output: Output, listPrefix: string | null): void {
   if (node.nodeType === TEXT_NODE) {
     const value = (node.nodeValue ?? '').replace(/\u00a0/g, ' ')
     output.text += value
-    output.html += escapeHtml(value)
+    // Maj+Entrée dans un champ en white-space: pre-wrap : Chromium insère un
+    // vrai saut de ligne dans le texte, pas un <br>.
+    output.html += escapeHtml(value).replace(/\n/g, '<br>')
     return
   }
   if (node.nodeType !== ELEMENT_NODE) return
@@ -139,4 +141,32 @@ export function setEditorText(root: Element, text: string): void {
       if (line !== '') nodes.push(doc.createTextNode(line))
     })
   root.replaceChildren(...nodes)
+}
+
+// Ce que fait Entrée dans une zone d'écriture.
+// - Réponse (comme une messagerie) : Entrée envoie, Maj+Entrée va à la
+//   ligne ; dans une liste à puces, Entrée crée une puce (Chromium le fait
+//   lui-même, et sort de la liste sur une puce vide).
+// - Nouveau message (plus proche d'un mail) : Entrée va à la ligne.
+// Ctrl+Entrée (Cmd+Entrée sous macOS) envoie toujours. Pendant une
+// composition IME (accents, japonais…), Entrée appartient à l'IME.
+export type EnterAction = 'send' | 'default'
+
+export interface EnterKey {
+  shiftKey: boolean
+  ctrlKey: boolean
+  metaKey: boolean
+  altKey: boolean
+  isComposing: boolean
+}
+
+export function enterAction(
+  key: EnterKey,
+  options: { sendOnEnter: boolean; inList: boolean; isMac: boolean }
+): EnterAction {
+  if (key.isComposing) return 'default'
+  if (options.isMac ? key.metaKey : key.ctrlKey) return 'send'
+  if (!options.sendOnEnter || options.inList) return 'default'
+  if (key.shiftKey || key.altKey || key.ctrlKey || key.metaKey) return 'default'
+  return 'send'
 }

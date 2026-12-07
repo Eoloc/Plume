@@ -1409,8 +1409,10 @@ button {
   font-weight: var(--font-weight-medium);
 }
 
-/* Zone d'écriture : champs, pièces jointes, puis le texte dans une boîte
-   arrondie avec sa barre (mise en forme, pièce jointe, Envoyer). */
+/* Zone d'écriture. Nouveau message : champs, pièces jointes, puis le texte
+   dans une boîte arrondie avec sa barre (mise en forme, pièce jointe,
+   Envoyer). Réponse : une ligne « + », champ, envoi rond, avec au-dessus ce
+   qui l'accompagne (pièces jointes, destinataires, mise en forme). */
 .mail-composer {
   display: flex;
   flex-direction: column;
@@ -1418,16 +1420,89 @@ button {
   min-height: 0;
 }
 
-.mail-composer__modes {
-  display: flex;
-  gap: var(--tab-gap);
+.mail-composer--reply {
+  gap: var(--space-1);
 }
 
-.mail-composer__mode {
+.mail-composer__line {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.mail-composer__line .mail-composer__box {
+  flex: 1;
+  min-width: 0;
+}
+
+/* « + » et envoi : ronds, centrés sur la première ligne du texte, ils
+   restent en bas quand le champ grandit. */
+.mail-composer__plus,
+.mail-composer__send-round {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--control-size);
+  height: var(--control-size);
+  margin-block: calc((var(--mail-reply-line-height) - var(--control-size)) / 2);
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  outline: none;
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    opacity var(--duration-fast) var(--ease-standard),
+    transform var(--duration-fast) var(--ease-standard);
+}
+
+.mail-composer__plus {
+  background: transparent;
+  color: var(--color-text-muted);
+}
+
+.mail-composer__plus:hover,
+.mail-composer__plus.is-active {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.mail-composer__plus .mail-icon {
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.mail-composer__plus.is-active .mail-icon {
+  transform: rotate(45deg);
+}
+
+.mail-composer__send-round {
+  background: var(--color-mail-bubble-own);
+  color: var(--color-mail-bubble-own-text);
+}
+
+.mail-composer__send-round:disabled {
+  opacity: var(--opacity-disabled);
+}
+
+.mail-composer__send-round:not(:disabled):active {
+  transform: scale(0.92);
+}
+
+.mail-composer__plus:focus-visible,
+.mail-composer__send-round:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+/* « À Jean Dupont » : discret, au-dessus du champ ; un clic déplie les
+   destinataires. */
+.mail-composer__recipients {
   display: inline-flex;
+  align-self: flex-start;
   align-items: center;
   gap: var(--space-1);
+  max-width: 100%;
   height: var(--mail-chip-height);
+  margin-left: calc(var(--control-size) + var(--space-2));
   padding: 0 var(--space-2);
   border: none;
   border-radius: calc(var(--mail-chip-height) / 2);
@@ -1440,15 +1515,88 @@ button {
     color var(--duration-fast) var(--ease-standard);
 }
 
-.mail-composer__mode:hover,
-.mail-composer__mode:focus-visible {
+.mail-composer__recipients:hover,
+.mail-composer__recipients:focus-visible {
   background: var(--color-control-hover);
   color: var(--color-text);
 }
 
-.mail-composer__mode.is-active {
-  background: var(--color-segment-selected);
+.mail-composer__recipients-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Réponse : ce qui s'affiche au-dessus du champ s'aligne sur lui (après le
+   « + »). */
+.mail-composer--reply > .mail-composer__fields,
+.mail-composer--reply > .mail-composer__tools,
+.mail-composer--reply > .mail-composer__link,
+.mail-composer--reply > .mail-composer__attachments,
+.mail-composer--reply > .mail-composer__error {
+  margin-left: calc(var(--control-size) + var(--space-2));
+  margin-right: calc(var(--control-size) + var(--space-2));
+}
+
+.mail-composer--reply > .mail-composer__fields,
+.mail-composer--reply > .mail-composer__tools,
+.mail-composer--reply > .mail-composer__recipients {
+  animation: mail-fade-in var(--duration-fast) var(--ease-out);
+}
+
+/* Menu « + » : au-dessus du bouton. */
+.mail-composer__menu {
+  position: absolute;
+  bottom: calc(100% + var(--space-1));
+  left: 0;
+  z-index: 2;
+  width: var(--mail-reply-menu-width);
+  padding: var(--space-1);
+  border: var(--border-width) solid var(--color-palette-border);
+  border-radius: var(--radius-control);
+  background: var(--color-palette-bg);
+  box-shadow: var(--shadow-autofill);
+  animation: mail-fade-in var(--duration-fast) var(--ease-out);
+}
+
+.mail-composer__menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: var(--control-size);
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-small);
+  outline: none;
+  background: transparent;
   color: var(--color-text);
+  font-size: var(--font-size-small);
+  text-align: left;
+}
+
+.mail-composer__menu-item:hover,
+.mail-composer__menu-item:focus-visible {
+  background: var(--color-palette-selected);
+}
+
+.mail-composer__menu-label {
+  flex: 1;
+}
+
+.mail-composer__menu-item .mail-icon {
+  color: var(--color-text-muted);
+}
+
+.mail-composer__menu-item[aria-checked='false'] .mail-composer__menu-check {
+  visibility: hidden;
+}
+
+.mail-composer__menu-separator {
+  height: var(--border-width);
+  margin: var(--space-1) 0;
+  background: var(--color-separator);
 }
 
 .mail-composer__fields {
@@ -1524,10 +1672,15 @@ button {
   box-shadow: inset 0 0 0 var(--split-focus-width) var(--color-drop-indicator);
 }
 
+/* Le texte grandit jusqu'à --mail-reply-max-lines lignes, puis défile ; vide,
+   il fait --mail-reply-line-height de haut. */
 .mail-composer__editor {
-  max-height: var(--mail-reply-max-height);
+  --mail-editor-padding-block: calc((var(--mail-reply-line-height) - 1lh) / 2);
+
+  max-height: calc(var(--mail-reply-max-lines) * 1lh + 2 * var(--mail-editor-padding-block));
   overflow-y: auto;
-  padding: var(--space-2) var(--space-3);
+  scrollbar-width: thin;
+  padding: var(--mail-editor-padding-block) var(--space-3);
   outline: none;
   line-height: 1.5;
   white-space: pre-wrap;
@@ -1601,31 +1754,6 @@ button {
   margin: 0;
   color: var(--color-danger);
   font-size: var(--font-size-small);
-}
-
-/* Réponse repliée : une seule ligne « Répondre… » et Envoyer. */
-.mail-composer.is-collapsed .mail-composer__modes,
-.mail-composer.is-collapsed .mail-composer__fields,
-.mail-composer.is-collapsed .mail-composer__tools {
-  display: none;
-}
-
-.mail-composer.is-collapsed .mail-composer__box {
-  flex-direction: row;
-  align-items: center;
-}
-
-.mail-composer.is-collapsed .mail-composer__editor {
-  flex: 1;
-}
-
-.mail-composer.is-collapsed .mail-composer__bar {
-  padding: 0 var(--space-1) 0 0;
-}
-
-.mail-composer:not(.is-collapsed) .mail-composer__modes,
-.mail-composer:not(.is-collapsed) .mail-composer__fields {
-  animation: mail-fade-in var(--duration-fast) var(--ease-out);
 }
 
 /* Pièces jointes ajoutées : une pastille chacune, avec ✕. */

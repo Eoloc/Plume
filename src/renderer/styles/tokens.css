@@ -403,12 +403,15 @@
   /* Vrai mail : miniature d'une pièce jointe, hauteur de leur liste. */
   --mail-attachment-thumb-size: 36px;
   --mail-attachments-max-height: 140px;
-  /* Écrire : hauteur maximale du texte d'une réponse (il défile ensuite),
-     hauteur minimale de celui d'un nouveau message, liste des suggestions
-     d'adresses, notification en bas de la page. */
-  --mail-reply-max-height: 220px;
+  /* Écrire : hauteur de la ligne de réponse (une ligne de texte), nombre de
+     lignes avant que le texte défile, hauteur minimale du texte d'un nouveau
+     message, liste des suggestions d'adresses, menu « + », notification en
+     bas de la page. */
+  --mail-reply-line-height: 36px;
+  --mail-reply-max-lines: 8;
   --mail-compose-min-height: 220px;
   --mail-suggest-max-width: 420px;
+  --mail-reply-menu-width: 220px;
   --mail-toast-max-width: 480px;
   --mail-toast-offset: 16px;
 
