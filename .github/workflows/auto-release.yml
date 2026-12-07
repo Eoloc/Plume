@@ -9,9 +9,10 @@
 #   3. il calcule le numéro (scripts/next-version.mjs : package.json donne la
 #      base, les tags v* la suite), crée le tag v<version> sur le commit testé
 #      par la CI et le pousse ;
-#   4. il appelle la publication (release.yml), qui construit l'installeur
-#      Windows et l'image disque macOS et publie la release. Les Plume
-#      installés la trouvent ensuite d'eux-mêmes (src/main/updates.ts).
+#   4. il appelle la publication (release.yml), qui crée la release en
+#      brouillon, construit l'installeur Windows et l'image disque macOS, puis
+#      publie la release une fois vérifiée complète. Les Plume installés la
+#      trouvent ensuite d'eux-mêmes (src/main/updates.ts).
 #
 # Publier à la main, d'un clic : onglet Actions > Version automatique > Run
 # workflow, sur main, avec le niveau voulu (patch : 0.1.4 -> 0.1.5, minor :
