@@ -318,7 +318,15 @@ navigation privée.
   comme lu) : une bulle par message, les vôtres à droite, sans l'historique cité ni la
   signature, avec leur mise en forme simple (gras, italique, souligné, barré, surligné, listes,
   liens). Les longs messages se replient. Des pastilles signalent les images, les pièces
-  jointes et une mise en forme riche (tableaux, couleurs…).
+  jointes et une mise en forme riche (tableaux, couleurs…). Comme une messagerie (PLU-62) : en
+  haut, les personnes (ronds et noms, sans vous ; la liste complète en infobulle), l'objet en
+  petit dessous ; vos bulles en bleu plein à droite, les autres en gris à gauche, à une largeur
+  de lecture confortable ; les messages qui se suivent d'une même personne forment un groupe
+  (coupé après une heure d'écart), son nom en tête, son avatar à côté de la dernière bulle et
+  l'heure dessous (la date complète en infobulle sur chaque bulle) ; un séparateur entre deux
+  jours (« Aujourd'hui », « Hier », « mardi 1 décembre »). Un message reçu pendant la lecture
+  (actualisation toutes les 60 s) s'ajoute en bas, sans recharger la conversation ; la vue ne
+  descend que si vous étiez déjà en bas.
 - **Vrai mail** : un clic sur une bulle partage la zone de lecture, la conversation à gauche, le
   message à droite avec sa mise en forme, ses images et ses pièces jointes (« Télécharger » passe
   par Ctrl+J). On tire l'écart entre les deux pour changer leur part ; Échap ou ✕ referme. Une

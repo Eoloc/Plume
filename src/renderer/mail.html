@@ -91,12 +91,20 @@
       <!-- Zone de lecture, à droite de la liste : la conversation, puis le
            vrai mail. Leur part se calcule sur sa largeur. -->
       <div class="mail-reading" data-reading>
-        <!-- Conversation du fil ouvert : une bulle par message. -->
+        <!-- Conversation du fil ouvert : une bulle par message. En haut, les
+             personnes (avatar et noms), puis l'objet en petit. -->
         <section class="mail-conversation" aria-label="Conversation" data-conversation hidden>
-          <header class="mail-pane-header">
+          <header class="mail-pane-header mail-pane-header--people">
+            <span class="mail-pane-header__avatar" data-conversation-avatar></span>
             <div class="mail-pane-header__text">
-              <h1 class="mail-pane-header__title" data-conversation-subject></h1>
-              <p class="mail-pane-header__meta" data-conversation-meta></p>
+              <h1
+                class="mail-pane-header__title mail-pane-header__title--people"
+                data-conversation-people
+              ></h1>
+              <p
+                class="mail-pane-header__meta mail-pane-header__meta--subject"
+                data-conversation-meta
+              ></p>
             </div>
             <!-- Ranger le fil : boutons discrets, libellé et touche en infobulle. -->
             <div class="mail-pane-actions">
