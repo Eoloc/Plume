@@ -612,67 +612,166 @@ button {
   font-size: var(--font-size-small);
 }
 
-/* Conversation : une bulle par message, à gauche pour les autres, à droite
-   pour le compte lui-même. */
+/* En-tête de la conversation : avatar et noms des personnes sur une ligne,
+   l'objet dessous en petit, coupé s'il est trop long (nombre de messages et
+   compte toujours visibles). */
+.mail-pane-header--people {
+  align-items: center;
+}
+
+.mail-pane-header__avatar {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.mail-pane-header__title--people {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mail-pane-header__meta--subject {
+  display: flex;
+  margin-top: 0;
+  white-space: nowrap;
+}
+
+.mail-pane-header__subject {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: text;
+}
+
+.mail-pane-header__details {
+  flex-shrink: 0;
+  white-space: pre;
+}
+
+/* Conversation : des groupes de bulles, à gauche pour les autres (avatar à
+   côté de la dernière bulle), à droite pour le compte lui-même ; un
+   séparateur entre deux jours. */
 .mail-conversation__messages {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: var(--space-1);
   overflow-y: auto;
   padding: var(--space-2) var(--space-4) var(--space-4);
+}
+
+.mail-day {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-4) 0 var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+}
+
+.mail-day::before,
+.mail-day::after {
+  flex: 1;
+  height: var(--border-width);
+  background: var(--color-separator);
+  content: '';
+}
+
+.mail-day:first-child {
+  margin-top: 0;
+}
+
+/* Groupe : l'avatar dans la première colonne, aligné sur la dernière bulle ;
+   les bulles dans la seconde, l'heure dessous. */
+.mail-group {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: var(--mail-avatar-size) minmax(0, 1fr);
+  column-gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.mail-group:first-child {
+  margin-top: 0;
+}
+
+.mail-group.is-own {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.mail-group__avatar {
+  --mail-list-avatar-size: var(--mail-avatar-size);
+
+  grid-row: 1;
+  grid-column: 1;
+  align-self: end;
+}
+
+.mail-group__avatar .mail-avatar__face {
+  font-size: var(--font-size-icon);
+}
+
+.mail-group__bubbles {
+  display: flex;
+  grid-row: 1;
+  grid-column: -2;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--mail-bubble-gap);
+  min-width: 0;
+}
+
+.mail-group.is-own .mail-group__bubbles {
+  align-items: flex-end;
+}
+
+.mail-group__name {
+  max-width: 100%;
+  margin: 0 0 var(--space-1) var(--space-3);
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mail-group__time {
+  grid-row: 2;
+  grid-column: -2;
+  justify-self: start;
+  margin: var(--space-1) var(--space-3) 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.mail-group.is-own .mail-group__time {
+  justify-self: end;
 }
 
 .mail-bubble {
   display: flex;
   flex-direction: column;
-  flex-shrink: 0;
   align-items: flex-start;
-  align-self: flex-start;
   max-width: var(--mail-bubble-max-width);
-  margin-top: var(--space-3);
   outline: none;
 }
 
-.mail-bubble:first-child,
-.mail-bubble.is-grouped {
-  margin-top: 0;
-}
-
-.mail-bubble.is-own {
+.mail-group.is-own .mail-bubble {
   align-items: flex-end;
-  align-self: flex-end;
 }
 
-.mail-bubble__meta {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-1);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-small);
+/* Bulle neuve (nouveau message, réponse envoyée) : elle apparaît en glissant. */
+.mail-bubble.is-new {
+  animation: mail-bubble-in var(--duration-normal) var(--ease-out);
 }
 
-.mail-bubble__avatar {
-  display: grid;
-  flex-shrink: 0;
-  place-items: center;
-  width: var(--mail-avatar-size);
-  height: var(--mail-avatar-size);
-  border-radius: 50%;
-  background: var(--color-mail-bubble);
-  color: var(--color-text);
-  font-size: var(--font-size-icon);
-  font-weight: var(--font-weight-strong);
-}
-
-.mail-bubble__name {
-  color: var(--color-text);
-  font-weight: var(--font-weight-medium);
-}
-
-.mail-bubble__time {
-  font-variant-numeric: tabular-nums;
+@keyframes mail-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-2));
+  }
 }
 
 .mail-bubble__body {
@@ -687,13 +786,42 @@ button {
   overflow-wrap: anywhere;
   cursor: pointer;
   user-select: text;
-  transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard);
+  transition: box-shadow var(--duration-fast) var(--ease-standard);
 }
 
-.mail-bubble.is-own .mail-bubble__body {
+/* Deux bulles d'un groupe qui se touchent : coins resserrés de ce côté,
+   comme dans une messagerie. */
+.mail-group:not(.is-own) .mail-bubble:not(:first-of-type) .mail-bubble__body {
+  border-top-left-radius: var(--mail-bubble-radius-joined);
+}
+
+.mail-group:not(.is-own) .mail-bubble:not(:last-of-type) .mail-bubble__body {
+  border-bottom-left-radius: var(--mail-bubble-radius-joined);
+}
+
+.mail-group.is-own .mail-bubble:not(:first-of-type) .mail-bubble__body {
+  border-top-right-radius: var(--mail-bubble-radius-joined);
+}
+
+.mail-group.is-own .mail-bubble:not(:last-of-type) .mail-bubble__body {
+  border-bottom-right-radius: var(--mail-bubble-radius-joined);
+}
+
+/* Ses propres bulles : couleur d'accent pleine, texte blanc ; texte
+   secondaire, pastilles, liens et surlignage restent lisibles dessus. */
+.mail-group.is-own .mail-bubble__body {
+  --color-mail-link: var(--color-mail-bubble-own-text);
+  --color-mail-highlight: var(--color-mail-bubble-own-highlight);
+  --color-mail-bubble-muted: var(--color-mail-bubble-own-muted);
+  --color-mail-bubble-chip: var(--color-mail-bubble-own-chip);
+  --color-mail-bubble-hover: var(--color-mail-bubble-own-ring);
+
   background: var(--color-mail-bubble-own);
+  color: var(--color-mail-bubble-own-text);
+}
+
+.mail-group.is-own .mail-bubble mark {
+  color: var(--color-mail-bubble-own-highlight-text);
 }
 
 .mail-bubble__body:hover {
@@ -707,6 +835,10 @@ button {
 /* Message dont le vrai mail est ouvert à côté. */
 .mail-bubble.is-viewed .mail-bubble__body {
   box-shadow: inset 0 0 0 var(--split-focus-width) var(--color-drop-indicator);
+}
+
+.mail-group.is-own .mail-bubble.is-viewed .mail-bubble__body {
+  box-shadow: inset 0 0 0 var(--split-focus-width) var(--color-mail-bubble-own-ring);
 }
 
 .mail-bubble__text {
@@ -728,7 +860,7 @@ button {
 .mail-bubble__marker {
   position: absolute;
   left: calc(var(--mail-list-depth) * var(--space-4));
-  color: var(--color-text-muted);
+  color: var(--color-mail-bubble-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -744,6 +876,12 @@ button {
 
 .mail-bubble__more {
   margin-top: var(--space-1);
+  color: var(--color-mail-bubble-muted);
+}
+
+.mail-bubble__more:hover,
+.mail-bubble__more:focus-visible {
+  color: inherit;
 }
 
 /* Pastilles : images, pièces jointes, mise en forme. Chacune ouvre le vrai mail. */
@@ -767,8 +905,8 @@ button {
   border: none;
   border-radius: calc(var(--mail-chip-height) / 2);
   outline: none;
-  background: var(--color-control-hover);
-  color: var(--color-text-muted);
+  background: var(--color-mail-bubble-chip);
+  color: var(--color-mail-bubble-muted);
   font-size: var(--font-size-small);
   cursor: pointer;
   transition:
@@ -778,7 +916,11 @@ button {
 
 .mail-chip:hover {
   background: var(--color-mail-bubble-hover);
-  color: var(--color-text);
+  color: inherit;
+}
+
+.mail-group.is-own .mail-chip:hover {
+  background: var(--color-mail-bubble-own-chip-hover);
 }
 
 .mail-chip:focus-visible {
@@ -788,7 +930,7 @@ button {
 /* « Voir le mail », au survol d'une bulle qui a des pastilles. */
 .mail-bubble__hint {
   height: 0;
-  color: var(--color-text-muted);
+  color: var(--color-mail-bubble-muted);
   font-size: var(--font-size-small);
   opacity: 0;
   transition: opacity var(--duration-fast) var(--ease-standard);
@@ -1248,17 +1390,13 @@ button {
   opacity: var(--opacity-inactive);
 }
 
-.mail-bubble.is-pending,
-.mail-bubble.is-failed {
-  animation: mail-fade-in var(--duration-normal) var(--ease-out);
-}
-
 .mail-bubble.is-failed .mail-bubble__body {
   box-shadow: inset 0 0 0 var(--border-width) var(--color-danger);
 }
 
 .mail-bubble__failure {
   display: flex;
+  animation: mail-fade-in var(--duration-normal) var(--ease-out);
   flex-wrap: wrap;
   gap: var(--space-2);
   margin: var(--space-1) 0 0;
