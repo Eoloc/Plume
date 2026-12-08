@@ -430,6 +430,8 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   // Icône Mail de la barre : une enveloppe.
   'mail.toggleBarIcon': '',
   'mail.settings': '',
+  // Journal de Plume Mail : un document.
+  'mail.openLog': '',
   'mail.setClient': '',
   // Nouveau message : un crayon ; ranger : archive, corbeille, annuler,
   // enveloppe ouverte, étoile ; répondre, répondre à tous, transférer.

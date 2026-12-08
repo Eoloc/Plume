@@ -95,14 +95,32 @@ export interface FoundMessage {
 
 // Changements depuis un point de l'historique du compte : changed vrai si
 // quelque chose a bougé (nouveau message, lu, archivé…), avec les messages
-// ajoutés (PLU-68). tooOld : le point est trop ancien, il faut tout recharger.
+// ajoutés (PLU-68) et les fils qui ont changé (PLU-70 ; null : trop de
+// changements pour les connaître tous). tooOld : le point est trop ancien, il
+// faut tout recharger.
 export type HistoryChanges =
-  { changed: boolean; historyId: string; added: AddedMessage[] } | { tooOld: true }
+  | { changed: boolean; historyId: string; added: AddedMessage[]; threadIds: string[] | null }
+  | { tooOld: true }
+
+// Fils d'une page de la liste déjà gardés en mémoire, inchangés depuis
+// (leurs résumés), et ceux qu'il faudrait relire (missing, avec l'historyId
+// donné par la liste) ; listed : le nombre de fils de la page.
+export interface CachedPage {
+  threads: MailThread[]
+  missing: { id: string; historyId: string }[]
+  listed: number
+}
 
 export interface MailProvider {
   // Adresse du compte et point actuel de son historique.
   getProfile: () => Promise<{ email: string; historyId: string }>
   listThreads: (query: ThreadQuery) => Promise<ThreadPage>
+  // Une page de la liste sans relire ses fils : seulement ceux déjà gardés
+  // en mémoire (compteur de non-lus, PLU-70).
+  cachedThreads: (query: ThreadQuery) => Promise<CachedPage>
+  // Relit des fils (leurs résumés), par identifiant de fil ; null : le fil
+  // n'existe plus.
+  refreshThreads: (threadIds: readonly string[]) => Promise<Map<string, MailThread[] | null>>
   // Tous les messages d'un fil (ou d'un morceau de fil), avec leur texte,
   // leur HTML et leurs pièces.
   readThread: (threadId: string) => Promise<ThreadContent>

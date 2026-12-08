@@ -19,6 +19,14 @@
 // dans la conversation. Un message de plus de quelques Mo (pièces jointes)
 // part par le point d'accès /upload de Gmail plutôt qu'en JSON.
 //
+// Quotas (PLU-70) : chaque appel passe par le limiteur de son compte
+// (src/main/mail/quota.ts), avec la priorité de qui l'a demandé, et est refait
+// seul si Google freine ou a une panne passagère ; chaque erreur de Google
+// est notée dans le journal (src/main/mail/mail-log.ts). Les résumés des fils
+// gardés en mémoire sont aussi enregistrés sur le disque, chiffrés
+// (src/main/mail/cache-store.ts) : au démarrage, la liste s'affiche sans
+// relire Gmail.
+//
 // Transferts (PLU-67) : un fil Gmail est découpé en morceaux (splitThread,
 // src/shared/mail-forward.ts), le fil lui-même et un morceau par transfert à
 // d'autres personnes. La liste reçoit un résumé par morceau ; ranger un
@@ -43,6 +51,7 @@ import {
 } from '../../shared/mail-list'
 import type { AddedMessage, IncomingMessage } from '../../shared/mail-live'
 import { isUnverifiedSender } from '../../shared/mail-safety'
+import { logMailError } from './mail-log'
 import { uploadBody } from './mime'
 import {
   MailFailure,
@@ -54,6 +63,14 @@ import {
   type ThreadPage,
   type ThreadQuery
 } from './provider'
+import {
+  QuotaLimiter,
+  sendWithRetries,
+  unitCost,
+  type GmailMethod,
+  type GoogleResponse,
+  type MailPriority
+} from './quota'
 
 const API_URL = 'https://gmail.googleapis.com/gmail/v1/users/me'
 const UPLOAD_URL = 'https://gmail.googleapis.com/upload/gmail/v1/users/me'
@@ -68,6 +85,20 @@ const MAX_CACHED_THREADS = 2000
 // page, et pages au plus.
 const HISTORY_PAGE_SIZE = 100
 const HISTORY_PAGES = 3
+// Changements suivis dans l'historique : de quoi savoir quels fils relire.
+const HISTORY_TYPES = ['messageAdded', 'messageDeleted', 'labelAdded', 'labelRemoved']
+// En-têtes lus en format metadata pour la liste.
+const LIST_HEADERS = [
+  'From',
+  'To',
+  'Cc',
+  'Subject',
+  'Date',
+  'List-Unsubscribe',
+  'Message-ID',
+  'In-Reply-To',
+  'References'
+]
 
 // Jeton d'accès du compte ; forceRefresh : celui qu'on a vient d'être refusé.
 export type AccessToken = (forceRefresh: boolean) => Promise<string>
@@ -96,9 +127,15 @@ interface GmailMessage {
 }
 
 // Réponse de history.list : chaque entrée dit ce qui a changé (messages
-// ajoutés, libellés…) ; seuls les messages ajoutés sont lus ici.
+// ajoutés, supprimés, libellés ajoutés ou retirés), avec leurs fils.
 interface GmailHistory {
-  history?: { messagesAdded?: { message: GmailMessage }[] }[]
+  history?: {
+    messages?: { threadId?: string }[]
+    messagesAdded?: { message: GmailMessage }[]
+    messagesDeleted?: { message: { threadId?: string } }[]
+    labelsAdded?: { message: { threadId?: string } }[]
+    labelsRemoved?: { message: { threadId?: string } }[]
+  }[]
   historyId?: string
   nextPageToken?: string
 }
@@ -119,15 +156,44 @@ interface CachedThread {
 
 // Fils déjà lus, par compte et fil, avec l'historyId du fil.
 const threadCache = new Map<string, CachedThread>()
+// Prévenus quand les fils gardés d'un compte changent (enregistrement sur le disque).
+const cacheListeners: ((accountId: MailAccountId) => void)[] = []
+// Limiteur de chaque compte ('' : un compte en cours de connexion).
+const limiters = new Map<MailAccountId, QuotaLimiter>()
 
-function rememberThread(key: string, entry: CachedThread): void {
+const cacheKey = (accountId: MailAccountId, threadId: string): string => `${accountId}:${threadId}`
+
+function limiterOf(accountId: MailAccountId): QuotaLimiter {
+  let limiter = limiters.get(accountId)
+  if (!limiter) {
+    limiter = new QuotaLimiter()
+    limiters.set(accountId, limiter)
+  }
+  return limiter
+}
+
+// Le fil passe en dernier (le plus récemment utilisé) ; le plus ancien laisse
+// sa place au-delà de MAX_CACHED_THREADS.
+function touchThread(key: string, entry: CachedThread): void {
   threadCache.delete(key)
   threadCache.set(key, entry)
-  // Le plus ancien (le premier inséré) laisse sa place.
   if (threadCache.size > MAX_CACHED_THREADS) {
     const oldest = threadCache.keys().next().value
     if (oldest !== undefined) threadCache.delete(oldest)
   }
+}
+
+function notifyCache(accountId: MailAccountId): void {
+  for (const listener of cacheListeners) listener(accountId)
+}
+
+function rememberThread(accountId: MailAccountId, threadId: string, entry: CachedThread): void {
+  touchThread(cacheKey(accountId, threadId), entry)
+  notifyCache(accountId)
+}
+
+function forgetThread(accountId: MailAccountId, threadId: string): void {
+  if (threadCache.delete(cacheKey(accountId, threadId))) notifyCache(accountId)
 }
 
 // Oublie les fils d'un compte retiré.
@@ -135,6 +201,57 @@ export function forgetGmailAccount(accountId: MailAccountId): void {
   for (const key of [...threadCache.keys()]) {
     if (key.startsWith(`${accountId}:`)) threadCache.delete(key)
   }
+  limiters.delete(accountId)
+}
+
+// Appelée quand les fils gardés d'un compte changent.
+export function onGmailCacheChange(listener: (accountId: MailAccountId) => void): void {
+  cacheListeners.push(listener)
+}
+
+// Fil gardé, tel qu'il est enregistré sur le disque (src/main/mail/cache-store.ts).
+export interface StoredThread {
+  id: string
+  historyId: string
+  pieces: MailThread[]
+  members: [string, string[]][]
+}
+
+// Fils gardés d'un compte, du plus récemment utilisé au plus ancien, au plus max.
+export function exportGmailCache(accountId: MailAccountId, max: number): StoredThread[] {
+  const prefix = `${accountId}:`
+  return [...threadCache]
+    .filter(([key]) => key.startsWith(prefix))
+    .reverse()
+    .slice(0, max)
+    .map(([key, entry]) => ({
+      id: key.slice(prefix.length),
+      historyId: entry.historyId,
+      pieces: entry.pieces,
+      members: [...entry.members]
+    }))
+}
+
+// Remet en mémoire les fils enregistrés d'un compte (au démarrage), sans
+// remplacer un fil déjà relu depuis.
+export function restoreGmailCache(
+  accountId: MailAccountId,
+  threads: readonly StoredThread[]
+): void {
+  for (const { id, historyId, pieces, members } of [...threads].reverse()) {
+    const key = cacheKey(accountId, id)
+    if (threadCache.has(key)) continue
+    touchThread(key, { historyId, pieces, members: new Map(members) })
+  }
+}
+
+// Résumés des fils gardés d'un compte (tous leurs morceaux), pour afficher
+// la liste sans relire Gmail.
+export function cachedGmailThreads(accountId: MailAccountId): MailThread[] {
+  const prefix = `${accountId}:`
+  return [...threadCache]
+    .filter(([key]) => key.startsWith(prefix))
+    .flatMap(([, { pieces }]) => pieces)
 }
 
 function header(part: GmailPart | undefined, name: string): string {
@@ -365,19 +482,30 @@ function summarize(
   }
 }
 
-// Gmail pour un compte : email sert à reconnaître « moi » parmi les expéditeurs.
+// Gmail pour un compte : email sert à reconnaître « moi » parmi les
+// expéditeurs ; priority : qui attend les réponses (src/main/mail/quota.ts).
 export function createGmail(
   accountId: MailAccountId,
   email: string,
-  accessToken: AccessToken
+  accessToken: AccessToken,
+  priority: MailPriority = 'user'
 ): MailProvider {
-  // Appel à l'API ; un jeton refusé (401) est renouvelé une fois. null :
-  // la ressource n'existe pas (404).
+  const limiter = limiterOf(accountId)
+  // Appel à l'API (method : son nom, pour son coût et le journal), à son tour
+  // dans le budget du compte, refait seul si Google freine ou a une panne
+  // passagère. Un jeton refusé (401) est renouvelé une fois. null : la
+  // ressource n'existe pas (404). isFull : format=full, qui coûte plus.
   // upload : envoi par le point d'accès /upload (message lourd), en
   // multipart/related : les métadonnées en JSON, puis le message.
   const call = async <T>(
+    method: GmailMethod,
     path: string,
-    init: { method?: string; body?: string; upload?: { metadata: unknown; raw: Buffer } } = {},
+    init: {
+      method?: string
+      body?: string
+      upload?: { metadata: unknown; raw: Buffer }
+      isFull?: boolean
+    } = {},
     retried = false
   ): Promise<T | null> => {
     const token = await accessToken(retried)
@@ -390,9 +518,8 @@ export function createGmail(
       : init.body === undefined
         ? null
         : 'application/json'
-    let response: Response
-    try {
-      response = await net.fetch(url, {
+    const send = (): Promise<GoogleResponse> =>
+      net.fetch(url, {
         method: init.method ?? 'GET',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -400,15 +527,27 @@ export function createGmail(
         },
         ...(upload ? { body: upload.body } : init.body === undefined ? {} : { body: init.body })
       })
+    let sent: Awaited<ReturnType<typeof sendWithRetries>>
+    try {
+      sent = await sendWithRetries(send, {
+        method,
+        cost: unitCost(method, init.isFull === true),
+        priority,
+        limiter,
+        log: (entry) => {
+          logMailError(accountId, entry)
+        }
+      })
     } catch (error) {
       throw new MailFailure('offline', String(error))
     }
-    if (response.status === 401 && !retried) return call<T>(path, init, true)
+    const { response, error } = sent
+    if (response.status === 401 && !retried) return call<T>(method, path, init, true)
     if (response.status === 404) return null
-    if (response.status === 401) throw new MailFailure('reconnect', path)
-    if (!response.ok) throw new MailFailure('unknown', `${String(response.status)} ${path}`)
-    if (response.status === 204) return null
-    return (await response.json()) as T
+    if (response.status === 401) throw new MailFailure('reconnect', method)
+    if (error) throw new MailFailure(error.kind, `${String(response.status)} ${method}`)
+    const text = response.status === 204 ? '' : await response.text()
+    return text === '' ? null : (JSON.parse(text) as T)
   }
 
   const required = <T>(value: T | null, path: string): T => {
@@ -416,30 +555,62 @@ export function createGmail(
     return value
   }
 
+  // Un fil relu en format metadata et gardé en mémoire ; null s'il n'existe plus.
+  const fetchThread = async (
+    id: string,
+    historyId: string | null
+  ): Promise<CachedThread | null> => {
+    const fields = LIST_HEADERS.map((name) => `metadataHeaders=${name}`).join('&')
+    const path = `threads/${encodeURIComponent(id)}?format=metadata&${fields}`
+    const thread = await call<GmailThread>('threads.get', path)
+    if (!thread) {
+      forgetThread(accountId, id)
+      return null
+    }
+    const entry = cacheEntry(accountId, email, thread, historyId ?? thread.historyId ?? '')
+    rememberThread(accountId, id, entry)
+    return entry
+  }
+
   // Morceaux d'un fil, lus en format metadata, ou gardés s'il n'a pas changé
   // (historyId ; null : celui du cache convient, quel qu'il soit).
   const loadThread = async (id: string, historyId: string | null): Promise<CachedThread> => {
-    const key = `${accountId}:${id}`
+    const key = cacheKey(accountId, id)
     const cached = threadCache.get(key)
-    if (cached && (historyId === null || cached.historyId === historyId)) return cached
-    const fields = [
-      'From',
-      'To',
-      'Cc',
-      'Subject',
-      'Date',
-      'List-Unsubscribe',
-      'Message-ID',
-      'In-Reply-To',
-      'References'
-    ]
-      .map((name) => `metadataHeaders=${name}`)
-      .join('&')
-    const path = `threads/${encodeURIComponent(id)}?format=metadata&${fields}`
-    const thread = required(await call<GmailThread>(path), path)
-    const entry = cacheEntry(accountId, email, thread, historyId ?? thread.historyId ?? '')
-    rememberThread(key, entry)
+    if (cached && (historyId === null || cached.historyId === historyId)) {
+      touchThread(key, cached)
+      return cached
+    }
+    const entry = await fetchThread(id, historyId)
+    if (!entry) throw new MailFailure('unknown', `introuvable : fil ${id}`)
     return entry
+  }
+
+  // Identifiants (et historyId) des fils d'une page de la liste.
+  const listThreadIds = async ({
+    labelIds,
+    search,
+    pageToken,
+    pageSize
+  }: ThreadQuery): Promise<{
+    threads: { id: string; historyId: string }[]
+    nextPageToken: string | null
+  }> => {
+    const params = new URLSearchParams({ maxResults: String(pageSize) })
+    for (const label of labelIds) params.append('labelIds', label)
+    // La corbeille n'est listée que si on la demande expressément.
+    if (labelIds.includes('TRASH')) params.set('includeSpamTrash', 'true')
+    if (search.trim() !== '') params.set('q', search.trim())
+    if (pageToken) params.set('pageToken', pageToken)
+    const path = `threads?${params.toString()}`
+    const page = required(
+      await call<{
+        threads?: { id: string; historyId: string }[]
+        nextPageToken?: string
+      }>('threads.list', path),
+      path
+    )
+    return { threads: page.threads ?? [], nextPageToken: page.nextPageToken ?? null }
   }
 
   // Le morceau d'un fil qui contient ce message ; null s'il n'y est plus.
@@ -455,43 +626,50 @@ export function createGmail(
   return {
     getProfile: async () => {
       const profile = required(
-        await call<{ emailAddress?: string; historyId?: string }>('profile'),
+        await call<{ emailAddress?: string; historyId?: string }>('getProfile', 'profile'),
         'profile'
       )
       return { email: profile.emailAddress ?? '', historyId: profile.historyId ?? '' }
     },
 
-    listThreads: async ({ labelIds, search, pageToken, pageSize }: ThreadQuery) => {
-      const params = new URLSearchParams({ maxResults: String(pageSize) })
-      for (const label of labelIds) params.append('labelIds', label)
-      // La corbeille n'est listée que si on la demande expressément.
-      if (labelIds.includes('TRASH')) params.set('includeSpamTrash', 'true')
-      if (search.trim() !== '') params.set('q', search.trim())
-      if (pageToken) params.set('pageToken', pageToken)
-      const path = `threads?${params.toString()}`
-      const page = required(
-        await call<{
-          threads?: { id: string; historyId: string }[]
-          nextPageToken?: string
-        }>(path),
-        path
-      )
-      const entries = await mapLimit(page.threads ?? [], METADATA_CONCURRENCY, (item) =>
+    listThreads: async (query) => {
+      const page = await listThreadIds(query)
+      const entries = await mapLimit(page.threads, METADATA_CONCURRENCY, (item) =>
         loadThread(item.id, item.historyId)
       )
       const result: ThreadPage = {
         threads: entries.flatMap(({ pieces }) => pieces),
-        nextPageToken: page.nextPageToken ?? null
+        nextPageToken: page.nextPageToken
       }
       return result
+    },
+
+    cachedThreads: async (query) => {
+      const page = await listThreadIds(query)
+      const threads: MailThread[] = []
+      const missing: { id: string; historyId: string }[] = []
+      for (const item of page.threads) {
+        const cached = threadCache.get(cacheKey(accountId, item.id))
+        if (cached?.historyId === item.historyId) threads.push(...cached.pieces)
+        else missing.push(item)
+      }
+      return { threads, missing, listed: page.threads.length }
+    },
+
+    refreshThreads: async (ids) => {
+      const entries = await mapLimit(ids, METADATA_CONCURRENCY, async (id) => {
+        const entry = await fetchThread(id, null)
+        return [id, entry ? entry.pieces : null] as const
+      })
+      return new Map(entries)
     },
 
     readThread: async (id) => {
       const threadId = threadOfPiece(id)
       const path = `threads/${encodeURIComponent(threadId)}?format=full`
-      const thread = required(await call<GmailThread>(path), path)
+      const thread = required(await call<GmailThread>('threads.get', path, { isFull: true }), path)
       const entry = cacheEntry(accountId, email, thread, thread.historyId ?? '')
-      rememberThread(`${accountId}:${threadId}`, entry)
+      rememberThread(accountId, threadId, entry)
       const pieces = piecesOf(thread, email)
       const piece = pieces.find((item) => item.id === id)
       if (!piece) throw new MailFailure('unknown', `morceau introuvable : ${id}`)
@@ -508,7 +686,7 @@ export function createGmail(
         if (data !== undefined) return decodeText(part, Buffer.from(data, 'base64url'))
         if (attachmentId === undefined) return ''
         const attachmentPath = `messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`
-        const attachment = await call<{ data?: string }>(attachmentPath)
+        const attachment = await call<{ data?: string }>('messages.attachments.get', attachmentPath)
         return decodeText(part, Buffer.from(attachment?.data ?? '', 'base64url'))
       }
       // Les messages de tous les morceaux : ceux des autres morceaux servent
@@ -593,13 +771,13 @@ export function createGmail(
       const params = new URLSearchParams({ q: search, maxResults: String(max) })
       const path = `messages?${params.toString()}`
       const page = required(
-        await call<{ messages?: { id: string; threadId: string }[] }>(path),
+        await call<{ messages?: { id: string; threadId: string }[] }>('messages.list', path),
         path
       )
       const found = await mapLimit(page.messages ?? [], METADATA_CONCURRENCY, async (item) => {
         const fields = ['From', 'Subject'].map((name) => `metadataHeaders=${name}`).join('&')
         const messagePath = `messages/${encodeURIComponent(item.id)}?format=metadata&${fields}`
-        const message = await call<GmailMessage>(messagePath)
+        const message = await call<GmailMessage>('messages.get', messagePath)
         const thread = message ? await pieceOfMessage(item.threadId, item.id) : null
         if (!message || !thread || hasLabel(message, 'DRAFT')) return null
         const result: FoundMessage = {
@@ -617,14 +795,17 @@ export function createGmail(
 
     readAttachment: async ({ messageId, attachmentId }) => {
       const path = `messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`
-      const attachment = required(await call<{ data?: string }>(path), path)
+      const attachment = required(
+        await call<{ data?: string }>('messages.attachments.get', path),
+        path
+      )
       return Buffer.from(attachment.data ?? '', 'base64url')
     },
 
     senderName: async () => {
       const result = await call<{
         sendAs?: { sendAsEmail?: string; displayName?: string; isPrimary?: boolean }[]
-      }>('settings/sendAs')
+      }>('settings.sendAs.list', 'settings/sendAs')
       const own = email.toLowerCase()
       const entry =
         result?.sendAs?.find((item) => item.sendAsEmail?.toLowerCase() === own) ??
@@ -635,6 +816,7 @@ export function createGmail(
     send: async (raw, threadId) => {
       const thread = threadId === null ? {} : { threadId }
       await call(
+        'messages.send',
         'messages/send',
         raw.byteLength > UPLOAD_THRESHOLD_BYTES
           ? { method: 'POST', upload: { metadata: thread, raw } }
@@ -645,6 +827,7 @@ export function createGmail(
     createDraft: async (raw, threadId) => {
       const thread = threadId === null ? {} : { threadId }
       const draft = await call<{ id?: string }>(
+        'drafts.create',
         'drafts',
         raw.byteLength > UPLOAD_THRESHOLD_BYTES
           ? { method: 'POST', upload: { metadata: { message: thread }, raw } }
@@ -660,6 +843,7 @@ export function createGmail(
       const thread = threadId === null ? {} : { threadId }
       const path = `drafts/${encodeURIComponent(draftId)}`
       const updated = await call(
+        'drafts.update',
         path,
         raw.byteLength > UPLOAD_THRESHOLD_BYTES
           ? { method: 'PUT', upload: { metadata: { id: draftId, message: thread }, raw } }
@@ -676,66 +860,81 @@ export function createGmail(
     },
 
     deleteDraft: async (draftId) => {
-      await call(`drafts/${encodeURIComponent(draftId)}`, { method: 'DELETE' })
+      await call('drafts.delete', `drafts/${encodeURIComponent(draftId)}`, { method: 'DELETE' })
     },
 
     modifyLabels: async (threadId, add, remove) => {
-      await call(`threads/${encodeURIComponent(threadId)}/modify`, {
+      await call('threads.modify', `threads/${encodeURIComponent(threadId)}/modify`, {
         method: 'POST',
         body: JSON.stringify({ addLabelIds: add, removeLabelIds: remove })
       })
     },
 
     trash: async (threadId) => {
-      await call(`threads/${encodeURIComponent(threadId)}/trash`, { method: 'POST' })
+      await call('threads.trash', `threads/${encodeURIComponent(threadId)}/trash`, {
+        method: 'POST'
+      })
     },
 
     untrash: async (threadId) => {
-      await call(`threads/${encodeURIComponent(threadId)}/untrash`, { method: 'POST' })
+      await call('threads.untrash', `threads/${encodeURIComponent(threadId)}/untrash`, {
+        method: 'POST'
+      })
     },
 
     modifyMessageLabels: async (messageId, add, remove) => {
-      await call(`messages/${encodeURIComponent(messageId)}/modify`, {
+      await call('messages.modify', `messages/${encodeURIComponent(messageId)}/modify`, {
         method: 'POST',
         body: JSON.stringify({ addLabelIds: add, removeLabelIds: remove })
       })
     },
 
     modifyMessagesLabels: async (messageIds, add, remove) => {
-      await call('messages/batchModify', {
+      await call('messages.batchModify', 'messages/batchModify', {
         method: 'POST',
         body: JSON.stringify({ ids: messageIds, addLabelIds: add, removeLabelIds: remove })
       })
     },
 
     trashMessage: async (messageId) => {
-      await call(`messages/${encodeURIComponent(messageId)}/trash`, { method: 'POST' })
+      await call('messages.trash', `messages/${encodeURIComponent(messageId)}/trash`, {
+        method: 'POST'
+      })
     },
 
     untrashMessage: async (messageId) => {
-      await call(`messages/${encodeURIComponent(messageId)}/untrash`, { method: 'POST' })
+      await call('messages.untrash', `messages/${encodeURIComponent(messageId)}/untrash`, {
+        method: 'POST'
+      })
     },
 
     inboxUnread: async () => {
-      const label = required(await call<{ threadsUnread?: number }>('labels/INBOX'), 'labels/INBOX')
+      const label = required(
+        await call<{ threadsUnread?: number }>('labels.get', 'labels/INBOX'),
+        'labels/INBOX'
+      )
       return label.threadsUnread ?? 0
     },
 
     // Tout l'historique depuis ce point (lu, archivé… et messages ajoutés),
     // au plus HISTORY_PAGES pages : au-delà, les messages ajoutés ne sont
-    // plus signalés, mais le compte compte bien comme changé.
+    // plus signalés, mais le compte compte bien comme changé, et les fils
+    // changés ne sont pas tous connus (threadIds : null).
     changesSince: async (historyId) => {
       const added: AddedMessage[] = []
+      const threadIds = new Set<string>()
       let changed = false
       let latest = historyId
       let pageToken: string | null = null
+      let isComplete = false
       for (let pages = 0; pages < HISTORY_PAGES; pages++) {
         const params = new URLSearchParams({
           startHistoryId: historyId,
           maxResults: String(HISTORY_PAGE_SIZE)
         })
+        for (const type of HISTORY_TYPES) params.append('historyTypes', type)
         if (pageToken !== null) params.set('pageToken', pageToken)
-        const history = await call<GmailHistory>(`history?${params.toString()}`)
+        const history = await call<GmailHistory>('history.list', `history?${params.toString()}`)
         // Google ne garde l'historique qu'un temps (une semaine environ) : 404.
         if (history === null) return { tooOld: true }
         changed ||= (history.history?.length ?? 0) > 0
@@ -748,11 +947,26 @@ export function createGmail(
               labelIds: message.labelIds ?? []
             })
           }
+          const touched = [
+            ...(record.messages ?? []),
+            ...[
+              ...(record.messagesAdded ?? []),
+              ...(record.messagesDeleted ?? []),
+              ...(record.labelsAdded ?? []),
+              ...(record.labelsRemoved ?? [])
+            ].map(({ message }) => message)
+          ]
+          for (const { threadId } of touched) {
+            if (threadId !== undefined && threadId !== '') threadIds.add(threadId)
+          }
         }
         pageToken = history.nextPageToken ?? null
-        if (pageToken === null) break
+        if (pageToken === null) {
+          isComplete = true
+          break
+        }
       }
-      return { changed, historyId: latest, added }
+      return { changed, historyId: latest, added, threadIds: isComplete ? [...threadIds] : null }
     },
 
     incomingMessage: async (messageId) => {
@@ -760,6 +974,7 @@ export function createGmail(
         .map((name) => `metadataHeaders=${name}`)
         .join('&')
       const message = await call<GmailMessage>(
+        'messages.get',
         `messages/${encodeURIComponent(messageId)}?format=metadata&${fields}`
       )
       if (!message) return null

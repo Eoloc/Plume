@@ -55,7 +55,7 @@
 import { formatBytes } from '../shared/downloads'
 import { clampSplitRatio } from '../shared/layout'
 import {
-  MAIL_ERROR_MESSAGES,
+  mailActionErrorMessage,
   type MailAccount,
   type MailAccountId,
   type MailConversation,
@@ -1208,7 +1208,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
     void plumeMail.conversation(ref).then((result) => {
       if (id !== readId) return
       if (!result.ok) {
-        messagesBox.replaceChildren(statusLine(MAIL_ERROR_MESSAGES[result.error]))
+        messagesBox.replaceChildren(statusLine(mailActionErrorMessage(result.error)))
         return
       }
       conversation = result.value

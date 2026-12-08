@@ -44,6 +44,7 @@
 
 import { COMMANDS, type CommandId } from '../shared/commands'
 import {
+  mailActionErrorMessage,
   MAIL_ERROR_MESSAGES,
   MAIL_FOLDER_LABELS,
   MAIL_FOLDERS,
@@ -905,7 +906,7 @@ async function runThreadAction(
     for (const { thread, saved } of before) Object.assign(thread, saved)
     conversation.refreshActions()
     renderThreadsAnimated([])
-    showToast({ text: MAIL_ERROR_MESSAGES[result.error], tone: 'error' })
+    showToast({ text: mailActionErrorMessage(result.error), tone: 'error' })
     void refresh()
     return
   }
@@ -972,7 +973,7 @@ async function runMessageAction(message: MailMessage, action: 'trash' | 'unread'
     conversation.close(false)
     renderThreads()
     const result = await plumeMail.modifyMessage({ action, message: ref })
-    if (!result.ok) showToast({ text: MAIL_ERROR_MESSAGES[result.error], tone: 'error' })
+    if (!result.ok) showToast({ text: mailActionErrorMessage(result.error), tone: 'error' })
     void updateUnread()
     return
   }
@@ -980,7 +981,7 @@ async function runMessageAction(message: MailMessage, action: 'trash' | 'unread'
   const result = await plumeMail.modifyMessage({ action: 'trash', message: ref })
   if (!result.ok) {
     conversation.reload()
-    showToast({ text: MAIL_ERROR_MESSAGES[result.error], tone: 'error' })
+    showToast({ text: mailActionErrorMessage(result.error), tone: 'error' })
     return
   }
   showToast({

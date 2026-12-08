@@ -3,7 +3,7 @@
 // Annuler » tout ce temps, puis le résultat.
 
 import {
-  MAIL_ERROR_MESSAGES,
+  mailActionErrorMessage,
   MAIL_SEND_ERROR_MESSAGES,
   type MailOutgoing,
   type MailSendResult
@@ -27,7 +27,7 @@ export function sendErrorText(result: Extract<MailSendResult, { status: 'failed'
   const { error } = result
   return error === 'invalidRecipients' || error === 'tooLarge'
     ? MAIL_SEND_ERROR_MESSAGES[error]
-    : `Message non envoyé. ${MAIL_ERROR_MESSAGES[error]}`
+    : `Message non envoyé. ${mailActionErrorMessage(error)}`
 }
 
 // Envoie le message (au bout du délai d'annulation) et dit ce qu'il en est.

@@ -480,6 +480,27 @@ navigation privée.
   après chaque regard qui trouve du nouveau, après un changement de comptes et peu après une
   conversation lue ou rangée, puis l'envoie à la barre de chaque fenêtre (canal
   `mail-accounts:unread-changed`). Masquable : voir « La barre ».
+- **Quotas de Gmail** (PLU-70) : Google accorde 6 000 unités par minute et par compte, et chaque
+  appel en coûte (`threads.get` 40, ou 120 pour un fil ouvert ; `threads.list` 10 ;
+  `history.list` 2…). Plume s'en tient à 4 000 par minute et par compte
+  (`src/main/mail/quota.ts`) : au-delà, une requête attend son tour, celles d'Alexandre
+  (conversation, envoi, rangement, recherche) avant la liste, la liste avant l'arrière-plan
+  (surveillance, compteur de non-lus), au plus 5 à la fois dont 3 en arrière-plan. Quand Google
+  freine (429, 403 `rateLimitExceeded`) ou a une panne passagère (500 à 504), l'appel est refait
+  seul après 1, 2, 4, 8 puis 16 s (ou le délai de `Retry-After`), sans rien afficher ; jamais un
+  envoi : le bouton « Réessayer » reste le chemin. Si cela dure, la page le dit : « Gmail ralentit
+  Plume Mail, nouvel essai dans 30 s » ou « Gmail ne répond pas pour le moment ». Pour dépenser
+  moins : le compteur de non-lus ne relit aucun fil (il réunit ceux déjà connus, les autres sont
+  lus peu à peu en arrière-plan), un regard qui trouve du nouveau ne relit que les fils changés,
+  et les résumés des fils sont gardés sur le disque, chiffrés (`safeStorage`), dans
+  `%APPDATA%\Plume\mail-cache\<compte>.cache` : au démarrage, la boîte de réception s'affiche
+  tout de suite, puis Gmail ne relit que ce qui a changé. Ce cache est effacé quand on retire le
+  compte.
+- **Journal** : chaque erreur de Google et chaque nouvel essai sont notés dans
+  `%APPDATA%\Plume\plume-mail.log` (`Plume-dev` en développement ; 1 Mo au plus, l'ancien devient
+  `plume-mail.1.log`) : heure, nom court du compte, appel, code et raison, numéro d'essai, délai,
+  unités dépensées dans la minute. Jamais de jeton, d'adresse, d'objet ni de contenu de mail.
+  « Ouvrir le journal de Plume Mail » (Paramètres > Mail, palette) l'ouvre.
 
 ### Ce qu'il faut faire une fois, avant de connecter un compte
 
