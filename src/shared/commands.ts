@@ -25,6 +25,7 @@ import type {
 import type {
   ArchiveDelay,
   MailGrouping,
+  MailRemoteImages,
   SearchEngineId,
   ThemeSetting,
   WindowControlsSetting
@@ -469,8 +470,15 @@ export interface CommandArgs {
   'mail.colorAccount': { id: MailAccountId; color: SpaceColorId }
   // Recharge les fils affichés par Plume Mail.
   'mail.refresh': undefined
-  // Images distantes des messages : les afficher (par défaut) ou demander.
-  'mail.toggleRemoteImages': undefined
+  // Images distantes des messages (PLU-66) : la palette propose les trois
+  // choix ; pour les personnes à qui le compte a déjà écrit (par défaut),
+  // toujours, ou toujours demander.
+  'mail.remoteImages': undefined
+  'mail.remoteImagesKnown': undefined
+  'mail.remoteImagesAlways': undefined
+  'mail.remoteImagesAsk': undefined
+  // Oublie les expéditeurs dont les images s'affichent toujours.
+  'mail.forgetImageSenders': undefined
   // Lignes de la liste de Plume Mail (PLU-64) : la palette propose les deux
   // choix ; par sujet (une ligne par conversation sur un objet) ou par
   // personne (une ligne par correspondant ou groupe, comme Messenger).
@@ -522,6 +530,7 @@ export type PaletteMenu =
   | 'adblockLevel'
   | 'devToolsDock'
   | 'mailGrouping'
+  | 'mailRemoteImages'
 
 // Commande qui fait partie d'une liste de choix, avec la valeur qu'elle choisit :
 // la palette s'en sert pour marquer le choix actuel.
@@ -537,6 +546,7 @@ export type CommandChoice =
   | { menu: 'adblockLevel'; value: AdblockLevel }
   | { menu: 'devToolsDock'; value: DevToolsDock }
   | { menu: 'mailGrouping'; value: MailGrouping }
+  | { menu: 'mailRemoteImages'; value: MailRemoteImages }
 
 export interface CommandInfo {
   // Nom affiché à l'utilisateur (infobulles, palette).
@@ -1953,9 +1963,32 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['mail', 'gmail', 'recharger', 'nouveaux', 'messages', 'relever'],
     shortcuts: []
   },
-  'mail.toggleRemoteImages': {
-    label: 'Plume Mail : activer / désactiver « Demander avant d’afficher les images distantes »',
+  'mail.remoteImages': {
+    label: 'Plume Mail : images distantes…',
     keywords: ['mail', 'images', 'distantes', 'suivi', 'pixels', 'confidentialité', 'bloquer'],
+    shortcuts: []
+  },
+  'mail.remoteImagesKnown': {
+    label: 'Plume Mail : afficher les images des personnes à qui j’ai déjà écrit',
+    keywords: ['mail', 'images', 'distantes', 'correspondants', 'connus', 'confidentialité'],
+    shortcuts: [],
+    choice: { menu: 'mailRemoteImages', value: 'known' }
+  },
+  'mail.remoteImagesAlways': {
+    label: 'Plume Mail : toujours afficher les images',
+    keywords: ['mail', 'images', 'distantes', 'afficher'],
+    shortcuts: [],
+    choice: { menu: 'mailRemoteImages', value: 'always' }
+  },
+  'mail.remoteImagesAsk': {
+    label: 'Plume Mail : toujours demander avant d’afficher les images',
+    keywords: ['mail', 'images', 'distantes', 'suivi', 'pixels', 'confidentialité', 'bloquer'],
+    shortcuts: [],
+    choice: { menu: 'mailRemoteImages', value: 'ask' }
+  },
+  'mail.forgetImageSenders': {
+    label: 'Plume Mail : oublier les expéditeurs dont les images s’affichent toujours',
+    keywords: ['mail', 'images', 'expéditeurs', 'autorisés', 'confidentialité'],
     shortcuts: []
   },
   'mail.grouping': {

@@ -16,13 +16,26 @@
 //   navigue jamais non plus : ses liens s'ouvrent eux aussi dans un onglet.
 // - Pièces jointes : downloadMailAttachment les fait passer par le
 //   gestionnaire de téléchargements de Plume (Ctrl+J), comme un fichier d'un site.
+//   Le fichier enregistré porte la marque « venant d'Internet »
+//   (Mark-of-the-Web) : SmartScreen et le mode protégé d'Office s'en servent.
+// - Contenu distant des messages (images, styles, polices, PLU-66) : aucun
+//   cookie n'est envoyé ni enregistré, aucun Referer ne part, et les
+//   traqueurs connus du bloqueur de publicités ne sont jamais demandés.
+// - Liens (PLU-66) : le main ne les ouvre pas lui-même. Il passe l'adresse à
+//   la page, qui avertit si le lien affiche l'adresse d'un autre site, puis
+//   demande son ouverture (openMailLink). Le lien survolé est signalé à la
+//   page, qui montre son adresse comme la barre d'état d'un navigateur.
 
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { basename, join, relative, resolve, isAbsolute } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
 import { app, nativeTheme, net, protocol, session, type WebContentsView } from 'electron'
 import { isWebUrl } from '../../shared/address'
+import { IPC_CHANNELS } from '../../shared/ipc'
 import { isMailUrl, MAIL_BACKGROUND, MAIL_SCHEME } from '../../shared/mail'
+import { isTrackerRequest } from '../adblock'
 import { watchDownloads } from '../downloads'
 import { isMailtoUrl } from './mailto'
 import { devServerUrl } from '../interface-page'
@@ -31,6 +44,19 @@ const MAIL_PARTITION = 'persist:plume-mail'
 
 // Nom donné à une pièce jointe sans nom utilisable.
 const DEFAULT_ATTACHMENT_NAME = 'piece-jointe'
+// Site d'où viennent les pièces jointes et le contenu des messages : celui
+// de Gmail, comme si le message était lu dans Gmail web.
+const MAIL_ORIGIN = 'https://mail.google.com/'
+// Marque « venant d'Internet » d'un fichier sous Windows (flux
+// Zone.Identifier, zone 3 : Internet), telle que l'écrit un navigateur.
+const ZONE_IDENTIFIER = `[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=${MAIL_ORIGIN}\r\n`
+// Requêtes du contenu des messages vers Internet : les seules concernées par
+// les règles de confidentialité de la session (pas plume://).
+const WEB_REQUESTS = { urls: ['http://*/*', 'https://*/*'] }
+// Liens signalés à une page et pas encore ouverts : au plus autant.
+const MAX_PENDING_LINKS = 20
+
+const execFileAsync = promisify(execFile)
 
 let mailSession: Electron.Session | null = null
 // Dossier temporaire de chaque pièce jointe en cours de téléchargement, par
@@ -38,6 +64,12 @@ let mailSession: Electron.Session | null = null
 const attachmentFolders = new Map<string, string>()
 // Vues de Plume Mail ouvertes : leur fond suit le thème.
 const mailViews = new Set<WebContentsView>()
+// Liens que chaque page a demandé d'ouvrir, en attendant qu'elle les
+// confirme, et l'ouverture d'un onglet de sa fenêtre.
+const pageLinks = new WeakMap<
+  Electron.WebContents,
+  { pending: string[]; openTab: (url: string) => void }
+>()
 
 // À appeler avant que l'application ne soit prête (src/main/index.ts) : le
 // protocole plume: se comporte comme https (adresses standard, origine
@@ -86,6 +118,62 @@ async function handleMailRequest(request: Request): Promise<Response> {
   return file ? net.fetch(pathToFileURL(file).toString()) : notFound()
 }
 
+// Retire un en-tête, quelle que soit sa casse ; vrai s'il y était.
+function dropHeader(headers: Record<string, unknown>, name: string): boolean {
+  let found = false
+  for (const key of Object.keys(headers)) {
+    if (key.toLowerCase() !== name) continue
+    Reflect.deleteProperty(headers, key)
+    found = true
+  }
+  return found
+}
+
+// Contenu distant des messages (images, styles, polices) : les traqueurs
+// connus du bloqueur ne sont pas demandés ; les autres requêtes partent sans
+// cookie ni Referer, et leurs réponses ne peuvent pas en enregistrer. Un
+// expéditeur ne peut donc pas reconnaître Plume Mail d'un message à l'autre.
+function protectRemoteContent(webSession: Electron.Session): void {
+  const { webRequest } = webSession
+  webRequest.onBeforeRequest(WEB_REQUESTS, (details, callback) => {
+    callback({ cancel: isTrackerRequest(details, MAIL_ORIGIN) })
+  })
+  webRequest.onBeforeSendHeaders(WEB_REQUESTS, (details, callback) => {
+    const requestHeaders = { ...details.requestHeaders }
+    dropHeader(requestHeaders, 'cookie')
+    dropHeader(requestHeaders, 'referer')
+    callback({ requestHeaders })
+  })
+  webRequest.onHeadersReceived(WEB_REQUESTS, (details, callback) => {
+    const responseHeaders = { ...details.responseHeaders }
+    callback(dropHeader(responseHeaders, 'set-cookie') ? { responseHeaders } : {})
+  })
+  // Cookies enregistrés par une version précédente de Plume : effacés.
+  void webSession.clearStorageData({ storages: ['cookies'] })
+}
+
+// Pose la marque « venant d'Internet » sur une pièce jointe enregistrée, si
+// Chromium ne l'a pas déjà fait : flux Zone.Identifier sous Windows,
+// attribut com.apple.quarantine sous macOS. SmartScreen, le mode protégé
+// d'Office et Gatekeeper la lisent avant d'ouvrir le fichier.
+async function markFromInternet(path: string): Promise<void> {
+  if (process.platform === 'win32') {
+    const stream = `${path}:Zone.Identifier`
+    const current = await readFile(stream, 'utf8').catch(() => '')
+    if (!/ZoneId=[34]/.test(current)) await writeFile(stream, ZONE_IDENTIFIER)
+  } else if (process.platform === 'darwin') {
+    const isMarked = await execFileAsync('xattr', ['-p', 'com.apple.quarantine', path]).then(
+      () => true,
+      () => false
+    )
+    if (isMarked) return
+    // Drapeaux 0081 (fichier téléchargé, à vérifier), date en hexadécimal,
+    // application qui l'a enregistré.
+    const value = `0081;${Math.floor(Date.now() / 1000).toString(16)};Plume;`
+    await execFileAsync('xattr', ['-w', 'com.apple.quarantine', value, path])
+  }
+}
+
 // Session de Plume Mail, préparée à sa première utilisation.
 function getMailSession(): Electron.Session {
   if (!mailSession) {
@@ -95,15 +183,21 @@ function getMailSession(): Electron.Session {
     })
     mailSession.setPermissionCheckHandler(() => false)
     mailSession.protocol.handle(MAIL_SCHEME, handleMailRequest)
+    protectRemoteContent(mailSession)
     watchDownloads(mailSession, false)
     // Fin du téléchargement d'une pièce jointe (terminé, annulé ou
-    // interrompu) : son fichier temporaire est effacé.
+    // interrompu) : son fichier temporaire est effacé, et le fichier
+    // enregistré marqué comme venant d'Internet.
     mailSession.on('will-download', (_event, item) => {
       const folder = attachmentFolders.get(item.getURL())
       if (folder === undefined) return
       attachmentFolders.delete(item.getURL())
-      item.once('done', () => {
+      item.once('done', (_doneEvent, state) => {
         void rm(folder, { recursive: true, force: true })
+        if (state !== 'completed') return
+        markFromInternet(item.getSavePath()).catch((error: unknown) => {
+          console.error('Plume Mail : marque « venant d’Internet » non posée', error)
+        })
       })
     })
   }
@@ -156,10 +250,32 @@ export function setupMailBackground(): void {
   })
 }
 
+// Un lien vers un site demande à s'ouvrir : la page le reçoit, avertit s'il
+// est trompeur, puis demande son ouverture (openMailLink).
+function requestLink(page: Electron.WebContents, url: string): void {
+  const links = pageLinks.get(page)
+  if (!links) return
+  links.pending = [...links.pending.filter((pending) => pending !== url), url].slice(
+    -MAX_PENDING_LINKS
+  )
+  page.send(IPC_CHANNELS.mailLinkRequest, url)
+}
+
+// La page confirme un lien : il s'ouvre dans un onglet normal, seulement si
+// le main vient de le lui signaler. Faux sinon.
+export function openMailLink(page: Electron.WebContents, url: string): boolean {
+  const links = pageLinks.get(page)
+  if (!links?.pending.includes(url)) return false
+  links.pending = links.pending.filter((pending) => pending !== url)
+  links.openTab(url)
+  return true
+}
+
 // Prépare la vue d'un onglet Plume Mail : son fond, et sa navigation
-// verrouillée. Un lien vers un site (clic, target=_blank, window.open)
-// s'ouvre dans un onglet normal (openTab), un lien mailto: dans un nouveau
-// message (openMailto) ; rien d'autre ne quitte la page.
+// verrouillée. Un lien vers un site (target=_blank, window.open) passe par
+// la page (requestLink), qui l'ouvre dans un onglet normal (openTab) ; un
+// lien mailto: ouvre un nouveau message (openMailto) ; rien d'autre ne
+// quitte la page.
 export function watchMailView(
   view: WebContentsView,
   openTab: (url: string) => void,
@@ -168,8 +284,13 @@ export function watchMailView(
   view.setBackgroundColor(backgroundColor())
   mailViews.add(view)
   const { webContents } = view
+  pageLinks.set(webContents, { pending: [], openTab })
   webContents.once('destroyed', () => {
     mailViews.delete(view)
+  })
+  // Lien survolé (dans la page ou le vrai mail) : la page montre son adresse.
+  webContents.on('update-target-url', (_event, url) => {
+    webContents.send(IPC_CHANNELS.mailHoverLink, url)
   })
   webContents.on('will-navigate', (event) => {
     if (isMailUrl(event.url)) return
@@ -191,7 +312,7 @@ export function watchMailView(
     if (!isMailUrl(event.url)) event.preventDefault()
   })
   webContents.setWindowOpenHandler(({ url }) => {
-    if (isWebUrl(url)) openTab(url)
+    if (isWebUrl(url)) requestLink(webContents, url)
     else if (isMailtoUrl(url)) openMailto(url)
     return { action: 'deny' }
   })

@@ -515,22 +515,36 @@
           <div class="setting setting--inline">
             <div class="setting__text">
               <span class="setting__label" id="setting-mail-remote-images"
-                >Demander avant d’afficher les images distantes</span
+                >Afficher les images distantes</span
               >
               <span class="setting__hint"
-                >Les images d’un message chargées depuis Internet peuvent dire à l’expéditeur que
-                vous l’avez ouvert. Activé, elles attendent un clic sur « Afficher ».</span
+                >Les images d’un message chargées depuis Internet disent à l’expéditeur que vous
+                l’avez ouvert, quand et depuis quelle adresse IP. Correspondants : seulement pour
+                les personnes à qui vous avez déjà écrit. Les pixels espions ne se chargent
+                jamais.</span
+              >
+            </div>
+            <div
+              class="segmented"
+              role="radiogroup"
+              aria-labelledby="setting-mail-remote-images"
+              data-menu="mailRemoteImages"
+            ></div>
+          </div>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label">Expéditeurs autorisés</span>
+              <span class="setting__hint"
+                >Ceux pour qui vous avez choisi « Toujours afficher pour cet expéditeur ».</span
               >
             </div>
             <button
-              class="switch"
+              class="button button--small"
               type="button"
-              role="switch"
-              aria-checked="false"
-              aria-labelledby="setting-mail-remote-images"
-              data-command="mail.toggleRemoteImages"
-              data-setting="mailAskRemoteImages"
-            ></button>
+              data-command="mail.forgetImageSenders"
+            >
+              Oublier
+            </button>
           </div>
           <div class="setting">
             <div class="setting__text">

@@ -62,6 +62,7 @@ import {
 } from '../shared/mail'
 import { formatRecipient, parseRecipient, splitRecipientList } from '../shared/mail-compose'
 import { applyThreadAction, matchesFolder, type MailPerson } from '../shared/mail-list'
+import { misleadingLink } from '../shared/mail-safety'
 import { snippetText } from '../shared/mail-text'
 import type { MailGrouping } from '../shared/settings'
 import { SPACE_COLORS } from '../shared/space-colors'
@@ -77,6 +78,8 @@ const REFRESH_INTERVAL_MS = 60 * 1000
 const SEARCH_DELAY_MS = 400
 // Distance du bas de la liste à partir de laquelle les fils suivants se chargent.
 const LOAD_MORE_MARGIN_PX = 600
+// Avertissement d'un lien trompeur : le temps de le lire et de choisir.
+const LINK_WARNING_DURATION_MS = 10 * 1000
 // Rail déplié en colonne (Ctrl+Maj+B), mémorisé d'une ouverture à l'autre.
 const NAV_OPEN_KEY = 'plume-mail:nav-open'
 // Boîtes du rail ; la boîte de réception et les non lus sont les pastilles
@@ -134,7 +137,8 @@ let state: MailState = {
   encryption: true,
   accounts: [],
   connection: { isPending: false, error: null },
-  askRemoteImages: false,
+  remoteImages: 'known',
+  imageSenders: [],
   grouping: 'subject'
 }
 // Regroupement de la liste affichée : quand le réglage change, la liste est
@@ -1059,7 +1063,8 @@ function rowOf(thread: MailThread): HTMLElement | undefined {
 // Fil ouvert à droite, en conversation. Ouvrir un fil le marque comme lu.
 const conversation = setupConversation({
   account: accountOf,
-  askRemoteImages: () => state.askRemoteImages,
+  remoteImages: () => state.remoteImages,
+  imageSenders: () => state.imageSenders,
   byPeople: () => listGrouping === 'people',
   contacts,
   onRead: (thread) => {
@@ -1256,9 +1261,11 @@ composeButton.addEventListener('click', () => {
 // retiré, laisse la place à toutes les boîtes.
 function onState(next: MailState): void {
   const before = state.accounts.map(({ id, needsReconnect }) => `${id}${String(needsReconnect)}`)
-  const askedImages = state.askRemoteImages
+  const images = `${state.remoteImages} ${state.imageSenders.join(' ')}`
   state = next
-  if (askedImages !== state.askRemoteImages) conversation.refreshImages()
+  if (images !== `${state.remoteImages} ${state.imageSenders.join(' ')}`) {
+    conversation.refreshImages()
+  }
   const after = state.accounts.map(({ id, needsReconnect }) => `${id}${String(needsReconnect)}`)
   if (query.accountId !== null && !accountOf(query.accountId)) query.accountId = null
   render()
@@ -1270,6 +1277,49 @@ function onState(next: MailState): void {
     for (const action of waitingActions.splice(0)) handleAction(action)
   }
 }
+
+// ----- Liens (PLU-66) -----
+
+// Un lien (du vrai mail ou d'une bulle) demande à s'ouvrir : s'il affiche
+// l'adresse d'un autre site que celui où il mène, la page avertit d'abord ;
+// sinon il s'ouvre aussitôt dans un onglet.
+function linkWarning(url: string): { shown: string; target: string } | null {
+  const fromFrame = conversation.linkWarning(url)
+  if (fromFrame) return fromFrame
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href]')) {
+    if (link.href !== url) continue
+    const shown = link.textContent.trim()
+    const target = misleadingLink(shown, url)
+    if (target !== null) return { shown, target }
+  }
+  return null
+}
+
+plumeMail.onLinkRequest((url) => {
+  const warning = linkWarning(url)
+  if (!warning) {
+    plumeMail.openLink(url)
+    return
+  }
+  showToast({
+    text: `Ce lien mène à ${warning.target}, pas à l'adresse affichée (${warning.shown}).`,
+    action: {
+      label: 'Ouvrir quand même',
+      run: () => {
+        plumeMail.openLink(url)
+      }
+    },
+    duration: LINK_WARNING_DURATION_MS,
+    tone: 'error'
+  })
+})
+
+// Adresse du lien survolé, en bas de la page, comme dans un navigateur.
+const linkStatus = element('[data-link-status]')
+plumeMail.onHoverLink((url) => {
+  if (url !== '') linkStatus.textContent = url
+  linkStatus.classList.toggle('is-visible', url !== '')
+})
 
 plumeMail.onStateChange(onState)
 // Abonné avant de demander l'état : le main envoie les commandes en attente

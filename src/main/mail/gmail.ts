@@ -28,6 +28,7 @@ import {
   messageIdsOf,
   splitAddresses
 } from '../../shared/mail-list'
+import { isUnverifiedSender } from '../../shared/mail-safety'
 import { uploadBody } from './mime'
 import {
   MailFailure,
@@ -104,6 +105,14 @@ export function forgetGmailAccount(accountId: MailAccountId): void {
 function header(part: GmailPart | undefined, name: string): string {
   const lower = name.toLowerCase()
   return part?.headers?.find((item) => item.name.toLowerCase() === lower)?.value ?? ''
+}
+
+// Toutes les valeurs d'un en-tête répété, de haut en bas du message.
+function headerValues(part: GmailPart | undefined, name: string): string[] {
+  const lower = name.toLowerCase()
+  return (part?.headers ?? [])
+    .filter((item) => item.name.toLowerCase() === lower)
+    .map(({ value }) => value)
 }
 
 // Exécute fn sur chaque élément, au plus limit à la fois, dans l'ordre.
@@ -393,6 +402,7 @@ export function createGmail(
           const parts = collectParts(message.id, payload, html)
           sources.push(...parts)
           const from = header(payload, 'From')
+          const isOwn = (message.labelIds?.includes('SENT') ?? false) || emailAddress(from) === own
           return {
             id: message.id,
             threadId: thread.id,
@@ -402,13 +412,17 @@ export function createGmail(
             replyTo: header(payload, 'Reply-To'),
             date: Number(message.internalDate ?? 0),
             subject: header(payload, 'Subject').trim(),
-            isOwn: (message.labelIds?.includes('SENT') ?? false) || emailAddress(from) === own,
+            isOwn,
             text: plain,
             html,
             parts: parts.map(({ part }) => part),
             isNewsletter: header(payload, 'List-Unsubscribe') !== '',
             // Calculé avec les autres fils de la conversation (src/main/mail/index.ts).
-            isReply: false
+            isReply: false,
+            // Verdict de Google à la réception (PLU-66) : le premier en-tête
+            // Authentication-Results, écrit par mx.google.com.
+            isUnverified:
+              !isOwn && isUnverifiedSender(headerValues(payload, 'Authentication-Results'))
           }
         })
       )

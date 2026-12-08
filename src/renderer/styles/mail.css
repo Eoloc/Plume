@@ -1166,6 +1166,107 @@ button {
   font-size: var(--font-size-small);
 }
 
+/* « Toujours afficher pour cet expéditeur », après « Afficher ». */
+.mail-viewer__notice [data-viewer-allow-sender]::before {
+  content: '·';
+  margin-right: var(--space-2);
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+
+/* ----- Sécurité (PLU-66) ----- */
+
+/* Expéditeur non vérifié : bandeau discret en haut du vrai mail. */
+.mail-viewer__alert {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 var(--space-3) var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--color-danger) var(--mail-alert-tint), transparent);
+  color: var(--color-danger);
+  font-size: var(--font-size-small);
+}
+
+.mail-viewer__alert[hidden] {
+  display: none;
+}
+
+.mail-viewer__alert-icon {
+  display: flex;
+}
+
+/* Bulle d'un expéditeur non vérifié : une petite icône d'alerte à côté. */
+.mail-bubble.is-unverified {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.mail-bubble__alert {
+  display: flex;
+  order: 1;
+  color: var(--color-danger);
+}
+
+/* Nom affiché qui imite une autre adresse : la vraie adresse à côté. */
+.mail-real-address {
+  color: var(--color-danger);
+}
+
+/* Pièce jointe à risque : avertissement sous son nom, confirmation à la
+   place du bouton « Télécharger ». */
+.mail-attachment__warning {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-danger);
+  font-size: var(--font-size-small);
+}
+
+.mail-attachment__confirm {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-2);
+}
+
+.mail-attachment__confirm[hidden] {
+  display: none;
+}
+
+.mail-attachment__confirm-download {
+  color: var(--color-danger);
+}
+
+/* Adresse du lien survolé, en bas à droite de la page, comme la barre d'état
+   d'un navigateur. Elle n'intercepte jamais la souris. */
+.mail-link-status {
+  position: fixed;
+  right: var(--mail-toast-offset);
+  bottom: var(--mail-toast-offset);
+  z-index: 4;
+  max-width: min(var(--mail-link-status-max-width), 60vw);
+  padding: var(--space-1) var(--space-2);
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-palette-border);
+  border-radius: var(--radius-control);
+  background: var(--color-palette-bg);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-standard);
+}
+
+.mail-link-status.is-visible {
+  opacity: 1;
+}
+
 .mail-viewer__card {
   flex: 1;
   min-height: 0;

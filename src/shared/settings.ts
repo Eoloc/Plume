@@ -71,6 +71,30 @@ export function isMailGrouping(value: unknown): value is MailGrouping {
   return value === 'subject' || value === 'people'
 }
 
+// Plume Mail (PLU-66) : quand afficher les images distantes d'un message
+// (chargées chez l'expéditeur, qui voit alors l'adresse IP et l'heure
+// d'ouverture). « known » : seulement pour les personnes à qui le compte a
+// déjà écrit ; « always » : toujours ; « ask » : toujours demander.
+export type MailRemoteImages = 'known' | 'always' | 'ask'
+
+export function isMailRemoteImages(value: unknown): value is MailRemoteImages {
+  return value === 'known' || value === 'always' || value === 'ask'
+}
+
+// Expéditeurs dont les images s'affichent toujours (« Toujours afficher pour
+// cet expéditeur ») : au plus autant d'adresses, chacune d'au plus 320 caractères.
+export const MAX_MAIL_IMAGE_SENDERS = 1000
+export const MAX_MAIL_ADDRESS_LENGTH = 320
+
+export function isMailImageSender(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= MAX_MAIL_ADDRESS_LENGTH &&
+    /^[^\s@<>]+@[^\s@<>]+$/.test(value) &&
+    value === value.toLowerCase()
+  )
+}
+
 export interface Settings {
   // Moteur utilisé quand le texte saisi dans la palette n'est pas une adresse.
   searchEngine: SearchEngineId
@@ -99,9 +123,11 @@ export interface Settings {
   // Place des outils de développement des pages (F12) : à droite ou en bas
   // de la page, ou dans une fenêtre à part.
   devToolsDock: DevToolsDock
-  // Plume Mail : vrai, les images distantes d'un message attendent qu'on
-  // clique sur « Afficher » ; faux, elles s'affichent comme dans Gmail.
-  mailAskRemoteImages: boolean
+  // Plume Mail : quand afficher les images distantes d'un message.
+  mailRemoteImages: MailRemoteImages
+  // Plume Mail : adresses (en minuscules) des expéditeurs dont les images
+  // s'affichent toujours.
+  mailImageSenders: string[]
   // Plume Mail : lignes de la liste par sujet ou par personne.
   mailGrouping: MailGrouping
 }
@@ -119,6 +145,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   adblockLevel: DEFAULT_ADBLOCK_LEVEL,
   autoInstallUpdates: true,
   devToolsDock: DEFAULT_DEVTOOLS_DOCK,
-  mailAskRemoteImages: false,
+  mailRemoteImages: 'known',
+  mailImageSenders: [],
   mailGrouping: 'subject'
 }

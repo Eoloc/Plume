@@ -22,6 +22,8 @@ interface MainEvents {
   [IPC_CHANNELS.mailStateChanged]: MailState
   [IPC_CHANNELS.mailRefreshRequest]: null
   [IPC_CHANNELS.mailAction]: MailPageAction
+  [IPC_CHANNELS.mailLinkRequest]: string
+  [IPC_CHANNELS.mailHoverLink]: string
 }
 
 // Abonne la page à un message du main et renvoie la fonction de
@@ -57,6 +59,18 @@ const api: MailApi = {
   download: (ref) => {
     ipcRenderer.send(IPC_CHANNELS.mailDownload, ref)
   },
+  isRiskyArchive: (ref) =>
+    ipcRenderer.invoke(IPC_CHANNELS.mailRiskyArchive, ref) as Promise<boolean>,
+  isKnownSender: (ref) => ipcRenderer.invoke(IPC_CHANNELS.mailKnownSender, ref) as Promise<boolean>,
+  allowImageSender: (ref) => {
+    ipcRenderer.send(IPC_CHANNELS.mailAllowImageSender, ref)
+  },
+  onLinkRequest: (listener) => subscribe(IPC_CHANNELS.mailLinkRequest, listener),
+  // Le main n'ouvre que l'adresse qu'il vient de signaler à la page.
+  openLink: (url) => {
+    ipcRenderer.send(IPC_CHANNELS.mailOpenLink, url)
+  },
+  onHoverLink: (listener) => subscribe(IPC_CHANNELS.mailHoverLink, listener),
   unreadCount: () => ipcRenderer.invoke(IPC_CHANNELS.mailUnreadCount) as Promise<number | null>,
   addAccount: () => {
     ipcRenderer.send(IPC_CHANNELS.mailAddAccount)
