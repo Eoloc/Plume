@@ -691,6 +691,14 @@ button {
   white-space: pre;
 }
 
+/* « Auparavant : « Ancien objet » » sous l'objet (PLU-65). */
+.mail-pane-header__previous {
+  margin-top: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Conversation : des groupes de bulles, à gauche pour les autres (avatar à
    côté de la dernière bulle), à droite pour le compte lui-même ; un
    séparateur entre deux jours. */
@@ -725,8 +733,8 @@ button {
   margin-top: 0;
 }
 
-/* Changement d'objet (Par personne) : comme un séparateur de jour ; un objet
-   trop long se coupe. */
+/* Changement d'objet (« Objet : … » par personne, « Jean a changé l'objet »,
+   PLU-65) : comme un séparateur de jour ; un objet trop long se coupe. */
 .mail-subject-change span {
   max-width: 70%;
   overflow: hidden;

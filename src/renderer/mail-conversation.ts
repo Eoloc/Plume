@@ -17,6 +17,10 @@
 //   d'objet ; seuls les messages les plus récents sont lus d'abord, et
 //   remonter en haut charge les plus anciens (« Messages plus anciens »),
 //   sans faire sauter la vue.
+// - Changement d'objet (PLU-65) : une réponse qui change l'objet reste dans
+//   la conversation, et une ligne « Jean a changé l'objet : « Nouveau » » le
+//   signale à cet endroit (par sujet comme par personne). L'en-tête montre le
+//   nouvel objet, et dessous « Auparavant : « Ancien » ».
 // - Vrai mail : il ne s'ouvre jamais tout seul (PLU-64), seulement par un
 //   clic sur une bulle ou une pastille, ou Entrée sur une bulle. Il partage
 //   alors la zone de lecture, la conversation à gauche, le message à droite,
@@ -59,9 +63,11 @@ import {
 import {
   displayName,
   emailAddress,
+  firstName,
   MAX_CONVERSATION_THREADS,
   normalizeSubject,
   splitAddresses,
+  subjectHistory,
   threadPeople
 } from '../shared/mail-list'
 import { countLabel } from '../shared/mail-text'
@@ -191,6 +197,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
   const headerAvatar = element('[data-conversation-avatar]')
   const peopleTitle = element('[data-conversation-people]')
   const meta = element('[data-conversation-meta]')
+  const previousSubject = element('[data-conversation-previous-subject]')
   const messagesBox = element('[data-conversation-messages]')
   const handle = element('[data-split-handle]')
   const viewer = element('[data-viewer]')
@@ -404,7 +411,8 @@ export function setupConversation(host: ConversationHost): ConversationView {
         contentId: null,
         isInline: false
       })),
-      isNewsletter: false
+      isNewsletter: false,
+      isReply: outgoing.context?.kind === 'reply'
     }
     const item = bubble(message, summarize(message))
     // Pas de vrai mail pour une bulle qui n'est pas encore partie.
@@ -687,16 +695,38 @@ export function setupConversation(host: ConversationHost): ConversationView {
     return line
   }
 
-  // Changement d'objet (Par personne) : « Objet : Facture de décembre », centré
-  // comme un séparateur de jour.
-  function subjectSeparator(subject: string): HTMLElement {
+  // Changement d'objet, centré comme un séparateur de jour : « Objet :
+  // Facture de décembre » pour un nouveau sujet (Par personne), « Jean a
+  // changé l'objet : « Nouveau » » pour une réponse qui le change (PLU-65).
+  function subjectSeparator(text: string): HTMLElement {
     const line = document.createElement('p')
     line.className = 'mail-day mail-subject-change'
     const label = document.createElement('span')
-    label.textContent = `Objet : ${subject || '(sans objet)'}`
-    label.title = label.textContent
+    label.textContent = text
+    label.title = text
     line.append(label)
     return line
+  }
+
+  // Ligne d'un message dont l'objet diffère du précédent, ou null : « … a
+  // changé l'objet » pour un objet encore jamais vu (isNew) dans une réponse
+  // (par sujet, tout message de la conversation en est une) ; sinon « Objet :
+  // … » (nouveau sujet par personne, retour à un objet précédent). Par
+  // personne, le premier message a aussi sa ligne « Objet : … ». « Re: »,
+  // « TR: » ou la casse ne comptent pas (normalizeSubject).
+  function subjectLine(
+    message: MailMessage,
+    previous: MailMessage | undefined,
+    isNew: boolean
+  ): string | null {
+    const subject = message.subject || '(sans objet)'
+    if (previous === undefined) return byPeople ? `Objet : ${subject}` : null
+    if (normalizeSubject(previous.subject) === normalizeSubject(message.subject)) return null
+    if (isNew && (!byPeople || message.isReply)) {
+      const who = message.isOwn ? 'Vous avez' : `${firstName(senderName(message))} a`
+      return `${who} changé l'objet : « ${subject} »`
+    }
+    return `Objet : ${subject}`
   }
 
   // Ligne « Messages plus anciens », en tête de la conversation « Par personne ».
@@ -721,9 +751,10 @@ export function setupConversation(host: ConversationHost): ConversationView {
   // regardait reste à sa place à l'écran.
   function layout(animate: boolean, toBottom: boolean, keepPosition = false): void {
     const messages = displayed()
-    // Par personne, un changement d'objet commence aussi un nouveau groupe.
-    const groups = groupMessages(messages, (message) =>
-      byPeople ? `${senderKey(message)}\n${normalizeSubject(message.subject)}` : senderKey(message)
+    // Un changement d'objet commence aussi un nouveau groupe.
+    const groups = groupMessages(
+      messages,
+      (message) => `${senderKey(message)}\n${normalizeSubject(message.subject)}`
     )
     const blocks = [...messagesBox.querySelectorAll<HTMLElement>(':scope > [data-group]')]
     const wasAtBottom =
@@ -733,6 +764,16 @@ export function setupConversation(host: ConversationHost): ConversationView {
     const focused = messagesBox.contains(document.activeElement) ? document.activeElement : null
     const fresh: HTMLElement[] = []
     const previousOf = new Map(messages.map((message, index) => [message.id, messages[index - 1]]))
+    // Messages qui emploient leur objet pour la première fois.
+    const seen = new Set<string>()
+    const newSubject = new Set(
+      messages.flatMap(({ id, subject }) => {
+        const key = normalizeSubject(subject)
+        if (seen.has(key)) return []
+        seen.add(key)
+        return [id]
+      })
+    )
 
     let kept = 0
     let anchor: Element | null = null
@@ -773,12 +814,10 @@ export function setupConversation(host: ConversationHost): ConversationView {
     for (const group of groups.slice(kept)) {
       const [first] = group.messages
       if (group.newDay && first) messagesBox.append(daySeparator(first.date))
-      if (byPeople && first) {
-        const previous = previousOf.get(first.id)
-        if (!previous || normalizeSubject(previous.subject) !== normalizeSubject(first.subject)) {
-          messagesBox.append(subjectSeparator(first.subject))
-        }
-      }
+      const line = first
+        ? subjectLine(first, previousOf.get(first.id), newSubject.has(first.id))
+        : null
+      if (line !== null) messagesBox.append(subjectSeparator(line))
       messagesBox.append(groupElement(group.messages, fresh, animate))
     }
     renderOlder()
@@ -864,8 +903,10 @@ export function setupConversation(host: ConversationHost): ConversationView {
 
   // En-tête : les personnes de la conversation (sans soi), avec leurs ronds
   // comme dans la liste, la liste complète en infobulle ; dessous, en petit,
-  // l'objet, le nombre de messages et le compte. Par personne, pas d'objet :
-  // les lignes « Objet : … » le donnent dans la conversation.
+  // l'objet actuel, le nombre de messages et le compte. Si l'objet a changé
+  // (PLU-65), « Auparavant : « Ancien » » encore dessous, avec tous les
+  // objets précédents en infobulle. Par personne, pas d'objet : les lignes
+  // « Objet : … » le donnent dans la conversation.
   function renderHeader(current: MailThread, count: number): void {
     const account = host.account(current.accountId)
     const people = conversationPeople(current, account)
@@ -879,18 +920,31 @@ export function setupConversation(host: ConversationHost): ConversationView {
     const parts = [countLabel(count, 'message', 'messages'), account?.name ?? ''].filter(
       (part) => part !== ''
     )
+    previousSubject.hidden = true
     if (byPeople) {
       details.textContent = parts.join(' · ')
       meta.replaceChildren(details)
       return
     }
-    const subjectText = current.subject || '(sans objet)'
-    const subjectLine = document.createElement('span')
-    subjectLine.className = 'mail-pane-header__subject'
-    subjectLine.textContent = subjectText
-    subjectLine.title = subjectText
+    // La conversation lue fait foi (un fil d'origine a pu s'y ajouter) ;
+    // avant, l'objet de la ligne de la liste.
+    const subjects = subjectHistory(
+      conversation ? conversation.messages.map(({ subject }) => subject) : [current.subject]
+    )
+    const subjectText = subjects.current || '(sans objet)'
+    const subjectSpan = document.createElement('span')
+    subjectSpan.className = 'mail-pane-header__subject'
+    subjectSpan.textContent = subjectText
+    subjectSpan.title = subjectText
     details.textContent = parts.map((part) => ` · ${part}`).join('')
-    meta.replaceChildren(subjectLine, details)
+    meta.replaceChildren(subjectSpan, details)
+    const [before] = subjects.previous
+    if (before === undefined) return
+    previousSubject.hidden = false
+    previousSubject.textContent = `Auparavant : « ${before || '(sans objet)'} »`
+    previousSubject.title = subjects.previous
+      .map((subject) => `« ${subject || '(sans objet)'} »`)
+      .join('\n')
   }
 
   function open(next: MailThread, replyMode?: ReplyMode): void {

@@ -237,6 +237,15 @@ export interface MailThread {
   // Vrai : un message porte l'en-tête List-Unsubscribe (lettre d'information,
   // jamais regroupée).
   isNewsletter: boolean
+  // En-têtes de réponse (PLU-65), en minuscules et sans « < > » : les
+  // Message-ID de ses messages, et ceux que son premier message cite
+  // (In-Reply-To, References). Une réponse qui change d'objet reste ainsi
+  // dans la conversation du message auquel elle répond.
+  messageIds: string[]
+  citedIds: string[]
+  // Adresse e-mail (en minuscules) de l'expéditeur de son premier message :
+  // celui qui transfère, pour un transfert.
+  firstSender: string
 }
 
 // Liste affichée : les fils de tous les comptes demandés, du plus récent au
@@ -329,6 +338,10 @@ export interface MailMessage {
   parts: MailPart[]
   // Vrai : le message porte l'en-tête List-Unsubscribe (lettre d'information).
   isNewsletter: boolean
+  // Vrai : le message répond à un message plus ancien de la conversation
+  // (ses en-têtes In-Reply-To ou References en citent un). S'il change
+  // d'objet, la conversation l'annonce : « Jean a changé l'objet » (PLU-65).
+  isReply: boolean
 }
 
 // Une conversation ouverte, avec tous les messages de ses fils, du plus

@@ -51,8 +51,9 @@ export interface PartSource {
 
 // En-têtes d'un message nécessaires pour y répondre dans le même fil.
 export interface ReplyHeaders {
-  // Message-ID (« <…@mail.gmail.com> ») et References du message.
+  // Message-ID (« <…@mail.gmail.com> »), In-Reply-To et References du message.
   messageId: string
+  inReplyTo: string
   references: string
 }
 

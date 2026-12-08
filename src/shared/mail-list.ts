@@ -76,9 +76,18 @@ export const CONVERSATION_GAP_MS = 60 * 24 * 60 * 60 * 1000
 // avant les deux-points (« TR : »).
 const REPLY_PREFIX = /^\s*(?:re|fwd?|tr|r[ée]f|aw|wg|rv|r)\s*(?:\[\d+\]|\(\d+\))?\s*:\s*/iu
 
+// Préfixe de transfert seul, en tête d'objet : Fwd, Fw, TR, WG, RV.
+const FORWARD_PREFIX = /^\s*(?:fwd?|tr|wg|rv)\s*(?:\[\d+\]|\(\d+\))?\s*:/iu
+
 // Vrai si l'objet commence par un préfixe de réponse ou de transfert.
 export function isReplySubject(subject: string): boolean {
   return REPLY_PREFIX.test(subject)
+}
+
+// Vrai si l'objet est celui d'un transfert (« Fwd: », « TR: »…), pas d'une
+// réponse (« Re: Fwd: » est une réponse).
+export function isForwardSubject(subject: string): boolean {
+  return FORWARD_PREFIX.test(subject)
 }
 
 // Objet sans ses préfixes (même répétés : « Re: TR: Re: »), espaces réunis,
@@ -92,10 +101,21 @@ export function normalizeSubject(subject: string): string {
   return rest.replace(/\s+/g, ' ').trim().toLowerCase()
 }
 
+// Vrai si le fil later partage un correspondant (hors le compte) avec le fil
+// earlier. Un transfert (« Fwd: », « TR: ») doit en partager un autre que
+// celui qui transfère : transféré à d'autres personnes, c'est un autre
+// échange (PLU-65).
+function sharesCorrespondent(earlier: MailThread, later: MailThread): boolean {
+  const forwarder = isForwardSubject(later.subject) ? later.firstSender : null
+  return later.correspondents.some(
+    (address) => address !== forwarder && earlier.correspondents.includes(address)
+  )
+}
+
 // Vrai si deux fils (de même objet normalisé) appartiennent à la même
-// conversation : un correspondant commun (hors le compte), et le plus récent
-// commence moins de CONVERSATION_GAP_MS après la fin de l'autre. Le plus
-// récent doit aussi être une réponse ou un transfert (« Re: », « TR: »…) :
+// conversation : un correspondant commun (sharesCorrespondent), et le plus
+// récent commence moins de CONVERSATION_GAP_MS après la fin de l'autre. Le
+// plus récent doit aussi être une réponse ou un transfert (« Re: », « TR: »…) :
 // deux mails « Facture » d'un même expéditeur, à un mois d'écart, restent
 // deux lignes.
 function belongTogether(a: MailThread, b: MailThread): boolean {
@@ -103,27 +123,51 @@ function belongTogether(a: MailThread, b: MailThread): boolean {
   return (
     isReplySubject(later.subject) &&
     later.firstDate - earlier.date <= CONVERSATION_GAP_MS &&
-    a.correspondents.some((address) => b.correspondents.includes(address))
+    sharesCorrespondent(earlier, later)
   )
+}
+
+// Vrai si le fil reply, dont le premier message cite un message du fil
+// original (In-Reply-To, References), continue son échange (PLU-65), quels
+// que soient leurs objets et l'écart entre eux : même compte, aucune lettre
+// d'information, et un correspondant commun (sharesCorrespondent).
+function continuesExchange(original: MailThread, reply: MailThread): boolean {
+  if (original.accountId !== reply.accountId || original.isNewsletter || reply.isNewsletter) {
+    return false
+  }
+  return sharesCorrespondent(original, reply)
 }
 
 const unique = <T>(items: readonly T[]): T[] => [...new Set(items)]
 
+// Identifiants de message d'un en-tête Message-ID, In-Reply-To ou References
+// (« <a@x.fr> <b@y.fr> »), en minuscules et sans « < > ».
+export function messageIdsOf(header: string): string[] {
+  const bracketed = [...header.matchAll(/<([^<>\s]+)>/g)].map(([, id = '']) => id)
+  const ids = bracketed.length > 0 ? bracketed : header.split(/\s+/)
+  return unique(ids.map((id) => id.trim().toLowerCase()).filter((id) => id.includes('@')))
+}
+
 // Une ligne pour plusieurs fils : date, extrait et auteur (lastIsOwn) du
 // dernier message, total des messages, non lue si l'un des fils l'est,
-// correspondants réunis. Son identifiant et son objet sont ceux du fil le
-// plus ancien.
+// correspondants réunis. Son identifiant est celui du fil le plus ancien ;
+// son objet, celui du fil le plus récent (le nouvel objet après un
+// changement, PLU-65), tel qu'écrit la première fois (« Projet » plutôt que
+// « Re: Projet »).
 function combine(threads: readonly MailThread[]): MailThread {
   const byDate = [...threads].sort((a, b) => b.date - a.date)
   const chronological = [...threads].sort((a, b) => a.firstDate - b.firstDate)
   const latest = byDate[0] as MailThread
   const oldest = chronological[0] as MailThread
   if (threads.length === 1) return latest
+  const subject = normalizeSubject(latest.subject)
   return {
     ...latest,
     id: oldest.id,
     threadIds: unique(byDate.flatMap(({ threadIds }) => threadIds)),
-    subject: oldest.subject,
+    subject:
+      chronological.find((thread) => normalizeSubject(thread.subject) === subject)?.subject ??
+      latest.subject,
     senders: unique(chronological.flatMap(({ senders }) => senders)),
     firstDate: oldest.firstDate,
     messageCount: threads.reduce((sum, { messageCount }) => sum + messageCount, 0),
@@ -133,52 +177,90 @@ function combine(threads: readonly MailThread[]): MailThread {
     inTrash: threads.every(({ inTrash }) => inTrash),
     addresses: unique(byDate.flatMap(({ addresses }) => addresses)),
     correspondents: unique(threads.flatMap(({ correspondents }) => correspondents)),
-    isNewsletter: false
+    isNewsletter: false,
+    messageIds: unique(chronological.flatMap(({ messageIds }) => messageIds)),
+    citedIds: oldest.citedIds,
+    firstSender: oldest.firstSender
   }
 }
 
 // Réunit en conversations les fils Gmail d'un ou de plusieurs comptes (jamais
-// deux comptes ensemble), du plus récent au plus ancien. Un objet vide et une
-// lettre d'information restent seuls. Une conversation réunit au plus
-// MAX_CONVERSATION_THREADS fils.
+// deux comptes ensemble), du plus récent au plus ancien, de deux façons :
+// - même objet (belongTogether) : une réponse sans en-têtes de réponse ;
+// - en-têtes de réponse (PLU-65) : le premier message d'un fil cite un
+//   message d'un autre fil (continuesExchange), même si l'objet a changé.
+//   Une chaîne de changements (A, puis B, puis C) forme une seule conversation.
+// Un objet vide ne se réunit que par les en-têtes ; une lettre d'information
+// reste seule. Une conversation réunit au plus MAX_CONVERSATION_THREADS fils.
 export function groupThreads(threads: readonly MailThread[]): MailThread[] {
-  const buckets = new Map<string, MailThread[]>()
-  const conversations: MailThread[] = []
-  for (const thread of threads) {
-    const subject = normalizeSubject(thread.subject)
-    if (subject === '' || thread.isNewsletter) {
-      conversations.push(thread)
-      continue
-    }
-    const key = `${thread.accountId}/${subject}`
-    buckets.set(key, [...(buckets.get(key) ?? []), thread])
+  // Union de groupes : chaque fil part seul, deux groupes se réunissent dès
+  // que deux de leurs fils vont ensemble.
+  const group = threads.map((_thread, index) => index)
+  const members = threads.map((thread) => [thread])
+  const root = (index: number): number => {
+    let current = index
+    while (group[current] !== current) current = group[current] as number
+    return current
   }
+  const join = (i: number, j: number, together: () => boolean): void => {
+    const [left, right] = [root(i), root(j)]
+    const size = (members[left]?.length ?? 0) + (members[right]?.length ?? 0)
+    if (left === right || size > MAX_CONVERSATION_THREADS || !together()) return
+    group[right] = left
+    members[left] = [...(members[left] ?? []), ...(members[right] ?? [])]
+    members[right] = []
+  }
+
+  const buckets = new Map<string, number[]>()
+  const byMessageId = new Map<string, number>()
+  threads.forEach((thread, index) => {
+    if (thread.isNewsletter) return
+    for (const id of thread.messageIds) byMessageId.set(`${thread.accountId}/${id}`, index)
+    const subject = normalizeSubject(thread.subject)
+    if (subject === '') return
+    const key = `${thread.accountId}/${subject}`
+    buckets.set(key, [...(buckets.get(key) ?? []), index])
+  })
   for (const bucket of buckets.values()) {
-    // Union de groupes : chaque fil part seul, deux groupes se réunissent dès
-    // que deux de leurs fils vont ensemble.
-    const group = bucket.map((_thread, index) => index)
-    const members = bucket.map((thread) => [thread])
-    const root = (index: number): number => {
-      let current = index
-      while (group[current] !== current) current = group[current] as number
-      return current
-    }
-    bucket.forEach((a, i) => {
-      for (let j = i + 1; j < bucket.length; j++) {
-        const [left, right] = [root(i), root(j)]
-        const b = bucket[j] as MailThread
-        const size = (members[left]?.length ?? 0) + (members[right]?.length ?? 0)
-        if (left === right || size > MAX_CONVERSATION_THREADS || !belongTogether(a, b)) continue
-        group[right] = left
-        members[left] = [...(members[left] ?? []), ...(members[right] ?? [])]
-        members[right] = []
+    bucket.forEach((i, position) => {
+      for (const j of bucket.slice(position + 1)) {
+        join(i, j, () => belongTogether(threads[i] as MailThread, threads[j] as MailThread))
       }
     })
-    for (const [index, items] of members.entries()) {
-      if (root(index) === index && items.length > 0) conversations.push(combine(items))
+  }
+  threads.forEach((reply, j) => {
+    for (const id of reply.citedIds) {
+      const i = byMessageId.get(`${reply.accountId}/${id}`)
+      if (i === undefined || i === j) continue
+      join(i, j, () => continuesExchange(threads[i] as MailThread, reply))
     }
+  })
+
+  const conversations: MailThread[] = []
+  for (const [index, items] of members.entries()) {
+    if (root(index) === index && items.length > 0) conversations.push(combine(items))
   }
   return conversations.sort((a, b) => b.date - a.date)
+}
+
+// Objets d'une conversation (PLU-65), d'après ceux de ses messages, du plus
+// ancien au plus récent : current, l'objet actuel ; previous, les précédents,
+// du premier au dernier. Chacun tel qu'écrit la première fois ; « Re: »,
+// « TR: » ou la casse ne font pas un nouvel objet (normalizeSubject).
+export function subjectHistory(subjects: readonly string[]): {
+  current: string
+  previous: string[]
+} {
+  const written = new Map<string, string>()
+  for (const subject of subjects) {
+    const key = normalizeSubject(subject)
+    if (!written.has(key)) written.set(key, subject.trim())
+  }
+  const last = normalizeSubject(subjects.at(-1) ?? '')
+  return {
+    current: written.get(last) ?? '',
+    previous: [...written].filter(([key]) => key !== last).map(([, subject]) => subject)
+  }
 }
 
 // ----- Par personne (PLU-64) -----
