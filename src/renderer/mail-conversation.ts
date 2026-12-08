@@ -30,8 +30,11 @@
 //   message recouvre la conversation (bouton retour).
 // - Réponse : la zone d'écriture en bas de la conversation (mail-composer.ts).
 //   La bulle envoyée apparaît tout de suite à droite, grisée jusqu'à la
-//   confirmation de Gmail ; en cas d'erreur, elle le dit et propose
-//   « Réessayer ». On répond au message affiché en vrai mail, sinon au dernier.
+//   confirmation de Gmail, avec dessous « Envoi dans 5 s · Annuler », puis
+//   « Envoyé » (PLU-71, mail-send-status.ts) ; en cas d'erreur, elle le dit
+//   et propose « Réessayer ». Changer de conversation n'arrête pas l'envoi :
+//   en revenant, la bulle et sa ligne sont toujours là. On répond au message
+//   affiché en vrai mail, sinon au dernier.
 //   Par personne, le menu « + » propose aussi un nouveau sujet.
 // - Ranger : en haut de la conversation (archiver, supprimer, lu / non lu,
 //   suivre) et dans l'en-tête du vrai mail (supprimer ce message, le marquer
@@ -113,6 +116,18 @@ const MAX_THUMBNAIL_BYTES = 4 * 1024 * 1024
 const AT_BOTTOM_MARGIN_PX = 48
 // Distance du haut sous laquelle les messages plus anciens se chargent (Par personne).
 const LOAD_OLDER_MARGIN_PX = 200
+
+// Une réponse envoyée d'ici : son message provisoire, sa bulle (gardée d'une
+// conversation à l'autre), où elle a été écrite et où en est son envoi.
+interface Outbound {
+  message: MailMessage
+  item: HTMLElement
+  outgoing: MailOutgoing
+  snapshot: ComposerSnapshot
+  accountId: MailAccountId
+  threadIds: readonly string[]
+  state: 'sending' | 'sent' | 'failed'
+}
 
 // Actions sur le fil, en haut de la conversation (comme les touches E, #,
 // Maj+U et S).
@@ -310,9 +325,13 @@ export function setupConversation(host: ConversationHost): ConversationView {
   // Mode de réponse à ouvrir une fois le fil lu (R, A, F depuis la liste).
   let pendingReply: ReplyMode | null = null
   // Réponses envoyées d'ici, montrées avant que Gmail ne les renvoie dans la
-  // conversation ; sent : celles que Gmail a acceptées.
+  // conversation affichée.
   let locals: MailMessage[] = []
-  const sent = new Set<string>()
+  // Toutes les réponses envoyées d'ici que Gmail n'a pas encore renvoyées,
+  // de toutes les conversations (PLU-71) : changer de conversation pendant
+  // le délai n'arrête pas l'envoi, et en revenant on retrouve la bulle et
+  // sa ligne d'envoi, ou son erreur.
+  const outbox = new Map<string, Outbound>()
   // Bulle de chaque message affiché, gardée d'une mise en page à l'autre
   // (texte déplié, clavier, vrai mail ouvert).
   const articles = new Map<string, HTMLElement>()
@@ -459,8 +478,13 @@ export function setupConversation(host: ConversationHost): ConversationView {
     return true
   }
 
-  // Bulle d'un message en cours d'envoi, à droite, grisée.
-  function pendingBubble(outgoing: MailOutgoing, account: MailAccount): HTMLElement {
+  // Bulle d'un message en cours d'envoi, à droite, grisée. Elle est gardée
+  // avec son envoi (outbox) jusqu'à ce que Gmail renvoie le vrai message.
+  function pendingBubble(
+    outgoing: MailOutgoing,
+    account: MailAccount,
+    snapshot: ComposerSnapshot
+  ): Outbound {
     const message: MailMessage = {
       id: `envoi-${outgoing.sendId}`,
       threadId: outgoing.context?.threadId ?? '',
@@ -488,13 +512,21 @@ export function setupConversation(host: ConversationHost): ConversationView {
     const item = bubble(message, summarize(message))
     // Pas de vrai mail pour une bulle qui n'est pas encore partie.
     delete item.dataset['message']
-    item.classList.add('is-pending')
-    item.setAttribute('aria-busy', 'true')
     for (const chipButton of item.querySelectorAll('[data-open-message]')) {
       chipButton.removeAttribute('data-open-message')
     }
     item.querySelector('.mail-bubble__hint')?.remove()
     item.classList.add('is-new')
+    const entry: Outbound = {
+      message,
+      item,
+      outgoing,
+      snapshot,
+      accountId: account.id,
+      threadIds: thread?.threadIds ?? [],
+      state: 'sending'
+    }
+    outbox.set(message.id, entry)
     articles.set(message.id, item)
     locals.push(message)
     // On vient d'écrire : la conversation descend sur la bulle, toujours.
@@ -502,13 +534,24 @@ export function setupConversation(host: ConversationHost): ConversationView {
     requestAnimationFrame(() => {
       foldLongTexts([item])
     })
-    return item
+    return entry
+  }
+
+  // Réponses en cours d'envoi (ou refusées) écrites dans cette conversation.
+  // Celles déjà parties n'y reviennent pas : Gmail les renvoie avec le fil.
+  function outboundOf(next: MailThread): MailMessage[] {
+    for (const [id, entry] of outbox) if (entry.state === 'sent') outbox.delete(id)
+    return [...outbox.values()]
+      .filter(
+        ({ accountId, threadIds }) =>
+          accountId === next.accountId && threadIds.some((id) => next.threadIds.includes(id))
+      )
+      .map(({ message }) => message)
   }
 
   // Une réponse retenue (Annuler) quitte la conversation.
   function removeLocal(id: string): void {
     locals = locals.filter((message) => message.id !== id)
-    sent.delete(id)
     layout(false, false)
   }
 
@@ -555,36 +598,37 @@ export function setupConversation(host: ConversationHost): ConversationView {
     applyMode('reply')
     // Comme dans une messagerie : le champ vide garde le clavier.
     composer.focus()
-    void deliver(outgoing, pendingBubble(outgoing, account), snapshot)
+    void deliver(pendingBubble(outgoing, account, snapshot))
   }
 
-  // Envoie (avec « Annuler » pendant 5 s) et met la bulle à jour.
-  async function deliver(
-    outgoing: MailOutgoing,
-    item: HTMLElement,
-    snapshot: ComposerSnapshot
-  ): Promise<void> {
+  // Envoie, avec « Envoi dans 5 s · Annuler » sous la bulle (PLU-71), et met
+  // la bulle à jour, qu'elle soit affichée ou non (on a pu changer de
+  // conversation entre-temps).
+  async function deliver(entry: Outbound): Promise<void> {
+    const { item, message } = entry
+    entry.state = 'sending'
     item.classList.add('is-pending')
     item.classList.remove('is-failed')
     item.querySelector('.mail-bubble__failure')?.remove()
-    const result = await sendWithUndo(outgoing)
-    // Message de la bulle (son identifiant reste celui du premier envoi,
-    // même après « Réessayer »).
-    const local = locals.find((message) => articles.get(message.id) === item)
-    if (result.status === 'sent' && local) sent.add(local.id)
-    if (result.status === 'sent') host.onSent()
-    if (!item.isConnected) return
+    const status = sendWithUndo(entry.outgoing)
+    item.append(status.line)
+    const result = await status.result
     item.classList.remove('is-pending')
-    item.removeAttribute('aria-busy')
-    if (result.status === 'sent') return
+    if (result.status === 'sent') {
+      entry.state = 'sent'
+      host.onSent()
+      return
+    }
     if (result.status === 'cancelled') {
+      outbox.delete(message.id)
+      if (!locals.includes(message)) return
       // Le message revient dans la zone de réponse, comme dans Gmail.
-      if (local) removeLocal(local.id)
-      else item.remove()
-      if (composer.isBlank()) composer.restore(snapshot)
+      removeLocal(message.id)
+      if (composer.isBlank()) composer.restore(entry.snapshot)
       composer.focus()
       return
     }
+    entry.state = 'failed'
     item.classList.add('is-failed')
     const failure = document.createElement('p')
     failure.className = 'mail-bubble__failure'
@@ -595,7 +639,9 @@ export function setupConversation(host: ConversationHost): ConversationView {
     retry.className = 'mail-link'
     retry.textContent = 'Réessayer'
     retry.addEventListener('click', () => {
-      void deliver({ ...outgoing, sendId: newSendId() }, item, snapshot)
+      // Nouvel essai : nouvel envoi, de nouveau annulable pendant 5 s.
+      entry.outgoing = { ...entry.outgoing, sendId: newSendId() }
+      void deliver(entry)
     })
     failure.append(text, retry)
     item.append(failure)
@@ -1064,6 +1110,11 @@ export function setupConversation(host: ConversationHost): ConversationView {
   function renderConversation(focusMessage: string | null = null): void {
     messagesBox.replaceChildren()
     articles.clear()
+    // Les réponses en cours d'envoi gardent leur bulle (et sa ligne d'envoi).
+    for (const message of locals) {
+      const entry = outbox.get(message.id)
+      if (entry) articles.set(message.id, entry.item)
+    }
     // Comme une messagerie : on arrive sur le dernier message.
     layout(false, true)
     replyBox.hidden = false
@@ -1186,8 +1237,8 @@ export function setupConversation(host: ConversationHost): ConversationView {
     hasOlder = false
     isLoadingOlder = false
     olderFailed = false
-    locals = []
-    sent.clear()
+    // Les réponses encore en cours d'envoi dans cette conversation reviennent.
+    locals = outboundOf(next)
     pendingReply = replyMode ?? null
     remoteShown.clear()
     composer.clear()
@@ -1257,13 +1308,15 @@ export function setupConversation(host: ConversationHost): ConversationView {
       const known = new Set(conversation.messages.map((message) => message.id))
       // Les réponses envoyées d'ici que Gmail renvoie maintenant : leur
       // bulle provisoire laisse la place à la vraie.
-      let ownAdded = result.value.messages.filter(
+      const ownAdded = result.value.messages.filter(
         (message) => message.isOwn && !known.has(message.id)
-      ).length
+      )
+      const replaced: Outbound[] = []
       locals = locals.filter((local) => {
-        if (ownAdded === 0 || !sent.has(local.id)) return true
-        ownAdded--
-        sent.delete(local.id)
+        const entry = outbox.get(local.id)
+        if (replaced.length === ownAdded.length || entry?.state !== 'sent') return true
+        outbox.delete(local.id)
+        replaced.push(entry)
         return false
       })
       conversation = result.value
@@ -1279,6 +1332,12 @@ export function setupConversation(host: ConversationHost): ConversationView {
       refreshActions()
       renderHeader(fresh, result.value.messages.length)
       layout(true, false)
+      // « Envoyé », s'il est encore affiché, passe sous la vraie bulle.
+      replaced.forEach(({ item }, index) => {
+        const line = item.querySelector('.mail-send-status:not(.is-done)')
+        const real = articles.get(ownAdded[index]?.id ?? '')
+        if (line && real) real.append(line)
+      })
       if (fresh.unread) host.onRead(fresh)
     })
   }
@@ -1292,7 +1351,6 @@ export function setupConversation(host: ConversationHost): ConversationView {
     hasOlder = false
     isLoadingOlder = false
     locals = []
-    sent.clear()
     pendingReply = null
     app.classList.remove('is-reading')
     pane.hidden = true

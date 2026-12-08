@@ -430,10 +430,14 @@ navigation privée.
   la ligne, **Ctrl+Entrée envoie** (Cmd+Entrée sous macOS). Les adresses se complètent à partir des correspondants des mails chargés (pas
   d'accès aux contacts Google). Le brouillon est enregistré chez Gmail trois secondes après la
   dernière frappe (`drafts.create` puis `drafts.update`) : fermer l'onglet ne perd rien.
-- **Envoi** : le message part au bout de 5 s ; d'ici là, « Envoi… · Annuler » le retient (il
-  revient alors dans la zone d'écriture). La bulle envoyée apparaît tout de suite à droite,
-  grisée jusqu'à la confirmation de Gmail ; en cas d'erreur, elle le dit et propose
-  « Réessayer ». Limite de Gmail : 25 Mo de pièces jointes.
+- **Envoi** : le message part au bout de 5 s. La bulle envoyée apparaît tout de suite à
+  droite, grisée, avec juste dessous « Envoi dans 5 s · Annuler » (le décompte descend chaque
+  seconde), puis « Envoyé » un instant (PLU-71). « Annuler » le retient : la bulle s'en va et le
+  texte revient dans la zone d'écriture. Chaque envoi a sa propre ligne : deux messages envoyés
+  à la suite restent annulables chacun, et changer de conversation n'arrête rien (en revenant,
+  la bulle et sa ligne sont toujours là). Nouveau message : le panneau reste ouvert, figé, avec
+  la même ligne à la place des boutons, puis se ferme une fois le message parti. En cas
+  d'erreur, la bulle le dit et propose « Réessayer ». Limite de Gmail : 25 Mo de pièces jointes.
 - **Ranger** : archiver, supprimer (corbeille, jamais de suppression définitive), lu / non lu,
   suivre (étoile). Au survol d'un fil, en haut de la conversation, dans la palette (« Mail :
   archiver »…, proposées quand l'onglet Plume Mail est affiché) et au clavier. Sur un seul

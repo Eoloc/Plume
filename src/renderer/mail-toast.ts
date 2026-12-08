@@ -1,6 +1,7 @@
 // Plume Mail : la notification en bas de la page (« Conversation archivée ·
-// Annuler », « Envoi… · Annuler »). Une seule à la fois : une nouvelle
-// remplace la précédente. Elle entre et sort en fondu (opacity et transform).
+// Annuler », brouillon enregistré, erreurs). Une seule à la fois : une
+// nouvelle remplace la précédente. L'envoi d'un message n'y passe plus : son
+// état et « Annuler » sont sous le message (mail-send-status.ts, PLU-71). Elle entre et sort en fondu (opacity et transform).
 
 export interface ToastOptions {
   text: string

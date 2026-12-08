@@ -22,6 +22,7 @@
     "src/renderer/**/*.test.ts",
     "src/renderer/mail-html.ts",
     "src/renderer/mail-editor.ts",
+    "src/renderer/mail-send-status.ts",
     "src/shared/mail-text.ts",
     "src/shared/mail-safety.ts"
   ]
