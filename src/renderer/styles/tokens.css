@@ -123,6 +123,9 @@
   --color-mail-bubble-own-highlight-text: #1c1c21;
   --color-mail-bubble-hover: rgb(255 255 255 / 14%);
   --color-mail-highlight: rgb(250 204 21 / 35%);
+  /* Message d'origine atteint par la carte « Mail d'origine » (PLU-67) :
+     surbrillance passagère par-dessus la bulle. */
+  --color-mail-flash: rgb(250 204 21 / 30%);
   --color-mail-card: #ffffff;
   --color-mail-link: #8ab4f8;
   /* Étoile d'un fil suivi. */
@@ -457,6 +460,8 @@
   --duration-preview: 240ms;
   /* Un tour de l'indicateur de chargement. */
   --duration-spin: 800ms;
+  /* Surbrillance du message d'origine d'un transfert, le temps de le repérer. */
+  --duration-mail-flash: 1600ms;
   /* Courbe des changements d'état (survol, apparition d'un bouton…). */
   --ease-standard: ease-out;
   /* Courbe des apparitions : départ rapide, arrivée tout en douceur. */
@@ -532,6 +537,7 @@
     --color-mail-bubble-own-chip-hover: #163f96;
     --color-mail-bubble-hover: rgb(0 0 0 / 10%);
     --color-mail-highlight: rgb(250 204 21 / 45%);
+    --color-mail-flash: rgb(234 179 8 / 30%);
     --color-mail-link: #1a5fd0;
     --color-mail-star: #e0a100;
     --color-mail-unread: #2f6fe0;

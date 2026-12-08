@@ -59,6 +59,8 @@ function thread(
     messageIds: [],
     citedIds: [],
     firstSender: '',
+    isForward: false,
+    forwardTo: [],
     ...more
   }
 }

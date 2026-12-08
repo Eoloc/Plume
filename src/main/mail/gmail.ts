@@ -18,9 +18,22 @@
 // Les brouillons d'un fil (libellé DRAFT) n'apparaissent ni dans la liste ni
 // dans la conversation. Un message de plus de quelques Mo (pièces jointes)
 // part par le point d'accès /upload de Gmail plutôt qu'en JSON.
+//
+// Transferts (PLU-67) : un fil Gmail est découpé en morceaux (splitThread,
+// src/shared/mail-forward.ts), le fil lui-même et un morceau par transfert à
+// d'autres personnes. La liste reçoit un résumé par morceau ; ranger un
+// morceau d'un fil découpé ne touche que ses messages (messages.batchModify,
+// messages.trash), pas tout le fil.
 
 import { net } from 'electron'
 import type { MailAccountId, MailMessage, MailPart, MailThread } from '../../shared/mail'
+import {
+  isForwardMessage,
+  pieceId,
+  splitThread,
+  threadOfPiece,
+  type SplitMessage
+} from '../../shared/mail-forward'
 import {
   decodeEntities,
   displayName,
@@ -32,6 +45,7 @@ import { isUnverifiedSender } from '../../shared/mail-safety'
 import { uploadBody } from './mime'
 import {
   MailFailure,
+  type FoundMessage,
   type MailProvider,
   type PartSource,
   type ReplyHeaders,
@@ -82,12 +96,20 @@ interface GmailThread {
   messages?: GmailMessage[]
 }
 
-// Résumé des fils déjà lus, par compte et fil, avec l'historyId du fil.
-const threadCache = new Map<string, { historyId: string; thread: MailThread }>()
+// Un fil déjà lu : le résumé de chacun de ses morceaux (le fil lui-même en
+// premier) et les identifiants Gmail de leurs messages, par morceau.
+interface CachedThread {
+  historyId: string
+  pieces: MailThread[]
+  members: Map<string, string[]>
+}
 
-function rememberThread(key: string, historyId: string, thread: MailThread): void {
+// Fils déjà lus, par compte et fil, avec l'historyId du fil.
+const threadCache = new Map<string, CachedThread>()
+
+function rememberThread(key: string, entry: CachedThread): void {
   threadCache.delete(key)
-  threadCache.set(key, { historyId, thread })
+  threadCache.set(key, entry)
   // Le plus ancien (le premier inséré) laisse sa place.
   if (threadCache.size > MAX_CACHED_THREADS) {
     const oldest = threadCache.keys().next().value
@@ -195,19 +217,77 @@ function collectParts(
 const hasLabel = (message: GmailMessage, label: string): boolean =>
   message.labelIds?.includes(label) ?? false
 
-// Messages d'un fil, sans ses brouillons ni ceux mis seuls à la corbeille
-// (sauf s'il n'a que cela : un brouillon seul, un fil entier à la corbeille).
-function sentMessages(thread: GmailThread): GmailMessage[] {
+// Messages d'un morceau, sans ceux mis seuls à la corbeille (sauf s'il n'a
+// que cela : un morceau entier à la corbeille).
+function shownMessages(messages: readonly GmailMessage[]): GmailMessage[] {
+  const shown = messages.filter((message) => !hasLabel(message, 'TRASH'))
+  return shown.length > 0 ? shown : [...messages]
+}
+
+// Ce que splitThread lit d'un message : ses en-têtes et son extrait (le même
+// en format metadata et full : la liste et la lecture découpent pareil).
+function splitInput(message: GmailMessage): SplitMessage {
+  const { payload } = message
+  return {
+    from: header(payload, 'From'),
+    to: header(payload, 'To'),
+    cc: header(payload, 'Cc'),
+    subject: header(payload, 'Subject'),
+    text: decodeEntities(message.snippet ?? ''),
+    messageId: header(payload, 'Message-ID'),
+    inReplyTo: header(payload, 'In-Reply-To'),
+    references: header(payload, 'References')
+  }
+}
+
+// Morceau d'un fil Gmail (PLU-67) : le fil lui-même, ou un transfert à
+// d'autres personnes avec ses réponses.
+interface Piece {
+  id: string
+  messages: GmailMessage[]
+}
+
+// Morceaux d'un fil, sans ses brouillons (sauf s'il n'a que cela), le fil
+// lui-même en premier.
+function piecesOf(thread: GmailThread, email: string): Piece[] {
   const all = thread.messages ?? []
   const sent = all.filter((message) => !hasLabel(message, 'DRAFT'))
   const kept = sent.length > 0 ? sent : all
-  const shown = kept.filter((message) => !hasLabel(message, 'TRASH'))
-  return shown.length > 0 ? shown : kept
+  const roots = splitThread(kept.map(splitInput), email)
+  const pieces = new Map<number, GmailMessage[]>()
+  kept.forEach((message, index) => {
+    const root = roots[index] ?? 0
+    pieces.set(root, [...(pieces.get(root) ?? []), message])
+  })
+  return [...pieces].map(([root, messages]) => ({
+    id: pieceId(thread.id, root === 0 ? null : (kept[root]?.id ?? null)),
+    messages
+  }))
 }
 
-// Résumé d'un fil pour la liste.
-function summarize(accountId: MailAccountId, email: string, thread: GmailThread): MailThread {
-  const messages = sentMessages(thread)
+// Résumés et membres des morceaux d'un fil, pour le cache.
+function cacheEntry(
+  accountId: MailAccountId,
+  email: string,
+  thread: GmailThread,
+  historyId: string
+): CachedThread {
+  const pieces = piecesOf(thread, email)
+  return {
+    historyId,
+    pieces: pieces.map(({ id, messages }) => summarize(accountId, email, id, messages)),
+    members: new Map(pieces.map(({ id, messages }) => [id, messages.map((message) => message.id)]))
+  }
+}
+
+// Résumé d'un morceau de fil pour la liste.
+function summarize(
+  accountId: MailAccountId,
+  email: string,
+  id: string,
+  pieceMessages: readonly GmailMessage[]
+): MailThread {
+  const messages = shownMessages(pieceMessages)
   const first = messages[0]
   const last = messages.at(-1)
   const own = email.toLowerCase()
@@ -229,11 +309,12 @@ function summarize(accountId: MailAccountId, email: string, thread: GmailThread)
     ...splitAddresses(header(last?.payload, 'To')),
     ...splitAddresses(header(last?.payload, 'Cc'))
   ].filter((address) => address.includes('@'))
+  const subject = header(first?.payload, 'Subject').trim()
   return {
     accountId,
-    id: thread.id,
-    threadIds: [thread.id],
-    subject: header(first?.payload, 'Subject').trim(),
+    id,
+    threadIds: [id],
+    subject,
     // Gmail renvoie l'extrait avec ses entités HTML (&#39;…).
     snippet: decodeEntities(last?.snippet ?? ''),
     senders,
@@ -262,7 +343,12 @@ function summarize(accountId: MailAccountId, email: string, thread: GmailThread)
         ['In-Reply-To', 'References'].flatMap((name) => messageIdsOf(header(first?.payload, name)))
       )
     ],
-    firstSender: emailAddress(header(first?.payload, 'From'))
+    firstSender: emailAddress(header(first?.payload, 'From')),
+    isForward:
+      first !== undefined && isForwardMessage(subject, decodeEntities(first.snippet ?? '')),
+    forwardTo: ['To', 'Cc']
+      .flatMap((name) => splitAddresses(header(first?.payload, name)))
+      .filter((address) => address.includes('@'))
   }
 }
 
@@ -317,10 +403,12 @@ export function createGmail(
     return value
   }
 
-  const threadSummary = async (id: string, historyId: string): Promise<MailThread> => {
+  // Morceaux d'un fil, lus en format metadata, ou gardés s'il n'a pas changé
+  // (historyId ; null : celui du cache convient, quel qu'il soit).
+  const loadThread = async (id: string, historyId: string | null): Promise<CachedThread> => {
     const key = `${accountId}:${id}`
     const cached = threadCache.get(key)
-    if (cached && cached.historyId === historyId) return cached.thread
+    if (cached && (historyId === null || cached.historyId === historyId)) return cached
     const fields = [
       'From',
       'To',
@@ -335,9 +423,20 @@ export function createGmail(
       .map((name) => `metadataHeaders=${name}`)
       .join('&')
     const path = `threads/${encodeURIComponent(id)}?format=metadata&${fields}`
-    const thread = summarize(accountId, email, required(await call<GmailThread>(path), path))
-    rememberThread(key, historyId, thread)
-    return thread
+    const thread = required(await call<GmailThread>(path), path)
+    const entry = cacheEntry(accountId, email, thread, historyId ?? thread.historyId ?? '')
+    rememberThread(key, entry)
+    return entry
+  }
+
+  // Le morceau d'un fil qui contient ce message ; null s'il n'y est plus.
+  const pieceOfMessage = async (
+    threadId: string,
+    messageId: string
+  ): Promise<MailThread | null> => {
+    const entry = await loadThread(threadId, null)
+    const id = [...entry.members].find(([, ids]) => ids.includes(messageId))?.[0]
+    return entry.pieces.find((piece) => piece.id === id) ?? null
   }
 
   return {
@@ -364,16 +463,28 @@ export function createGmail(
         }>(path),
         path
       )
-      const threads = await mapLimit(page.threads ?? [], METADATA_CONCURRENCY, (item) =>
-        threadSummary(item.id, item.historyId)
+      const entries = await mapLimit(page.threads ?? [], METADATA_CONCURRENCY, (item) =>
+        loadThread(item.id, item.historyId)
       )
-      const result: ThreadPage = { threads, nextPageToken: page.nextPageToken ?? null }
+      const result: ThreadPage = {
+        threads: entries.flatMap(({ pieces }) => pieces),
+        nextPageToken: page.nextPageToken ?? null
+      }
       return result
     },
 
-    readThread: async (threadId) => {
+    readThread: async (id) => {
+      const threadId = threadOfPiece(id)
       const path = `threads/${encodeURIComponent(threadId)}?format=full`
       const thread = required(await call<GmailThread>(path), path)
+      const entry = cacheEntry(accountId, email, thread, thread.historyId ?? '')
+      rememberThread(`${accountId}:${threadId}`, entry)
+      const pieces = piecesOf(thread, email)
+      const piece = pieces.find((item) => item.id === id)
+      if (!piece) throw new MailFailure('unknown', `morceau introuvable : ${id}`)
+      const pieceOf = new Map(
+        pieces.flatMap((item) => item.messages.map((message) => [message.id, item.id] as const))
+      )
       const own = email.toLowerCase()
       const sources: PartSource[] = []
       const replyHeaders = new Map<string, ReplyHeaders>()
@@ -387,62 +498,108 @@ export function createGmail(
         const attachment = await call<{ data?: string }>(attachmentPath)
         return decodeText(part, Buffer.from(attachment?.data ?? '', 'base64url'))
       }
-      const messages = await Promise.all(
-        sentMessages(thread).map(async (message): Promise<MailMessage> => {
-          const { payload } = message
-          replyHeaders.set(message.id, {
-            messageId: header(payload, 'Message-ID').trim(),
-            inReplyTo: header(payload, 'In-Reply-To').trim(),
-            references: header(payload, 'References').trim()
+      // Les messages de tous les morceaux : ceux des autres morceaux servent
+      // aux liens entre un transfert et son original. La page ne reçoit que
+      // les pièces des messages du morceau demandé.
+      const all = await Promise.all(
+        pieces
+          .flatMap(({ messages }) => shownMessages(messages))
+          .map(async (message): Promise<MailMessage> => {
+            const { payload } = message
+            const isShown = pieceOf.get(message.id) === id
+            replyHeaders.set(message.id, {
+              messageId: header(payload, 'Message-ID').trim(),
+              inReplyTo: header(payload, 'In-Reply-To').trim(),
+              references: header(payload, 'References').trim()
+            })
+            const [plain, html] = await Promise.all([
+              text(message.id, findPart(payload, 'text/plain')),
+              text(message.id, findPart(payload, 'text/html'))
+            ])
+            const parts = collectParts(message.id, payload, html)
+            if (isShown) sources.push(...parts)
+            const from = header(payload, 'From')
+            const isOwn =
+              (message.labelIds?.includes('SENT') ?? false) || emailAddress(from) === own
+            return {
+              id: message.id,
+              threadId: thread.id,
+              from,
+              to: header(payload, 'To'),
+              cc: header(payload, 'Cc'),
+              replyTo: header(payload, 'Reply-To'),
+              date: Number(message.internalDate ?? 0),
+              subject: header(payload, 'Subject').trim(),
+              isOwn,
+              text: plain,
+              html,
+              parts: parts.map(({ part }) => part),
+              isNewsletter: header(payload, 'List-Unsubscribe') !== '',
+              // Calculé avec les autres fils de la conversation (src/main/mail/index.ts).
+              isReply: false,
+              // Verdict de Google à la réception (PLU-66) : le premier en-tête
+              // Authentication-Results, écrit par mx.google.com.
+              isUnverified:
+                !isOwn && isUnverifiedSender(headerValues(payload, 'Authentication-Results'))
+            }
           })
-          const [plain, html] = await Promise.all([
-            text(message.id, findPart(payload, 'text/plain')),
-            text(message.id, findPart(payload, 'text/html'))
-          ])
-          const parts = collectParts(message.id, payload, html)
-          sources.push(...parts)
-          const from = header(payload, 'From')
-          const isOwn = (message.labelIds?.includes('SENT') ?? false) || emailAddress(from) === own
-          return {
-            id: message.id,
-            threadId: thread.id,
-            from,
-            to: header(payload, 'To'),
-            cc: header(payload, 'Cc'),
-            replyTo: header(payload, 'Reply-To'),
-            date: Number(message.internalDate ?? 0),
-            subject: header(payload, 'Subject').trim(),
-            isOwn,
-            text: plain,
-            html,
-            parts: parts.map(({ part }) => part),
-            isNewsletter: header(payload, 'List-Unsubscribe') !== '',
-            // Calculé avec les autres fils de la conversation (src/main/mail/index.ts).
-            isReply: false,
-            // Verdict de Google à la réception (PLU-66) : le premier en-tête
-            // Authentication-Results, écrit par mx.google.com.
-            isUnverified:
-              !isOwn && isUnverifiedSender(headerValues(payload, 'Authentication-Results'))
-          }
-        })
       )
+      const messages = all.filter((message) => pieceOf.get(message.id) === id)
       const content: ThreadContent = {
         conversation: {
           accountId,
-          threadIds: [thread.id],
+          threadIds: [id],
           subject: messages[0]?.subject ?? '',
           messages,
-          hasOlder: false
+          hasOlder: false,
+          forwards: [],
+          origin: null
         },
-        // Le format full porte tous les en-têtes : le résumé du fil en vient.
-        summary: summarize(accountId, email, thread),
-        unread: (thread.messages ?? []).some(
-          ({ labelIds }) => labelIds?.includes('UNREAD') ?? false
-        ),
+        // Le format full porte tous les en-têtes : le résumé du morceau en vient.
+        summary: summarize(accountId, email, id, piece.messages),
+        unread: piece.messages.some(({ labelIds }) => labelIds?.includes('UNREAD') ?? false),
         sources,
-        replyHeaders
+        replyHeaders,
+        pieces: entry.pieces,
+        others: all.filter((message) => pieceOf.get(message.id) !== id),
+        pieceOf
       }
       return content
+    },
+
+    pieceMessages: async (id) => {
+      const threadId = threadOfPiece(id)
+      const entry = await loadThread(threadId, null)
+      if (id === threadId && entry.pieces.length <= 1) return null
+      const members = entry.members.get(id)
+      if (!members) throw new MailFailure('unknown', `morceau introuvable : ${id}`)
+      return members
+    },
+
+    findMessages: async (search, max) => {
+      const params = new URLSearchParams({ q: search, maxResults: String(max) })
+      const path = `messages?${params.toString()}`
+      const page = required(
+        await call<{ messages?: { id: string; threadId: string }[] }>(path),
+        path
+      )
+      const found = await mapLimit(page.messages ?? [], METADATA_CONCURRENCY, async (item) => {
+        const fields = ['From', 'Subject'].map((name) => `metadataHeaders=${name}`).join('&')
+        const messagePath = `messages/${encodeURIComponent(item.id)}?format=metadata&${fields}`
+        const message = await call<GmailMessage>(messagePath)
+        const thread = message ? await pieceOfMessage(item.threadId, item.id) : null
+        if (!message || !thread || hasLabel(message, 'DRAFT')) return null
+        const result: FoundMessage = {
+          id: item.id,
+          from: header(message.payload, 'From'),
+          subject: header(message.payload, 'Subject').trim(),
+          date: Number(message.internalDate ?? 0),
+          snippet: decodeEntities(message.snippet ?? ''),
+          thread
+        }
+        return result
+      })
+      return found.filter((message) => message !== null)
     },
 
     readAttachment: async ({ messageId, attachmentId }) => {
@@ -528,6 +685,13 @@ export function createGmail(
       await call(`messages/${encodeURIComponent(messageId)}/modify`, {
         method: 'POST',
         body: JSON.stringify({ addLabelIds: add, removeLabelIds: remove })
+      })
+    },
+
+    modifyMessagesLabels: async (messageIds, add, remove) => {
+      await call('messages/batchModify', {
+        method: 'POST',
+        body: JSON.stringify({ ids: messageIds, addLabelIds: add, removeLabelIds: remove })
       })
     },
 

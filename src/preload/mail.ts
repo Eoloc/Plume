@@ -52,6 +52,9 @@ const api: MailApi = {
     ipcRenderer.invoke(IPC_CHANNELS.mailConversation, ref) as Promise<MailResult<MailConversation>>,
   olderMessages: () =>
     ipcRenderer.invoke(IPC_CHANNELS.mailOlderMessages) as Promise<MailResult<MailConversation>>,
+  setCanGoBack: (canGoBack) => {
+    ipcRenderer.send(IPC_CHANNELS.mailCanGoBack, canGoBack)
+  },
   setGrouping: (grouping) => {
     ipcRenderer.send(IPC_CHANNELS.mailSetGrouping, grouping)
   },

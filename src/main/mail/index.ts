@@ -45,6 +45,18 @@
 // perd pas le message. Brouillons d'un nouveau message : drafts.create puis
 // drafts.update chez Gmail ; envoyé, le brouillon est supprimé.
 //
+// Transferts (PLU-67) : un transfert à d'autres personnes est sa propre
+// conversation, même dans le fil Gmail de l'original (src/main/mail/gmail.ts
+// découpe le fil). À l'ouverture d'une conversation, le main cherche les
+// transferts de ses messages parmi les fils qu'il connaît (même fil Gmail,
+// liste chargée, recherche par objet) : la page les signale sous chaque
+// message. Si la conversation commence par un transfert, il retrouve
+// l'original, par les en-têtes de réponse puis par le bloc « Message
+// transféré » (expéditeur, objet, date) : la page l'annonce en tête (carte
+// « Mail d'origine »). Alt+← dans la page revient à la conversation
+// précédente après avoir suivi un de ces liens ; sinon il garde son rôle
+// (page précédente de l'onglet).
+//
 // Sécurité des messages (PLU-66) : le main dit à la page si le compte a déjà
 // écrit à un expéditeur (ses images s'affichent alors, réglage
 // « Correspondants » : une recherche Gmail par expéditeur, gardée en
@@ -74,11 +86,13 @@ import {
   type MailDraftRef,
   type MailErrorKind,
   type MailFolder,
+  type MailForwardLine,
   type MailList,
   type MailListQuery,
   type MailMessage,
   type MailMessageActionRequest,
   type MailMessageRef,
+  type MailOriginCard,
   type MailOutgoing,
   type MailPageAction,
   type MailPageCommand,
@@ -102,9 +116,19 @@ import {
   type Recipient
 } from '../../shared/mail-compose'
 import {
+  citedOrder,
+  forwardedSearch,
+  isForwardMessage,
+  matchesForwarded,
+  parseForwarded,
+  plainText
+} from '../../shared/mail-forward'
+import {
   applyThreadAction,
+  displayName,
   emailAddress,
   groupByPeople,
+  isForwardSubject,
   groupThreads,
   matchesFolder,
   mergeMessages,
@@ -115,6 +139,7 @@ import {
   peopleSearch
 } from '../../shared/mail-list'
 import { hasRiskyEntry, isZipAttachment, zipEntryNames } from '../../shared/mail-safety'
+import { lineText, newText, textLines } from '../../shared/mail-text'
 import {
   isMailGrouping,
   isMailImageSender,
@@ -183,6 +208,12 @@ const LINKED_SEARCH_SIZE = 10
 // Recherches d'un fil d'origine par son Message-ID à l'ouverture d'une
 // conversation (PLU-65).
 const MAX_ORIGIN_SEARCHES = 3
+// Messages examinés pour retrouver l'original d'un transfert d'après son bloc
+// « Message transféré » (même expéditeur et même objet), PLU-67.
+const FORWARDED_SEARCH_SIZE = 5
+// Messages cités (In-Reply-To, References) cherchés dans le compte pour
+// retrouver l'original d'un transfert.
+const MAX_FORWARDED_ID_SEARCHES = 2
 // Conversation « Par personne » : messages lus à l'ouverture, puis à chaque
 // « Messages plus anciens » (environ : un fil est toujours lu en entier),
 // fils lus en même temps, et fils demandés par page à la recherche Gmail,
@@ -272,12 +303,18 @@ const openPeople = new WeakMap<Electron.WebContents, PeopleConversation>()
 const openCounts = new WeakMap<Electron.WebContents, number>()
 // Pièces du fil ouvert par chaque page, par « compte/message/partie ».
 const openParts = new WeakMap<Electron.WebContents, Map<string, PartSource>>()
-// Fil ouvert par chaque page, avec les en-têtes de ses messages : on ne
-// répond qu'à un message de ce fil.
+// Fil ouvert par chaque page, avec les en-têtes de ses messages et le
+// morceau de fil de chacun (PLU-67) : on ne répond qu'à un message de ce fil.
 const openThreads = new WeakMap<
   Electron.WebContents,
-  { conversation: MailConversation; replyHeaders: Map<string, ReplyHeaders> }
+  {
+    conversation: MailConversation
+    replyHeaders: Map<string, ReplyHeaders>
+    pieceOf: Map<string, string>
+  }
 >()
+// Pages dont un retour (Alt+←) rouvre la conversation précédente (PLU-67).
+const canGoBack = new WeakSet<Electron.WebContents>()
 // Modifications en cours (lu, archivé…) : le nombre de non lus les attend.
 const pendingReads = new Set<Promise<unknown>>()
 // Envois qui attendent la fin du délai d'annulation, par identifiant d'envoi.
@@ -555,17 +592,20 @@ async function originThreads(
 // critères que la liste) sans y être encore : ses fils d'origine cités par
 // les en-têtes de réponse (originThreads), et ceux du même objet, par exemple
 // un fil plus ancien pas encore chargé dans la liste. Une recherche qui
-// échoue n'empêche pas d'ouvrir la conversation.
+// échoue n'empêche pas d'ouvrir la conversation. candidates : tous les fils
+// trouvés, ceux qui vont avec elle ou non (parmi eux, ses transferts, PLU-67).
 async function linkedThreads(
   provider: MailProvider,
   contents: readonly ThreadContent[]
-): Promise<string[]> {
+): Promise<{ ids: string[]; candidates: MailThread[] }> {
   const summaries = contents.map(({ summary }) => summary)
   const [first] = summaries
   const subject = normalizeSubject(first?.subject ?? '')
     .replace(/"/g, ' ')
     .trim()
-  if (!first || summaries.some(({ isNewsletter }) => isNewsletter)) return []
+  if (!first || summaries.some(({ isNewsletter }) => isNewsletter)) {
+    return { ids: [], candidates: [] }
+  }
   const known = new Set(summaries.map(({ id }) => id))
   const [origins, sameSubject] = await Promise.all([
     originThreads(provider, summaries),
@@ -588,7 +628,10 @@ async function linkedThreads(
     ...summaries,
     ...candidates.filter(({ id }) => !known.has(id))
   ]).filter(({ threadIds }) => threadIds.some((id) => known.has(id)))
-  return [...new Set(groups.flatMap(({ threadIds }) => threadIds))].filter((id) => !known.has(id))
+  return {
+    ids: [...new Set(groups.flatMap(({ threadIds }) => threadIds))].filter((id) => !known.has(id)),
+    candidates
+  }
 }
 
 // Lit des fils en entier ; ceux qui n'ont pas pu l'être (supprimés
@@ -606,17 +649,14 @@ async function readThreads(
   return contents
 }
 
-// Conversation remise à la page : les messages de ses fils lus, par date et
-// sans doublon. Un message dont les en-têtes In-Reply-To ou References citent
-// un autre message de la conversation est une réponse (isReply) : s'il change
-// d'objet, la page l'annonce (PLU-65). La page ne peut ensuite demander que
-// leurs pièces, et ne répondre qu'à eux.
-function showConversation(
-  page: Electron.WebContents,
-  account: MailAccount,
-  contents: readonly ThreadContent[],
-  hasOlder: boolean
-): MailConversation {
+// Messages des fils lus, par date et sans doublon, avec les en-têtes de
+// réponse de chacun. Un message dont les en-têtes In-Reply-To ou References
+// citent un autre message de la conversation est une réponse (isReply) : s'il
+// change d'objet, la page l'annonce (PLU-65).
+function mergedMessages(contents: readonly ThreadContent[]): {
+  messages: MailMessage[]
+  replyHeaders: Map<string, ReplyHeaders>
+} {
   const replyHeaders = new Map(contents.flatMap((content) => [...content.replyHeaders]))
   const merged = mergeMessages(
     contents.flatMap(({ conversation }) => conversation.messages),
@@ -630,6 +670,168 @@ function showConversation(
     const cited = messageIdsOf(`${headers?.inReplyTo ?? ''} ${headers?.references ?? ''}`)
     return { ...message, isReply: cited.some((id) => known.has(id)) }
   })
+  return { messages, replyHeaders }
+}
+
+// Lignes « Vous avez transféré ce message à Paul → » (PLU-67) : parmi les
+// fils connus (candidates), les transferts qui ne sont pas dans la
+// conversation et dont le premier message cite (In-Reply-To, puis
+// References) un de ses messages. Une ligne par transfert, dans l'ordre.
+function forwardLines(
+  account: MailAccount,
+  messages: readonly MailMessage[],
+  replyHeaders: ReadonlyMap<string, ReplyHeaders>,
+  shown: ReadonlySet<string>,
+  candidates: readonly MailThread[]
+): MailForwardLine[] {
+  const own = account.email.toLowerCase()
+  const byMessageId = new Map(
+    messages.flatMap(({ id }) =>
+      messageIdsOf(replyHeaders.get(id)?.messageId ?? '').map((messageId) => [messageId, id])
+    )
+  )
+  const lines = new Map<string, MailForwardLine>()
+  for (const candidate of candidates) {
+    if (!candidate.isForward || candidate.accountId !== account.id) continue
+    if (shown.has(candidate.id) || lines.has(candidate.id)) continue
+    const [inReplyTo, ...references] = candidate.citedIds
+    const original = [inReplyTo, ...references.reverse()]
+      .map((id) => (id === undefined ? undefined : byMessageId.get(id)))
+      .find((id) => id !== undefined)
+    if (original === undefined) continue
+    const forwarder = candidate.firstSender
+    lines.set(candidate.id, {
+      messageId: original,
+      isOwn: forwarder === own,
+      by: candidate.senders[0] ?? '',
+      to: candidate.forwardTo
+        .filter((address) => ![own, forwarder].includes(emailAddress(address)))
+        .map(displayName),
+      date: candidate.firstDate,
+      target: candidate
+    })
+  }
+  return [...lines.values()].sort((a, b) => a.date - b.date)
+}
+
+// Deux premières lignes du nouveau texte d'un message (carte « Mail d'origine »).
+function excerptOf(message: MailMessage): string {
+  const text = message.text.trim() !== '' ? message.text : plainText(message.html)
+  return newText(textLines(text))
+    .map(lineText)
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+    .slice(0, 2)
+    .join('\n')
+}
+
+// Carte « Mail d'origine » (PLU-67) d'une conversation qui commence par un
+// transfert ; null sinon. L'original est cherché d'abord par les en-têtes de
+// réponse du transfert (dans les autres morceaux de son fil Gmail, puis dans
+// le compte : rfc822msgid:), puis par son bloc « Message transféré » (même
+// expéditeur, même objet, même date à quelques minutes près). Introuvable
+// (transféré par quelqu'un d'autre), la carte reste, sans lien. Une
+// recherche qui échoue n'empêche pas d'ouvrir la conversation.
+async function originCard(
+  provider: MailProvider,
+  contents: readonly ThreadContent[],
+  messages: readonly MailMessage[],
+  replyHeaders: ReadonlyMap<string, ReplyHeaders>
+): Promise<MailOriginCard | null> {
+  const [first] = messages
+  if (!first) return null
+  const text = first.text.trim() !== '' ? first.text : plainText(first.html)
+  if (!isForwardMessage(first.subject, text)) return null
+  const block = parseForwarded(text, isForwardSubject(first.subject))
+  const shown = new Set(messages.map(({ id }) => id))
+  const headers = replyHeaders.get(first.id)
+  const cited = citedOrder(headers?.inReplyTo ?? '', headers?.references ?? '')
+  // Les messages des autres morceaux du même fil Gmail, par Message-ID.
+  const nearby = new Map<string, { message: MailMessage; thread: MailThread }>()
+  for (const content of contents) {
+    for (const message of content.others) {
+      const thread = content.pieces.find(({ id }) => id === content.pieceOf.get(message.id))
+      if (!thread) continue
+      for (const id of messageIdsOf(content.replyHeaders.get(message.id)?.messageId ?? '')) {
+        nearby.set(id, { message, thread })
+      }
+    }
+  }
+  const card = (
+    found: { from: string; subject: string; date: number; excerpt: string } | null,
+    link: MailOriginCard['link']
+  ): MailOriginCard | null => {
+    if (!found && !block) return null
+    return {
+      forwardId: first.id,
+      from: found?.from ?? block?.from ?? '',
+      subject: found?.subject ?? block?.subject ?? '',
+      date: found?.date ?? block?.date ?? 0,
+      excerpt: found?.excerpt ?? block?.excerpt.join('\n') ?? '',
+      link
+    }
+  }
+  const near = cited.map((id) => nearby.get(id)).find((item) => item !== undefined)
+  if (near) {
+    return card(
+      { ...near.message, excerpt: excerptOf(near.message) },
+      { thread: near.thread, messageId: near.message.id }
+    )
+  }
+  try {
+    const searchable = cited.filter(isSearchableMessageId).slice(0, MAX_FORWARDED_ID_SEARCHES)
+    for (const id of searchable) {
+      const [found] = (await provider.findMessages(`rfc822msgid:${id}`, 1)).filter(
+        (message) => !shown.has(message.id)
+      )
+      if (found) {
+        return card(
+          { ...found, excerpt: found.snippet },
+          { thread: found.thread, messageId: found.id }
+        )
+      }
+    }
+    const search = block ? forwardedSearch(block) : null
+    if (block && search !== null) {
+      const found = (await provider.findMessages(search, FORWARDED_SEARCH_SIZE)).find(
+        (message) => !shown.has(message.id) && matchesForwarded(block, message)
+      )
+      if (found) {
+        return card(
+          { ...found, excerpt: found.snippet },
+          { thread: found.thread, messageId: found.id }
+        )
+      }
+    }
+  } catch {
+    // Hors ligne… : la carte, sans lien.
+  }
+  return card(null, null)
+}
+
+// Fils connus d'une page pour un compte (liste chargée) : on y cherche les
+// transferts des messages d'une conversation.
+function listedThreads(page: Electron.WebContents, accountId: MailAccountId): MailThread[] {
+  return (listings.get(page)?.accounts ?? [])
+    .filter((item) => item.accountId === accountId)
+    .flatMap(({ threads }) => threads)
+}
+
+// Conversation remise à la page : les messages de ses fils lus (mergedMessages),
+// les transferts de ses messages trouvés parmi les fils connus (les autres
+// morceaux de ses fils Gmail, la liste chargée, candidates) et la carte du
+// mail d'origine (origin). La page ne peut ensuite demander que leurs pièces,
+// et ne répondre qu'à eux.
+function showConversation(
+  page: Electron.WebContents,
+  account: MailAccount,
+  contents: readonly ThreadContent[],
+  hasOlder: boolean,
+  candidates: readonly MailThread[] = [],
+  origin: MailOriginCard | null = null
+): MailConversation {
+  const { messages, replyHeaders } = mergedMessages(contents)
+  const shown = new Set(contents.map(({ summary }) => summary.id))
   const conversation: MailConversation = {
     accountId: account.id,
     threadIds: [...contents]
@@ -637,7 +839,13 @@ function showConversation(
       .map(({ summary }) => summary.id),
     subject: messages[0]?.subject ?? '',
     messages,
-    hasOlder
+    hasOlder,
+    forwards: forwardLines(account, messages, replyHeaders, shown, [
+      ...contents.flatMap(({ pieces }) => pieces),
+      ...listedThreads(page, account.id),
+      ...candidates
+    ]),
+    origin
   }
   const sources = contents.flatMap((content) => content.sources)
   openParts.set(
@@ -646,11 +854,13 @@ function showConversation(
       sources.map((source) => [partKey(account.id, source.messageId, source.part.partId), source])
     )
   )
-  openThreads.set(page, { conversation, replyHeaders })
+  const pieceOf = new Map(contents.flatMap((content) => [...content.pieceOf]))
+  openThreads.set(page, { conversation, replyHeaders, pieceOf })
   return conversation
 }
 
-// Marque des fils comme lus chez Google, sans faire attendre la page.
+// Marque des fils (ou des morceaux de fil) comme lus chez Google, sans faire
+// attendre la page.
 function markThreadsRead(
   page: Electron.WebContents,
   account: MailAccount,
@@ -659,7 +869,7 @@ function markThreadsRead(
 ): void {
   for (const threadId of threadIds) {
     const threadRef = { accountId: account.id, threadId }
-    void track(provider.modifyLabels(threadId, [], ['UNREAD'])).then(
+    void track(modifyThread(provider, threadId, 'read')).then(
       () => {
         updateListing(page, [threadRef], 'read')
       },
@@ -681,7 +891,9 @@ function markRead(
 
 // Conversation ouverte par une page : les messages de tous ses fils (et des
 // fils liés trouvés par en-têtes de réponse ou par objet), par date et sans
-// doublon. S'il restait du non lu, ses fils sont marqués comme lus.
+// doublon, les transferts de ses messages et, si elle commence par un
+// transfert, la carte de son original. S'il restait du non lu, ses fils sont
+// marqués comme lus.
 async function conversationFor(
   page: Electron.WebContents,
   ref: MailConversationRef
@@ -699,11 +911,16 @@ async function conversationFor(
     const linked = await linkedThreads(provider, requested)
     const contents = [
       ...requested,
-      ...(linked.length === 0 ? [] : await readThreads(provider, linked).catch(() => []))
+      ...(linked.ids.length === 0 ? [] : await readThreads(provider, linked.ids).catch(() => []))
     ]
+    const { messages, replyHeaders } = mergedMessages(contents)
+    const origin = await originCard(provider, contents, messages, replyHeaders)
     if (!isCurrent()) return { ok: false, error: 'unknown' }
     markRead(page, account, provider, contents)
-    return { ok: true, value: showConversation(page, account, contents, false) }
+    return {
+      ok: true,
+      value: showConversation(page, account, contents, false, linked.candidates, origin)
+    }
   } catch (error) {
     return { ok: false, error: failureKind(error) }
   }
@@ -1004,11 +1221,28 @@ function updateListing(
   }
 }
 
+// Range un fil. Un morceau d'un fil découpé (un transfert, ou le fil sans ses
+// transferts, PLU-67) : seulement ses messages, l'autre conversation reste
+// où elle est.
 async function modifyThread(
   provider: MailProvider,
   threadId: string,
   action: MailThreadAction
 ): Promise<void> {
+  const messages = await provider.pieceMessages(threadId)
+  if (messages !== null) {
+    if (messages.length === 0) return
+    if (action === 'trash') {
+      await Promise.all(messages.map((id) => provider.trashMessage(id)))
+      return
+    }
+    if (action === 'untrash') {
+      await Promise.all(messages.map((id) => provider.untrashMessage(id)))
+      return provider.modifyMessagesLabels(messages, ['INBOX'], [])
+    }
+    const { add, remove } = THREAD_LABELS[action]
+    return provider.modifyMessagesLabels(messages, add, remove)
+  }
   if (action === 'trash') return provider.trash(threadId)
   if (action === 'untrash') {
     // Sorti de la corbeille, le fil revient dans la boîte de réception.
@@ -1050,7 +1284,8 @@ async function modifyMessageFor(
   page: Electron.WebContents,
   { action, message }: MailMessageActionRequest
 ): Promise<MailResult<null>> {
-  const open = openThreads.get(page)?.conversation
+  const opened = openThreads.get(page)
+  const open = opened?.conversation
   const account = getMailAccount(message.accountId)
   const target =
     open?.accountId === message.accountId
@@ -1063,7 +1298,9 @@ async function modifyMessageFor(
     else if (action === 'untrash') await track(provider.untrashMessage(message.messageId))
     else {
       await track(provider.modifyMessageLabels(message.messageId, ['UNREAD'], []))
-      updateListing(page, [{ accountId: account.id, threadId: target.threadId }], 'unread')
+      // Le morceau de fil du message (un transfert découpé, PLU-67).
+      const threadId = opened?.pieceOf.get(target.id) ?? target.threadId
+      updateListing(page, [{ accountId: account.id, threadId }], 'unread')
     }
     return { ok: true, value: null }
   } catch (error) {
@@ -1290,6 +1527,7 @@ function markReady(page: Electron.WebContents): void {
     watchedPages.add(page)
     page.on('did-start-loading', () => {
       readyPages.delete(page)
+      canGoBack.delete(page)
     })
   }
   const queued = queuedActions.get(page) ?? []
@@ -1301,6 +1539,16 @@ function markReady(page: Electron.WebContents): void {
 // répondre…) : la page l'applique au fil choisi.
 export function runMailPageCommand(window: Electron.BrowserWindow, command: MailPageCommand): void {
   for (const page of mailPagesOf(window)) deliverAction(page, { type: command })
+}
+
+// « Page précédente » (Alt+←, Cmd+[ sous macOS) sur une page de Plume Mail :
+// après avoir suivi un lien entre un transfert et son original (PLU-67), la
+// page rouvre la conversation précédente. Faux s'il n'y en a pas : la
+// commande garde alors son rôle habituel.
+export function goBackInMail(page: Electron.WebContents): boolean {
+  if (!canGoBack.has(page) || !readyPages.has(page)) return false
+  deliverAction(page, { type: 'back' })
+  return true
 }
 
 // Ouvre Plume Mail sur un nouveau message (prérempli par un lien mailto:).
@@ -1607,6 +1855,11 @@ export function setupMail(): void {
   ipcMain.on(IPC_CHANNELS.mailOpenSettings, (event) => {
     const window = mailWindowFromEvent(event)
     if (window) getPanels(window)?.open('settings', null, 'mail')
+  })
+  ipcMain.on(IPC_CHANNELS.mailCanGoBack, (event, value: unknown) => {
+    if (!mailWindowFromEvent(event) || typeof value !== 'boolean') return
+    if (value) canGoBack.add(event.sender)
+    else canGoBack.delete(event.sender)
   })
   ipcMain.on(IPC_CHANNELS.mailSetGrouping, (event, grouping: unknown) => {
     if (mailWindowFromEvent(event) && isMailGrouping(grouping)) setMailGrouping(grouping)

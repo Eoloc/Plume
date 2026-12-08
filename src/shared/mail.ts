@@ -205,6 +205,12 @@ export function isMailListQuery(value: unknown): value is MailListQuery {
 // mail (« Re: » sans les en-têtes de réponse) forme chez Gmail un fil à part,
 // que Plume range avec les autres (groupThreads, src/shared/mail-list.ts).
 // Rien n'est changé chez Gmail.
+//
+// Un transfert à d'autres personnes (PLU-67) est un morceau à part de son
+// fil Gmail, avec les réponses qu'il reçoit (splitThread,
+// src/shared/mail-forward.ts) ; son identifiant est « <fil>-<message> ».
+// Dans id et threadIds, un identifiant désigne donc un fil Gmail (sans ses
+// transferts découpés) ou un tel morceau.
 export interface MailThread {
   accountId: MailAccountId
   // Le fil Gmail au premier message le plus ancien : il ne change pas quand
@@ -247,6 +253,10 @@ export interface MailThread {
   // Adresse e-mail (en minuscules) de l'expéditeur de son premier message :
   // celui qui transfère, pour un transfert.
   firstSender: string
+  // Vrai : son premier message est un transfert (PLU-67) ; forwardTo : les
+  // destinataires (À, Cc, adresses complètes) de ce premier message.
+  isForward: boolean
+  forwardTo: string[]
 }
 
 // Liste affichée : les fils de tous les comptes demandés, du plus récent au
@@ -266,12 +276,15 @@ export interface MailThreadRef {
 
 // Identifiant Gmail d'un fil ou d'un message (lettres et chiffres).
 const GMAIL_ID_PATTERN = /^[A-Za-z0-9]{1,64}$/
+// Fil de la liste : un fil Gmail, ou un transfert découpé dans un fil
+// (« <fil>-<message> », PLU-67).
+const PIECE_ID_PATTERN = /^[A-Za-z0-9]{1,64}(?:-[A-Za-z0-9]{1,64})?$/
 
 export function isMailThreadRef(value: unknown): value is MailThreadRef {
   if (typeof value !== 'object' || value === null) return false
   const { accountId, threadId } = value as Record<string, unknown>
   return (
-    isMailAccountId(accountId) && typeof threadId === 'string' && GMAIL_ID_PATTERN.test(threadId)
+    isMailAccountId(accountId) && typeof threadId === 'string' && PIECE_ID_PATTERN.test(threadId)
   )
 }
 
@@ -297,7 +310,7 @@ export function isMailConversationRef(value: unknown): value is MailConversation
     Array.isArray(threadIds) &&
     threadIds.length > 0 &&
     threadIds.length <= MAX_CONVERSATION_THREADS &&
-    threadIds.every((id) => typeof id === 'string' && GMAIL_ID_PATTERN.test(id))
+    threadIds.every((id) => typeof id === 'string' && PIECE_ID_PATTERN.test(id))
   )
 }
 
@@ -349,6 +362,34 @@ export interface MailMessage {
   isUnverified: boolean
 }
 
+// Transfert d'un message de la conversation, devenu sa propre conversation
+// (PLU-67) : la ligne « Vous avez transféré ce message à Paul → » sous ce
+// message. messageId : le message transféré ; isOwn : transféré par le
+// compte, sinon by (nom de qui l'a transféré) ; to : noms des destinataires ;
+// target : la conversation du transfert, ouverte d'un clic.
+export interface MailForwardLine {
+  messageId: string
+  isOwn: boolean
+  by: string
+  to: string[]
+  date: number
+  target: MailThread
+}
+
+// Carte « Mail d'origine », en haut de la conversation d'un transfert
+// (PLU-67) : l'expéditeur d'origine (« Jean <jean@x.fr> »), l'objet, la date
+// (0 : inconnue) et le début du texte. forwardId : le transfert, dont la
+// bulle ne répète pas le bloc « Message transféré ». link : la conversation
+// et le message d'origine ; null s'il n'est dans aucune boîte du compte.
+export interface MailOriginCard {
+  forwardId: string
+  from: string
+  subject: string
+  date: number
+  excerpt: string
+  link: { thread: MailThread; messageId: string } | null
+}
+
 // Une conversation ouverte, avec tous les messages de ses fils, du plus
 // ancien au plus récent, sans doublon.
 export interface MailConversation {
@@ -361,6 +402,10 @@ export interface MailConversation {
   // « Par personne » : d'autres messages, plus anciens, restent à charger
   // (« Messages plus anciens », en haut de la conversation).
   hasOlder: boolean
+  // Transferts de ses messages devenus d'autres conversations, et carte du
+  // mail d'origine si elle commence par un transfert (PLU-67).
+  forwards: MailForwardLine[]
+  origin: MailOriginCard | null
 }
 
 // Pièce d'un message à demander au main (image intégrée, miniature, téléchargement).
@@ -629,8 +674,12 @@ export type MailPageCommand =
   | 'forward'
   | 'toggleNav'
 
+// back : Alt+← (Cmd+[ sous macOS) dans la page, après avoir suivi un lien
+// entre un transfert et son original (PLU-67) : la conversation précédente.
 export type MailPageAction =
-  { type: MailPageCommand } | { type: 'compose'; prefill: MailComposePrefill | null }
+  | { type: MailPageCommand }
+  | { type: 'compose'; prefill: MailComposePrefill | null }
+  | { type: 'back' }
 
 // Couleur proposée pour un nouveau compte : la première que les autres
 // comptes n'ont pas encore, en commençant par le bleu.
@@ -660,6 +709,9 @@ export interface MailApi {
   conversation: (ref: MailConversationRef) => Promise<MailResult<MailConversation>>
   // « Par personne » : la conversation ouverte avec ses messages plus anciens.
   olderMessages: () => Promise<MailResult<MailConversation>>
+  // Vrai : un retour mène à la conversation précédente (lien suivi entre un
+  // transfert et son original, PLU-67) ; Alt+← la rouvre alors (action back).
+  setCanGoBack: (canGoBack: boolean) => void
   // Regroupe la liste par sujet ou par personne (réglage mémorisé).
   setGrouping: (grouping: MailGrouping) => void
   // Image d'un message (intégrée, ou miniature d'une pièce jointe), en

@@ -112,6 +112,7 @@ import { getMailAccounts, setMailClient, updateMailAccount } from './mail/accoun
 import {
   connectMailAccount,
   forgetMailImageSenders,
+  goBackInMail,
   openMailCompose,
   removeMailAccountWithConfirm,
   requestMailRefresh,
@@ -848,10 +849,14 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   },
   // La navigation agit sur la page affichée : celle de l'onglet actif, ou
   // celle de l'aperçu s'il est ouvert.
+  // Dans Plume Mail, après un lien entre un transfert et son original
+  // (PLU-67), c'est la conversation précédente qui revient.
   'navigation.back': {
     isValidArg: isNothing,
     run: ({ tabs }) => {
-      tabs.getShownPage()?.navigationHistory.goBack()
+      const page = tabs.getShownPage()
+      if (page && goBackInMail(page)) return
+      page?.navigationHistory.goBack()
     }
   },
   'navigation.forward': {

@@ -2,7 +2,13 @@
 // aujourd'hui, src/main/mail/gmail.ts ; Outlook plus tard, PLU-49). Le reste
 // de Plume Mail (comptes, liste, page) ne dépend que de cette interface.
 
-import type { MailConversation, MailErrorKind, MailPart, MailThread } from '../../shared/mail'
+import type {
+  MailConversation,
+  MailErrorKind,
+  MailMessage,
+  MailPart,
+  MailThread
+} from '../../shared/mail'
 
 // Échec d'un appel, avec sa raison (affichée par la page).
 export class MailFailure extends Error {
@@ -57,16 +63,33 @@ export interface ReplyHeaders {
   references: string
 }
 
-// Fil ouvert : ses messages pour la page, son résumé (comme dans la liste,
-// pour le regrouper avec d'autres fils), s'il restait du non lu, la
-// source de chaque pièce, que la page désigne par messageId et partId, et
-// les en-têtes de réponse de chaque message (par son identifiant).
+// Fil ouvert (un fil Gmail, ou un transfert découpé dans un fil, PLU-67) :
+// ses messages pour la page, son résumé (comme dans la liste, pour le
+// regrouper avec d'autres fils), s'il restait du non lu, la source de chaque
+// pièce, que la page désigne par messageId et partId, et les en-têtes de
+// réponse de chaque message (par son identifiant, autres morceaux compris).
+// pieces : les résumés de tous les morceaux de son fil Gmail ; others : les
+// messages des autres morceaux ; pieceOf : le morceau de chaque message.
 export interface ThreadContent {
   conversation: MailConversation
   summary: MailThread
   unread: boolean
   sources: PartSource[]
   replyHeaders: Map<string, ReplyHeaders>
+  pieces: MailThread[]
+  others: MailMessage[]
+  pieceOf: Map<string, string>
+}
+
+// Message trouvé par une recherche (findMessages) : ses en-têtes, son
+// extrait et le morceau de fil qui le contient.
+export interface FoundMessage {
+  id: string
+  from: string
+  subject: string
+  date: number
+  snippet: string
+  thread: MailThread
 }
 
 // Changements depuis un point de l'historique du compte : changed vrai si
@@ -78,8 +101,14 @@ export interface MailProvider {
   // Adresse du compte et point actuel de son historique.
   getProfile: () => Promise<{ email: string; historyId: string }>
   listThreads: (query: ThreadQuery) => Promise<ThreadPage>
-  // Tous les messages d'un fil, avec leur texte, leur HTML et leurs pièces.
+  // Tous les messages d'un fil (ou d'un morceau de fil), avec leur texte,
+  // leur HTML et leurs pièces.
   readThread: (threadId: string) => Promise<ThreadContent>
+  // Messages d'un morceau de fil, pour le ranger seul ; null : le fil n'est
+  // pas découpé, on range le fil entier.
+  pieceMessages: (threadId: string) => Promise<string[] | null>
+  // Messages trouvés par une recherche, au plus max.
+  findMessages: (search: string, max: number) => Promise<FoundMessage[]>
   readAttachment: (ref: AttachmentRef) => Promise<Buffer>
   // Nom affiché de l'adresse d'envoi (réglages « Envoyer en tant que » de
   // Gmail) ; vide s'il n'y en a pas.
@@ -100,6 +129,12 @@ export interface MailProvider {
   // Un seul message : libellés, corbeille.
   modifyMessageLabels: (
     messageId: string,
+    add: readonly string[],
+    remove: readonly string[]
+  ) => Promise<void>
+  // Plusieurs messages d'un coup : libellés.
+  modifyMessagesLabels: (
+    messageIds: readonly string[],
     add: readonly string[],
     remove: readonly string[]
   ) => Promise<void>
