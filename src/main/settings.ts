@@ -58,7 +58,10 @@ function loadSettings(): Settings {
     mailRemoteImages,
     mailAskRemoteImages,
     mailImageSenders,
-    mailGrouping
+    mailGrouping,
+    mailSound,
+    mailNewsletterSound,
+    mailNotifications
   } = data
   return {
     searchEngine: isSearchEngineId(searchEngine) ? searchEngine : DEFAULT_SETTINGS.searchEngine,
@@ -92,7 +95,16 @@ function loadSettings(): Settings {
     mailImageSenders: Array.isArray(mailImageSenders)
       ? [...new Set(mailImageSenders.filter(isMailImageSender))].slice(0, MAX_MAIL_IMAGE_SENDERS)
       : DEFAULT_SETTINGS.mailImageSenders,
-    mailGrouping: isMailGrouping(mailGrouping) ? mailGrouping : DEFAULT_SETTINGS.mailGrouping
+    mailGrouping: isMailGrouping(mailGrouping) ? mailGrouping : DEFAULT_SETTINGS.mailGrouping,
+    mailSound: typeof mailSound === 'boolean' ? mailSound : DEFAULT_SETTINGS.mailSound,
+    mailNewsletterSound:
+      typeof mailNewsletterSound === 'boolean'
+        ? mailNewsletterSound
+        : DEFAULT_SETTINGS.mailNewsletterSound,
+    mailNotifications:
+      typeof mailNotifications === 'boolean'
+        ? mailNotifications
+        : DEFAULT_SETTINGS.mailNotifications
   }
 }
 

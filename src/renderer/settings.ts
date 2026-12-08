@@ -89,14 +89,23 @@ function isSettingsChoice(choice: CommandChoice): choice is SettingsChoice {
 
 // Réglages affichés par un interrupteur.
 type SwitchSetting =
-  'restoreSession' | 'recordHistory' | 'askDownloadLocation' | 'autoInstallUpdates'
+  | 'restoreSession'
+  | 'recordHistory'
+  | 'askDownloadLocation'
+  | 'autoInstallUpdates'
+  | 'mailSound'
+  | 'mailNewsletterSound'
+  | 'mailNotifications'
 
 function isSwitchSetting(value: unknown): value is SwitchSetting {
   return (
     value === 'restoreSession' ||
     value === 'recordHistory' ||
     value === 'askDownloadLocation' ||
-    value === 'autoInstallUpdates'
+    value === 'autoInstallUpdates' ||
+    value === 'mailSound' ||
+    value === 'mailNewsletterSound' ||
+    value === 'mailNotifications'
   )
 }
 

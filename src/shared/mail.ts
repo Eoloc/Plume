@@ -676,10 +676,13 @@ export type MailPageCommand =
 
 // back : Alt+← (Cmd+[ sous macOS) dans la page, après avoir suivi un lien
 // entre un transfert et son original (PLU-67) : la conversation précédente.
+// openThread : un clic sur la notification d'un nouveau mail (PLU-68) ouvre
+// sa conversation (threadId : le fil Gmail).
 export type MailPageAction =
   | { type: MailPageCommand }
   | { type: 'compose'; prefill: MailComposePrefill | null }
   | { type: 'back' }
+  | { type: 'openThread'; accountId: MailAccountId; threadId: string }
 
 // Couleur proposée pour un nouveau compte : la première que les autres
 // comptes n'ont pas encore, en commençant par le bleu.
@@ -712,6 +715,9 @@ export interface MailApi {
   // Vrai : un retour mène à la conversation précédente (lien suivi entre un
   // transfert et son original, PLU-67) ; Alt+← la rouvre alors (action back).
   setCanGoBack: (canGoBack: boolean) => void
+  // La conversation ouverte s'est refermée : un nouveau mail de son fil fait
+  // de nouveau jouer le son (PLU-68).
+  conversationClosed: () => void
   // Regroupe la liste par sujet ou par personne (réglage mémorisé).
   setGrouping: (grouping: MailGrouping) => void
   // Image d'un message (intégrée, ou miniature d'une pièce jointe), en
@@ -745,6 +751,9 @@ export interface MailApi {
   openSettings: () => void
   // « Plume Mail : actualiser » : la page recharge sa liste.
   onRefreshRequest: (listener: () => void) => () => void
+  // Changements trouvés par le main chez Gmail (PLU-68), même page cachée :
+  // la nouvelle liste, ou null si seul le nombre de non lus est à relire.
+  onListChange: (listener: (list: MailList | null) => void) => () => void
   // Commande de la palette (archiver, répondre, nouveau message…) ou lien mailto:.
   onAction: (listener: (action: MailPageAction) => void) => () => void
   // Archiver, supprimer, lu / non lu, suivre : des fils d'un coup.

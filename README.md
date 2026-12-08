@@ -373,8 +373,8 @@ navigation privée.
   (coupé après une heure d'écart), son nom en tête, son avatar à côté de la dernière bulle et
   l'heure dessous (la date complète en infobulle sur chaque bulle) ; un séparateur entre deux
   jours (« Aujourd'hui », « Hier », « mardi 1 décembre »). Un message reçu pendant la lecture
-  (actualisation toutes les 60 s) s'ajoute en bas, sans recharger la conversation ; la vue ne
-  descend que si vous étiez déjà en bas.
+  (en moins de 30 s, voir « Fraîcheur ») s'ajoute en bas, sans recharger la conversation, et sans
+  son ; la vue ne descend que si vous étiez déjà en bas.
 - **Vrai mail** : il ne s'ouvre qu'au clic (sur une bulle ou une pastille, ou Entrée sur une
   bulle choisie au clavier), jamais tout seul : une lettre d'information s'affiche en bulle comme
   les autres messages (son texte, replié au-delà d'une douzaine de lignes, et ses pastilles ;
@@ -432,8 +432,28 @@ navigation privée.
   la zone de réponse, où les lettres s'écrivent ; C nouveau message. Dans la réponse, Entrée
   envoie et Maj+Entrée va à la ligne ; dans le nouveau message, Ctrl+Entrée envoie. Ctrl+Maj+B
   déplie ou replie le rail (dans la page seulement : les pages web gardent ce raccourci).
-- **Fraîcheur** : la liste se met à jour toutes les 60 s tant que l'onglet est affiché, et avec
-  « Plume Mail : actualiser ». Seuls les changements sont demandés à Gmail (`history.list`).
+- **Fraîcheur** (PLU-68) : Plume surveille lui-même les comptes connectés, que l'onglet Plume
+  Mail soit affiché, caché ou fermé : toutes les 30 s si un onglet Plume Mail est affiché, toutes
+  les 60 s sinon, et tout de suite quand Plume reprend le focus ou que le réseau revient. Seuls
+  les changements sont demandés à Gmail (`history.list`, une requête par compte). La liste, la
+  conversation ouverte et le titre de l'onglet (« Mail (3) », épinglé compris) suivent, même
+  onglet caché. Hors ligne ou en cas d'erreur, nouvel essai au bout de 1, 2 puis 5 min (jamais en
+  boucle) ; un compte à reconnecter n'est plus interrogé. Rien en navigation privée. « Plume
+  Mail : actualiser » recharge la liste à la demande.
+- **Nouveau mail** : un petit son discret (moins d'une demi-seconde,
+  `src/renderer/sounds/new-mail.wav`, fabriqué par `scripts/render-mail-sound.mjs`), un seul par
+  actualisation même si plusieurs mails arrivent ensemble, au plus un toutes les 10 s. Seulement
+  pour un vrai mail reçu : dans la boîte de réception, non lu, ni envoyé par le compte, ni
+  brouillon, ni indésirable, ni corbeille ; jamais pour les messages déjà là au premier
+  chargement. Pas de son pour un mail que la conversation ouverte montre déjà à l'écran, fenêtre
+  au premier plan. Dans Paramètres > Mail et la palette : « Son à la réception d'un mail »
+  (activé), « Son aussi pour les lettres d'information » (désactivé : un message avec
+  `List-Unsubscribe`), « Notification Windows à la réception » (désactivée). La notification
+  montre l'expéditeur, l'objet, la première ligne et le compte (« 3 nouveaux messages » s'il en
+  arrive plusieurs) ; un clic met Plume au premier plan et ouvre la conversation dans l'onglet
+  Plume Mail. Elle est muette (le son est celui de Plume) et Windows peut la masquer
+  (Paramètres > Système > Notifications, Assistant de concentration). En développement
+  (`npm run dev`), Windows l'attribue à « Electron ».
 
 ### Ce qu'il faut faire une fois, avant de connecter un compte
 

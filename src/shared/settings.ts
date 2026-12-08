@@ -130,6 +130,11 @@ export interface Settings {
   mailImageSenders: string[]
   // Plume Mail : lignes de la liste par sujet ou par personne.
   mailGrouping: MailGrouping
+  // Plume Mail (PLU-68) : un petit son à la réception d'un mail, aussi pour
+  // les lettres d'information, et une notification du système.
+  mailSound: boolean
+  mailNewsletterSound: boolean
+  mailNotifications: boolean
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -147,5 +152,8 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   devToolsDock: DEFAULT_DEVTOOLS_DOCK,
   mailRemoteImages: 'known',
   mailImageSenders: [],
-  mailGrouping: 'subject'
+  mailGrouping: 'subject',
+  mailSound: true,
+  mailNewsletterSound: false,
+  mailNotifications: false
 }

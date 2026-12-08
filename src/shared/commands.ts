@@ -485,6 +485,12 @@ export interface CommandArgs {
   'mail.grouping': undefined
   'mail.groupBySubject': undefined
   'mail.groupByPeople': undefined
+  // Nouveau mail (PLU-68) : son à la réception (activé par défaut), son aussi
+  // pour les lettres d'information (désactivé), notification du système
+  // (désactivée).
+  'mail.toggleSound': undefined
+  'mail.toggleNewsletterSound': undefined
+  'mail.toggleNotifications': undefined
   // Ouvre les paramètres sur la section « Mail ».
   'mail.settings': undefined
   // ID client et code secret du client OAuth (Google Cloud), enregistrés chiffrés.
@@ -2007,6 +2013,21 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['mail', 'conversations', 'correspondant', 'groupe', 'messenger', 'liste'],
     shortcuts: [],
     choice: { menu: 'mailGrouping', value: 'people' }
+  },
+  'mail.toggleSound': {
+    label: 'Plume Mail : activer / désactiver le son à la réception d’un mail',
+    keywords: ['mail', 'son', 'sonore', 'nouveau', 'alerte', 'silence', 'muet', 'réception'],
+    shortcuts: []
+  },
+  'mail.toggleNewsletterSound': {
+    label: 'Plume Mail : activer / désactiver le son pour les lettres d’information',
+    keywords: ['mail', 'son', 'newsletter', 'lettres', 'information', 'publicité'],
+    shortcuts: []
+  },
+  'mail.toggleNotifications': {
+    label: 'Plume Mail : activer / désactiver la notification Windows à la réception',
+    keywords: ['mail', 'notification', 'windows', 'alerte', 'nouveau', 'réception', 'bannière'],
+    shortcuts: []
   },
   'mail.settings': {
     label: 'Paramètres de Plume Mail',
