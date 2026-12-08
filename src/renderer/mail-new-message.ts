@@ -6,11 +6,25 @@
 // enregistré chez Gmail (drafts.create, puis drafts.update) : rien n'est
 // perdu si l'onglet se ferme, et le brouillon se retrouve dans Gmail. Envoyé,
 // il est supprimé par le main ; « Supprimer le brouillon » l'efface tout de suite.
+//
+// Envoi (PLU-71) : pendant le délai d'annulation, le message reste affiché,
+// grisé et figé, avec « Envoi dans 5 s · Annuler » à la place des boutons.
+// « Annuler » le rend modifiable tel quel ; parti, le panneau se ferme et la
+// liste s'actualise (la bulle apparaît dans la conversation ouverte). Fermer
+// le panneau entre-temps n'arrête pas l'envoi : « Nouveau message » le rouvre
+// tel quel, tant qu'il n'est pas parti.
 
-import type { MailAccount, MailAccountId, MailComposePrefill, MailOutgoing } from '../shared/mail'
+import type {
+  MailAccount,
+  MailAccountId,
+  MailComposePrefill,
+  MailOutgoing,
+  MailSendResult
+} from '../shared/mail'
 import { createComposer, type ComposerSnapshot } from './mail-composer'
 import { mailIcon } from './mail-icons'
 import { newSendId, sendErrorText, sendWithUndo } from './mail-send'
+import type { SendStatus } from './mail-send-status'
 import { showToast } from './mail-toast'
 
 // Attente après la dernière frappe avant d'enregistrer le brouillon.
@@ -56,6 +70,14 @@ export function setupNewMessage(host: NewMessageHost): NewMessageView {
   let isDirty = false
   let saveTimer: number | undefined
   let saving: Promise<void> = Promise.resolve()
+  // Envoi en cours (délai d'annulation, puis Gmail) : le panneau montre le
+  // message figé. detached : un autre message a pris sa place (mailto:
+  // pendant l'envoi) ; l'envoi continue sans panneau.
+  let sending: {
+    status: SendStatus<MailSendResult>
+    snapshot: ComposerSnapshot
+    detached: boolean
+  } | null = null
 
   const composer = createComposer({
     kind: 'new',
@@ -124,6 +146,12 @@ export function setupNewMessage(host: NewMessageHost): NewMessageView {
     return saving
   }
 
+  // Figé pendant l'envoi : le message, et « Supprimer le brouillon ».
+  function setSending(line: HTMLElement | null): void {
+    composer.setSending(line)
+    discardButton.toggleAttribute('disabled', line !== null)
+  }
+
   function show(): void {
     host.onOpen()
     app.classList.add('is-reading', 'is-composing')
@@ -138,6 +166,19 @@ export function setupNewMessage(host: NewMessageHost): NewMessageView {
   }
 
   function open(prefill: MailComposePrefill | null): void {
+    if (sending && !sending.detached) {
+      // Le message en cours d'envoi revient, toujours annulable.
+      if (prefill === null) {
+        if (pane.hidden) show()
+        sending.status.focus()
+        return
+      }
+      // Un autre message à écrire : celui-ci part sans son panneau.
+      sending.detached = true
+      setSending(null)
+      composer.clear()
+      draft = null
+    }
     // Un message déjà en cours : on le garde (son brouillon est enregistré).
     if (!pane.hidden && !composer.isBlank() && prefill === null) {
       composer.focus()
@@ -162,6 +203,11 @@ export function setupNewMessage(host: NewMessageHost): NewMessageView {
   // Fermer garde le brouillon chez Gmail (enregistré tout de suite).
   function close(): void {
     if (pane.hidden) return
+    // En cours d'envoi : le panneau se cache, l'envoi continue.
+    if (sending && !sending.detached) {
+      hide()
+      return
+    }
     const hasDraft = !composer.isBlank()
     void saveDraft()
     hide()
@@ -172,24 +218,43 @@ export function setupNewMessage(host: NewMessageHost): NewMessageView {
     window.clearTimeout(saveTimer)
     await saving
     const message = outgoing()
-    if (!message) return
-    const snapshot: ComposerSnapshot = composer.snapshot()
-    const sentDraft = draft
-    hide()
-    composer.clear()
-    draft = null
+    if (!message || sending) return
     isDirty = false
-    const result = await sendWithUndo(message)
-    if (result.status === 'sent') {
-      host.onSent()
+    const status = sendWithUndo(message)
+    const current = { status, snapshot: composer.snapshot(), detached: false }
+    const sentDraft = draft
+    sending = current
+    setSending(status.line)
+    status.focus()
+    const result = await status.result
+    if (sending === current) sending = null
+    if (result.status === 'sent') host.onSent()
+    if (current.detached) {
+      // Un autre message a pris le panneau. Refusé, celui-ci y revient
+      // seulement si le panneau est libre (sinon, son brouillon reste dans
+      // Gmail).
+      if (result.status !== 'failed' || sending || !composer.isBlank()) return
+      draft = sentDraft
+      composer.restore(current.snapshot)
+      composer.setError(sendErrorText(result))
+      show()
+      composer.focus()
       return
     }
-    // Annulé ou refusé : le message revient tel quel, avec son brouillon.
-    if (!pane.hidden && !composer.isBlank()) return
-    draft = sentDraft
-    composer.restore(snapshot)
-    show()
+    if (result.status === 'sent') {
+      // « Trop tard : le message est parti » reste lisible un instant.
+      if (status.isLate()) await status.finished
+      setSending(null)
+      composer.clear()
+      draft = null
+      if (!pane.hidden) hide()
+      return
+    }
+    // Annulé ou refusé : le message redevient modifiable tel quel, avec son
+    // brouillon.
+    setSending(null)
     if (result.status === 'failed') composer.setError(sendErrorText(result))
+    if (pane.hidden) show()
     composer.focus()
   }
 

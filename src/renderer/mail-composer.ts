@@ -136,6 +136,8 @@ export interface Composer {
   restore: (snapshot: ComposerSnapshot) => void
   clear: () => void
   setError: (text: string | null) => void
+  // Message envoyé, figé pendant le délai d'annulation, avec sa ligne d'envoi.
+  setSending: (line: HTMLElement | null) => void
   setStatus: (text: string) => void
   // Rien d'écrit : ni texte, ni pièce jointe (les destinataires préremplis
   // d'une réponse ne comptent pas).
@@ -204,6 +206,8 @@ export function createComposer(options: ComposerOptions): Composer {
   // Réponse : champs À / Cc / Cci dépliés (sinon, « À Jean Dupont »).
   let fieldsOpen = false
   let formatBarShown = localStorage.getItem(FORMAT_BAR_KEY) === 'true'
+  // Message envoyé, en attente pendant le délai d'annulation : figé (PLU-71).
+  let isSending = false
 
   const root = document.createElement('form')
   root.className = `mail-composer mail-composer--${options.kind}`
@@ -340,6 +344,14 @@ export function createComposer(options: ComposerOptions): Composer {
   fileInput.multiple = true
   fileInput.hidden = true
 
+  // Nouveau message : la barre sous le texte (mise en forme, pièce jointe,
+  // Envoyer), que la ligne d'envoi remplace pendant le délai d'annulation.
+  const bar = document.createElement('div')
+  bar.className = 'mail-composer__bar'
+  const sendingSlot = document.createElement('div')
+  sendingSlot.className = 'mail-composer__sending'
+  sendingSlot.hidden = true
+
   if (isReply) {
     const line = document.createElement('div')
     line.className = 'mail-composer__line'
@@ -355,16 +367,15 @@ export function createComposer(options: ComposerOptions): Composer {
       tools,
       linkRow,
       line,
+      sendingSlot,
       error,
       fileInput
     )
     fields.hidden = true
   } else {
-    const bar = document.createElement('div')
-    bar.className = 'mail-composer__bar'
     tools.append(attach)
     bar.append(tools, status, send)
-    box.append(editor, linkRow, bar)
+    box.append(editor, linkRow, bar, sendingSlot)
     root.append(fields, attachmentList, box, error, fileInput)
   }
 
@@ -541,7 +552,7 @@ export function createComposer(options: ComposerOptions): Composer {
   const hasFiles = (event: DragEvent): boolean =>
     event.dataTransfer?.types.includes('Files') ?? false
   options.dropZone.addEventListener('dragover', (event) => {
-    if (!hasFiles(event) || !root.isConnected || root.closest('[hidden]')) return
+    if (!hasFiles(event) || !root.isConnected || root.closest('[hidden]') || isSending) return
     event.preventDefault()
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
     root.classList.add('is-dropping')
@@ -552,7 +563,7 @@ export function createComposer(options: ComposerOptions): Composer {
     }
   })
   options.dropZone.addEventListener('drop', (event) => {
-    if (!hasFiles(event) || root.closest('[hidden]')) return
+    if (!hasFiles(event) || root.closest('[hidden]') || isSending) return
     event.preventDefault()
     root.classList.remove('is-dropping')
     void addFiles([...(event.dataTransfer?.files ?? [])])
@@ -561,7 +572,7 @@ export function createComposer(options: ComposerOptions): Composer {
   // exemple) devient aussi une pièce jointe ; le champ gère son propre
   // collage, plus bas.
   options.dropZone.addEventListener('paste', (event) => {
-    if (event.defaultPrevented || root.closest('[hidden]')) return
+    if (event.defaultPrevented || root.closest('[hidden]') || isSending) return
     const files = [...(event.clipboardData?.files ?? [])]
     if (files.length === 0) return
     event.preventDefault()
@@ -820,12 +831,25 @@ export function createComposer(options: ComposerOptions): Composer {
     send.disabled = !canSend()
   }
 
+  // Nouveau message envoyé (PLU-71) : pendant le délai d'annulation, il
+  // reste affiché, grisé et figé, et la ligne d'envoi (« Envoi dans 5 s ·
+  // Annuler ») prend la place des boutons ; null : il redevient modifiable.
+  function setSending(line: HTMLElement | null): void {
+    isSending = line !== null
+    root.classList.toggle('is-sending', isSending)
+    for (const part of [fields, attachmentList, editor, linkRow, recipients]) part.inert = isSending
+    bar.hidden = isSending
+    sendingSlot.hidden = !isSending
+    sendingSlot.replaceChildren(...(line ? [line] : []))
+  }
+
   function setError(text: string | null): void {
     error.hidden = text === null
     error.textContent = text ?? ''
   }
 
   function trySend(): void {
+    if (isSending) return
     if (isReply && mode === 'newSubject' && subject.value.trim() === '') {
       subject.focus()
       return
@@ -1011,6 +1035,7 @@ export function createComposer(options: ComposerOptions): Composer {
       update()
     },
     clear,
+    setSending,
     setError,
     setStatus: (text) => {
       status.textContent = text
