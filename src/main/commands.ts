@@ -120,6 +120,7 @@ import {
   setMailGrouping,
   setMailRemoteImages
 } from './mail'
+import { openMailLog } from './mail/mail-log'
 import { getPalette, type Palette } from './palette'
 import { getPanels, type Panels } from './panels'
 import {
@@ -2246,6 +2247,12 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isNothing,
     run: ({ window, panels }) => {
       if (!isPrivateWindow(window)) panels.open('settings', null, 'mail')
+    }
+  },
+  'mail.openLog': {
+    isValidArg: isNothing,
+    run: () => {
+      void openMailLog()
     }
   },
   'mail.setClient': {

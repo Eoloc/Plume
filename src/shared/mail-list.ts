@@ -15,6 +15,23 @@ export function matchesFolder(thread: MailThread, folder: MailFolder): boolean {
   return !thread.inTrash
 }
 
+// Conversations non lues de la boîte de réception d'un compte (PLU-70), sans
+// relire ses fils : total, le nombre de fils non lus selon Gmail ; listed,
+// ceux dont on a reçu l'identifiant ; parmi eux, cached, les résumés de ceux
+// déjà gardés en mémoire, réunis comme dans la liste (group), et missing, le
+// nombre des autres, qui comptent chacun pour une conversation, comme les
+// fils au-delà de listed.
+export function unreadConversations(
+  total: number,
+  listed: number,
+  cached: readonly MailThread[],
+  missing: number,
+  group: (threads: readonly MailThread[]) => MailThread[]
+): number {
+  const unread = cached.filter((thread) => thread.unread && matchesFolder(thread, 'inbox'))
+  return group(unread).length + missing + Math.max(0, total - listed)
+}
+
 // Le fil tel qu'il sera une fois l'action faite chez Gmail (la page et le
 // main l'appliquent tout de suite, sans attendre une relecture).
 export function applyThreadAction(thread: MailThread, action: MailThreadAction): MailThread {

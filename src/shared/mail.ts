@@ -123,6 +123,11 @@ export type MailErrorKind =
   | 'noClient'
   | 'invalidClient'
   | 'encryption'
+  // Erreurs de Gmail, classées par src/main/mail/quota.ts (PLU-70) : trop de
+  // requêtes (après les nouveaux essais), service indisponible, demande refusée.
+  | 'rateLimited'
+  | 'unavailable'
+  | 'refused'
   | 'unknown'
 
 export const MAIL_ERROR_MESSAGES: Readonly<Record<MailErrorKind, string>> = {
@@ -140,7 +145,23 @@ export const MAIL_ERROR_MESSAGES: Readonly<Record<MailErrorKind, string>> = {
     "Google ne reconnaît pas l'ID client ou le code secret : vérifiez-les dans Paramètres > Mail.",
   encryption:
     'Le chiffrement du système est indisponible : Plume ne peut pas enregistrer la connexion.',
+  // La liste est relue 30 s après (src/main/mail/index.ts, MAIL_RATE_LIMIT_RETRY_MS).
+  rateLimited: 'Gmail ralentit Plume Mail, nouvel essai dans 30 s.',
+  unavailable: 'Gmail ne répond pas pour le moment.',
+  refused: 'Gmail refuse cette demande.',
+  unknown: 'Google a répondu par une erreur.'
+}
+
+// Une action d'Alexandre (ouvrir, envoyer, ranger) n'est jamais refaite plus
+// tard : son message le dit autrement que celui de la liste.
+const MAIL_ACTION_ERROR_MESSAGES: Partial<Readonly<Record<MailErrorKind, string>>> = {
+  rateLimited: 'Gmail ralentit Plume Mail : réessayez dans 30 s.',
+  unavailable: 'Gmail ne répond pas pour le moment : réessayez dans un instant.',
   unknown: 'Google a répondu par une erreur. Réessayez dans un instant.'
+}
+
+export function mailActionErrorMessage(kind: MailErrorKind): string {
+  return MAIL_ACTION_ERROR_MESSAGES[kind] ?? MAIL_ERROR_MESSAGES[kind]
 }
 
 // Connexion d'un compte en cours, dans un onglet de Plume (ou dans le

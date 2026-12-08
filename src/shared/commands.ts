@@ -496,6 +496,9 @@ export interface CommandArgs {
   'mail.toggleBarIcon': undefined
   // Ouvre les paramètres sur la section « Mail ».
   'mail.settings': undefined
+  // Ouvre le journal de Plume Mail (erreurs de Google et nouveaux essais,
+  // PLU-70) dans l'éditeur de texte du système.
+  'mail.openLog': undefined
   // ID client et code secret du client OAuth (Google Cloud), enregistrés chiffrés.
   'mail.setClient': { clientId: string; clientSecret: string }
   // Nouveau message : ouvre Plume Mail (ou l'affiche) sur un message vide.
@@ -2040,6 +2043,11 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'mail.settings': {
     label: 'Paramètres de Plume Mail',
     keywords: ['mail', 'gmail', 'comptes', 'id client', 'oauth', 'réglages', 'options'],
+    shortcuts: []
+  },
+  'mail.openLog': {
+    label: 'Ouvrir le journal de Plume Mail',
+    keywords: ['mail', 'gmail', 'journal', 'log', 'erreurs', 'quota', 'diagnostic'],
     shortcuts: []
   },
   'mail.setClient': {

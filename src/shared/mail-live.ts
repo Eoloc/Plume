@@ -4,7 +4,9 @@
 // notification. Le main s'en sert (src/main/mail/index.ts) ; testé par
 // src/main/mail/mail-live.test.ts.
 
-import { displayName, emailAddress } from './mail-list.ts'
+import type { MailFolder, MailThread } from './mail'
+import { threadOfPiece } from './mail-forward.ts'
+import { displayName, emailAddress, matchesFolder } from './mail-list.ts'
 
 // Entre deux regards sur les changements d'un compte : plus souvent quand un
 // onglet Plume Mail est affiché.
@@ -13,6 +15,9 @@ export const MAIL_CHECK_HIDDEN_MS = 60 * 1000
 // Après une erreur (hors ligne, Google injoignable), le délai s'allonge à
 // chaque nouvel échec : 1, 2, puis 5 minutes.
 export const MAIL_RETRY_DELAYS_MS: readonly number[] = [60 * 1000, 2 * 60 * 1000, 5 * 60 * 1000]
+// Gmail freine Plume Mail (PLU-70) : nouvel essai au bout de 30 s, comme
+// l'annonce la page (« nouvel essai dans 30 s »).
+export const MAIL_RATE_LIMIT_RETRY_MS = 30 * 1000
 // Au plus un son toutes les 10 s, même si plusieurs regards trouvent du nouveau.
 export const MAIL_SOUND_GAP_MS = 10 * 1000
 
@@ -46,12 +51,46 @@ export interface NewMail extends IncomingMessage {
 }
 
 // Délai avant le prochain regard sur un compte : selon qu'un onglet Plume
-// Mail est affiché, ou après failures échecs de suite.
-export function checkDelay(isShown: boolean, failures: number): number {
+// Mail est affiché, ou après failures échecs de suite (isRateLimited : le
+// dernier parce que Gmail freinait).
+export function checkDelay(isShown: boolean, failures: number, isRateLimited = false): number {
+  if (failures > 0 && isRateLimited) return MAIL_RATE_LIMIT_RETRY_MS
   if (failures > 0) {
     return MAIL_RETRY_DELAYS_MS[Math.min(failures, MAIL_RETRY_DELAYS_MS.length) - 1] ?? 0
   }
   return isShown ? MAIL_CHECK_SHOWN_MS : MAIL_CHECK_HIDDEN_MS
+}
+
+// Boîtes dont Plume sait dire, d'après un résumé de fil, s'il en fait partie
+// (matchesFolder) : leur liste peut suivre les fils changés un par un, ou
+// s'afficher depuis le cache (PLU-70). Les autres sont relues chez Gmail.
+export function isTrackedFolder(folder: MailFolder): boolean {
+  return folder === 'inbox' || folder === 'trash'
+}
+
+// Liste d'une boîte après des changements lus dans l'historique (PLU-70) :
+// changes donne, pour chaque fil Gmail changé, les résumés de ses morceaux,
+// relus (null : le fil n'existe plus). Un fil déjà dans la liste y est
+// remplacé ; un autre n'y entre que s'il a sa place dans la boîte et qu'il
+// n'est pas plus ancien que le dernier fil chargé (sauf si la liste est
+// complète, isComplete) : les fils plus anciens viendront avec les pages
+// suivantes. Du plus récent au plus ancien.
+export function applyThreadChanges(
+  listed: readonly MailThread[],
+  changes: ReadonlyMap<string, readonly MailThread[] | null>,
+  folder: MailFolder,
+  isComplete: boolean
+): MailThread[] {
+  const known = new Set(listed.map(({ id }) => threadOfPiece(id)))
+  const kept = listed.filter(({ id }) => !changes.has(threadOfPiece(id)))
+  const cutoff =
+    isComplete || listed.length === 0 ? -Infinity : Math.min(...listed.map(({ date }) => date))
+  const added = [...changes].flatMap(([threadId, pieces]) => {
+    if (!pieces) return []
+    if (known.has(threadId)) return pieces
+    return pieces.filter((piece) => matchesFolder(piece, folder) && piece.date >= cutoff)
+  })
+  return [...kept, ...added].sort((a, b) => b.date - a.date)
 }
 
 // Vrai pour un mail reçu : dans la boîte de réception, ni envoyé, ni

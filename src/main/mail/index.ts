@@ -72,6 +72,17 @@
 // précédente après avoir suivi un de ces liens ; sinon il garde son rôle
 // (page précédente de l'onglet).
 //
+// Quotas de Gmail (PLU-70) : chaque appel passe par le limiteur de son compte
+// (src/main/mail/quota.ts), avec une priorité : ce que demande Alexandre
+// (conversation, envoi, rangement, recherche), puis la liste, puis
+// l'arrière-plan (surveillance, compteur de non-lus, préchargement). Le
+// compteur de non-lus ne relit aucun fil : il réunit ceux déjà gardés en
+// mémoire, les autres comptent chacun pour une conversation et sont lus peu à
+// peu en arrière-plan. Un regard qui trouve du nouveau ne relit que les fils
+// changés (history.list), pas toute la liste. Au démarrage, la liste
+// s'affiche depuis le cache enregistré (src/main/mail/cache-store.ts), puis
+// Gmail ne relit que les fils qui ont changé.
+//
 // Sécurité des messages (PLU-66) : le main dit à la page si le compte a déjà
 // écrit à un expéditeur (ses images s'affichent alors, réglage
 // « Correspondants » : une recherche Gmail par expéditeur, gardée en
@@ -152,10 +163,13 @@ import {
   messageIdsOf,
   normalizeSubject,
   peopleKey,
-  peopleSearch
+  peopleSearch,
+  unreadConversations
 } from '../../shared/mail-list'
 import {
+  applyThreadChanges,
   checkDelay,
+  isTrackedFolder,
   MAIL_CHECK_SHOWN_MS,
   mailAlert,
   newMails,
@@ -196,7 +210,14 @@ import {
   saveMailAccount,
   setNeedsReconnect
 } from './accounts'
-import { createGmail, forgetGmailAccount } from './gmail'
+import {
+  forgetMailCache,
+  isFolderListed,
+  mailCacheReady,
+  markFolderListed,
+  setupMailCache
+} from './cache-store'
+import { cachedGmailThreads, createGmail, forgetGmailAccount } from './gmail'
 import {
   AuthorizationCancelled,
   refreshAccessToken,
@@ -214,6 +235,7 @@ import {
   type ReplyHeaders,
   type ThreadContent
 } from './provider'
+import type { MailPriority } from './quota'
 import { downloadMailAttachment, openMailLink, setupMailBackground } from './session'
 
 // Fils demandés à chaque compte par page de la liste.
@@ -247,9 +269,15 @@ const PEOPLE_PAGE_MESSAGES = 20
 const PEOPLE_READ_BATCH = 5
 const PEOPLE_SEARCH_SIZE = 25
 const PEOPLE_SEARCH_PAGES = 4
-// Fils non lus de la boîte de réception lus pour les regrouper (titre de
-// l'onglet) ; au-delà, chacun compte pour une conversation.
+// Fils non lus de la boîte de réception dont on demande l'identifiant pour
+// les regrouper (titre de l'onglet, pastille) ; au-delà, chacun compte pour
+// une conversation. Seuls ceux déjà gardés en mémoire sont regroupés ; les
+// autres sont lus en arrière-plan, au plus UNREAD_PREFETCH_SIZE à la fois.
 const UNREAD_SAMPLE_SIZE = 100
+const UNREAD_PREFETCH_SIZE = 25
+// Au-delà de ce nombre de fils changés depuis le dernier regard, la liste est
+// relue page par page plutôt que fil par fil.
+const MAX_REFRESHED_THREADS = 30
 // Au-delà, une image n'est pas envoyée à la page (image intégrée laissée vide,
 // pièce jointe sans miniature).
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
@@ -299,6 +327,8 @@ interface AccountListing {
   // Nombre de pages chargées (défilement) : une liste rechargée en relit autant.
   pages: number
   error: MailErrorKind | null
+  // Affichée depuis le cache, en attendant que Gmail la relise (PLU-70).
+  fromCache: boolean
 }
 
 // Liste affichée par une page de Plume Mail, et le regroupement de sa
@@ -432,8 +462,9 @@ async function renewAccessToken(id: MailAccountId): Promise<string> {
   }
 }
 
-function providerFor(account: MailAccount): MailProvider {
-  return createGmail(account.id, account.email, (force) => accessToken(account.id, force))
+// Gmail pour un compte ; priority : qui attend les réponses (PLU-70).
+function providerFor(account: MailAccount, priority: MailPriority = 'user'): MailProvider {
+  return createGmail(account.id, account.email, (force) => accessToken(account.id, force), priority)
 }
 
 // Lignes de la liste selon le réglage : par sujet (PLU-59) ou par personne.
@@ -478,7 +509,7 @@ async function loadAccount(query: MailListQuery, listing: AccountListing): Promi
     return
   }
   try {
-    const provider = providerFor(account)
+    const provider = providerFor(account, 'list')
     const historyId = historyIds.has(account.id) ? '' : (await provider.getProfile()).historyId
     const page = await provider.listThreads({
       labelIds: FOLDER_LABELS[query.folder],
@@ -490,10 +521,52 @@ async function loadAccount(query: MailListQuery, listing: AccountListing): Promi
     listing.nextPageToken = page.nextPageToken
     listing.pages = Math.max(1, listing.pages)
     listing.error = null
+    listing.fromCache = false
     if (historyId !== '' && !historyIds.has(account.id)) historyIds.set(account.id, historyId)
+    // Le cache contient désormais les fils les plus récents de cette boîte.
+    if (query.search === '' && isTrackedFolder(query.folder)) {
+      markFolderListed(account.id, query.folder)
+    }
   } catch (error) {
     listing.error = failureKind(error)
   }
+}
+
+// Boîtes (« compte/boîte ») déjà affichées depuis le cache : seulement à la
+// première ouverture depuis le démarrage, ensuite la liste est lue chez Gmail.
+const shownFromCache = new Set<string>()
+
+// Affiche la première page d'une boîte depuis le cache (PLU-70) : ses fils les
+// plus récents gardés en mémoire ou enregistrés, si cette boîte a déjà été
+// lue. Faux si ce n'est pas possible (recherche, autre boîte, cache vide).
+function showFromCache(query: MailListQuery, listing: AccountListing): boolean {
+  const key = `${listing.accountId}/${query.folder}`
+  const account = getMailAccount(listing.accountId)
+  if (!account || account.needsReconnect || shownFromCache.has(key)) return false
+  if (query.search !== '' || !isTrackedFolder(query.folder)) return false
+  if (!isFolderListed(account.id, query.folder)) return false
+  const threads = cachedGmailThreads(account.id)
+    .filter((thread) => matchesFolder(thread, query.folder))
+    .sort((a, b) => b.date - a.date)
+    .slice(0, PAGE_SIZE)
+  if (threads.length === 0) return false
+  shownFromCache.add(key)
+  listing.threads = threads
+  listing.nextPageToken = null
+  listing.pages = 1
+  listing.error = null
+  listing.fromCache = true
+  return true
+}
+
+// Relit chez Gmail les comptes affichés depuis le cache (seuls leurs fils
+// changés coûtent une lecture), puis envoie la liste à jour à la page.
+async function updateFromCache(page: Electron.WebContents, listing: Listing): Promise<void> {
+  const cached = listing.accounts.filter(({ fromCache }) => fromCache)
+  if (cached.length === 0) return
+  await Promise.all(cached.map((item) => loadAccount(listing.query, item)))
+  if (listings.get(page) !== listing || page.isDestroyed()) return
+  page.send(IPC_CHANNELS.mailListChanged, toMailList(listing))
 }
 
 async function listFor(page: Electron.WebContents, query: MailListQuery): Promise<MailList> {
@@ -504,12 +577,19 @@ async function listFor(page: Electron.WebContents, query: MailListQuery): Promis
       threads: [],
       nextPageToken: null,
       pages: 0,
-      error: null
+      error: null,
+      fromCache: false
     })),
     grouping: getSettings().mailGrouping
   }
   listings.set(page, listing)
-  await Promise.all(listing.accounts.map((account) => loadAccount(query, account)))
+  await Promise.all(
+    listing.accounts.map(async (account) => {
+      await mailCacheReady(account.accountId)
+      if (!showFromCache(query, account)) await loadAccount(query, account)
+    })
+  )
+  void updateFromCache(page, listing)
   return toMailList(listing)
 }
 
@@ -522,7 +602,7 @@ async function moreFor(page: Electron.WebContents): Promise<MailList> {
       const account = getMailAccount(item.accountId)
       if (!account || item.nextPageToken === null || item.error !== null) return
       try {
-        const next = await providerFor(account).listThreads({
+        const next = await providerFor(account, 'list').listThreads({
           labelIds: FOLDER_LABELS[listing.query.folder],
           search: listing.query.search,
           pageToken: item.nextPageToken,
@@ -578,16 +658,21 @@ const MAX_NOTIFICATIONS = 20
 const TIMER_SLACK_MS = 1000
 const MIN_WATCH_WAIT_MS = 1000
 
-// Résultat d'un regard sur un compte : faut-il relire sa liste, et ses nouveaux mails.
+// Résultat d'un regard sur un compte : faut-il relire sa liste, ses fils
+// changés, relus (PLU-70 ; null : sa liste est à relire en entier), et ses
+// nouveaux mails.
 interface AccountCheck {
   changed: boolean
+  threads: Map<string, MailThread[] | null> | null
   mails: NewMail[]
 }
 
-// Regards sur un compte : heure du dernier, échecs de suite, et celui en cours.
+// Regards sur un compte : heure du dernier, échecs de suite (le dernier
+// parce que Gmail freinait : isRateLimited), et celui en cours.
 interface AccountWatch {
   lastAt: number
   failures: number
+  isRateLimited: boolean
   pending: Promise<AccountCheck> | null
 }
 
@@ -602,7 +687,7 @@ let lastSoundAt = 0
 function watchOf(id: MailAccountId): AccountWatch {
   let watch = watches.get(id)
   if (!watch) {
-    watch = { lastAt: 0, failures: 0, pending: null }
+    watch = { lastAt: 0, failures: 0, isRateLimited: false, pending: null }
     watches.set(id, watch)
   }
   return watch
@@ -639,17 +724,23 @@ function watchedAccounts(): MailAccount[] {
 // point (premier regard, aucune liste encore lue), le point actuel devient le
 // départ ; s'il est trop ancien, la liste est relue (rechargement complet).
 // Dans les deux cas, rien n'est signalé : seul ce qui arrive ensuite compte.
+// Les fils changés sont relus un par un (PLU-70), s'il n'y en a pas trop.
 async function readChanges(account: MailAccount): Promise<AccountCheck> {
-  const provider = providerFor(account)
+  const provider = providerFor(account, 'background')
   const historyId = historyIds.get(account.id)
   const changes = historyId === undefined ? null : await provider.changesSince(historyId)
   if (changes === null || 'tooOld' in changes) {
     const profile = await provider.getProfile()
     if (profile.historyId !== '') historyIds.set(account.id, profile.historyId)
-    return { changed: changes !== null, mails: [] }
+    return { changed: changes !== null, threads: null, mails: [] }
   }
   historyIds.set(account.id, changes.historyId)
-  if (!changes.changed) return { changed: false, mails: [] }
+  if (!changes.changed) return { changed: false, threads: new Map(), mails: [] }
+  const ids = changes.threadIds
+  const threads =
+    ids !== null && ids.length <= MAX_REFRESHED_THREADS
+      ? await provider.refreshThreads(ids).catch(() => null)
+      : null
   const candidates = receivedMessages(changes.added).slice(-MAX_NEW_MAILS)
   const read = await Promise.all(
     candidates.map(({ id }) => provider.incomingMessage(id).catch(() => null))
@@ -659,7 +750,7 @@ async function readChanges(account: MailAccount): Promise<AccountCheck> {
     read.filter((message) => message !== null),
     account.email
   ).map((message) => ({ ...message, accountId: account.id, account: name }))
-  return { changed: true, mails }
+  return { changed: true, threads, mails }
 }
 
 // Un regard sur un compte, un seul à la fois : un second appel attend celui
@@ -672,10 +763,12 @@ function checkAccount(account: MailAccount): Promise<AccountCheck> {
       .then(
         (check) => {
           watch.failures = 0
+          watch.isRateLimited = false
           return check
         },
         (error: unknown) => {
           watch.failures += 1
+          watch.isRateLimited = failureKind(error) === 'rateLimited'
           throw error
         }
       )
@@ -687,8 +780,9 @@ function checkAccount(account: MailAccount): Promise<AccountCheck> {
 }
 
 // Applique à la liste d'une page le regard sur ses comptes : un compte qui a
-// changé (ou qui était en erreur) est relu ; un compte en échec garde ses
-// fils et affiche l'erreur. Vrai si la liste a changé.
+// changé (ou qui était en erreur) est relu, seulement ses fils changés si
+// c'est possible (PLU-70) ; un compte en échec garde ses fils et affiche
+// l'erreur. Vrai si la liste a changé.
 async function applyChecks(
   listing: Listing,
   results: ReadonlyMap<MailAccountId, AccountCheck | MailErrorKind>
@@ -703,7 +797,22 @@ async function applyChecks(
         return isNew
       }
       if (!result.changed && item.error === null) return false
-      await loadAccount(listing.query, item)
+      const { query } = listing
+      if (
+        item.error === null &&
+        result.threads !== null &&
+        query.search === '' &&
+        isTrackedFolder(query.folder)
+      ) {
+        item.threads = applyThreadChanges(
+          item.threads,
+          result.threads,
+          query.folder,
+          item.nextPageToken === null && !item.fromCache
+        )
+        return true
+      }
+      await loadAccount(query, item)
       return true
     })
   )
@@ -863,14 +972,15 @@ function scheduleWatch(): void {
     MAIL_CHECK_SHOWN_MS,
     ...accounts.map(({ id }) => {
       const watch = watchOf(id)
-      return watch.lastAt + checkDelay(isShown, watch.failures) - now
+      return watch.lastAt + checkDelay(isShown, watch.failures, watch.isRateLimited) - now
     })
   )
   watchTimer = setTimeout(
     () => {
       void watchNow(
         (watch, at, shown) =>
-          at - watch.lastAt >= checkDelay(shown, watch.failures) - TIMER_SLACK_MS
+          at - watch.lastAt >=
+          checkDelay(shown, watch.failures, watch.isRateLimited) - TIMER_SLACK_MS
       )
     },
     Math.max(MIN_WATCH_WAIT_MS, wait)
@@ -1491,14 +1601,15 @@ async function knownSenderFor(page: Electron.WebContents, ref: MailMessageRef): 
   knownSenders.set(account.id, senders)
   let known = senders.get(address)
   if (!known) {
+    // Seuls les identifiants comptent : aucun fil n'est relu (PLU-70).
     known = providerFor(account)
-      .listThreads({
+      .cachedThreads({
         labelIds: ['SENT'],
         search: `{to:${address} cc:${address} bcc:${address}}`,
         pageToken: null,
         pageSize: 1
       })
-      .then(({ threads }) => threads.length > 0)
+      .then(({ listed }) => listed > 0)
     senders.set(address, known)
     // Une erreur (hors ligne…) n'est pas retenue : on redemandera.
     known.catch(() => senders.delete(address))
@@ -1514,21 +1625,63 @@ function allowImageSenderOf(page: Electron.WebContents, ref: MailMessageRef): vo
   if (isMailImageSender(address)) allowImageSender(address)
 }
 
-// Lignes non lues de la boîte de réception d'un compte : ses fils non lus
-// (les UNREAD_SAMPLE_SIZE plus récents) réunis comme dans la liste (par sujet
-// ou par personne) ;
-// chaque fil non lu au-delà compte pour une conversation.
-async function accountUnread(provider: MailProvider): Promise<number> {
+// Comptes dont des fils non lus sont en cours de lecture en arrière-plan, et
+// fils déjà lus ainsi (« compte/fil/historyId ») : un fil lu qui ne rejoint
+// pas le cache n'est pas relu en boucle tant qu'il ne change pas.
+const prefetching = new Set<MailAccountId>()
+const prefetched = new Set<string>()
+const MAX_PREFETCHED = 5000
+
+// Lit en arrière-plan, sous le budget du compte, quelques fils non lus pas
+// encore gardés en mémoire, puis recompte : ils rejoignent leur conversation.
+// Après un échec (hors ligne, Gmail qui freine), ils seront redemandés au
+// prochain compte.
+function prefetchUnread(
+  account: MailAccount,
+  missing: readonly { id: string; historyId: string }[]
+): void {
+  if (prefetching.has(account.id)) return
+  const keys = missing
+    .map(({ id, historyId }) => ({ id, key: `${account.id}/${id}/${historyId}` }))
+    .filter(({ key }) => !prefetched.has(key))
+    .slice(0, UNREAD_PREFETCH_SIZE)
+  if (keys.length === 0) return
+  if (prefetched.size > MAX_PREFETCHED) prefetched.clear()
+  for (const { key } of keys) prefetched.add(key)
+  prefetching.add(account.id)
+  void providerFor(account, 'background')
+    .refreshThreads(keys.map(({ id }) => id))
+    .then(
+      () => true,
+      () => {
+        for (const { key } of keys) prefetched.delete(key)
+        return false
+      }
+    )
+    .then((isRead) => {
+      prefetching.delete(account.id)
+      if (isRead) void refreshUnread()
+    })
+}
+
+// Lignes non lues de la boîte de réception d'un compte, sans relire ses fils
+// (PLU-70) : le nombre de fils non lus selon Gmail, et les identifiants des
+// UNREAD_SAMPLE_SIZE plus récents. Ceux déjà gardés en mémoire sont réunis
+// comme dans la liste (par sujet ou par personne) ; les autres comptent
+// chacun pour une conversation, le temps d'être lus en arrière-plan.
+async function accountUnread(account: MailAccount): Promise<number> {
+  await mailCacheReady(account.id)
+  const provider = providerFor(account, 'background')
   const total = await provider.inboxUnread()
   if (total <= 1) return total
-  const { threads } = await provider.listThreads({
+  const page = await provider.cachedThreads({
     labelIds: ['INBOX', 'UNREAD'],
     search: '',
     pageToken: null,
     pageSize: UNREAD_SAMPLE_SIZE
   })
-  const unread = threads.filter((thread) => thread.unread && matchesFolder(thread, 'inbox'))
-  return groupForList(unread).length + Math.max(0, total - threads.length)
+  prefetchUnread(account, page.missing)
+  return unreadConversations(total, page.listed, page.threads, page.missing.length, groupForList)
 }
 
 // Conversations non lues de la boîte de réception, tous comptes réunis ; null
@@ -1538,7 +1691,7 @@ async function unreadCount(): Promise<number | null> {
   const counts = await Promise.all(
     getMailAccounts()
       .filter(({ needsReconnect }) => !needsReconnect)
-      .map((account) => accountUnread(providerFor(account)).catch(() => null))
+      .map((account) => accountUnread(account).catch(() => null))
   )
   const known = counts.filter((count) => count !== null)
   return known.length === 0 ? null : known.reduce((sum, count) => sum + count, 0)
@@ -2099,6 +2252,8 @@ export async function removeMailAccountWithConfirm(
   senderNames.delete(id)
   knownSenders.delete(id)
   forgetGmailAccount(id)
+  // Les résumés de ses fils enregistrés sur le disque (PLU-70).
+  void forgetMailCache(id)
   const isRevoked = token !== null && (await revokeToken(token))
   if (!isRevoked && !window.isDestroyed()) {
     await dialog.showMessageBox(window, {
@@ -2155,6 +2310,7 @@ function checkMailSender(event: Electron.IpcMainInvokeEvent): void {
 export function setupMail(): void {
   loadMailAccounts()
   setupMailBackground()
+  setupMailCache(getMailAccounts().map(({ id }) => id))
   onMailAccountsChange(() => {
     // Les identifiants du client viennent d'être renseignés : l'erreur qui
     // les réclamait n'a plus lieu d'être.
