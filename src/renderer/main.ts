@@ -10,6 +10,10 @@
 // de développement ancrés à côté d'une page ont eux aussi leur carte, et
 // l'écart avec leur page se tire de la même façon pour changer leur taille. Au
 // changement d'espace, la teinte du cadre passe en fondu à celle du nouvel espace.
+//
+// Plume Mail en direct (PLU-68) : quand un mail arrive, le main demande au
+// cadre de la fenêtre au premier plan de jouer un petit son, même si
+// l'onglet Plume Mail est caché ou fermé.
 
 import type { FrameState } from '../shared/ipc'
 import {
@@ -23,6 +27,10 @@ import {
 } from '../shared/layout'
 import { PRIVATE_FRAME_COLOR, SPACE_COLORS } from '../shared/space-colors'
 import { labelButton } from './commands'
+import newMailSound from './sounds/new-mail.wav'
+
+// Volume du son d'un nouveau mail : discret.
+const NEW_MAIL_VOLUME = 0.6
 
 function px(value: number): string {
   return `${String(value)}px`
@@ -252,3 +260,13 @@ function setupFrame(): void {
 }
 
 setupFrame()
+
+// Son d'un nouveau mail, chargé au premier usage ; joué depuis le début, même
+// s'il n'avait pas fini.
+let newMailAudio: HTMLAudioElement | null = null
+window.plume.mailAccounts.onNewMailSound(() => {
+  newMailAudio ??= new Audio(newMailSound)
+  newMailAudio.volume = NEW_MAIL_VOLUME
+  newMailAudio.currentTime = 0
+  void newMailAudio.play().catch(() => undefined)
+})

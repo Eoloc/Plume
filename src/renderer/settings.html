@@ -514,6 +514,65 @@
           </div>
           <div class="setting setting--inline">
             <div class="setting__text">
+              <span class="setting__label" id="setting-mail-sound"
+                >Son à la réception d’un mail</span
+              >
+              <span class="setting__hint"
+                >Un petit son quand un mail arrive, même si Plume Mail est dans un onglet caché ; un
+                seul pour plusieurs mails d’un coup.</span
+              >
+            </div>
+            <button
+              class="switch"
+              type="button"
+              role="switch"
+              aria-checked="false"
+              aria-labelledby="setting-mail-sound"
+              data-command="mail.toggleSound"
+              data-setting="mailSound"
+            ></button>
+          </div>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label" id="setting-mail-newsletter-sound"
+                >Son aussi pour les lettres d’information</span
+              >
+              <span class="setting__hint"
+                >Les messages avec un lien de désabonnement (actualités, promotions).</span
+              >
+            </div>
+            <button
+              class="switch"
+              type="button"
+              role="switch"
+              aria-checked="false"
+              aria-labelledby="setting-mail-newsletter-sound"
+              data-command="mail.toggleNewsletterSound"
+              data-setting="mailNewsletterSound"
+            ></button>
+          </div>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label" id="setting-mail-notifications"
+                >Notification Windows à la réception</span
+              >
+              <span class="setting__hint"
+                >L’expéditeur, l’objet et la première ligne ; un clic ouvre la conversation. Windows
+                peut les masquer (Assistant de concentration, Paramètres &gt; Notifications).</span
+              >
+            </div>
+            <button
+              class="switch"
+              type="button"
+              role="switch"
+              aria-checked="false"
+              aria-labelledby="setting-mail-notifications"
+              data-command="mail.toggleNotifications"
+              data-setting="mailNotifications"
+            ></button>
+          </div>
+          <div class="setting setting--inline">
+            <div class="setting__text">
               <span class="setting__label" id="setting-mail-remote-images"
                 >Afficher les images distantes</span
               >

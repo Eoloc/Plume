@@ -9,6 +9,7 @@ import type {
   MailPart,
   MailThread
 } from '../../shared/mail'
+import type { AddedMessage, IncomingMessage } from '../../shared/mail-live'
 
 // Échec d'un appel, avec sa raison (affichée par la page).
 export class MailFailure extends Error {
@@ -93,9 +94,10 @@ export interface FoundMessage {
 }
 
 // Changements depuis un point de l'historique du compte : changed vrai si
-// quelque chose a bougé (nouveau message, lu, archivé…). tooOld : le point
-// est trop ancien, il faut tout recharger.
-export type HistoryChanges = { changed: boolean; historyId: string } | { tooOld: true }
+// quelque chose a bougé (nouveau message, lu, archivé…), avec les messages
+// ajoutés (PLU-68). tooOld : le point est trop ancien, il faut tout recharger.
+export type HistoryChanges =
+  { changed: boolean; historyId: string; added: AddedMessage[] } | { tooOld: true }
 
 export interface MailProvider {
   // Adresse du compte et point actuel de son historique.
@@ -143,4 +145,7 @@ export interface MailProvider {
   // Nombre de fils non lus dans la boîte de réception.
   inboxUnread: () => Promise<number>
   changesSince: (historyId: string) => Promise<HistoryChanges>
+  // En-têtes et libellés actuels d'un message ajouté (nouveau mail, PLU-68) ;
+  // null s'il n'existe plus.
+  incomingMessage: (messageId: string) => Promise<IncomingMessage | null>
 }

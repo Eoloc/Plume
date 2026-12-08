@@ -77,6 +77,8 @@ export const IPC_CHANNELS = {
   // Comptes de Plume Mail, pour les interfaces (paramètres, palette).
   mailAccountsGetState: 'mail-accounts:get-state',
   mailAccountsStateChanged: 'mail-accounts:state-changed',
+  // Nouveau mail (PLU-68) : le cadre de la fenêtre joue le son.
+  mailNewMailSound: 'mail-accounts:new-mail-sound',
   // Page de Plume Mail (plume://mail) : le main n'accepte ces messages que
   // d'elle (src/main/ipc-guard.ts), et elle ne peut en envoyer aucun autre.
   mailGetState: 'mail:get-state',
@@ -87,6 +89,7 @@ export const IPC_CHANNELS = {
   mailConversation: 'mail:conversation',
   mailOlderMessages: 'mail:older-messages',
   mailCanGoBack: 'mail:can-go-back',
+  mailConversationClosed: 'mail:conversation-closed',
   mailSetGrouping: 'mail:set-grouping',
   mailImage: 'mail:image',
   mailDownload: 'mail:download',
@@ -102,6 +105,9 @@ export const IPC_CHANNELS = {
   mailOpenInBrowser: 'mail:open-in-browser',
   mailOpenSettings: 'mail:open-settings',
   mailRefreshRequest: 'mail:refresh-request',
+  // La liste a changé chez Gmail (PLU-68) : la nouvelle liste, ou null si
+  // seul le nombre de non lus est à relire (un compte hors de la liste).
+  mailListChanged: 'mail:list-changed',
   // Commande de la palette pour la page (archiver, répondre, nouveau message…).
   mailAction: 'mail:action',
   mailModifyThreads: 'mail:modify-threads',
@@ -642,6 +648,8 @@ export interface MailAccountsApi {
   getState: () => Promise<MailAccountsState>
   // Renvoie une fonction qui annule l'abonnement.
   onStateChange: (listener: (state: MailAccountsState) => void) => () => void
+  // Nouveau mail (PLU-68) : le cadre de la fenêtre joue le son.
+  onNewMailSound: (listener: () => void) => () => void
 }
 
 // API complète disponible dans le renderer sous `window.plume`.

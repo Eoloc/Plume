@@ -2218,6 +2218,24 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       setMailGrouping('people')
     }
   },
+  'mail.toggleSound': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ mailSound: !getSettings().mailSound })
+    }
+  },
+  'mail.toggleNewsletterSound': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ mailNewsletterSound: !getSettings().mailNewsletterSound })
+    }
+  },
+  'mail.toggleNotifications': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ mailNotifications: !getSettings().mailNotifications })
+    }
+  },
   'mail.settings': {
     isValidArg: isNothing,
     run: ({ window, panels }) => {

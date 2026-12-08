@@ -41,6 +41,7 @@ import {
   messageIdsOf,
   splitAddresses
 } from '../../shared/mail-list'
+import type { AddedMessage, IncomingMessage } from '../../shared/mail-live'
 import { isUnverifiedSender } from '../../shared/mail-safety'
 import { uploadBody } from './mime'
 import {
@@ -63,6 +64,10 @@ const UPLOAD_THRESHOLD_BYTES = 3 * 1024 * 1024
 const METADATA_CONCURRENCY = 5
 // Fils gardés en mémoire, tous comptes confondus.
 const MAX_CACHED_THREADS = 2000
+// Historique lu à chaque regard sur les changements (PLU-68) : entrées par
+// page, et pages au plus.
+const HISTORY_PAGE_SIZE = 100
+const HISTORY_PAGES = 3
 
 // Jeton d'accès du compte ; forceRefresh : celui qu'on a vient d'être refusé.
 export type AccessToken = (forceRefresh: boolean) => Promise<string>
@@ -88,6 +93,14 @@ interface GmailMessage {
   snippet?: string
   internalDate?: string
   payload?: GmailPart
+}
+
+// Réponse de history.list : chaque entrée dit ce qui a changé (messages
+// ajoutés, libellés…) ; seuls les messages ajoutés sont lus ici.
+interface GmailHistory {
+  history?: { messagesAdded?: { message: GmailMessage }[] }[]
+  historyId?: string
+  nextPageToken?: string
 }
 
 interface GmailThread {
@@ -708,17 +721,58 @@ export function createGmail(
       return label.threadsUnread ?? 0
     },
 
+    // Tout l'historique depuis ce point (lu, archivé… et messages ajoutés),
+    // au plus HISTORY_PAGES pages : au-delà, les messages ajoutés ne sont
+    // plus signalés, mais le compte compte bien comme changé.
     changesSince: async (historyId) => {
-      const params = new URLSearchParams({ startHistoryId: historyId, maxResults: '1' })
-      const history = await call<{ history?: unknown[]; historyId?: string }>(
-        `history?${params.toString()}`
-      )
-      // Google ne garde l'historique qu'un temps (une semaine environ) : 404.
-      if (history === null) return { tooOld: true }
-      return {
-        changed: (history.history?.length ?? 0) > 0,
-        historyId: history.historyId ?? historyId
+      const added: AddedMessage[] = []
+      let changed = false
+      let latest = historyId
+      let pageToken: string | null = null
+      for (let pages = 0; pages < HISTORY_PAGES; pages++) {
+        const params = new URLSearchParams({
+          startHistoryId: historyId,
+          maxResults: String(HISTORY_PAGE_SIZE)
+        })
+        if (pageToken !== null) params.set('pageToken', pageToken)
+        const history = await call<GmailHistory>(`history?${params.toString()}`)
+        // Google ne garde l'historique qu'un temps (une semaine environ) : 404.
+        if (history === null) return { tooOld: true }
+        changed ||= (history.history?.length ?? 0) > 0
+        latest = history.historyId ?? latest
+        for (const record of history.history ?? []) {
+          for (const { message } of record.messagesAdded ?? []) {
+            added.push({
+              id: message.id,
+              threadId: message.threadId,
+              labelIds: message.labelIds ?? []
+            })
+          }
+        }
+        pageToken = history.nextPageToken ?? null
+        if (pageToken === null) break
       }
+      return { changed, historyId: latest, added }
+    },
+
+    incomingMessage: async (messageId) => {
+      const fields = ['From', 'Subject', 'List-Unsubscribe']
+        .map((name) => `metadataHeaders=${name}`)
+        .join('&')
+      const message = await call<GmailMessage>(
+        `messages/${encodeURIComponent(messageId)}?format=metadata&${fields}`
+      )
+      if (!message) return null
+      const result: IncomingMessage = {
+        id: message.id,
+        threadId: message.threadId,
+        labelIds: message.labelIds ?? [],
+        from: header(message.payload, 'From'),
+        subject: header(message.payload, 'Subject').trim(),
+        snippet: decodeEntities(message.snippet ?? ''),
+        isNewsletter: header(message.payload, 'List-Unsubscribe') !== ''
+      }
+      return result
     }
   }
 }

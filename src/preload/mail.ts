@@ -21,6 +21,7 @@ import type {
 interface MainEvents {
   [IPC_CHANNELS.mailStateChanged]: MailState
   [IPC_CHANNELS.mailRefreshRequest]: null
+  [IPC_CHANNELS.mailListChanged]: MailList | null
   [IPC_CHANNELS.mailAction]: MailPageAction
   [IPC_CHANNELS.mailLinkRequest]: string
   [IPC_CHANNELS.mailHoverLink]: string
@@ -55,6 +56,9 @@ const api: MailApi = {
   setCanGoBack: (canGoBack) => {
     ipcRenderer.send(IPC_CHANNELS.mailCanGoBack, canGoBack)
   },
+  conversationClosed: () => {
+    ipcRenderer.send(IPC_CHANNELS.mailConversationClosed)
+  },
   setGrouping: (grouping) => {
     ipcRenderer.send(IPC_CHANNELS.mailSetGrouping, grouping)
   },
@@ -88,6 +92,7 @@ const api: MailApi = {
     ipcRenderer.send(IPC_CHANNELS.mailOpenSettings)
   },
   onRefreshRequest: (listener) => subscribe(IPC_CHANNELS.mailRefreshRequest, listener),
+  onListChange: (listener) => subscribe(IPC_CHANNELS.mailListChanged, listener),
   onAction: (listener) => subscribe(IPC_CHANNELS.mailAction, listener),
   // Chaque demande est vérifiée par le main (forme, tailles, messages du fil ouvert).
   modifyThreads: (request) =>

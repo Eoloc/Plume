@@ -8,10 +8,18 @@
 // chiffré. Si Google refuse ce dernier (invalid_grant : expiré, révoqué), le
 // compte affiche « Reconnecter ».
 //
-// Fraîcheur : la page demande les changements toutes les 60 s tant qu'elle
-// est affichée (refresh). Seul history.list de Gmail est appelé, depuis le
-// dernier historyId de chaque compte ; la liste n'est relue que si quelque
-// chose a changé, ou si Google ne garde plus cet historyId.
+// Fraîcheur (PLU-68) : le main regarde lui-même les changements de chaque
+// compte, tant que Plume a une fenêtre (hors navigation privée) : toutes les
+// 30 s si un onglet Plume Mail est affiché, toutes les 60 s sinon, et tout de
+// suite quand Plume reprend le focus ou que le réseau revient. Seul
+// history.list de Gmail est appelé, depuis le dernier historyId du compte ;
+// la liste de chaque page n'est relue que si quelque chose a changé, ou si
+// Google ne garde plus cet historyId, puis lui est envoyée
+// (mailListChanged), même onglet caché : le titre « Mail (3) » suit. Après
+// une erreur, nouvel essai au bout de 1, 2 puis 5 min ; un compte à
+// reconnecter n'est plus interrogé. Parmi les messages ajoutés, les vrais
+// nouveaux mails (src/shared/mail-live.ts) font jouer un petit son au cadre
+// de la fenêtre, et, si on l'a activée, une notification du système.
 //
 // Conversations (PLU-59) : la liste réunit les fils Gmail d'une même
 // conversation (groupThreads, src/shared/mail-list.ts) ; le main garde les
@@ -63,7 +71,7 @@
 // mémoire), et si une archive zip jointe contient un fichier à risque (il
 // lit sa liste de fichiers).
 
-import { BrowserWindow, dialog, ipcMain, net, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, net, Notification, shell } from 'electron'
 import { IPC_CHANNELS } from '../../shared/ipc'
 import {
   isMailAccountId,
@@ -121,7 +129,8 @@ import {
   isForwardMessage,
   matchesForwarded,
   parseForwarded,
-  plainText
+  plainText,
+  threadOfPiece
 } from '../../shared/mail-forward'
 import {
   applyThreadAction,
@@ -138,6 +147,15 @@ import {
   peopleKey,
   peopleSearch
 } from '../../shared/mail-list'
+import {
+  checkDelay,
+  MAIL_CHECK_SHOWN_MS,
+  mailAlert,
+  newMails,
+  notificationText,
+  receivedMessages,
+  type NewMail
+} from '../../shared/mail-live'
 import { hasRiskyEntry, isZipAttachment, zipEntryNames } from '../../shared/mail-safety'
 import { lineText, newText, textLines } from '../../shared/mail-text'
 import {
@@ -315,6 +333,9 @@ const openThreads = new WeakMap<
 >()
 // Pages dont un retour (Alt+←) rouvre la conversation précédente (PLU-67).
 const canGoBack = new WeakSet<Electron.WebContents>()
+// Pages qui affichent encore leur fil ouvert (openThreads) : un nouveau mail
+// de ce fil ne fait pas de son, on le voit arriver (PLU-68).
+const shownConversations = new WeakSet<Electron.WebContents>()
 // Modifications en cours (lu, archivé…) : le nombre de non lus les attend.
 const pendingReads = new Set<Promise<unknown>>()
 // Envois qui attendent la fin du délai d'annulation, par identifiant d'envoi.
@@ -437,8 +458,10 @@ function queryAccounts(query: MailListQuery): MailAccount[] {
 }
 
 // Lit les fils d'un compte depuis le début : la première page, ou autant de
-// fils que la liste en avait déjà chargé. Le point de l'historique est lu
-// d'abord : un changement arrivé pendant la lecture sera vu au prochain refresh.
+// fils que la liste en avait déjà chargé. Un compte sans point de
+// l'historique le lit d'abord : un changement arrivé pendant la lecture sera
+// vu au prochain regard. Ensuite, seul ce regard (readChanges) le fait
+// avancer, pour ne manquer aucun nouveau mail.
 async function loadAccount(query: MailListQuery, listing: AccountListing): Promise<void> {
   const account = getMailAccount(listing.accountId)
   if (!account) return
@@ -448,7 +471,7 @@ async function loadAccount(query: MailListQuery, listing: AccountListing): Promi
   }
   try {
     const provider = providerFor(account)
-    const { historyId } = await provider.getProfile()
+    const historyId = historyIds.has(account.id) ? '' : (await provider.getProfile()).historyId
     const page = await provider.listThreads({
       labelIds: FOLDER_LABELS[query.folder],
       search: query.search,
@@ -459,7 +482,7 @@ async function loadAccount(query: MailListQuery, listing: AccountListing): Promi
     listing.nextPageToken = page.nextPageToken
     listing.pages = Math.max(1, listing.pages)
     listing.error = null
-    if (historyId !== '') historyIds.set(account.id, historyId)
+    if (historyId !== '' && !historyIds.has(account.id)) historyIds.set(account.id, historyId)
   } catch (error) {
     listing.error = failureKind(error)
   }
@@ -509,27 +532,12 @@ async function moreFor(page: Electron.WebContents): Promise<MailList> {
   return toMailList(listing)
 }
 
-// Vrai si le compte a changé depuis le dernier chargement (ou s'il n'a pas
-// pu être lu : on réessaie).
-async function hasChanged(item: AccountListing): Promise<boolean> {
-  const account = getMailAccount(item.accountId)
-  const historyId = historyIds.get(item.accountId)
-  if (!account || item.error !== null || historyId === undefined) return true
-  try {
-    const changes = await providerFor(account).changesSince(historyId)
-    if ('tooOld' in changes) return true
-    historyIds.set(account.id, changes.historyId)
-    return changes.changed
-  } catch (error) {
-    item.error = failureKind(error)
-    return false
-  }
-}
-
 // Changements depuis le dernier chargement : la liste relue, ou null si rien
 // n'a changé. Les comptes connectés ou retirés depuis comptent comme un
 // changement. Le regroupement a changé (par sujet, par personne) : les fils
-// gardés sont regroupés tout de suite, sans rien demander à Gmail.
+// gardés sont regroupés tout de suite, sans rien demander à Gmail. Sinon, le
+// même regard que la surveillance en continu (checkAccounts) : les autres
+// pages reçoivent aussi les changements, et un nouveau mail est signalé.
 async function refreshFor(page: Electron.WebContents): Promise<MailList | null> {
   const listing = listings.get(page)
   if (!listing) return null
@@ -537,15 +545,339 @@ async function refreshFor(page: Electron.WebContents): Promise<MailList | null> 
   const expected = queryAccounts(listing.query).map(({ id }) => id)
   const current = listing.accounts.map(({ accountId }) => accountId)
   if (expected.join() !== current.join()) return listFor(page, listing.query)
-  const errorsBefore = listing.accounts.map(({ error }) => error).join()
-  const changed = await Promise.all(listing.accounts.map(hasChanged))
-  const toReload = listing.accounts.filter((_item, index) => changed[index])
-  if (toReload.length === 0) {
-    const errorsAfter = listing.accounts.map(({ error }) => error).join()
-    return errorsAfter === errorsBefore ? null : toMailList(listing)
+  const accounts = listing.accounts.flatMap(({ accountId }) => getMailAccount(accountId) ?? [])
+  return (await checkAccounts(accounts, page)) ? toMailList(listing) : null
+}
+
+// ----- En direct (PLU-68) -----
+
+// Nouveaux mails lus au plus à chaque regard sur un compte (leurs en-têtes,
+// pour la notification) ; au-delà, ils ne sont pas signalés.
+const MAX_NEW_MAILS = 10
+// Le focus revenu sur Plume ne fait regarder un compte que si son dernier
+// regard date d'au moins autant : passer d'une fenêtre à l'autre ne relance rien.
+const FOCUS_CHECK_GAP_MS = 10 * 1000
+// Hors ligne : le retour du réseau est guetté aussi souvent (net.isOnline,
+// sans requête).
+const ONLINE_POLL_MS = 5 * 1000
+// Messages déjà signalés gardés en mémoire, et notifications affichées
+// (gardées pour que leur clic arrive), au plus.
+const MAX_SIGNALED = 500
+const MAX_NOTIFICATIONS = 20
+// Un minuteur part rarement pile à l'heure : un compte à moins d'une seconde
+// de son tour est regardé tout de suite, et jamais deux minuteurs de suite à
+// moins d'une seconde.
+const TIMER_SLACK_MS = 1000
+const MIN_WATCH_WAIT_MS = 1000
+
+// Résultat d'un regard sur un compte : faut-il relire sa liste, et ses nouveaux mails.
+interface AccountCheck {
+  changed: boolean
+  mails: NewMail[]
+}
+
+// Regards sur un compte : heure du dernier, échecs de suite, et celui en cours.
+interface AccountWatch {
+  lastAt: number
+  failures: number
+  pending: Promise<AccountCheck> | null
+}
+
+const watches = new Map<MailAccountId, AccountWatch>()
+// Messages déjà signalés (« compte/message ») : un message ne l'est qu'une fois.
+const signaled = new Set<string>()
+const notifications = new Set<Notification>()
+let watchTimer: ReturnType<typeof setTimeout> | null = null
+let onlineTimer: ReturnType<typeof setInterval> | null = null
+let lastSoundAt = 0
+
+function watchOf(id: MailAccountId): AccountWatch {
+  let watch = watches.get(id)
+  if (!watch) {
+    watch = { lastAt: 0, failures: 0, pending: null }
+    watches.set(id, watch)
   }
-  await Promise.all(toReload.map((item) => loadAccount(listing.query, item)))
-  return toMailList(listing)
+  return watch
+}
+
+// Fenêtres de Plume pour lesquelles on surveille : celles qui ont des
+// onglets, jamais en navigation privée.
+function watchingWindows(): Electron.BrowserWindow[] {
+  return BrowserWindow.getAllWindows().filter(
+    (window) => !window.isDestroyed() && getTabManager(window) !== null && !isPrivateWindow(window)
+  )
+}
+
+// Pages de Plume Mail affichées : l'onglet actif (ou un côté de la vue
+// partagée) d'une fenêtre visible, pas réduite ; focused : seulement dans la
+// fenêtre au premier plan.
+function shownMailPages(focused: boolean): Electron.WebContents[] {
+  return watchingWindows()
+    .filter((window) => window.isVisible() && !window.isMinimized())
+    .filter((window) => !focused || window.isFocused())
+    .flatMap((window) =>
+      mailPagesOf(window).filter(
+        (page) => (getTabManager(window)?.getShownPageBounds(page) ?? null) !== null
+      )
+    )
+}
+
+// Comptes surveillés : tous ceux qui ne sont pas à reconnecter.
+function watchedAccounts(): MailAccount[] {
+  return getMailAccounts().filter(({ needsReconnect }) => !needsReconnect)
+}
+
+// Changements d'un compte depuis son dernier point de l'historique. Sans
+// point (premier regard, aucune liste encore lue), le point actuel devient le
+// départ ; s'il est trop ancien, la liste est relue (rechargement complet).
+// Dans les deux cas, rien n'est signalé : seul ce qui arrive ensuite compte.
+async function readChanges(account: MailAccount): Promise<AccountCheck> {
+  const provider = providerFor(account)
+  const historyId = historyIds.get(account.id)
+  const changes = historyId === undefined ? null : await provider.changesSince(historyId)
+  if (changes === null || 'tooOld' in changes) {
+    const profile = await provider.getProfile()
+    if (profile.historyId !== '') historyIds.set(account.id, profile.historyId)
+    return { changed: changes !== null, mails: [] }
+  }
+  historyIds.set(account.id, changes.historyId)
+  if (!changes.changed) return { changed: false, mails: [] }
+  const candidates = receivedMessages(changes.added).slice(-MAX_NEW_MAILS)
+  const read = await Promise.all(
+    candidates.map(({ id }) => provider.incomingMessage(id).catch(() => null))
+  )
+  const name = account.name || account.email
+  const mails = newMails(
+    read.filter((message) => message !== null),
+    account.email
+  ).map((message) => ({ ...message, accountId: account.id, account: name }))
+  return { changed: true, mails }
+}
+
+// Un regard sur un compte, un seul à la fois : un second appel attend celui
+// en cours. Les échecs de suite allongent le délai avant le suivant.
+function checkAccount(account: MailAccount): Promise<AccountCheck> {
+  const watch = watchOf(account.id)
+  if (!watch.pending) {
+    watch.lastAt = Date.now()
+    watch.pending = readChanges(account)
+      .then(
+        (check) => {
+          watch.failures = 0
+          return check
+        },
+        (error: unknown) => {
+          watch.failures += 1
+          throw error
+        }
+      )
+      .finally(() => {
+        watch.pending = null
+      })
+  }
+  return watch.pending
+}
+
+// Applique à la liste d'une page le regard sur ses comptes : un compte qui a
+// changé (ou qui était en erreur) est relu ; un compte en échec garde ses
+// fils et affiche l'erreur. Vrai si la liste a changé.
+async function applyChecks(
+  listing: Listing,
+  results: ReadonlyMap<MailAccountId, AccountCheck | MailErrorKind>
+): Promise<boolean> {
+  const changes = await Promise.all(
+    listing.accounts.map(async (item) => {
+      const result = results.get(item.accountId)
+      if (result === undefined) return false
+      if (typeof result === 'string') {
+        const isNew = item.error !== result
+        item.error = result
+        return isNew
+      }
+      if (!result.changed && item.error === null) return false
+      await loadAccount(listing.query, item)
+      return true
+    })
+  )
+  return changes.some(Boolean)
+}
+
+// Regarde les changements de ces comptes, relit la liste de chaque page de
+// Plume Mail qui les affiche et la lui envoie, même onglet caché (une page
+// sans ces comptes relit seulement son nombre de non lus), puis signale les
+// nouveaux mails. requester : la page qui a demandé ce regard, et attend sa
+// liste en réponse ; renvoie vrai si sa liste a changé.
+async function checkAccounts(
+  accounts: readonly MailAccount[],
+  requester: Electron.WebContents | null
+): Promise<boolean> {
+  const results = new Map<MailAccountId, AccountCheck | MailErrorKind>()
+  await Promise.all(
+    accounts
+      .filter(({ needsReconnect }) => !needsReconnect)
+      .map(async (account) => {
+        try {
+          results.set(account.id, await checkAccount(account))
+        } catch (error) {
+          results.set(account.id, failureKind(error))
+        }
+      })
+  )
+  const checks = [...results.values()].filter((result) => typeof result !== 'string')
+  const anyChanged = checks.some(({ changed }) => changed)
+  const pages = BrowserWindow.getAllWindows().flatMap((window) => mailPagesOf(window))
+  const changedPages = await Promise.all(
+    pages.map(async (page) => {
+      const listing = listings.get(page)
+      const changed = listing !== undefined && (await applyChecks(listing, results))
+      if (page === requester) return changed
+      if (!page.isDestroyed() && (changed || anyChanged)) {
+        page.send(IPC_CHANNELS.mailListChanged, listing && changed ? toMailList(listing) : null)
+      }
+      return false
+    })
+  )
+  signalNewMail(checks.flatMap(({ mails }) => mails))
+  if ([...results.values()].includes('offline')) watchNetwork()
+  return changedPages.some(Boolean)
+}
+
+// Signale les nouveaux mails d'un regard, chacun une fois : un seul son (le
+// cadre de la fenêtre le joue) et, si on l'a activée, une notification. Rien
+// pour un mail que la conversation ouverte montre déjà, à l'écran, fenêtre au
+// premier plan : il s'y ajoute en bas, on le voit arriver.
+function signalNewMail(mails: readonly NewMail[]): void {
+  const fresh = mails.filter(({ accountId, id }) => {
+    const key = `${accountId}/${id}`
+    if (signaled.has(key)) return false
+    signaled.add(key)
+    return true
+  })
+  for (const key of [...signaled].slice(0, Math.max(0, signaled.size - MAX_SIGNALED))) {
+    signaled.delete(key)
+  }
+  const windows = watchingWindows()
+  if (fresh.length === 0 || windows.length === 0) return
+  const onScreen = shownMailPages(true)
+    .filter((page) => shownConversations.has(page))
+    .flatMap((page) => openThreads.get(page)?.conversation ?? [])
+  const unseen = fresh.filter(
+    (mail) =>
+      !onScreen.some(
+        ({ accountId, threadIds }) =>
+          accountId === mail.accountId &&
+          threadIds.some((id) => threadOfPiece(id) === mail.threadId)
+      )
+  )
+  const settings = getSettings()
+  const now = Date.now()
+  const alert = mailAlert(
+    unseen,
+    {
+      sound: settings.mailSound,
+      newsletterSound: settings.mailNewsletterSound,
+      notifications: settings.mailNotifications
+    },
+    now,
+    lastSoundAt
+  )
+  if (alert.sound) {
+    lastSoundAt = now
+    const window = windows.find((other) => other.isFocused()) ?? windows[0]
+    window?.webContents.send(IPC_CHANNELS.mailNewMailSound, null)
+  }
+  if (alert.notify.length > 0) showMailNotification(alert.notify)
+}
+
+// Notification du système. Muette : le son est celui de Plume, s'il est
+// activé. Windows décide de l'afficher (notifications de l'application,
+// Assistant de concentration). Un clic met Plume au premier plan et ouvre la
+// conversation ; plusieurs mails : Plume Mail, sur la liste.
+function showMailNotification(mails: readonly NewMail[]): void {
+  if (!Notification.isSupported()) return
+  const notification = new Notification({ ...notificationText(mails), silent: true })
+  const forget = (): void => {
+    notifications.delete(notification)
+  }
+  notification.on('click', () => {
+    forget()
+    openNewMail(mails.length === 1 ? (mails[0] ?? null) : null)
+  })
+  notification.on('close', forget)
+  notifications.add(notification)
+  for (const old of [...notifications].slice(0, -MAX_NOTIFICATIONS)) notifications.delete(old)
+  notification.show()
+}
+
+// Clic sur la notification : la fenêtre qui a déjà Plume Mail (ou une autre)
+// passe au premier plan, sur l'onglet Plume Mail, ouvert au besoin, et la
+// page ouvre la conversation du mail.
+function openNewMail(mail: NewMail | null): void {
+  const windows = watchingWindows()
+  const window = windows.find((other) => mailPagesOf(other).length > 0) ?? windows[0]
+  if (!window) return
+  if (window.isMinimized()) window.restore()
+  window.show()
+  window.focus()
+  const page = getTabManager(window)?.openMail() ?? null
+  if (page && mail) {
+    deliverAction(page, { type: 'openThread', accountId: mail.accountId, threadId: mail.threadId })
+  }
+}
+
+// Regarde les comptes choisis par pick, puis prévoit le regard suivant.
+async function watchNow(
+  pick: (watch: AccountWatch, now: number, isShown: boolean) => boolean
+): Promise<void> {
+  if (watchingWindows().length > 0) {
+    const now = Date.now()
+    const isShown = shownMailPages(false).length > 0
+    const due = watchedAccounts().filter(({ id }) => pick(watchOf(id), now, isShown))
+    if (due.length > 0) await checkAccounts(due, null)
+  }
+  scheduleWatch()
+}
+
+// Prochain regard : quand le premier compte arrive à son tour (30 s, 60 s ou
+// le délai après une erreur), au plus tard dans 30 s, pour suivre un onglet
+// Plume Mail qui vient d'être affiché. Rien sans compte ni fenêtre.
+function scheduleWatch(): void {
+  if (watchTimer !== null) clearTimeout(watchTimer)
+  watchTimer = null
+  const accounts = watchedAccounts()
+  if (accounts.length === 0 || watchingWindows().length === 0) return
+  const now = Date.now()
+  const isShown = shownMailPages(false).length > 0
+  const wait = Math.min(
+    MAIL_CHECK_SHOWN_MS,
+    ...accounts.map(({ id }) => {
+      const watch = watchOf(id)
+      return watch.lastAt + checkDelay(isShown, watch.failures) - now
+    })
+  )
+  watchTimer = setTimeout(
+    () => {
+      void watchNow(
+        (watch, at, shown) =>
+          at - watch.lastAt >= checkDelay(shown, watch.failures) - TIMER_SLACK_MS
+      )
+    },
+    Math.max(MIN_WATCH_WAIT_MS, wait)
+  )
+}
+
+// Hors ligne (selon le système) : le retour du réseau est guetté, sans
+// requête, puis les comptes sont regardés tout de suite. Seul un vrai retour
+// relance un regard : une erreur avec le réseau présent suit les délais
+// d'attente, sans boucle.
+function watchNetwork(): void {
+  if (onlineTimer !== null || net.isOnline()) return
+  onlineTimer = setInterval(() => {
+    if (!net.isOnline()) return
+    if (onlineTimer !== null) clearInterval(onlineTimer)
+    onlineTimer = null
+    void watchNow(() => true)
+  }, ONLINE_POLL_MS)
 }
 
 // Identifiant de message utilisable dans une recherche Gmail (rfc822msgid:) :
@@ -856,6 +1188,7 @@ function showConversation(
   )
   const pieceOf = new Map(contents.flatMap((content) => [...content.pieceOf]))
   openThreads.set(page, { conversation, replyHeaders, pieceOf })
+  shownConversations.add(page)
   return conversation
 }
 
@@ -1528,6 +1861,7 @@ function markReady(page: Electron.WebContents): void {
     page.on('did-start-loading', () => {
       readyPages.delete(page)
       canGoBack.delete(page)
+      shownConversations.delete(page)
     })
   }
   const queued = queuedActions.get(page) ?? []
@@ -1642,6 +1976,9 @@ export async function connectMailAccount(
     const account = await saveMailAccount(email, tokens.refreshToken)
     if (!account) throw new MailFailure('encryption')
     accessTokens.set(account.id, { token: tokens.accessToken, expiresAt: tokens.expiresAt })
+    // Reconnecté : regardé tout de suite, sans attendre la fin du délai
+    // laissé par les erreurs d'avant.
+    watches.delete(account.id)
     setConnection({ isPending: false, error: null })
     // « Compte connecté », puis l'onglet se ferme et Plume Mail s'affiche.
     const shownPage = current.page
@@ -1686,6 +2023,7 @@ export async function removeMailAccountWithConfirm(
   const token = await removeMailAccount(id)
   accessTokens.delete(id)
   historyIds.delete(id)
+  watches.delete(id)
   senderNames.delete(id)
   knownSenders.delete(id)
   forgetGmailAccount(id)
@@ -1752,6 +2090,20 @@ export function setupMail(): void {
       connection = { isPending: false, error: null }
     }
     notifyState()
+    // Compte ajouté, retiré ou à reconnecter : la surveillance suit (PLU-68).
+    scheduleWatch()
+  })
+
+  // En direct (PLU-68) : Plume reprend le focus, les comptes sont regardés
+  // tout de suite (sauf juste après un regard, ou en attente après une
+  // erreur). Une nouvelle fenêtre relance la surveillance, arrêtée sans fenêtre.
+  app.on('browser-window-focus', (_event, window) => {
+    if (getTabManager(window) === null || isPrivateWindow(window)) return
+    void watchNow((watch, now) => watch.failures === 0 && now - watch.lastAt >= FOCUS_CHECK_GAP_MS)
+  })
+  app.on('browser-window-created', () => {
+    // Ses onglets lui sont attachés juste après sa création.
+    setImmediate(scheduleWatch)
   })
 
   // Interfaces (paramètres, palette) : les comptes, sans jeton.
@@ -1860,6 +2212,9 @@ export function setupMail(): void {
     if (!mailWindowFromEvent(event) || typeof value !== 'boolean') return
     if (value) canGoBack.add(event.sender)
     else canGoBack.delete(event.sender)
+  })
+  ipcMain.on(IPC_CHANNELS.mailConversationClosed, (event) => {
+    if (mailWindowFromEvent(event)) shownConversations.delete(event.sender)
   })
   ipcMain.on(IPC_CHANNELS.mailSetGrouping, (event, grouping: unknown) => {
     if (mailWindowFromEvent(event) && isMailGrouping(grouping)) setMailGrouping(grouping)

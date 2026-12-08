@@ -32,12 +32,15 @@
 // Gmail refuse, le fil revient et un message l'explique. Ctrl+clic et
 // Maj+clic choisissent plusieurs fils, à archiver ou supprimer d'un coup.
 //
-// Fraîcheur : la liste est lue à l'ouverture, puis le main est interrogé
-// toutes les 60 s tant que la page est affichée ; il ne relit que ce qui a
-// changé. Hors ligne, la page le dit et attend le retour du réseau, sans
-// réessayer en boucle. Tout texte venu d'un message est inséré comme du texte
-// (textContent), jamais comme du HTML. Le titre de l'onglet compte les
-// conversations non lues de la boîte de réception (« Mail (3) »).
+// Fraîcheur (PLU-68) : la liste est lue à l'ouverture, puis c'est le main
+// qui surveille Gmail (toutes les 30 s onglet affiché, 60 s sinon) et envoie
+// la nouvelle liste quand quelque chose a changé, même onglet caché : la
+// liste, la conversation ouverte et le titre suivent. Hors ligne, la page le
+// dit ; le main reprend seul au retour du réseau, sans réessayer en boucle.
+// Un clic sur la notification d'un nouveau mail ouvre sa conversation. Tout
+// texte venu d'un message est inséré comme du texte (textContent), jamais
+// comme du HTML. Le titre de l'onglet compte les conversations non lues de
+// la boîte de réception (« Mail (3) »).
 
 import { COMMANDS, type CommandId } from '../shared/commands'
 import {
@@ -62,6 +65,7 @@ import {
 } from '../shared/mail'
 import { formatRecipient, parseRecipient, splitRecipientList } from '../shared/mail-compose'
 import { applyThreadAction, matchesFolder, type MailPerson } from '../shared/mail-list'
+import { threadOfPiece } from '../shared/mail-forward'
 import { misleadingLink } from '../shared/mail-safety'
 import { snippetText } from '../shared/mail-text'
 import type { MailGrouping } from '../shared/settings'
@@ -72,8 +76,6 @@ import { setupNewMessage } from './mail-new-message'
 import { conversationPeople, peopleAvatar, peopleText } from './mail-people'
 import { showToast } from './mail-toast'
 
-// Intervalle entre deux demandes de changements, page affichée.
-const REFRESH_INTERVAL_MS = 60 * 1000
 // Attente après la dernière frappe dans la recherche.
 const SEARCH_DELAY_MS = 400
 // Distance du bas de la liste à partir de laquelle les fils suivants se chargent.
@@ -151,7 +153,6 @@ let isLoadingMore = false
 // Numéro de la dernière demande : une réponse plus ancienne, arrivée en
 // retard (on a changé de boîte entre-temps), est ignorée.
 let requestId = 0
-let lastLoadAt = 0
 let unreadId = 0
 // État reçu du main au moins une fois : les commandes arrivées avant attendent.
 let hasState = false
@@ -658,10 +659,10 @@ async function load(): Promise<void> {
   const next = await plumeMail.list(query)
   if (id !== requestId) return
   isLoading = false
-  lastLoadAt = Date.now()
   threadsList.scrollTop = 0
   applyList(next)
   void updateUnread()
+  openPending()
 }
 
 async function loadMore(): Promise<void> {
@@ -678,27 +679,19 @@ async function loadMore(): Promise<void> {
 async function refresh(): Promise<void> {
   if (state.accounts.length === 0 || isLoading || isLoadingMore) return
   const id = requestId
-  lastLoadAt = Date.now()
   const next = await plumeMail.refresh()
   if (id !== requestId || next === null) return
   applyList(next)
   void updateUnread()
 }
 
-const isOffline = (): boolean => list.errors.some(({ error }) => error === 'offline')
-
-// Toutes les 60 s, page affichée et réseau présent : les changements.
-setInterval(() => {
-  if (document.visibilityState === 'visible' && !isOffline()) void refresh()
-}, REFRESH_INTERVAL_MS)
-// L'onglet réaffiché après plus de 60 s : tout de suite.
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible') return
-  if (Date.now() - lastLoadAt >= REFRESH_INTERVAL_MS && !isOffline()) void refresh()
-})
-// Retour du réseau : la liste est relue une fois.
-window.addEventListener('online', () => {
-  if (isOffline()) void load()
+// Changements trouvés par le main (PLU-68), même onglet caché : la nouvelle
+// liste (null : seul le nombre de non lus a pu changer). Un chargement en
+// cours l'emporte : il lit déjà la liste du main.
+plumeMail.onListChange((next) => {
+  if (state.accounts.length === 0 || isLoading || isLoadingMore) return
+  if (next) applyList(next)
+  void updateUnread()
 })
 // « Plume Mail : actualiser » (palette).
 plumeMail.onRefreshRequest(() => {
@@ -1037,7 +1030,42 @@ function handleAction(action: MailPageAction): void {
   if (action.type === 'compose') newMessage.open(action.prefill)
   else if (action.type === 'toggleNav') toggleNav()
   else if (action.type === 'back') goBack()
+  else if (action.type === 'openThread') openNewMail(action)
   else void runPageCommand(action.type)
+}
+
+// ----- Notification d'un nouveau mail (PLU-68) -----
+
+// Mail dont la conversation s'ouvre dès que la liste chargée la contient.
+let pendingMail: { accountId: MailAccountId; threadId: string } | null = null
+
+// Ligne de la liste qui contient ce fil Gmail.
+const rowOfMail = (mail: { accountId: MailAccountId; threadId: string }): MailThread | undefined =>
+  list.threads.find(
+    ({ accountId, threadIds }) =>
+      accountId === mail.accountId && threadIds.some((id) => threadOfPiece(id) === mail.threadId)
+  )
+
+// Un clic sur la notification : la conversation du mail s'ouvre. Si la liste
+// affichée ne la contient pas (autre boîte, recherche), la boîte de réception
+// de tous les comptes se charge d'abord.
+function openNewMail(mail: { accountId: MailAccountId; threadId: string }): void {
+  pendingMail = mail
+  if (isLoading) return
+  if (rowOfMail(mail)) {
+    openPending()
+    return
+  }
+  if (search) search.value = ''
+  select({ accountId: null, folder: 'inbox', search: '' })
+}
+
+function openPending(): void {
+  const row = pendingMail ? rowOfMail(pendingMail) : undefined
+  pendingMail = null
+  if (!row) return
+  openThread(row)
+  rowOf(row)?.scrollIntoView({ block: 'nearest' })
 }
 
 async function runPageCommand(command: ThreadPageCommand): Promise<void> {
@@ -1075,6 +1103,7 @@ const conversation = setupConversation({
     void updateUnread()
   },
   onClose: (thread, restoreFocus) => {
+    plumeMail.conversationClosed()
     for (const row of threadsList.querySelectorAll('.is-open')) row.classList.remove('is-open')
     clearBack()
     if (restoreFocus) rowOf(thread)?.focus()

@@ -423,6 +423,10 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'mail.grouping': '',
   'mail.groupBySubject': '',
   'mail.groupByPeople': '',
+  // Son : un haut-parleur ; notification : une cloche.
+  'mail.toggleSound': '',
+  'mail.toggleNewsletterSound': '',
+  'mail.toggleNotifications': '',
   'mail.settings': '',
   'mail.setClient': '',
   // Nouveau message : un crayon ; ranger : archive, corbeille, annuler,
