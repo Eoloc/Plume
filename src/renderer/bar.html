@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="./styles/base.css" />
     <link rel="stylesheet" href="./styles/bar.css" />
     <link rel="stylesheet" href="./styles/navigation.css" />
+    <link rel="stylesheet" href="./styles/mail-button.css" />
     <link rel="stylesheet" href="./styles/tab-bar.css" />
     <link rel="stylesheet" href="./styles/favorites.css" />
     <link rel="stylesheet" href="./styles/bar-indicator.css" />
@@ -23,7 +24,10 @@
          Libellés et infobulles des boutons : tirés du registre de commandes. -->
     <div class="bar" id="bar">
       <!-- En-tête : contrôles de la fenêtre à gauche, comme sous macOS et dans Arc
-           (Fermer, Réduire, Agrandir, en partant du bord), navigation à droite. -->
+           (Fermer, Réduire, Agrandir, en partant du bord), navigation à droite,
+           puis l'icône Mail (PLU-69, mail-button.ts) : sa pastille donne le nombre
+           de conversations non lues, ou un point orange pour un compte à
+           reconnecter. Masquable (réglage), absente d'une fenêtre privée. -->
       <div class="bar__header">
         <div class="window-controls">
           <button
@@ -55,6 +59,9 @@
           <button class="icon-button" type="button" data-navigation="back" disabled></button>
           <button class="icon-button" type="button" data-navigation="forward" disabled></button>
           <button class="icon-button" type="button" data-navigation="reload" disabled></button>
+          <button class="icon-button mail-button" type="button" hidden>
+            <span class="mail-button__badge" aria-hidden="true" hidden></span>
+          </button>
         </nav>
       </div>
       <!-- Profil affiché, comme dans Arc et Dia : sa pastille et son nom, rempli

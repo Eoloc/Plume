@@ -2236,6 +2236,12 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       updateSettings({ mailNotifications: !getSettings().mailNotifications })
     }
   },
+  'mail.toggleBarIcon': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ mailBarIcon: !getSettings().mailBarIcon })
+    }
+  },
   'mail.settings': {
     isValidArg: isNothing,
     run: ({ window, panels }) => {

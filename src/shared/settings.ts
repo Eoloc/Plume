@@ -135,6 +135,8 @@ export interface Settings {
   mailSound: boolean
   mailNewsletterSound: boolean
   mailNotifications: boolean
+  // Plume Mail (PLU-69) : l'icône Mail dans la barre, avec sa pastille de non lus.
+  mailBarIcon: boolean
 }
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
@@ -155,5 +157,6 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   mailGrouping: 'subject',
   mailSound: true,
   mailNewsletterSound: false,
-  mailNotifications: false
+  mailNotifications: false,
+  mailBarIcon: true
 }

@@ -491,6 +491,9 @@ export interface CommandArgs {
   'mail.toggleSound': undefined
   'mail.toggleNewsletterSound': undefined
   'mail.toggleNotifications': undefined
+  // Icône Mail dans la barre, avec sa pastille de non lus (PLU-69) : affichée
+  // par défaut.
+  'mail.toggleBarIcon': undefined
   // Ouvre les paramètres sur la section « Mail ».
   'mail.settings': undefined
   // ID client et code secret du client OAuth (Google Cloud), enregistrés chiffrés.
@@ -2027,6 +2030,11 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'mail.toggleNotifications': {
     label: 'Plume Mail : activer / désactiver la notification Windows à la réception',
     keywords: ['mail', 'notification', 'windows', 'alerte', 'nouveau', 'réception', 'bannière'],
+    shortcuts: []
+  },
+  'mail.toggleBarIcon': {
+    label: 'Afficher / masquer l’icône Mail',
+    keywords: ['mail', 'icône', 'barre', 'pastille', 'non lus', 'bouton', 'gmail', 'cacher'],
     shortcuts: []
   },
   'mail.settings': {
