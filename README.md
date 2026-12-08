@@ -323,6 +323,25 @@ navigation privée.
   (sans ces en-têtes) reste une conversation à part, comme un transfert (« Fwd: », « TR: ») à
   d'autres personnes. Si le fil d'origine n'est pas chargé dans la liste (recherche,
   « Envoyés »), l'ouverture le cherche dans le compte par son Message-ID (`rfc822msgid:`).
+- **Transferts** (PLU-67) : un transfert part à d'autres personnes, c'est donc une conversation
+  à part, même quand Gmail le range dans le fil de l'original (c'est le cas d'un transfert fait
+  depuis Plume ou Gmail web) : Plume Mail découpe le fil Gmail (`src/shared/mail-forward.ts`).
+  Un message est un transfert si son objet commence par « Fwd: », « Fw: », « TR: », « WG: »,
+  « RV: »… ou si son texte contient le bloc « ---------- Message transféré --------- » (ou
+  « Forwarded message ») ; envoyé à quelqu'un qui n'était pas dans la conversation, il forme la
+  sienne, avec les réponses qu'il reçoit (leurs en-têtes le citent). Envoyé aux mêmes personnes,
+  il reste une bulle de la conversation. Sous le message transféré, une ligne « Vous avez
+  transféré ce message à Paul → » ouvre la conversation du transfert ; celle-ci commence par une
+  carte « Mail d'origine » (expéditeur, objet, date, deux lignes du texte) qui ouvre l'original,
+  mis en surbrillance, et la bulle du transfert ne répète plus le message transféré (le vrai
+  mail le montre). L'original est retrouvé par les en-têtes `In-Reply-To` / `References`, sinon
+  par le bloc du transfert (recherche `from:` et `subject:`, même date à 5 minutes près) ;
+  introuvable (mail transféré par quelqu'un d'autre), la carte n'est pas cliquable. Alt+← (Cmd+[
+  sous macOS) ou le bouton retour de la souris ramène à la conversation précédente ; sans lien
+  suivi, Alt+← reste « Page précédente ». Ranger (archiver, supprimer, lu / non lu, suivre) la
+  conversation d'un fil découpé ne touche que ses messages (`messages.batchModify`). Limite :
+  la ligne « transféré à » n'apparaît que pour un transfert dont les en-têtes citent l'original
+  et que Plume connaît (même fil Gmail, liste chargée, ou fil du même objet).
 - **Par sujet ou par personne** (PLU-64) : le petit sélecteur « Sujet · Personne » en haut de
   la liste (à droite des pastilles ; icônes seules quand la liste est compacte), la commande
   « Plume Mail : regrouper par sujet / par personne » ou Paramètres > Mail choisissent comment

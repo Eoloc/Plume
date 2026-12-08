@@ -86,6 +86,7 @@ export const IPC_CHANNELS = {
   mailRefresh: 'mail:refresh',
   mailConversation: 'mail:conversation',
   mailOlderMessages: 'mail:older-messages',
+  mailCanGoBack: 'mail:can-go-back',
   mailSetGrouping: 'mail:set-grouping',
   mailImage: 'mail:image',
   mailDownload: 'mail:download',

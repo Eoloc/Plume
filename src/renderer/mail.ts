@@ -1036,6 +1036,7 @@ function handleAction(action: MailPageAction): void {
   if (state.accounts.length === 0) return
   if (action.type === 'compose') newMessage.open(action.prefill)
   else if (action.type === 'toggleNav') toggleNav()
+  else if (action.type === 'back') goBack()
   else void runPageCommand(action.type)
 }
 
@@ -1075,6 +1076,7 @@ const conversation = setupConversation({
   },
   onClose: (thread, restoreFocus) => {
     for (const row of threadsList.querySelectorAll('.is-open')) row.classList.remove('is-open')
+    clearBack()
     if (restoreFocus) rowOf(thread)?.focus()
   },
   threadCommand: (command) => {
@@ -1089,6 +1091,9 @@ const conversation = setupConversation({
   },
   onSent: () => {
     void refresh()
+  },
+  openLinked: (thread, messageId) => {
+    openLinked(thread, messageId)
   }
 })
 
@@ -1112,9 +1117,68 @@ const newMessage = setupNewMessage({
   }
 })
 
+// ----- Liens entre un transfert et son original (PLU-67) -----
+
+// Conversations quittées en suivant un lien, la plus récente en dernier :
+// Alt+← (ou le bouton retour de la souris) les rouvre. Ouvrir une
+// conversation depuis la liste, ou la fermer, vide la pile.
+const backStack: { thread: MailThread; byPeople: boolean }[] = []
+
+function setBackStack(): void {
+  plumeMail.setCanGoBack(backStack.length > 0)
+}
+
+function clearBack(): void {
+  if (backStack.length === 0) return
+  backStack.length = 0
+  setBackStack()
+}
+
+// Ouvre une conversation sans passer par la liste : la ligne qui la
+// contient est marquée comme ouverte (regroupement par sujet seulement :
+// par personne, la ligne réunit bien plus que cette conversation).
+function showLinked(thread: MailThread, byPeople: boolean, focusMessage: string | null): void {
+  newMessage.close()
+  for (const other of threadsList.querySelectorAll('.is-open')) other.classList.remove('is-open')
+  const row =
+    byPeople === (listGrouping === 'people')
+      ? list.threads.find(
+          (candidate) =>
+            candidate.accountId === thread.accountId &&
+            (candidate === thread || candidate.threadIds.includes(thread.id))
+        )
+      : undefined
+  if (row) rowOf(row)?.classList.add('is-open')
+  conversation.open(row ?? thread, undefined, { byPeople, focusMessage })
+}
+
+// Un clic sur « Vous avez transféré ce message à … → » ou sur la carte
+// « Mail d'origine » : la conversation liée, par sujet, sur ce message.
+function openLinked(thread: MailThread, messageId: string | null): void {
+  const current = conversation.current()
+  if (current) backStack.push({ thread: current, byPeople: conversation.isByPeople() })
+  setBackStack()
+  showLinked(thread, false, messageId)
+}
+
+// Retour à la conversation quittée par un lien.
+function goBack(): void {
+  const previous = backStack.pop()
+  setBackStack()
+  if (previous) showLinked(previous.thread, previous.byPeople, null)
+}
+
+// Bouton retour de la souris dans la page : comme Alt+←, s'il y a de quoi revenir.
+document.addEventListener('mouseup', (event) => {
+  if (event.button !== 3 || backStack.length === 0) return
+  event.preventDefault()
+  goBack()
+})
+
 // Ouvre la conversation d'un fil (et, s'il y a lieu, sa zone de réponse).
 function openThread(thread: MailThread, replyMode?: MailPageCommand): void {
   newMessage.close()
+  clearBack()
   for (const other of threadsList.querySelectorAll('.is-open')) other.classList.remove('is-open')
   rowOf(thread)?.classList.add('is-open')
   const mode =

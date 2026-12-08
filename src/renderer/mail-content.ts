@@ -11,8 +11,11 @@
 // ne se reconnaît qu'au texte, par newText() (src/shared/mail-text.ts).
 
 import type { MailMessage } from '../shared/mail'
+import { forwardedStart } from '../shared/mail-forward'
+import { isForwardSubject } from '../shared/mail-list'
 import {
   isTrackingPixel,
+  lineText,
   newText,
   safeHref,
   textLines,
@@ -66,14 +69,16 @@ const REMOVED = [
   'svg'
 ]
 
-function removeQuotes(doc: Document): void {
+// withForwarded faux : le message transféré part aussi (sa carte « Mail
+// d'origine » le remplace, PLU-67).
+function removeQuotes(doc: Document, withForwarded: boolean): void {
   const { body } = doc
   for (const selector of REMOVED) {
     for (const element of doc.querySelectorAll(selector)) element.remove()
   }
   for (const selector of QUOTE_STARTS) {
     const start = body.querySelector(selector)
-    if (start && !FORWARDED.test(start.textContent)) {
+    if (start && (!withForwarded || !FORWARDED.test(start.textContent))) {
       for (const node of quotedNodes(start, body)) node.remove()
     }
   }
@@ -323,19 +328,30 @@ function isFormattedLine(line: HtmlLine): boolean {
   )
 }
 
+// Lignes avant le bloc du message transféré (titre « Message transféré »,
+// ou en-tête d'Outlook pour un objet de transfert).
+function beforeForwarded<T extends RichLine>(lines: readonly T[], subject: string): T[] {
+  return lines.slice(0, forwardedStart(lines.map(lineText), isForwardSubject(subject)))
+}
+
 // Ce que la bulle montre d'un message : le nouveau texte, tiré du HTML s'il y
-// en a (pour garder sa mise en forme), sinon du texte brut.
-export function summarize(message: MailMessage): MessageSummary {
+// en a (pour garder sa mise en forme), sinon du texte brut. withoutForwarded :
+// un transfert dont la carte « Mail d'origine » montre l'original (PLU-67) ;
+// la bulle ne répète pas le message transféré.
+export function summarize(message: MailMessage, withoutForwarded = false): MessageSummary {
   const attachments = message.parts.filter(({ isInline }) => !isInline).length
+  const cut = <T extends RichLine>(lines: readonly T[]): T[] =>
+    withoutForwarded ? beforeForwarded(lines, message.subject) : [...lines]
   if (message.html.trim() === '') {
-    return { lines: newText(textLines(message.text)), images: 0, attachments, isFormatted: false }
+    const lines = newText(cut(textLines(message.text)))
+    return { lines, images: 0, attachments, isFormatted: false }
   }
   const doc = parseMailHtml(message.html)
-  removeQuotes(doc)
+  removeQuotes(doc, !withoutForwarded)
   const reader = new LineReader()
   reader.read(doc.body, NO_MARKS, false)
   reader.breakLine(false)
-  const lines = newText(reader.lines)
+  const lines = newText(cut(reader.lines))
   return {
     lines,
     images: reader.images,

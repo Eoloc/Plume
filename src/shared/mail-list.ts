@@ -102,14 +102,15 @@ export function normalizeSubject(subject: string): string {
 }
 
 // Vrai si le fil later partage un correspondant (hors le compte) avec le fil
-// earlier. Un transfert (« Fwd: », « TR: ») doit en partager un autre que
-// celui qui transfère : transféré à d'autres personnes, c'est un autre
-// échange (PLU-65).
+// earlier. Un transfert (« Fwd: », « TR: », ou un bloc « Message transféré »)
+// doit avoir toutes ses personnes, hors celui qui transfère, dans earlier :
+// transféré à d'autres personnes, c'est un autre échange (PLU-65, PLU-67).
 function sharesCorrespondent(earlier: MailThread, later: MailThread): boolean {
-  const forwarder = isForwardSubject(later.subject) ? later.firstSender : null
-  return later.correspondents.some(
-    (address) => address !== forwarder && earlier.correspondents.includes(address)
-  )
+  if (!later.isForward && !isForwardSubject(later.subject)) {
+    return later.correspondents.some((address) => earlier.correspondents.includes(address))
+  }
+  const people = later.correspondents.filter((address) => address !== later.firstSender)
+  return people.length > 0 && people.every((address) => earlier.correspondents.includes(address))
 }
 
 // Vrai si deux fils (de même objet normalisé) appartiennent à la même
@@ -180,7 +181,9 @@ function combine(threads: readonly MailThread[]): MailThread {
     isNewsletter: false,
     messageIds: unique(chronological.flatMap(({ messageIds }) => messageIds)),
     citedIds: oldest.citedIds,
-    firstSender: oldest.firstSender
+    firstSender: oldest.firstSender,
+    isForward: oldest.isForward,
+    forwardTo: oldest.forwardTo
   }
 }
 

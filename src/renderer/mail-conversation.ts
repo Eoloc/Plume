@@ -36,6 +36,12 @@
 // - Ranger : en haut de la conversation (archiver, supprimer, lu / non lu,
 //   suivre) et dans l'en-tête du vrai mail (supprimer ce message, le marquer
 //   non lu) ; la page (mail.ts) fait le reste.
+// - Transferts (PLU-67) : sous un message transféré à d'autres personnes,
+//   une ligne centrée « Vous avez transféré ce message à Paul → » ouvre la
+//   conversation du transfert. Celle d'un transfert commence par une carte
+//   « Mail d'origine » (expéditeur, objet, date, début du texte) qui ouvre
+//   la conversation d'origine sur ce message, mis en surbrillance un instant ;
+//   la bulle du transfert ne répète pas le message transféré.
 // - Sécurité (PLU-66) : une petite icône d'alerte sur la bulle et un bandeau
 //   en haut du vrai mail pour un expéditeur que Google n'a pas pu vérifier ;
 //   la vraie adresse à côté d'un nom affiché qui en imite une autre ; les
@@ -53,7 +59,9 @@ import {
   type MailAccount,
   type MailAccountId,
   type MailConversation,
+  type MailForwardLine,
   type MailMessage,
+  type MailOriginCard,
   type MailOutgoing,
   type MailPart,
   type MailPartRef,
@@ -66,6 +74,7 @@ import {
   replyRecipients,
   replySubject
 } from '../shared/mail-compose'
+import { forwardLineText } from '../shared/mail-forward'
 import {
   emailDomain,
   isRiskyFilename,
@@ -129,12 +138,25 @@ export interface ConversationHost {
   messageAction: (message: MailMessage, action: 'trash' | 'unread') => void
   // Une réponse est partie : la liste se met à jour.
   onSent: () => void
+  // Un lien entre un transfert et son original (PLU-67) : ouvrir cette
+  // conversation, sur ce message s'il y en a un.
+  openLinked: (thread: MailThread, messageId: string | null) => void
+}
+
+// Comment ouvrir une conversation : byPeople remplace le regroupement de la
+// liste (un lien ouvre toujours la conversation par sujet) ; focusMessage :
+// le message à montrer, mis en surbrillance un instant.
+export interface OpenOptions {
+  byPeople?: boolean
+  focusMessage?: string | null
 }
 
 export interface ConversationView {
   // replyMode : la zone de réponse s'ouvre ainsi une fois le fil lu (R, A, F
   // sur un fil de la liste).
-  open: (thread: MailThread, replyMode?: ReplyMode) => void
+  open: (thread: MailThread, replyMode?: ReplyMode, options?: OpenOptions) => void
+  // Vrai : la conversation ouverte réunit les échanges avec des personnes (PLU-64).
+  isByPeople: () => boolean
   // restoreFocus : rendre le clavier à la liste (faux quand on change de boîte
   // ou qu'on tape une recherche).
   close: (restoreFocus: boolean) => void
@@ -601,7 +623,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
 
   // Une bulle : le nouveau texte du message et ses pastilles ; la date
   // complète en infobulle. Le nom, l'avatar et l'heure sont ceux du groupe.
-  function bubble(message: MailMessage, summary: MessageSummary): HTMLElement {
+  function bubble(message: MailMessage, summary: MessageSummary, isForward = false): HTMLElement {
     const article = document.createElement('article')
     article.className = 'mail-bubble'
     article.tabIndex = 0
@@ -647,7 +669,8 @@ export function setupConversation(host: ConversationHost): ConversationView {
       more.hidden = true
       body.append(text, more)
     } else if (chips.length === 0) {
-      body.append(statusLine('(message vide)'))
+      // Un transfert sans mot ajouté : la carte « Mail d'origine » montre le reste.
+      body.append(statusLine(isForward ? 'Message transféré' : '(message vide)'))
     }
     if (chips.length > 0) {
       article.classList.add('has-chips')
@@ -683,14 +706,34 @@ export function setupConversation(host: ConversationHost): ConversationView {
     return [...(conversation?.messages ?? []), ...locals].sort((a, b) => a.date - b.date)
   }
 
-  const groupKey = (messages: readonly MailMessage[]): string =>
-    messages.map(({ id }) => id).join(' ')
+  // Transferts de chaque message (PLU-67), dans l'ordre.
+  function forwardsByMessage(): Map<string, MailForwardLine[]> {
+    const found = new Map<string, MailForwardLine[]>()
+    for (const line of conversation?.forwards ?? []) {
+      found.set(line.messageId, [...(found.get(line.messageId) ?? []), line])
+    }
+    return found
+  }
+
+  // Clé d'un groupe affiché : ses messages, et le nombre de lignes de
+  // transfert sous le dernier (« #2 ») : si elles changent, le groupe est refait.
+  const groupKey = (
+    messages: readonly MailMessage[],
+    forwards: ReadonlyMap<string, readonly MailForwardLine[]> = new Map()
+  ): string => {
+    const ids = messages.map(({ id }) => id).join(' ')
+    const lines = forwards.get(messages.at(-1)?.id ?? '')?.length ?? 0
+    return lines === 0 ? ids : `${ids} #${String(lines)}`
+  }
 
   // Bulle d'un message : celle déjà affichée, sinon une neuve (ajoutée à fresh).
+  // La bulle du transfert que la carte « Mail d'origine » présente ne répète
+  // pas le message transféré (PLU-67).
   function articleOf(message: MailMessage, fresh: HTMLElement[], animate: boolean): HTMLElement {
     const known = articles.get(message.id)
     if (known) return known
-    const item = bubble(message, summarize(message))
+    const isForward = !byPeople && conversation?.origin?.forwardId === message.id
+    const item = bubble(message, summarize(message, isForward), isForward)
     item.classList.toggle('is-new', animate)
     articles.set(message.id, item)
     fresh.push(item)
@@ -719,6 +762,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
   // seulement, jamais soi), les bulles, puis l'avatar et l'heure.
   function groupElement(
     messages: readonly MailMessage[],
+    key: string,
     fresh: HTMLElement[],
     animate: boolean
   ): HTMLElement {
@@ -727,7 +771,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
     const group = document.createElement('div')
     group.className = 'mail-group'
     group.classList.toggle('is-own', first?.isOwn ?? false)
-    group.dataset['group'] = groupKey(messages)
+    group.dataset['group'] = key
     const column = document.createElement('div')
     column.className = 'mail-group__bubbles'
     if (first && !first.isOwn) {
@@ -790,6 +834,83 @@ export function setupConversation(host: ConversationHost): ConversationView {
     return `Objet : ${subject}`
   }
 
+  // Ligne sous un message transféré (PLU-67), centrée comme un séparateur :
+  // « Vous avez transféré ce message à Paul Martin → ». Un clic ouvre la
+  // conversation du transfert.
+  function forwardLine(line: MailForwardLine): HTMLElement {
+    const row = document.createElement('p')
+    row.className = 'mail-day mail-forward-line'
+    row.dataset['forwardLine'] = ''
+    const link = document.createElement('button')
+    link.type = 'button'
+    link.className = 'mail-forward-line__link'
+    const text = document.createElement('span')
+    text.className = 'mail-forward-line__text'
+    text.textContent = forwardLineText(line.isOwn, line.by, line.to)
+    const arrow = document.createElement('span')
+    arrow.className = 'mail-forward-line__arrow'
+    arrow.setAttribute('aria-hidden', 'true')
+    arrow.textContent = '→'
+    link.append(text, arrow)
+    link.title = `Ouvrir la conversation du transfert (${fullDate(line.date)})`
+    link.addEventListener('click', () => {
+      host.openLinked(line.target, null)
+    })
+    row.append(link)
+    return row
+  }
+
+  // Carte « Mail d'origine » (PLU-67), en tête de la conversation d'un
+  // transfert : l'avatar et le nom de l'expéditeur d'origine, la date,
+  // l'objet et les deux premières lignes. Un clic ouvre la conversation
+  // d'origine sur ce message ; sans original retrouvé, elle ne s'ouvre pas.
+  function originElement(card: MailOriginCard): HTMLElement {
+    const { link } = card
+    const item = document.createElement(link ? 'button' : 'div')
+    item.className = 'mail-origin'
+    item.dataset['origin'] = ''
+    if (item instanceof HTMLButtonElement) item.type = 'button'
+    const name = displayName(card.from) || '(expéditeur inconnu)'
+    const label = document.createElement('span')
+    label.className = 'mail-origin__label'
+    label.textContent = "Mail d'origine"
+    const head = document.createElement('span')
+    head.className = 'mail-origin__head'
+    const sender = document.createElement('span')
+    sender.className = 'mail-origin__sender'
+    sender.textContent = name
+    sender.title = card.from
+    head.append(peopleAvatar([{ name, email: emailAddress(card.from) }]), sender)
+    if (card.date > 0) {
+      const date = document.createElement('time')
+      date.className = 'mail-origin__date'
+      date.dateTime = new Date(card.date).toISOString()
+      date.textContent = `${dayLabel(card.date, Date.now())}, ${hourOf(card.date)}`
+      date.title = fullDate(card.date)
+      head.append(date)
+    }
+    const subject = document.createElement('span')
+    subject.className = 'mail-origin__subject'
+    subject.textContent = card.subject || '(sans objet)'
+    item.append(label, head, subject)
+    if (card.excerpt.trim() !== '') {
+      const excerpt = document.createElement('span')
+      excerpt.className = 'mail-origin__excerpt'
+      excerpt.textContent = card.excerpt
+      item.append(excerpt)
+    }
+    if (link) {
+      item.title = "Ouvrir la conversation d'origine"
+      item.addEventListener('click', () => {
+        host.openLinked(link.thread, link.messageId)
+      })
+    } else {
+      item.classList.add('is-missing')
+      item.title = "Mail d'origine absent de vos boîtes"
+    }
+    return item
+  }
+
   // Ligne « Messages plus anciens », en tête de la conversation « Par personne ».
   function renderOlder(): void {
     olderButton.textContent = isLoadingOlder
@@ -812,11 +933,33 @@ export function setupConversation(host: ConversationHost): ConversationView {
   // regardait reste à sa place à l'écran.
   function layout(animate: boolean, toBottom: boolean, keepPosition = false): void {
     const messages = displayed()
-    // Un changement d'objet commence aussi un nouveau groupe.
+    // Un changement d'objet commence aussi un nouveau groupe, comme un
+    // message transféré : sa ligne de transfert suit son groupe (PLU-67).
+    const forwards = forwardsByMessage()
+    const segments = new Map<string, number>()
+    let segment = 0
+    for (const message of messages) {
+      segments.set(message.id, segment)
+      if (forwards.has(message.id)) segment++
+    }
     const groups = groupMessages(
       messages,
-      (message) => `${senderKey(message)}\n${normalizeSubject(message.subject)}`
+      (message) =>
+        `${senderKey(message)}\n${normalizeSubject(message.subject)}\n${String(segments.get(message.id) ?? 0)}`
     )
+    const linesAfter = (last: MailMessage | undefined): HTMLElement[] =>
+      (forwards.get(last?.id ?? '') ?? []).map(forwardLine)
+    // Les lignes de transfert qui suivent un groupe gardé restent avec lui.
+    const pastLines = (block: Element): Element => {
+      let last = block
+      while (
+        last.nextElementSibling instanceof HTMLElement &&
+        'forwardLine' in last.nextElementSibling.dataset
+      ) {
+        last = last.nextElementSibling
+      }
+      return last
+    }
     const blocks = [...messagesBox.querySelectorAll<HTMLElement>(':scope > [data-group]')]
     const wasAtBottom =
       messagesBox.scrollHeight - messagesBox.scrollTop - messagesBox.clientHeight <=
@@ -841,10 +984,10 @@ export function setupConversation(host: ConversationHost): ConversationView {
     for (const group of groups) {
       const block = blocks[kept]
       if (!block) break
-      const key = groupKey(group.messages)
+      const key = groupKey(group.messages, forwards)
       const shown = block.dataset['group'] ?? ''
       if (shown === key) {
-        anchor = block
+        anchor = pastLines(block)
         kept++
         continue
       }
@@ -859,7 +1002,9 @@ export function setupConversation(host: ConversationHost): ConversationView {
         block.dataset['group'] = key
         const last = group.messages.at(-1)
         if (last) groupFooter(block, last)
-        anchor = block
+        const lines = linesAfter(last)
+        block.after(...lines)
+        anchor = lines.at(-1) ?? block
         kept++
       }
       break
@@ -872,6 +1017,9 @@ export function setupConversation(host: ConversationHost): ConversationView {
       if (next !== olderLine) next.remove()
       next = following
     }
+    // La carte « Mail d'origine » en tête, avant le premier groupe (PLU-67).
+    const origin = byPeople ? null : (conversation?.origin ?? null)
+    if (kept === 0 && origin) messagesBox.append(originElement(origin))
     for (const group of groups.slice(kept)) {
       const [first] = group.messages
       if (group.newDay && first) messagesBox.append(daySeparator(first.date))
@@ -879,7 +1027,9 @@ export function setupConversation(host: ConversationHost): ConversationView {
         ? subjectLine(first, previousOf.get(first.id), newSubject.has(first.id))
         : null
       if (line !== null) messagesBox.append(subjectSeparator(line))
-      messagesBox.append(groupElement(group.messages, fresh, animate))
+      const key = groupKey(group.messages, forwards)
+      messagesBox.append(groupElement(group.messages, key, fresh, animate))
+      messagesBox.append(...linesAfter(group.messages.at(-1)))
     }
     renderOlder()
 
@@ -909,7 +1059,9 @@ export function setupConversation(host: ConversationHost): ConversationView {
 
   // Le vrai mail ne s'ouvre jamais tout seul (PLU-64) : une lettre
   // d'information s'affiche en bulle, comme les autres messages.
-  function renderConversation(): void {
+  // focusMessage : le message d'origine d'un transfert (PLU-67), montré au
+  // milieu de la vue et mis en surbrillance un instant.
+  function renderConversation(focusMessage: string | null = null): void {
     messagesBox.replaceChildren()
     articles.clear()
     // Comme une messagerie : on arrive sur le dernier message.
@@ -919,9 +1071,25 @@ export function setupConversation(host: ConversationHost): ConversationView {
     const replyMode = pendingReply
     pendingReply = null
     requestAnimationFrame(() => {
-      if (replyMode) reply(replyMode)
+      const focused = focusMessage === null ? undefined : articles.get(focusMessage)
+      if (focused) {
+        focused.scrollIntoView({ block: 'center' })
+        focused.focus({ preventScroll: true })
+        highlight(focused)
+      } else if (replyMode) reply(replyMode)
       else bubbles().at(-1)?.focus({ preventScroll: true })
     })
+  }
+
+  // Surbrillance passagère d'une bulle (animation d'opacité, mail.css).
+  function highlight(item: HTMLElement): void {
+    const done = (event: AnimationEvent): void => {
+      if (event.animationName !== 'mail-highlight') return
+      item.classList.remove('is-highlighted')
+      item.removeEventListener('animationend', done)
+    }
+    item.addEventListener('animationend', done)
+    item.classList.add('is-highlighted')
   }
 
   // Par personne : remonter près du haut charge les messages plus anciens, et
@@ -1008,13 +1176,13 @@ export function setupConversation(host: ConversationHost): ConversationView {
       .join('\n')
   }
 
-  function open(next: MailThread, replyMode?: ReplyMode): void {
+  function open(next: MailThread, replyMode?: ReplyMode, options: OpenOptions = {}): void {
     // Un vrai mail ouvert se referme tout de suite : la liste et la
     // conversation reprennent leur largeur pendant la lecture du fil.
     closeViewer(false)
     thread = next
     conversation = null
-    byPeople = host.byPeople()
+    byPeople = options.byPeople ?? host.byPeople()
     hasOlder = false
     isLoadingOlder = false
     olderFailed = false
@@ -1050,7 +1218,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
       adoptThreadIds(result.value)
       refreshActions()
       renderHeader(next, result.value.messages.length)
-      renderConversation()
+      renderConversation(options.focusMessage ?? null)
       if (next.unread) host.onRead(next)
     })
   }
@@ -1500,6 +1668,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
 
   return {
     open,
+    isByPeople: () => byPeople,
     close,
     current: () => thread,
     refreshImages,
