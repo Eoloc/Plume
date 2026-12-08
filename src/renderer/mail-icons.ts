@@ -68,6 +68,8 @@ const ICONS = {
   ],
   // Ligne de réponse : coche d'un choix du menu « + », destinataires à déplier.
   check: ['M3.5 8.5 6.5 11.5 12.5 4.5'],
+  // Avertissement (expéditeur non vérifié, fichier à risque) : un triangle.
+  alert: ['M8 2.5 14 13H2z', 'M8 6.5v3', 'M8 11.25v.01'],
   chevron: ['M4.5 6.5 8 10l3.5-3.5']
 } as const
 

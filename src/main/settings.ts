@@ -16,9 +16,12 @@ import {
   DEFAULT_SETTINGS,
   isArchiveDelay,
   isMailGrouping,
+  isMailImageSender,
+  isMailRemoteImages,
   isSearchEngineId,
   isThemeSetting,
   isWindowControlsSetting,
+  MAX_MAIL_IMAGE_SENDERS,
   type Settings
 } from '../shared/settings'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
@@ -52,7 +55,9 @@ function loadSettings(): Settings {
     adblockLevel,
     autoInstallUpdates,
     devToolsDock,
+    mailRemoteImages,
     mailAskRemoteImages,
+    mailImageSenders,
     mailGrouping
   } = data
   return {
@@ -78,10 +83,15 @@ function loadSettings(): Settings {
         ? autoInstallUpdates
         : DEFAULT_SETTINGS.autoInstallUpdates,
     devToolsDock: isDevToolsDock(devToolsDock) ? devToolsDock : DEFAULT_SETTINGS.devToolsDock,
-    mailAskRemoteImages:
-      typeof mailAskRemoteImages === 'boolean'
-        ? mailAskRemoteImages
-        : DEFAULT_SETTINGS.mailAskRemoteImages,
+    // Avant PLU-66, un simple interrupteur : « demander » (vrai) le reste.
+    mailRemoteImages: isMailRemoteImages(mailRemoteImages)
+      ? mailRemoteImages
+      : mailAskRemoteImages === true
+        ? 'ask'
+        : DEFAULT_SETTINGS.mailRemoteImages,
+    mailImageSenders: Array.isArray(mailImageSenders)
+      ? [...new Set(mailImageSenders.filter(isMailImageSender))].slice(0, MAX_MAIL_IMAGE_SENDERS)
+      : DEFAULT_SETTINGS.mailImageSenders,
     mailGrouping: isMailGrouping(mailGrouping) ? mailGrouping : DEFAULT_SETTINGS.mailGrouping
   }
 }

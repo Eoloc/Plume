@@ -207,11 +207,19 @@
               data-viewer-close
             ></button>
           </header>
+          <!-- Expéditeur que Google n'a pas pu vérifier (PLU-66). -->
+          <p class="mail-viewer__alert" role="note" data-viewer-alert hidden>
+            <span class="mail-viewer__alert-icon" data-viewer-alert-icon></span>
+            <span></span>
+          </p>
           <ul class="mail-attachments" aria-label="Pièces jointes" data-viewer-attachments></ul>
           <p class="mail-viewer__notice" data-viewer-notice hidden>
             <span>Images masquées</span>
             <span aria-hidden="true">·</span>
             <button class="mail-link" type="button" data-viewer-show-images>Afficher</button>
+            <button class="mail-link" type="button" data-viewer-allow-sender>
+              Toujours afficher pour cet expéditeur
+            </button>
           </p>
           <div class="mail-viewer__card">
             <iframe
@@ -239,6 +247,8 @@
     </div>
     <!-- Notifications (« Conversation archivée · Annuler », « Envoi… »). -->
     <div class="mail-toasts" data-toasts></div>
+    <!-- Adresse du lien survolé, comme la barre d'état d'un navigateur (PLU-66). -->
+    <div class="mail-link-status" aria-hidden="true" data-link-status></div>
     <script type="module" src="./mail.ts"></script>
   </body>
 </html>

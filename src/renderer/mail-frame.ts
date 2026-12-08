@@ -12,11 +12,18 @@
 //   http-equiv>, <base>, <iframe>, <object>…) et les attributs on… sont
 //   retirés avant l'affichage (cleanMailDocument, src/renderer/mail-html.ts,
 //   testé).
+//
+// Pixels espions (PLU-66) : les images distantes invisibles sont retirées
+// quel que soit le réglage des images (removeTrackingPixels), et le main
+// bloque celles des domaines de pistage connus.
+//
 // Les liens s'ouvrent dans un nouvel onglet de Plume : chacun reçoit
 // target="_blank" (une balise <base target> serait refusée par la politique
 // de la page, base-uri 'none', dont l'iframe hérite), et la fenêtre
-// surgissante est captée par le main, qui ouvre l'onglet. Toute autre
-// navigation de l'iframe est refusée par le main (src/main/mail/session.ts).
+// surgissante est captée par le main, qui demande à la page de l'ouvrir :
+// la page avertit d'abord si le lien affiche l'adresse d'un autre site
+// (misleadingLinks). Toute autre navigation de l'iframe est refusée par le
+// main (src/main/mail/session.ts).
 //
 // L'historique cité d'une réponse est replié derrière « ··· », comme dans
 // Gmail : une balise <details>, qui se déplie au clic sans script.
@@ -24,7 +31,14 @@
 import type { MailMessage } from '../shared/mail'
 import { textToHtml } from '../shared/mail-text'
 import { parseMailHtml } from './mail-content'
-import { cleanMailDocument, foldQuotes, isRemote, QUOTE_CLASS } from './mail-html'
+import {
+  cleanMailDocument,
+  foldQuotes,
+  isRemote,
+  misleadingLinks,
+  QUOTE_CLASS,
+  removeTrackingPixels
+} from './mail-html'
 
 // Politique de sécurité du message : images, styles et polices, rien d'autre.
 // Sans les images distantes (réglage « demander »), seules les images
@@ -60,6 +74,8 @@ export interface FrameDocument {
   html: string
   // Vrai : le message a des images distantes qui n'ont pas été affichées.
   hasHiddenImages: boolean
+  // Liens trompeurs du message, par adresse (misleadingLinks).
+  links: Map<string, { shown: string; target: string }>
 }
 
 function element(doc: Document, tag: string, attributes: Record<string, string>): HTMLElement {
@@ -78,6 +94,7 @@ export function frameDocument(
   const isText = message.html.trim() === ''
   const doc = parseMailHtml(isText ? textToHtml(message.text) : message.html)
   cleanMailDocument(doc)
+  removeTrackingPixels(doc)
   if (!isText) foldQuotes(doc)
 
   let hasHiddenImages = false
@@ -123,5 +140,9 @@ export function frameDocument(
     element(doc, 'meta', { name: 'referrer', content: 'no-referrer' }),
     Object.assign(doc.createElement('style'), { textContent: BASE_STYLE })
   )
-  return { html: `<!doctype html>${doc.documentElement.outerHTML}`, hasHiddenImages }
+  return {
+    html: `<!doctype html>${doc.documentElement.outerHTML}`,
+    hasHiddenImages,
+    links: misleadingLinks(doc)
+  }
 }

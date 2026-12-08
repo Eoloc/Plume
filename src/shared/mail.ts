@@ -7,7 +7,7 @@
 
 import { isWebUrl } from './address'
 import { MAX_CONVERSATION_THREADS } from './mail-list'
-import type { MailGrouping } from './settings'
+import type { MailGrouping, MailRemoteImages } from './settings'
 import { isSpaceColorId, type SpaceColorId } from './space-colors'
 
 // Adresse de Plume Mail. Le protocole plume: est servi par le main
@@ -151,12 +151,13 @@ export interface MailConnection {
 }
 
 // État complet de Plume Mail, pour sa page.
-// askRemoteImages : réglage « Images distantes : demander » (sinon, elles
-// s'affichent comme dans Gmail). grouping : lignes de la liste par sujet ou
-// par personne (PLU-64).
+// remoteImages : quand afficher les images distantes (PLU-66) ;
+// imageSenders : adresses des expéditeurs dont elles s'affichent toujours.
+// grouping : lignes de la liste par sujet ou par personne (PLU-64).
 export interface MailState extends MailAccountsState {
   connection: MailConnection
-  askRemoteImages: boolean
+  remoteImages: MailRemoteImages
+  imageSenders: string[]
   grouping: MailGrouping
 }
 
@@ -342,6 +343,10 @@ export interface MailMessage {
   // (ses en-têtes In-Reply-To ou References en citent un). S'il change
   // d'objet, la conversation l'annonce : « Jean a changé l'objet » (PLU-65).
   isReply: boolean
+  // Vrai : Google n'a pas pu confirmer que le message vient du domaine de
+  // son expéditeur (en-tête Authentication-Results, PLU-66). Toujours faux
+  // pour un message du compte lui-même.
+  isUnverified: boolean
 }
 
 // Une conversation ouverte, avec tous les messages de ses fils, du plus
@@ -442,6 +447,14 @@ export interface MailMessageRef {
   messageId: string
 }
 
+export function isMailMessageRef(value: unknown): value is MailMessageRef {
+  if (typeof value !== 'object' || value === null) return false
+  const { accountId, messageId } = value as Record<string, unknown>
+  return (
+    isMailAccountId(accountId) && typeof messageId === 'string' && GMAIL_ID_PATTERN.test(messageId)
+  )
+}
+
 export interface MailMessageActionRequest {
   action: MailMessageAction
   message: MailMessageRef
@@ -450,13 +463,8 @@ export interface MailMessageActionRequest {
 export function isMailMessageActionRequest(value: unknown): value is MailMessageActionRequest {
   if (typeof value !== 'object' || value === null) return false
   const { action, message } = value as Record<string, unknown>
-  if (typeof message !== 'object' || message === null) return false
-  const { accountId, messageId } = message as Record<string, unknown>
   return (
-    (action === 'trash' || action === 'untrash' || action === 'unread') &&
-    isMailAccountId(accountId) &&
-    typeof messageId === 'string' &&
-    GMAIL_ID_PATTERN.test(messageId)
+    (action === 'trash' || action === 'untrash' || action === 'unread') && isMailMessageRef(message)
   )
 }
 
@@ -659,6 +667,20 @@ export interface MailApi {
   image: (ref: MailPartRef) => Promise<string | null>
   // Télécharge une pièce jointe par le gestionnaire de téléchargements (Ctrl+J).
   download: (ref: MailPartRef) => void
+  // Vrai si une archive zip jointe contient un fichier à risque (PLU-66).
+  isRiskyArchive: (ref: MailPartRef) => Promise<boolean>
+  // Vrai si le compte a déjà écrit à l'expéditeur de ce message (ses images
+  // s'affichent alors, réglage « Correspondants »).
+  isKnownSender: (ref: MailMessageRef) => Promise<boolean>
+  // « Toujours afficher pour cet expéditeur » : celui de ce message.
+  allowImageSender: (ref: MailMessageRef) => void
+  // Un lien (du vrai mail ou d'une bulle) demande à s'ouvrir : la page
+  // avertit s'il est trompeur, puis l'ouvre (openLink) ou non.
+  onLinkRequest: (listener: (url: string) => void) => () => void
+  openLink: (url: string) => void
+  // Adresse du lien survolé, vide quand la souris le quitte (comme la barre
+  // d'état d'un navigateur).
+  onHoverLink: (listener: (url: string) => void) => () => void
   // Nombre de conversations non lues dans la boîte de réception, tous comptes
   // réunis (titre de l'onglet) ; null s'il n'a pas pu être lu.
   unreadCount: () => Promise<number | null>

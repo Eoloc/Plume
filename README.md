@@ -367,8 +367,10 @@ navigation privée.
   aussitôt et referme le vrai mail, et le rail reste replié. Quand la fenêtre rétrécit, la liste devient compacte (sans l'objet), puis le rail
   s'efface et la conversation se resserre ; sous 760 px, une seule colonne à la fois (bouton
   retour).
-  Les images distantes s'affichent comme dans Gmail ; le réglage « Demander avant d'afficher
-  les images distantes » (Paramètres > Mail, ou la palette) les cache derrière « Afficher ».
+  Les images distantes ne s'affichent d'elles-mêmes que pour les personnes à qui le compte a
+  déjà écrit ; pour les autres, « Images masquées · Afficher · Toujours afficher pour cet
+  expéditeur ». Le réglage « Afficher les images distantes » (Paramètres > Mail, ou la palette
+  « Plume Mail : images distantes… ») propose Correspondants (par défaut), Toujours ou Demander.
 - **Répondre** : comme dans une messagerie, une ligne toujours prête en bas de la conversation :
   « + » à gauche, le champ « Message… » (il grandit jusqu'à huit lignes environ, puis défile),
   l'envoi rond à droite. **Entrée envoie**, Maj+Entrée va à la ligne (Ctrl+Entrée envoie aussi) ;
@@ -472,3 +474,37 @@ gratuitement, pour son usage personnel (aucune validation de Google n'est néces
   attributs `on…` et adresses `javascript:` / `data:` hors images (`src/renderer/mail-html.ts`,
   testé avec des exemples piégés : `src/renderer/mail-html.test.ts`). Ses liens deviennent des onglets ; toute autre navigation
   est refusée par le main.
+- **Pistage par les images (PLU-66)** : les pixels espions (images distantes invisibles : 1 × 1,
+  minuscules ou masquées) sont retirés du vrai mail quel que soit le réglage
+  (`removeTrackingPixels`), et les images des traqueurs connus des listes du bloqueur
+  (catégorie « Traqueurs » : EasyPrivacy, uBlock – Privacy, Peter Lowe) ne sont jamais
+  demandées. Le contenu distant d'un message part sans cookie ni `Referer`, et aucun cookie
+  n'est enregistré dans la session `persist:plume-mail` : un expéditeur ne peut pas reconnaître
+  Plume d'un message à l'autre. **Limite** : quand les images s'affichent, l'expéditeur voit
+  toujours l'adresse IP et l'heure d'ouverture. Gmail web cache l'adresse IP en faisant passer
+  les images par ses propres serveurs ; Plume n'a pas de serveur relais. D'où le réglage par
+  défaut « Correspondants » : les images d'un inconnu attendent un clic.
+- **Pièces jointes (PLU-66)** : le fichier enregistré porte la marque « venant d'Internet »
+  (Mark-of-the-Web : flux `Zone.Identifier` avec `ZoneId=3` sous Windows, attribut
+  `com.apple.quarantine` sous macOS), comme un fichier téléchargé dans un navigateur :
+  SmartScreen et le mode protégé d'Office s'appliquent. Chromium la pose déjà ; Plume la
+  vérifie à la fin du téléchargement et l'écrit si elle manque. Un type de fichier qui peut
+  contenir un programme (`.exe`, `.html`, `.svg`, `.js`, `.lnk`, `.iso`, `.msi`, `.ps1`,
+  documents Office à macros `.docm`/`.xlsm`/`.pptm`…, liste dans `src/shared/mail-safety.ts`),
+  y compris derrière une double extension (`facture.pdf.exe`) ou dans une archive zip (le main
+  lit sa liste de fichiers), affiche « Ce type de fichier peut contenir un programme » et
+  demande « Télécharger quand même ».
+- **Expéditeurs usurpés (PLU-66)** : l'API de Gmail ne donne pas les alertes de Gmail web. Plume
+  lit l'en-tête `Authentication-Results` écrit par Google à la réception (le premier seulement,
+  et seulement s'il vient de `mx.google.com` : un expéditeur peut en écrire un faux plus bas).
+  DMARC en échec, ou ni SPF ni DKIM valides : une icône d'alerte sur la bulle et le bandeau
+  « Expéditeur non vérifié : Google n'a pas pu confirmer que ce message vient de exemple.fr. »
+  en haut du vrai mail (jamais pour ses propres messages). Un nom affiché qui imite une autre
+  adresse (« support@paypal.com <x@autre.fr> ») est suivi de la vraie adresse, en rouge.
+- **Liens trompeurs (PLU-66)** : l'adresse du lien survolé s'affiche en bas à droite, comme la
+  barre d'état d'un navigateur (événement `update-target-url` du main). L'iframe n'ayant pas de
+  script, un clic sur un lien passe par le main (`setWindowOpenHandler`), qui donne l'adresse à
+  la page ; la page retrouve le texte du lien dans le document nettoyé. Si ce texte est
+  l'adresse d'un autre site (« https://www.banque.fr » vers autre-site.fr), « Ce lien mène à
+  autre-site.fr… · Ouvrir quand même » s'affiche avant d'ouvrir l'onglet. Le main n'ouvre que
+  les adresses qu'il vient de signaler à la page.

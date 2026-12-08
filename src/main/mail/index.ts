@@ -44,6 +44,12 @@
 // d'ici là. L'attente a lieu ici, pas dans la page : fermer l'onglet ne
 // perd pas le message. Brouillons d'un nouveau message : drafts.create puis
 // drafts.update chez Gmail ; envoyé, le brouillon est supprimé.
+//
+// Sécurité des messages (PLU-66) : le main dit à la page si le compte a déjà
+// écrit à un expéditeur (ses images s'affichent alors, réglage
+// « Correspondants » : une recherche Gmail par expéditeur, gardée en
+// mémoire), et si une archive zip jointe contient un fichier à risque (il
+// lit sa liste de fichiers).
 
 import { BrowserWindow, dialog, ipcMain, net, shell } from 'electron'
 import { IPC_CHANNELS } from '../../shared/ipc'
@@ -53,6 +59,7 @@ import {
   isMailDraftRef,
   isMailListQuery,
   isMailMessageActionRequest,
+  isMailMessageRef,
   isMailOutgoing,
   isMailPartRef,
   isMailThreadActionRequest,
@@ -69,7 +76,9 @@ import {
   type MailFolder,
   type MailList,
   type MailListQuery,
+  type MailMessage,
   type MailMessageActionRequest,
+  type MailMessageRef,
   type MailOutgoing,
   type MailPageAction,
   type MailPageCommand,
@@ -94,6 +103,7 @@ import {
 } from '../../shared/mail-compose'
 import {
   applyThreadAction,
+  emailAddress,
   groupByPeople,
   groupThreads,
   matchesFolder,
@@ -104,7 +114,14 @@ import {
   peopleKey,
   peopleSearch
 } from '../../shared/mail-list'
-import { isMailGrouping, type MailGrouping } from '../../shared/settings'
+import { hasRiskyEntry, isZipAttachment, zipEntryNames } from '../../shared/mail-safety'
+import {
+  isMailGrouping,
+  isMailImageSender,
+  MAX_MAIL_IMAGE_SENDERS,
+  type MailGrouping,
+  type MailRemoteImages
+} from '../../shared/settings'
 import { ignoreHistoryPrefix } from '../history'
 import {
   mailPagesOf,
@@ -147,7 +164,7 @@ import {
   type ReplyHeaders,
   type ThreadContent
 } from './provider'
-import { downloadMailAttachment, setupMailBackground } from './session'
+import { downloadMailAttachment, openMailLink, setupMailBackground } from './session'
 
 // Fils demandés à chaque compte par page de la liste.
 const PAGE_SIZE = 25
@@ -267,6 +284,9 @@ const pendingReads = new Set<Promise<unknown>>()
 const pendingSends = new Map<string, { cancel: () => void }>()
 // Nom affiché de chaque compte (« Envoyer en tant que » de Gmail).
 const senderNames = new Map<MailAccountId, Promise<string>>()
+// Pour chaque compte, les expéditeurs à qui il a déjà écrit (vrai) ou non,
+// par adresse : oublié à chaque envoi (on vient peut-être de leur écrire).
+const knownSenders = new Map<MailAccountId, Map<string, Promise<boolean>>>()
 // Pages prêtes à recevoir une commande de la palette, et commandes arrivées
 // avant (nouveau message d'un lien mailto: qui vient d'ouvrir Plume Mail).
 const readyPages = new WeakSet<Electron.WebContents>()
@@ -291,7 +311,8 @@ function mailState(): MailState {
   return {
     ...getMailAccountsState(),
     connection,
-    askRemoteImages: getSettings().mailAskRemoteImages,
+    remoteImages: getSettings().mailRemoteImages,
+    imageSenders: getSettings().mailImageSenders,
     grouping: getSettings().mailGrouping
   }
 }
@@ -870,6 +891,68 @@ async function downloadFor(page: Electron.WebContents, ref: MailPartRef): Promis
   }
 }
 
+// Archive zip jointe au fil ouvert : vrai si elle contient un fichier à
+// risque (PLU-66). Seule sa liste de fichiers est lue, rien n'est décompressé.
+async function riskyArchiveFor(page: Electron.WebContents, ref: MailPartRef): Promise<boolean> {
+  const source = partFor(page, ref)
+  if (!source || !isZipAttachment(source.part.filename, source.part.mimeType)) return false
+  if (source.part.size > MAX_MAIL_ATTACHMENTS_BYTES) return false
+  try {
+    const names = zipEntryNames(await readPart(ref.accountId, source))
+    return names !== null && hasRiskyEntry(names)
+  } catch {
+    return false
+  }
+}
+
+// Message du fil ouvert par la page ; undefined s'il ne lui a pas été remis.
+function openMessage(page: Electron.WebContents, ref: MailMessageRef): MailMessage | undefined {
+  const open = openThreads.get(page)?.conversation
+  if (open?.accountId !== ref.accountId) return undefined
+  return open.messages.find(({ id }) => id === ref.messageId)
+}
+
+// Adresse qu'on peut chercher dans Gmail sans changer la recherche : sans
+// espace, guillemet ni accolade.
+const SEARCHABLE_ADDRESS = /^[^\s"{}()]+@[^\s"{}()]+$/
+
+// Vrai si le compte a déjà écrit à l'expéditeur de ce message : son adresse
+// figure parmi les destinataires d'un message envoyé (une recherche Gmail,
+// gardée en mémoire). Ses images s'affichent alors (réglage « Correspondants »).
+async function knownSenderFor(page: Electron.WebContents, ref: MailMessageRef): Promise<boolean> {
+  const message = openMessage(page, ref)
+  const account = getMailAccount(ref.accountId)
+  if (!message || !account) return false
+  if (message.isOwn) return true
+  const address = emailAddress(message.from)
+  if (!SEARCHABLE_ADDRESS.test(address)) return false
+  const senders = knownSenders.get(account.id) ?? new Map<string, Promise<boolean>>()
+  knownSenders.set(account.id, senders)
+  let known = senders.get(address)
+  if (!known) {
+    known = providerFor(account)
+      .listThreads({
+        labelIds: ['SENT'],
+        search: `{to:${address} cc:${address} bcc:${address}}`,
+        pageToken: null,
+        pageSize: 1
+      })
+      .then(({ threads }) => threads.length > 0)
+    senders.set(address, known)
+    // Une erreur (hors ligne…) n'est pas retenue : on redemandera.
+    known.catch(() => senders.delete(address))
+  }
+  return known.catch(() => false)
+}
+
+// « Toujours afficher pour cet expéditeur » : l'adresse de l'expéditeur de
+// ce message rejoint la liste des réglages.
+function allowImageSenderOf(page: Electron.WebContents, ref: MailMessageRef): void {
+  const message = openMessage(page, ref)
+  const address = message ? emailAddress(message.from) : ''
+  if (isMailImageSender(address)) allowImageSender(address)
+}
+
 // Lignes non lues de la boîte de réception d'un compte : ses fils non lus
 // (les UNREAD_SAMPLE_SIZE plus récents) réunis comme dans la liste (par sujet
 // ou par personne) ;
@@ -1139,6 +1222,8 @@ async function sendFor(
   }
   // Le brouillon de ce message n'a plus lieu d'être.
   if (outgoing.draftId !== null) void provider.deleteDraft(outgoing.draftId).catch(() => undefined)
+  // Ses destinataires sont désormais des correspondants connus.
+  knownSenders.delete(account.id)
   return { status: 'sent' }
 }
 
@@ -1354,6 +1439,7 @@ export async function removeMailAccountWithConfirm(
   accessTokens.delete(id)
   historyIds.delete(id)
   senderNames.delete(id)
+  knownSenders.delete(id)
   forgetGmailAccount(id)
   const isRevoked = token !== null && (await revokeToken(token))
   if (!isRevoked && !window.isDestroyed()) {
@@ -1369,8 +1455,24 @@ export async function removeMailAccountWithConfirm(
   }
 }
 
-// Un réglage de Plume Mail a changé (images distantes) : les pages le reçoivent.
-export function notifyMailSettings(): void {
+// Quand afficher les images distantes (PLU-66) : le réglage est mémorisé, et
+// chaque page affiche ou masque celles du message ouvert.
+export function setMailRemoteImages(value: MailRemoteImages): void {
+  updateSettings({ mailRemoteImages: value })
+  notifyState()
+}
+
+// « Toujours afficher pour cet expéditeur » : son adresse rejoint la liste
+// des réglages (les plus anciennes partent au-delà de MAX_MAIL_IMAGE_SENDERS).
+function allowImageSender(address: string): void {
+  const senders = getSettings().mailImageSenders
+  if (senders.includes(address)) return
+  updateSettings({ mailImageSenders: [...senders, address].slice(-MAX_MAIL_IMAGE_SENDERS) })
+  notifyState()
+}
+
+export function forgetMailImageSenders(): void {
+  updateSettings({ mailImageSenders: [] })
   notifyState()
 }
 
@@ -1443,6 +1545,16 @@ export function setupMail(): void {
     if (!isMailPartRef(ref)) throw new Error('Demande invalide')
     return imageFor(event.sender, ref)
   })
+  ipcMain.handle(IPC_CHANNELS.mailRiskyArchive, (event, ref: unknown) => {
+    checkMailSender(event)
+    if (!isMailPartRef(ref)) throw new Error('Demande invalide')
+    return riskyArchiveFor(event.sender, ref)
+  })
+  ipcMain.handle(IPC_CHANNELS.mailKnownSender, (event, ref: unknown) => {
+    checkMailSender(event)
+    if (!isMailMessageRef(ref)) throw new Error('Demande invalide')
+    return knownSenderFor(event.sender, ref)
+  })
   ipcMain.handle(IPC_CHANNELS.mailUnreadCount, (event) => {
     checkMailSender(event)
     return unreadCount()
@@ -1485,6 +1597,12 @@ export function setupMail(): void {
   })
   ipcMain.on(IPC_CHANNELS.mailDownload, (event, ref: unknown) => {
     if (mailWindowFromEvent(event) && isMailPartRef(ref)) void downloadFor(event.sender, ref)
+  })
+  ipcMain.on(IPC_CHANNELS.mailAllowImageSender, (event, ref: unknown) => {
+    if (mailWindowFromEvent(event) && isMailMessageRef(ref)) allowImageSenderOf(event.sender, ref)
+  })
+  ipcMain.on(IPC_CHANNELS.mailOpenLink, (event, url: unknown) => {
+    if (mailWindowFromEvent(event) && typeof url === 'string') openMailLink(event.sender, url)
   })
   ipcMain.on(IPC_CHANNELS.mailOpenSettings, (event) => {
     const window = mailWindowFromEvent(event)

@@ -39,6 +39,7 @@ import {
   SEARCH_ENGINES,
   type ArchiveDelay,
   type MailGrouping,
+  type MailRemoteImages,
   type Settings,
   type ThemeSetting,
   type WindowControlsSetting
@@ -62,6 +63,7 @@ type SettingsMenu =
   | 'adblockLevel'
   | 'devToolsDock'
   | 'mailGrouping'
+  | 'mailRemoteImages'
 
 const MENU_SETTINGS = {
   theme: 'theme',
@@ -71,7 +73,8 @@ const MENU_SETTINGS = {
   archiveDelay: 'archiveDelay',
   adblockLevel: 'adblockLevel',
   devToolsDock: 'devToolsDock',
-  mailGrouping: 'mailGrouping'
+  mailGrouping: 'mailGrouping',
+  mailRemoteImages: 'mailRemoteImages'
 } as const satisfies Record<SettingsMenu, keyof Settings>
 
 function isSettingsMenu(value: unknown): value is SettingsMenu {
@@ -86,19 +89,14 @@ function isSettingsChoice(choice: CommandChoice): choice is SettingsChoice {
 
 // Réglages affichés par un interrupteur.
 type SwitchSetting =
-  | 'restoreSession'
-  | 'recordHistory'
-  | 'askDownloadLocation'
-  | 'autoInstallUpdates'
-  | 'mailAskRemoteImages'
+  'restoreSession' | 'recordHistory' | 'askDownloadLocation' | 'autoInstallUpdates'
 
 function isSwitchSetting(value: unknown): value is SwitchSetting {
   return (
     value === 'restoreSession' ||
     value === 'recordHistory' ||
     value === 'askDownloadLocation' ||
-    value === 'autoInstallUpdates' ||
-    value === 'mailAskRemoteImages'
+    value === 'autoInstallUpdates'
   )
 }
 
@@ -138,6 +136,12 @@ const MAIL_GROUPING_LABELS: Readonly<Record<MailGrouping, string>> = {
   people: 'Par personne'
 }
 
+const MAIL_REMOTE_IMAGES_LABELS: Readonly<Record<MailRemoteImages, string>> = {
+  known: 'Correspondants',
+  always: 'Toujours',
+  ask: 'Demander'
+}
+
 const ARCHIVE_DELAY_LABELS: Readonly<Record<ArchiveDelay, string>> = {
   '12h': '12 h',
   '24h': '24 h',
@@ -163,6 +167,8 @@ function choiceLabel(choice: SettingsChoice): string {
       return DEVTOOLS_DOCK_LABELS[choice.value]
     case 'mailGrouping':
       return MAIL_GROUPING_LABELS[choice.value]
+    case 'mailRemoteImages':
+      return MAIL_REMOTE_IMAGES_LABELS[choice.value]
   }
 }
 

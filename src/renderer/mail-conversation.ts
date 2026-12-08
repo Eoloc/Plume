@@ -36,6 +36,12 @@
 // - Ranger : en haut de la conversation (archiver, supprimer, lu / non lu,
 //   suivre) et dans l'en-tête du vrai mail (supprimer ce message, le marquer
 //   non lu) ; la page (mail.ts) fait le reste.
+// - Sécurité (PLU-66) : une petite icône d'alerte sur la bulle et un bandeau
+//   en haut du vrai mail pour un expéditeur que Google n'a pas pu vérifier ;
+//   la vraie adresse à côté d'un nom affiché qui en imite une autre ; les
+//   images distantes seulement selon le réglage (par défaut, pour les
+//   personnes à qui le compte a déjà écrit) ; un avertissement et une
+//   confirmation avant de télécharger une pièce jointe à risque.
 //
 // Tout ce qui vient d'un message est inséré comme du texte ou construit
 // élément par élément ; son HTML ne va que dans l'iframe.
@@ -61,6 +67,13 @@ import {
   replySubject
 } from '../shared/mail-compose'
 import {
+  emailDomain,
+  isRiskyFilename,
+  isZipAttachment,
+  misleadingName,
+  visibleFilename
+} from '../shared/mail-safety'
+import {
   displayName,
   emailAddress,
   firstName,
@@ -72,6 +85,7 @@ import {
 } from '../shared/mail-list'
 import { countLabel } from '../shared/mail-text'
 import { dayLabel, groupMessages } from '../shared/mail-timeline'
+import type { MailRemoteImages } from '../shared/settings'
 import { SPACE_COLORS } from '../shared/space-colors'
 import { createComposer, type ComposerSnapshot, type ReplyMode } from './mail-composer'
 import { renderLines, summarize, type MessageSummary } from './mail-content'
@@ -98,7 +112,9 @@ export type ThreadCommand = 'archive' | 'restore' | 'trash' | 'toggleRead' | 'to
 // Ce que la conversation demande au reste de la page.
 export interface ConversationHost {
   account: (id: MailAccountId) => MailAccount | undefined
-  askRemoteImages: () => boolean
+  // Réglage des images distantes, et expéditeurs dont elles s'affichent toujours.
+  remoteImages: () => MailRemoteImages
+  imageSenders: () => readonly string[]
   // Vrai : la liste est regroupée par personne (PLU-64).
   byPeople: () => boolean
   // Correspondants déjà vus, pour compléter les adresses.
@@ -125,6 +141,9 @@ export interface ConversationView {
   current: () => MailThread | null
   // Le réglage des images distantes a changé.
   refreshImages: () => void
+  // Lien trompeur du vrai mail affiché pour cette adresse (texte affiché et
+  // site où il mène vraiment), ou null.
+  linkWarning: (url: string) => { shown: string; target: string } | null
   // Échap, ↑ / ↓ et Entrée dans la conversation ; vrai si la touche a servi.
   handleKey: (event: KeyboardEvent) => boolean
   // Ouvre la zone de réponse (R, A, F) ; faux si aucun fil n'est ouvert.
@@ -164,8 +183,26 @@ const senderKey = (message: MailMessage): string =>
 
 // Extension affichée à la place d'une miniature (« PDF », « DOCX »).
 function extensionOf(part: MailPart): string {
-  const extension = /\.([a-z0-9]{1,5})$/i.exec(part.filename)?.[1]
+  const extension = /\.([a-z0-9]{1,5})$/i.exec(visibleFilename(part.filename))?.[1]
   return (extension ?? part.mimeType.split('/')[1] ?? '').slice(0, 4).toUpperCase() || '—'
+}
+
+// Texte d'alerte d'un expéditeur que Google n'a pas pu vérifier (PLU-66).
+const unverifiedText = (message: MailMessage): string =>
+  `Expéditeur non vérifié : Google n'a pas pu confirmer que ce message vient de ${
+    emailDomain(emailAddress(message.from)) || 'son expéditeur'
+  }.`
+
+// Vraie adresse d'un expéditeur dont le nom en imite une autre, à côté de ce
+// nom (« support@paypal.com (x@autre.fr) ») ; null si le nom est honnête.
+function realAddress(from: string): HTMLElement | null {
+  const real = misleadingName(displayName(from), emailAddress(from))
+  if (real === null) return null
+  const span = document.createElement('span')
+  span.className = 'mail-real-address'
+  span.textContent = ` (${real})`
+  span.title = `Le nom affiché ressemble à une autre adresse : ce message vient de ${real}`
+  return span
 }
 
 function chip(icon: MailIcon, label: string): HTMLButtonElement {
@@ -205,6 +242,9 @@ export function setupConversation(host: ConversationHost): ConversationView {
   const viewerFields = element('[data-viewer-fields]')
   const attachmentsList = element('[data-viewer-attachments]')
   const notice = element('[data-viewer-notice]')
+  const allowSender = element('[data-viewer-allow-sender]')
+  const alertBanner = element('[data-viewer-alert]')
+  element('[data-viewer-alert-icon]').append(mailIcon('alert'))
   const frameElement = element('[data-viewer-frame]')
   if (!(frameElement instanceof HTMLIFrameElement)) throw new Error('Cadre du message introuvable')
   let frame: HTMLIFrameElement = frameElement
@@ -234,7 +274,15 @@ export function setupConversation(host: ConversationHost): ConversationView {
   // réponse arrivée après qu'on est passé à autre chose est ignorée.
   let readId = 0
   let viewId = 0
-  let viewed: { message: MailMessage; images: InlineImages } | null = null
+  // Message affiché en vrai mail : ses images intégrées, si le compte a déjà
+  // écrit à son expéditeur (null : pas encore demandé au main), et ses liens
+  // trompeurs.
+  let viewed: {
+    message: MailMessage
+    images: InlineImages
+    isKnown: boolean | null
+    links: Map<string, { shown: string; target: string }>
+  } | null = null
   // Messages dont on a demandé les images distantes (réglage « demander »).
   const remoteShown = new Set<string>()
   // Mode de réponse à ouvrir une fois le fil lu (R, A, F depuis la liste).
@@ -401,6 +449,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
       date: Date.now(),
       subject: outgoing.subject,
       isOwn: true,
+      isUnverified: false,
       text: outgoing.text,
       html: outgoing.html,
       parts: outgoing.attachments.map(({ name, mimeType, data }, index) => ({
@@ -567,6 +616,16 @@ export function setupConversation(host: ConversationHost): ConversationView {
     const body = document.createElement('div')
     body.className = 'mail-bubble__body'
     body.title = fullDate(message.date)
+    if (message.isUnverified) {
+      article.classList.add('is-unverified')
+      const alert = document.createElement('span')
+      alert.className = 'mail-bubble__alert'
+      alert.title = unverifiedText(message)
+      alert.setAttribute('role', 'img')
+      alert.setAttribute('aria-label', 'Expéditeur non vérifié')
+      alert.append(mailIcon('alert'))
+      article.append(alert)
+    }
     const chips: HTMLButtonElement[] = []
     if (summary.images > 0) chips.push(chip('image', countLabel(summary.images, 'image', 'images')))
     if (summary.attachments > 0) {
@@ -676,6 +735,8 @@ export function setupConversation(host: ConversationHost): ConversationView {
       name.className = 'mail-group__name'
       name.textContent = senderName(first)
       name.title = first.from
+      const real = realAddress(first.from)
+      if (real) name.append(real)
       column.append(name)
     }
     column.append(...messages.map((message) => articleOf(message, fresh, animate)))
@@ -1096,8 +1157,14 @@ export function setupConversation(host: ConversationHost): ConversationView {
   function renderFields(message: MailMessage): void {
     const account = conversation ? host.account(conversation.accountId) : undefined
     const people = (header: string): string => splitAddresses(header).join(', ')
+    const [fromTerm, fromDetail] = field('De', message.from)
+    const real = realAddress(message.from)
+    if (fromDetail && real) {
+      fromDetail.textContent = displayName(message.from)
+      fromDetail.append(real)
+    }
     const items = [
-      ...field('De', message.from),
+      ...(fromTerm && fromDetail ? [fromTerm, fromDetail] : []),
       ...field('À', people(message.to) || '—'),
       ...(message.cc.trim() === '' ? [] : field('Cc', people(message.cc))),
       ...field('Date', fullDate(message.date))
@@ -1115,8 +1182,20 @@ export function setupConversation(host: ConversationHost): ConversationView {
     viewerFields.replaceChildren(...items)
   }
 
+  // Pièce jointe à risque (PLU-66) : un avertissement discret sous son nom,
+  // et « Télécharger » demande une confirmation.
+  function markRisky(row: HTMLElement, text: HTMLElement): void {
+    if (row.classList.contains('is-risky')) return
+    row.classList.add('is-risky')
+    const warning = document.createElement('span')
+    warning.className = 'mail-attachment__warning'
+    warning.append(mailIcon('alert'), 'Ce type de fichier peut contenir un programme')
+    text.append(warning)
+  }
+
   function attachmentRow(message: MailMessage, part: MailPart): HTMLElement {
     const ref = refOf(message, part)
+    const filename = visibleFilename(part.filename)
     const row = document.createElement('li')
     row.className = 'mail-attachment'
     const thumb = document.createElement('span')
@@ -1136,8 +1215,8 @@ export function setupConversation(host: ConversationHost): ConversationView {
     text.className = 'mail-attachment__text'
     const name = document.createElement('span')
     name.className = 'mail-attachment__name'
-    name.textContent = part.filename || 'Pièce jointe'
-    name.title = part.filename
+    name.textContent = filename || 'Pièce jointe'
+    name.title = filename
     const size = document.createElement('span')
     size.className = 'mail-attachment__size'
     size.textContent = formatBytes(part.size)
@@ -1145,13 +1224,49 @@ export function setupConversation(host: ConversationHost): ConversationView {
     const download = document.createElement('button')
     download.type = 'button'
     download.className = 'mail-icon-button'
-    download.title = `Télécharger ${part.filename}`
-    download.setAttribute('aria-label', `Télécharger ${part.filename}`)
+    download.title = `Télécharger ${filename}`
+    download.setAttribute('aria-label', `Télécharger ${filename}`)
     download.append(mailIcon('download'))
+    // Confirmation d'un fichier à risque, à la place du bouton.
+    const confirm = document.createElement('span')
+    confirm.className = 'mail-attachment__confirm'
+    confirm.hidden = true
+    const confirmDownload = document.createElement('button')
+    confirmDownload.type = 'button'
+    confirmDownload.className = 'mail-link mail-attachment__confirm-download'
+    confirmDownload.textContent = 'Télécharger quand même'
+    const cancel = document.createElement('button')
+    cancel.type = 'button'
+    cancel.className = 'mail-link'
+    cancel.textContent = 'Annuler'
+    confirm.append(confirmDownload, cancel)
+    const askConfirmation = (isAsking: boolean): void => {
+      confirm.hidden = !isAsking
+      download.hidden = isAsking
+      if (isAsking) confirmDownload.focus()
+      else download.focus()
+    }
     download.addEventListener('click', () => {
+      if (!ref) return
+      if (row.classList.contains('is-risky')) askConfirmation(true)
+      else plumeMail.download(ref)
+    })
+    confirmDownload.addEventListener('click', () => {
+      askConfirmation(false)
       if (ref) plumeMail.download(ref)
     })
-    row.append(thumb, text, download)
+    cancel.addEventListener('click', () => {
+      askConfirmation(false)
+    })
+    row.append(thumb, text, download, confirm)
+    if (isRiskyFilename(part.filename)) markRisky(row, text)
+    else if (ref && isZipAttachment(part.filename, part.mimeType)) {
+      // Une archive : le main lit la liste de ses fichiers.
+      const id = viewId
+      void plumeMail.isRiskyArchive(ref).then((isRisky) => {
+        if (isRisky && id === viewId) markRisky(row, text)
+      })
+    }
     return row
   }
 
@@ -1168,13 +1283,52 @@ export function setupConversation(host: ConversationHost): ConversationView {
     frame = next
   }
 
+  // Vrai si les images distantes du message s'affichent : on l'a demandé
+  // (« Afficher »), le réglage le veut toujours, ou (réglage
+  // « Correspondants ») le compte a déjà écrit à l'expéditeur, ou on a choisi
+  // « Toujours afficher pour cet expéditeur ».
+  function showsRemote(message: MailMessage, isKnown: boolean | null): boolean {
+    if (remoteShown.has(message.id)) return true
+    const setting = host.remoteImages()
+    if (setting !== 'known') return setting === 'always'
+    return isKnown === true || host.imageSenders().includes(emailAddress(message.from))
+  }
+
   function renderFrame(): void {
     if (!viewed) return
-    const { message, images } = viewed
-    const showRemote = !host.askRemoteImages() || remoteShown.has(message.id)
-    const { html, hasHiddenImages } = frameDocument(message, images, showRemote)
+    const { message, images, isKnown } = viewed
+    const { html, hasHiddenImages, links } = frameDocument(
+      message,
+      images,
+      showsRemote(message, isKnown)
+    )
+    viewed.links = links
     replaceFrame(html)
     notice.hidden = !hasHiddenImages
+    allowSender.hidden = host.remoteImages() !== 'known' || message.isOwn
+  }
+
+  // Le compte a-t-il déjà écrit à l'expéditeur ? Demandé au main seulement
+  // quand le réglage « Correspondants » en dépend (null sinon).
+  async function knownSender(message: MailMessage): Promise<boolean | null> {
+    if (host.remoteImages() !== 'known' || !conversation) return null
+    return plumeMail.isKnownSender({ accountId: conversation.accountId, messageId: message.id })
+  }
+
+  // Le réglage a changé : le message affiché suit, en demandant au besoin
+  // si l'expéditeur est un correspondant.
+  function refreshImages(): void {
+    const current = viewed
+    if (!current || current.isKnown !== null || host.remoteImages() !== 'known') {
+      renderFrame()
+      return
+    }
+    const id = viewId
+    void knownSender(current.message).then((isKnown) => {
+      if (id !== viewId || viewed !== current) return
+      current.isKnown = isKnown
+      renderFrame()
+    })
   }
 
   // Images intégrées du message (cid:), lues par le main.
@@ -1206,11 +1360,13 @@ export function setupConversation(host: ConversationHost): ConversationView {
     attachmentsList.replaceChildren(...attachments.map((part) => attachmentRow(message, part)))
     attachmentsList.hidden = attachments.length === 0
     notice.hidden = true
+    alertBanner.hidden = !message.isUnverified
+    alertBanner.lastElementChild?.replaceChildren(unverifiedText(message))
     // Une carte vide le temps de lire les images intégrées.
     replaceFrame(null)
-    const images = await inlineImages(message)
+    const [images, isKnown] = await Promise.all([inlineImages(message), knownSender(message)])
     if (id !== viewId) return
-    viewed = { message, images }
+    viewed = { message, images, isKnown, links: new Map() }
     renderFrame()
   }
 
@@ -1267,6 +1423,12 @@ export function setupConversation(host: ConversationHost): ConversationView {
   })
   element('[data-viewer-show-images]').addEventListener('click', () => {
     if (!viewed) return
+    remoteShown.add(viewed.message.id)
+    renderFrame()
+  })
+  allowSender.addEventListener('click', () => {
+    if (!viewed || !conversation) return
+    plumeMail.allowImageSender({ accountId: conversation.accountId, messageId: viewed.message.id })
     remoteShown.add(viewed.message.id)
     renderFrame()
   })
@@ -1340,7 +1502,8 @@ export function setupConversation(host: ConversationHost): ConversationView {
     open,
     close,
     current: () => thread,
-    refreshImages: renderFrame,
+    refreshImages,
+    linkWarning: (url) => viewed?.links.get(url) ?? null,
     handleKey,
     reply,
     refreshActions,

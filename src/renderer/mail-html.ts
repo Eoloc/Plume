@@ -5,7 +5,8 @@
 // Ces fonctions ne touchent qu'au document reçu, jamais à la page : elles
 // tournent aussi sous Node, pour les tests (npm test).
 
-import { safeHref } from '../shared/mail-text.ts'
+import { misleadingLink } from '../shared/mail-safety.ts'
+import { isTrackingPixel, safeHref } from '../shared/mail-text.ts'
 
 // Balises retirées avec leur contenu : tout ce qui exécute du code, charge
 // une autre page, envoie un formulaire ou change l'adresse du document.
@@ -74,6 +75,46 @@ export function cleanMailDocument(doc: Document): void {
     link.setAttribute('target', '_blank')
     link.setAttribute('rel', 'noopener noreferrer')
   }
+}
+
+// Retire les pixels espions (PLU-66) : les images distantes invisibles (1 × 1,
+// très petites ou masquées par leur style, isTrackingPixel) qui ne servent
+// qu'à dire à l'expéditeur quand et où le message a été ouvert. Ils partent
+// quel que soit le réglage des images ; les images de domaines de pistage
+// connus sont, elles, bloquées par le main (src/main/mail/session.ts).
+// Renvoie le nombre de pixels retirés.
+export function removeTrackingPixels(doc: Document): number {
+  let removed = 0
+  for (const image of doc.querySelectorAll('img')) {
+    const src = image.getAttribute('src') ?? ''
+    const srcset = image.getAttribute('srcset') ?? ''
+    if (!isRemote(src) && !srcset.includes('//')) continue
+    const isPixel = isTrackingPixel(
+      image.getAttribute('width') ?? '',
+      image.getAttribute('height') ?? '',
+      image.getAttribute('style') ?? ''
+    )
+    if (!isPixel) continue
+    image.remove()
+    removed++
+  }
+  return removed
+}
+
+// Liens trompeurs du document (PLU-66) : pour chaque adresse dont un lien
+// affiche l'adresse d'un autre site (texte « https://www.banque.fr », lien
+// vers autre-site.fr), le texte affiché et le site où il mène vraiment.
+// L'iframe du vrai mail n'a pas de script : c'est la page qui retrouve ainsi,
+// quand le main lui signale l'ouverture d'un lien, ce que ce lien affichait.
+export function misleadingLinks(doc: Document): Map<string, { shown: string; target: string }> {
+  const found = new Map<string, { shown: string; target: string }>()
+  for (const link of doc.querySelectorAll('a[href], area[href]')) {
+    const href = safeHref(link.getAttribute('href') ?? '')
+    const shown = link.textContent.trim()
+    const target = href === null ? null : misleadingLink(shown, href)
+    if (href !== null && target !== null) found.set(href, { shown, target })
+  }
+  return found
 }
 
 // Début de l'historique cité, tel que la messagerie le marque dans le HTML :

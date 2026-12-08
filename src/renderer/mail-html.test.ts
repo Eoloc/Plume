@@ -6,7 +6,14 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { DOMParser as LinkedomParser } from 'linkedom'
-import { cleanMailDocument, foldQuotes, isAllowedUrl, QUOTE_CLASS } from './mail-html.ts'
+import {
+  cleanMailDocument,
+  foldQuotes,
+  isAllowedUrl,
+  misleadingLinks,
+  QUOTE_CLASS,
+  removeTrackingPixels
+} from './mail-html.ts'
 
 function parse(html: string): Document {
   return new LinkedomParser().parseFromString(
@@ -206,5 +213,42 @@ describe('foldQuotes', () => {
   test('ne fait rien sans historique, ni pour un historique vide', () => {
     assert.ok(!folded('<p>Un message tout simple.</p>').isFolded)
     assert.ok(!folded('<p>Texte</p><div class="gmail_quote"> </div>').isFolded)
+  })
+})
+
+describe('removeTrackingPixels', () => {
+  test('retire les pixels espions distants, garde les vraies images', () => {
+    const doc = cleaned(
+      '<img src="https://suivi.exemple.fr/o.gif" width="1" height="1">' +
+        '<img src="https://suivi.exemple.fr/p.gif" style="display:none">' +
+        '<img src="//suivi.exemple.fr/q.gif" style="width:0;height:0">' +
+        '<img src="https://exemple.fr/photo.jpg" width="600" height="400" alt="photo">'
+    )
+    assert.equal(removeTrackingPixels(doc), 3)
+    const images = [...doc.querySelectorAll('img')]
+    assert.deepEqual(
+      images.map((image) => image.getAttribute('src')),
+      ['https://exemple.fr/photo.jpg']
+    )
+  })
+
+  test('ne touche pas aux images intégrées, même minuscules', () => {
+    const doc = cleaned('<img src="cid:puce@x" width="1" height="1">')
+    assert.equal(removeTrackingPixels(doc), 0)
+    assert.equal(doc.querySelectorAll('img').length, 1)
+  })
+})
+
+describe('misleadingLinks', () => {
+  test("repère un lien dont le texte affiche l'adresse d'un autre site", () => {
+    const doc = cleaned(
+      '<a href="https://autre-site.fr/login">https://www.banque.fr</a>' +
+        '<a href="https://www.banque.fr/compte">https://www.banque.fr</a>' +
+        '<a href="https://autre-site.fr/">Mon compte</a>'
+    )
+    assert.deepEqual(
+      [...misleadingLinks(doc)],
+      [['https://autre-site.fr/login', { shown: 'https://www.banque.fr', target: 'autre-site.fr' }]]
+    )
   })
 })

@@ -72,6 +72,7 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   adblockLevel: 'Niveau du bloqueur de publicités',
   devToolsDock: 'Position des outils de développement',
   mailGrouping: 'Plume Mail : regrouper les conversations…',
+  mailRemoteImages: 'Plume Mail : afficher les images distantes…',
   spaces: 'Aller à l’espace…',
   spaceNew: 'Nouvel espace : saisir son nom',
   spaceName: 'Nom de l’espace',

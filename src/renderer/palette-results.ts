@@ -415,7 +415,11 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'mail.renameAccount': ICON_RENAME,
   'mail.colorAccount': '',
   'mail.refresh': '',
-  'mail.toggleRemoteImages': '',
+  'mail.remoteImages': '',
+  'mail.remoteImagesKnown': '',
+  'mail.remoteImagesAlways': '',
+  'mail.remoteImagesAsk': '',
+  'mail.forgetImageSenders': '',
   'mail.grouping': '',
   'mail.groupBySubject': '',
   'mail.groupByPeople': '',
@@ -1139,7 +1143,8 @@ export function isMenu(mode: PaletteMode): mode is PaletteMenu {
     mode === 'archiveDelay' ||
     mode === 'adblockLevel' ||
     mode === 'devToolsDock' ||
-    mode === 'mailGrouping'
+    mode === 'mailGrouping' ||
+    mode === 'mailRemoteImages'
   )
 }
 
@@ -1189,6 +1194,8 @@ function isCurrentChoice(choice: CommandChoice | undefined, current: CurrentStat
       return choice.value === settings?.devToolsDock
     case 'mailGrouping':
       return choice.value === settings?.mailGrouping
+    case 'mailRemoteImages':
+      return choice.value === settings?.mailRemoteImages
     default:
       return false
   }

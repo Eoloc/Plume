@@ -238,6 +238,31 @@ function makeRequest(
   return request
 }
 
+// Vrai si la requête vise un traqueur connu des listes du bloqueur
+// (catégorie « Traqueurs » : EasyPrivacy, uBlock – Privacy, Peter Lowe),
+// quel que soit le niveau choisi pour les sites. Plume Mail s'en sert pour
+// ne jamais charger les pixels espions des messages (PLU-66), qu'aucune
+// page web ne compte. sourceUrl : le site d'où la requête est censée partir
+// (les règles « $third-party » en dépendent). Faux tant que les listes ne
+// sont pas prêtes.
+export function isTrackerRequest(
+  details: Electron.OnBeforeRequestListenerDetails,
+  sourceUrl: string
+): boolean {
+  const engine = loaded?.engines.strict ?? loaded?.engines.standard
+  if (!engine) return false
+  const request = Request.fromRawDetails({
+    url: details.url,
+    sourceUrl,
+    type: details.resourceType
+  })
+  if (request.type === 'other') request.guessTypeOfRequest()
+  const { match, filter } = engine.match(request)
+  return (
+    match && filter !== undefined && loaded?.categories.get(filter.getId() >>> 0) === 'trackers'
+  )
+}
+
 // Le compteur de la page a changé : la barre est prévenue, au plus toutes les 200 ms.
 function scheduleCounter(page: Electron.WebContents): void {
   changedPages.add(page)

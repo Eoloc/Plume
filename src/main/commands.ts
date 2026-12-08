@@ -111,12 +111,13 @@ import { windowFromEvent } from './ipc-guard'
 import { getMailAccounts, setMailClient, updateMailAccount } from './mail/accounts'
 import {
   connectMailAccount,
-  notifyMailSettings,
+  forgetMailImageSenders,
   openMailCompose,
   removeMailAccountWithConfirm,
   requestMailRefresh,
   runMailPageCommand,
-  setMailGrouping
+  setMailGrouping,
+  setMailRemoteImages
 } from './mail'
 import { getPalette, type Palette } from './palette'
 import { getPanels, type Panels } from './panels'
@@ -2164,11 +2165,34 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       requestMailRefresh(window)
     }
   },
-  'mail.toggleRemoteImages': {
+  'mail.remoteImages': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('mailRemoteImages')
+    }
+  },
+  'mail.remoteImagesKnown': {
     isValidArg: isNothing,
     run: () => {
-      updateSettings({ mailAskRemoteImages: !getSettings().mailAskRemoteImages })
-      notifyMailSettings()
+      setMailRemoteImages('known')
+    }
+  },
+  'mail.remoteImagesAlways': {
+    isValidArg: isNothing,
+    run: () => {
+      setMailRemoteImages('always')
+    }
+  },
+  'mail.remoteImagesAsk': {
+    isValidArg: isNothing,
+    run: () => {
+      setMailRemoteImages('ask')
+    }
+  },
+  'mail.forgetImageSenders': {
+    isValidArg: isNothing,
+    run: () => {
+      forgetMailImageSenders()
     }
   },
   'mail.grouping': {
