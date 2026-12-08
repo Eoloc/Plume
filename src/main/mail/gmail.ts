@@ -3,8 +3,9 @@
 // (https://developers.google.com/gmail/api/reference/rest).
 //
 // Chaque fil de la liste demande un appel threads.get (en format metadata :
-// seulement les en-têtes From, To, Cc, Subject, Date et List-Unsubscribe,
-// de quoi regrouper les fils en conversations), au plus quelques-uns à
+// seulement les en-têtes From, To, Cc, Subject, Date, List-Unsubscribe et
+// les en-têtes de réponse Message-ID, In-Reply-To et References, de quoi
+// regrouper les fils en conversations), au plus quelques-uns à
 // la fois pour rester sous les quotas de Google. Le résultat est gardé en
 // mémoire tant que le fil ne change pas (son historyId) : une liste rechargée
 // ne redemande que les fils qui ont bougé.
@@ -20,7 +21,13 @@
 
 import { net } from 'electron'
 import type { MailAccountId, MailMessage, MailPart, MailThread } from '../../shared/mail'
-import { decodeEntities, displayName, emailAddress, splitAddresses } from '../../shared/mail-list'
+import {
+  decodeEntities,
+  displayName,
+  emailAddress,
+  messageIdsOf,
+  splitAddresses
+} from '../../shared/mail-list'
 import { uploadBody } from './mime'
 import {
   MailFailure,
@@ -237,7 +244,16 @@ function summarize(accountId: MailAccountId, email: string, thread: GmailThread)
     inTrash: messages.length > 0 && messages.every((message) => hasLabel(message, 'TRASH')),
     addresses: [...new Set(addresses)],
     correspondents: [...new Set(correspondents)],
-    isNewsletter: messages.some((message) => header(message.payload, 'List-Unsubscribe') !== '')
+    isNewsletter: messages.some((message) => header(message.payload, 'List-Unsubscribe') !== ''),
+    messageIds: [
+      ...new Set(messages.flatMap((message) => messageIdsOf(header(message.payload, 'Message-ID'))))
+    ],
+    citedIds: [
+      ...new Set(
+        ['In-Reply-To', 'References'].flatMap((name) => messageIdsOf(header(first?.payload, name)))
+      )
+    ],
+    firstSender: emailAddress(header(first?.payload, 'From'))
   }
 }
 
@@ -296,7 +312,17 @@ export function createGmail(
     const key = `${accountId}:${id}`
     const cached = threadCache.get(key)
     if (cached && cached.historyId === historyId) return cached.thread
-    const fields = ['From', 'To', 'Cc', 'Subject', 'Date', 'List-Unsubscribe']
+    const fields = [
+      'From',
+      'To',
+      'Cc',
+      'Subject',
+      'Date',
+      'List-Unsubscribe',
+      'Message-ID',
+      'In-Reply-To',
+      'References'
+    ]
       .map((name) => `metadataHeaders=${name}`)
       .join('&')
     const path = `threads/${encodeURIComponent(id)}?format=metadata&${fields}`
@@ -357,6 +383,7 @@ export function createGmail(
           const { payload } = message
           replyHeaders.set(message.id, {
             messageId: header(payload, 'Message-ID').trim(),
+            inReplyTo: header(payload, 'In-Reply-To').trim(),
             references: header(payload, 'References').trim()
           })
           const [plain, html] = await Promise.all([
@@ -379,7 +406,9 @@ export function createGmail(
             text: plain,
             html,
             parts: parts.map(({ part }) => part),
-            isNewsletter: header(payload, 'List-Unsubscribe') !== ''
+            isNewsletter: header(payload, 'List-Unsubscribe') !== '',
+            // Calculé avec les autres fils de la conversation (src/main/mail/index.ts).
+            isReply: false
           }
         })
       )

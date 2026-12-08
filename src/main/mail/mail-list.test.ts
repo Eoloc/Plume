@@ -14,16 +14,20 @@ import {
   firstName,
   groupByPeople,
   groupThreads,
+  isForwardSubject,
   isReplySubject,
   MAIL_AVATAR_COLORS,
+  MAX_CONVERSATION_THREADS,
   matchesFolder,
   mergeMessages,
   mergeThreads,
+  messageIdsOf,
   normalizeSubject,
   peopleKey,
   peopleLabel,
   peopleSearch,
   splitAddresses,
+  subjectHistory,
   threadPeople
 } from '../../shared/mail-list.ts'
 
@@ -52,6 +56,9 @@ function thread(
     addresses: [],
     correspondents: [],
     isNewsletter: false,
+    messageIds: [],
+    citedIds: [],
+    firstSender: '',
     ...more
   }
 }
@@ -189,6 +196,22 @@ describe('normalizeSubject', () => {
     assert.equal(isReplySubject('Bonjour'), false)
     assert.equal(isReplySubject('Rendez-vous: lundi'), false)
   })
+
+  test('reconnaît un transfert', () => {
+    assert.equal(isForwardSubject('Fwd: Bonjour'), true)
+    assert.equal(isForwardSubject('TR : Bonjour'), true)
+    assert.equal(isForwardSubject('Re: Fwd: Bonjour'), false)
+    assert.equal(isForwardSubject('Bonjour'), false)
+  })
+})
+
+describe('messageIdsOf', () => {
+  test('identifiants entre « < > », en minuscules, sans doublon', () => {
+    assert.deepEqual(messageIdsOf('<A1@Mail.Gmail.com>'), ['a1@mail.gmail.com'])
+    assert.deepEqual(messageIdsOf('<a@x.fr>\r\n <b@y.fr> <a@x.fr>'), ['a@x.fr', 'b@y.fr'])
+    assert.deepEqual(messageIdsOf('a@x.fr'), ['a@x.fr'])
+    assert.deepEqual(messageIdsOf(''), [])
+  })
 })
 
 describe('groupThreads', () => {
@@ -284,6 +307,147 @@ describe('groupThreads', () => {
       { threads: pro, hasMore: false }
     ])
     assert.deepEqual(ids(merged), ['a', 'p'])
+  })
+})
+
+describe('groupThreads : changement d’objet (en-têtes de réponse)', () => {
+  const jean = ['jean@exemple.fr']
+  // Fil dont le premier message a pour Message-ID <id>@x et cite les
+  // messages donnés (In-Reply-To, References).
+  const mail = (
+    id: string,
+    subject: string,
+    day: number,
+    cites: readonly string[] = [],
+    more: Partial<MailThread> = {}
+  ): MailThread =>
+    thread('perso', id, day * DAY, {
+      subject,
+      correspondents: jean,
+      messageIds: [`${id}@x`],
+      citedIds: cites.map((cited) => `${cited}@x`),
+      firstSender: 'jean@exemple.fr',
+      ...more
+    })
+
+  test('une réponse qui change l’objet reste dans la conversation, au nouvel objet', () => {
+    const grouped = groupThreads([
+      mail('a', 'Ancien', 1),
+      mail('b', 'Nouveau', 200, ['a'], { unread: true })
+    ])
+    assert.equal(grouped.length, 1)
+    const [conversation] = grouped
+    assert.ok(conversation)
+    assert.equal(conversation.id, 'a')
+    assert.deepEqual(conversation.threadIds, ['b', 'a'])
+    assert.equal(conversation.subject, 'Nouveau')
+    assert.equal(conversation.unread, true)
+  })
+
+  test('l’objet de la ligne reste celui écrit la première fois', () => {
+    const [conversation] = groupThreads([
+      mail('a', 'Ancien', 1),
+      mail('b', 'Nouveau', 2, ['a']),
+      mail('c', 'Re: Nouveau', 3)
+    ])
+    assert.ok(conversation)
+    assert.equal(conversation.subject, 'Nouveau')
+    assert.deepEqual(conversation.threadIds, ['c', 'b', 'a'])
+  })
+
+  test('une chaîne A, B, C forme une seule conversation', () => {
+    const grouped = groupThreads([
+      mail('c', 'Troisième', 3, ['b', 'a']),
+      mail('a', 'Premier', 1),
+      mail('b', 'Deuxième', 2, ['a'])
+    ])
+    assert.deepEqual(ids(grouped), ['a'])
+    assert.equal(grouped[0]?.subject, 'Troisième')
+  })
+
+  test('un nouveau mail aux mêmes personnes, sans en-têtes de réponse, reste à part', () => {
+    const grouped = groupThreads([mail('a', 'Ancien', 1), mail('b', 'Re: Autre chose', 2)])
+    assert.equal(grouped.length, 2)
+  })
+
+  test('un transfert à d’autres personnes reste à part', () => {
+    // Jean transfère à Paul (le compte en copie) : seul Jean est commun.
+    const toOthers = groupThreads([
+      mail('a', 'Ancien', 1),
+      mail('b', 'TR: Ancien', 2, ['a'], { correspondents: ['jean@exemple.fr', 'paul@y.fr'] })
+    ])
+    assert.equal(toOthers.length, 2)
+    // Le compte transfère à Paul.
+    const mine = groupThreads([
+      mail('a', 'Ancien', 1),
+      mail('b', 'Fwd: Ancien', 2, ['a'], { correspondents: ['paul@y.fr'], firstSender: 'moi@x' })
+    ])
+    assert.equal(mine.length, 2)
+    // Transfert aux mêmes personnes : la conversation continue.
+    const same = groupThreads([
+      mail('a', 'Ancien', 1),
+      mail('b', 'Fwd: Ancien', 2, ['a'], { firstSender: 'moi@x' })
+    ])
+    assert.equal(same.length, 1)
+  })
+
+  test('une réponse sans correspondant commun reste à part', () => {
+    const grouped = groupThreads([
+      mail('a', 'Ancien', 1),
+      mail('b', 'Nouveau', 2, ['a'], { correspondents: ['lea@exemple.fr'] })
+    ])
+    assert.equal(grouped.length, 2)
+  })
+
+  test('jamais deux comptes ensemble', () => {
+    const grouped = groupThreads([
+      mail('a', 'Ancien', 1),
+      { ...mail('b', 'Nouveau', 2, ['a']), accountId: 'pro' }
+    ])
+    assert.equal(grouped.length, 2)
+  })
+
+  test('jamais une lettre d’information', () => {
+    assert.equal(
+      groupThreads([
+        mail('a', 'La Gazette', 1, [], { isNewsletter: true }),
+        mail('b', 'Avis', 2, ['a'])
+      ]).length,
+      2
+    )
+    assert.equal(
+      groupThreads([mail('a', 'Ancien', 1), mail('b', 'Promo', 2, ['a'], { isNewsletter: true })])
+        .length,
+      2
+    )
+  })
+
+  test('un objet vide se réunit par les en-têtes', () => {
+    assert.equal(groupThreads([mail('a', 'Ancien', 1), mail('b', '', 2, ['a'])]).length, 1)
+  })
+
+  test('au plus MAX_CONVERSATION_THREADS fils', () => {
+    const threads = Array.from({ length: MAX_CONVERSATION_THREADS + 5 }, (_item, index) =>
+      mail(`t${String(index)}`, `Objet ${String(index)}`, index + 1, index === 0 ? [] : ['t0'])
+    )
+    const sizes = groupThreads(threads).map(({ threadIds }) => threadIds.length)
+    assert.equal(Math.max(...sizes), MAX_CONVERSATION_THREADS)
+    assert.equal(
+      sizes.reduce((sum, size) => sum + size, 0),
+      MAX_CONVERSATION_THREADS + 5
+    )
+  })
+})
+
+describe('subjectHistory', () => {
+  test('objet actuel et objets précédents, tels qu’écrits la première fois', () => {
+    assert.deepEqual(subjectHistory(['Ancien', 'Re: Ancien', 'Nouveau', 'RE: nouveau']), {
+      current: 'Nouveau',
+      previous: ['Ancien']
+    })
+    assert.deepEqual(subjectHistory(['A', 'B', 'C']), { current: 'C', previous: ['A', 'B'] })
+    assert.deepEqual(subjectHistory(['Projet', 'Re: Projet']), { current: 'Projet', previous: [] })
+    assert.deepEqual(subjectHistory([]), { current: '', previous: [] })
   })
 })
 

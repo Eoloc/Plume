@@ -314,6 +314,15 @@ navigation privée.
   objets vides restent seuls. L'ouvrir montre les messages de tous ses fils (et d'un fil plus
   ancien pas encore chargé, cherché par objet) ; archiver, supprimer, lu / non lu et suivre
   s'appliquent à tous. Une réponse part dans le fil Gmail du message auquel on répond.
+  **Changement d'objet** (PLU-65) : Gmail ouvre aussi un nouveau fil quand une réponse change
+  d'objet. Plume Mail le rattache à la conversation d'origine quand son premier message y
+  répond (en-têtes `In-Reply-To` / `References`) et partage un correspondant avec elle, quels
+  que soient les objets et le délai : la ligne prend le nouvel objet, l'en-tête de la
+  conversation affiche « Auparavant : « Ancien objet » » et une ligne « Jean a changé l'objet :
+  « Nouveau » » marque l'endroit du changement. Un nouveau mail écrit avec « Nouveau message »
+  (sans ces en-têtes) reste une conversation à part, comme un transfert (« Fwd: », « TR: ») à
+  d'autres personnes. Si le fil d'origine n'est pas chargé dans la liste (recherche,
+  « Envoyés »), l'ouverture le cherche dans le compte par son Message-ID (`rfc822msgid:`).
 - **Par sujet ou par personne** (PLU-64) : le petit sélecteur « Sujet · Personne » en haut de
   la liste (à droite des pastilles ; icônes seules quand la liste est compacte), la commande
   « Plume Mail : regrouper par sujet / par personne » ou Paramètres > Mail choisissent comment

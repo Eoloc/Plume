@@ -24,8 +24,10 @@
 //
 // Conversation ouverte : le main lit tous ses fils en entier, cherche aussi
 // dans le compte un fil plus ancien du même objet pas encore chargé dans la
-// liste, réunit leurs messages et les marque comme lus. « Par personne », il
-// ne lit d'abord que les fils les plus récents (une vingtaine de messages) ;
+// liste, ou le fil d'origine d'une réponse qui a changé d'objet (par son
+// Message-ID, PLU-65), réunit leurs messages et les marque comme lus.
+// « Par personne », il ne lit d'abord que les fils les plus récents (une
+// vingtaine de messages) ;
 // « Messages plus anciens » lit la suite : les autres fils de la ligne, puis
 // ceux que la recherche Gmail des mêmes personnes trouve, page par page. Il garde, pour
 // la page, la source de chaque pièce (image intégrée, pièce jointe) et les
@@ -97,6 +99,7 @@ import {
   matchesFolder,
   mergeMessages,
   mergeThreads,
+  messageIdsOf,
   normalizeSubject,
   peopleKey,
   peopleSearch
@@ -160,6 +163,9 @@ const HISTORY_IGNORE_DELAY_MS = 10 * 1000
 // Fils cherchés par objet à l'ouverture d'une conversation (un fil plus
 // ancien, pas encore chargé dans la liste).
 const LINKED_SEARCH_SIZE = 10
+// Recherches d'un fil d'origine par son Message-ID à l'ouverture d'une
+// conversation (PLU-65).
+const MAX_ORIGIN_SEARCHES = 3
 // Conversation « Par personne » : messages lus à l'ouverture, puis à chaque
 // « Messages plus anciens » (environ : un fil est toujours lu en entier),
 // fils lus en même temps, et fils demandés par page à la recherche Gmail,
@@ -484,10 +490,51 @@ async function refreshFor(page: Electron.WebContents): Promise<MailList | null> 
   return toMailList(listing)
 }
 
-// Fils du compte à ajouter à une conversation : ceux du même objet qui vont
-// avec elle (mêmes critères que la liste) sans y être encore, par exemple un
-// fil plus ancien pas encore chargé dans la liste. Une recherche qui échoue
-// n'empêche pas d'ouvrir la conversation.
+// Identifiant de message utilisable dans une recherche Gmail (rfc822msgid:) :
+// sans espace, guillemet, parenthèse ni accolade.
+const isSearchableMessageId = (id: string): boolean => /^[^\s"(){}<>]+@[^\s"(){}<>]+$/.test(id)
+
+// Fils d'origine d'une conversation (PLU-65) : le premier message d'un de ses
+// fils cite (In-Reply-To, References) un Message-ID qu'aucun fil lu ne
+// contient, par exemple un fil hors de la liste chargée (recherche,
+// « Envoyés »). Il est cherché dans le compte (rfc822msgid:), au plus
+// MAX_ORIGIN_SEARCHES fois, en remontant une chaîne de changements d'objet.
+// Une recherche qui échoue arrête là, sans erreur.
+async function originThreads(
+  provider: MailProvider,
+  summaries: readonly MailThread[]
+): Promise<MailThread[]> {
+  const found: MailThread[] = []
+  const searched = new Set<string>()
+  for (let searches = 0; searches < MAX_ORIGIN_SEARCHES; searches++) {
+    const all = [...summaries, ...found]
+    const known = new Set(all.flatMap(({ messageIds }) => messageIds))
+    const missing = all
+      .flatMap(({ citedIds }) => citedIds)
+      .find((id) => !known.has(id) && !searched.has(id) && isSearchableMessageId(id))
+    if (missing === undefined) break
+    searched.add(missing)
+    try {
+      const page = await provider.listThreads({
+        labelIds: [],
+        search: `rfc822msgid:${missing}`,
+        pageToken: null,
+        pageSize: 1
+      })
+      const ids = new Set(all.map(({ id }) => id))
+      found.push(...page.threads.filter(({ id }) => !ids.has(id)))
+    } catch {
+      break
+    }
+  }
+  return found
+}
+
+// Fils du compte à ajouter à une conversation, qui vont avec elle (mêmes
+// critères que la liste) sans y être encore : ses fils d'origine cités par
+// les en-têtes de réponse (originThreads), et ceux du même objet, par exemple
+// un fil plus ancien pas encore chargé dans la liste. Une recherche qui
+// échoue n'empêche pas d'ouvrir la conversation.
 async function linkedThreads(
   provider: MailProvider,
   contents: readonly ThreadContent[]
@@ -497,23 +544,30 @@ async function linkedThreads(
   const subject = normalizeSubject(first?.subject ?? '')
     .replace(/"/g, ' ')
     .trim()
-  if (!first || subject === '' || summaries.some(({ isNewsletter }) => isNewsletter)) return []
+  if (!first || summaries.some(({ isNewsletter }) => isNewsletter)) return []
   const known = new Set(summaries.map(({ id }) => id))
-  try {
-    const page = await provider.listThreads({
-      labelIds: [],
-      search: `subject:"${subject}"`,
-      pageToken: null,
-      pageSize: LINKED_SEARCH_SIZE
-    })
-    const candidates = page.threads.filter(({ id }) => !known.has(id))
-    const group = groupThreads([...summaries, ...candidates]).find(({ threadIds }) =>
-      threadIds.includes(first.id)
-    )
-    return (group?.threadIds ?? []).filter((id) => !known.has(id))
-  } catch {
-    return []
-  }
+  const [origins, sameSubject] = await Promise.all([
+    originThreads(provider, summaries),
+    subject === ''
+      ? []
+      : provider
+          .listThreads({
+            labelIds: [],
+            search: `subject:"${subject}"`,
+            pageToken: null,
+            pageSize: LINKED_SEARCH_SIZE
+          })
+          .then(
+            ({ threads }) => threads,
+            () => []
+          )
+  ])
+  const candidates = [...new Map([...origins, ...sameSubject].map((t) => [t.id, t])).values()]
+  const groups = groupThreads([
+    ...summaries,
+    ...candidates.filter(({ id }) => !known.has(id))
+  ]).filter(({ threadIds }) => threadIds.some((id) => known.has(id)))
+  return [...new Set(groups.flatMap(({ threadIds }) => threadIds))].filter((id) => !known.has(id))
 }
 
 // Lit des fils en entier ; ceux qui n'ont pas pu l'être (supprimés
@@ -532,8 +586,10 @@ async function readThreads(
 }
 
 // Conversation remise à la page : les messages de ses fils lus, par date et
-// sans doublon. La page ne peut ensuite demander que leurs pièces, et ne
-// répondre qu'à eux.
+// sans doublon. Un message dont les en-têtes In-Reply-To ou References citent
+// un autre message de la conversation est une réponse (isReply) : s'il change
+// d'objet, la page l'annonce (PLU-65). La page ne peut ensuite demander que
+// leurs pièces, et ne répondre qu'à eux.
 function showConversation(
   page: Electron.WebContents,
   account: MailAccount,
@@ -541,10 +597,18 @@ function showConversation(
   hasOlder: boolean
 ): MailConversation {
   const replyHeaders = new Map(contents.flatMap((content) => [...content.replyHeaders]))
-  const messages = mergeMessages(
+  const merged = mergeMessages(
     contents.flatMap(({ conversation }) => conversation.messages),
     ({ id }) => replyHeaders.get(id)?.messageId ?? ''
   )
+  const known = new Set(
+    merged.flatMap(({ id }) => messageIdsOf(replyHeaders.get(id)?.messageId ?? ''))
+  )
+  const messages = merged.map((message) => {
+    const headers = replyHeaders.get(message.id)
+    const cited = messageIdsOf(`${headers?.inReplyTo ?? ''} ${headers?.references ?? ''}`)
+    return { ...message, isReply: cited.some((id) => known.has(id)) }
+  })
   const conversation: MailConversation = {
     accountId: account.id,
     threadIds: [...contents]
@@ -595,8 +659,8 @@ function markRead(
 }
 
 // Conversation ouverte par une page : les messages de tous ses fils (et des
-// fils liés trouvés par objet), par date et sans doublon. S'il restait du non
-// lu, ses fils sont marqués comme lus.
+// fils liés trouvés par en-têtes de réponse ou par objet), par date et sans
+// doublon. S'il restait du non lu, ses fils sont marqués comme lus.
 async function conversationFor(
   page: Electron.WebContents,
   ref: MailConversationRef
