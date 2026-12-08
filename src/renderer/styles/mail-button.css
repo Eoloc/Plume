@@ -1,0 +1,79 @@
+/* Icône Mail de la barre (PLU-69, mail-button.ts) : une enveloppe dans les
+   boutons de la navigation, avec, dans son coin, la pastille des conversations
+   non lues ou le point orange d'un compte à reconnecter. */
+
+.mail-button {
+  position: relative;
+}
+
+.mail-button[hidden] {
+  display: none;
+}
+
+/* Fenêtre privée (data-private, posé par bar-layout.ts) : Plume Mail n'y
+   existe pas, l'icône non plus. */
+:root[data-private] .mail-button {
+  display: none;
+}
+
+/* Enveloppe de Segoe Fluent Icons, comme dans la palette. */
+.mail-button::before {
+  content: '\E715';
+}
+
+/* Pastille : petite, en couleur d'accent, détachée de l'enveloppe par un
+   liseré de la couleur du cadre. Le nombre n'est pas lu par les lecteurs
+   d'écran : il est déjà dans le nom du bouton. */
+.mail-button__badge {
+  position: absolute;
+  top: var(--mail-badge-offset);
+  right: var(--mail-badge-offset);
+  box-sizing: border-box;
+  min-width: var(--mail-badge-height);
+  height: var(--mail-badge-height);
+  padding: 0 var(--mail-badge-padding);
+  border-radius: var(--mail-badge-height);
+  background: var(--color-mail-badge);
+  box-shadow: 0 0 0 var(--mail-badge-ring) var(--color-frame);
+  color: var(--color-mail-badge-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-mail-badge);
+  font-weight: var(--font-weight-strong);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--mail-badge-height);
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.mail-button__badge[hidden] {
+  display: none;
+}
+
+/* Compte à reconnecter : un point orange, sans nombre. */
+.mail-button__badge.is-reconnect {
+  min-width: 0;
+  width: var(--mail-reconnect-dot-size);
+  height: var(--mail-reconnect-dot-size);
+  padding: 0;
+  background: var(--color-mail-badge-reconnect);
+}
+
+/* Nouveau mail : la pastille arrive en grandissant, une seule fois (pas de
+   clignotement continu). */
+.mail-button__badge.is-new {
+  animation: mail-badge-enter var(--duration-mail-badge) var(--ease-out);
+}
+
+@keyframes mail-badge-enter {
+  from {
+    opacity: 0;
+    transform: scale(var(--mail-badge-enter-scale));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mail-button__badge.is-new {
+    animation: none;
+  }
+}

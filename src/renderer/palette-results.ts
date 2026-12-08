@@ -427,6 +427,8 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'mail.toggleSound': '',
   'mail.toggleNewsletterSound': '',
   'mail.toggleNotifications': '',
+  // Icône Mail de la barre : une enveloppe.
+  'mail.toggleBarIcon': '',
   'mail.settings': '',
   'mail.setClient': '',
   // Nouveau message : un crayon ; ranger : archive, corbeille, annuler,

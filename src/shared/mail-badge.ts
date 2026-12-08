@@ -1,0 +1,45 @@
+// Icône Mail de la barre (PLU-69) : ce qu'affiche sa pastille et ce que lit
+// un lecteur d'écran, d'après le nombre de conversations non lues de la boîte
+// de réception (tous comptes réunis) et les comptes à reconnecter. La barre
+// s'en sert (src/renderer/mail-button.ts) ; testé par
+// src/main/mail/mail-badge.test.ts.
+
+// Au-delà, la pastille affiche « 99+ » (le nombre exact reste dans l'infobulle).
+export const MAX_SHOWN_UNREAD = 99
+
+const NAME = 'Plume Mail'
+const RECONNECT = 'Un compte Gmail doit être reconnecté'
+// La même alerte, au milieu du nom lu par les lecteurs d'écran.
+const RECONNECT_IN_LABEL = 'un compte Gmail doit être reconnecté'
+
+// Texte de la pastille : « 3 », « 99+ », ou vide à zéro (pas de pastille).
+export function unreadBadgeText(count: number): string {
+  if (count <= 0) return ''
+  return count > MAX_SHOWN_UNREAD ? `${String(MAX_SHOWN_UNREAD)}+` : String(count)
+}
+
+// « 1 conversation non lue », « 3 conversations non lues » ; vide à zéro.
+export function unreadText(count: number): string {
+  if (count <= 0) return ''
+  return count === 1 ? '1 conversation non lue' : `${String(count)} conversations non lues`
+}
+
+// Nom lu par les lecteurs d'écran : « Plume Mail, 3 conversations non lues ».
+// La pastille elle-même n'est pas lue : le nombre n'est dit qu'une fois.
+export function mailButtonLabel(count: number, needsReconnect: boolean): string {
+  const reconnect = needsReconnect ? RECONNECT_IN_LABEL : ''
+  return [NAME, reconnect, unreadText(count)].filter((part) => part !== '').join(', ')
+}
+
+// Infobulle : l'alerte d'un compte à reconnecter d'abord, puis le nom et le
+// raccourci (shortcutTitle, « Plume Mail (Ctrl+Maj+M) »), puis le nombre de
+// non lus.
+export function mailButtonTitle(
+  count: number,
+  needsReconnect: boolean,
+  shortcutTitle: string
+): string {
+  return [needsReconnect ? RECONNECT : '', shortcutTitle, unreadText(count)]
+    .filter((part) => part !== '')
+    .join('\n')
+}

@@ -177,6 +177,26 @@ npm run build:mac   # sur un Mac seulement : image disque dist/Plume-<version>-u
 npm run preview     # compile puis lance la version compilée
 ```
 
+## La barre
+
+La barre se place à gauche (par défaut, barre latérale), à droite, en haut ou en bas (barre
+fine) ; Ctrl+S la masque, elle ressort au survol du bord. Son en-tête réunit les contrôles de la
+fenêtre, Précédent, Suivant, Actualiser et l'**icône Mail** (PLU-69) :
+
+- un clic ouvre Plume Mail, ou revient à son onglet s'il est déjà ouvert dans la fenêtre (en
+  changeant d'espace au besoin), sans jamais en ouvrir un deuxième ; sans compte, il affiche
+  « Connecter un compte Gmail » ;
+- sa pastille donne le nombre de conversations non lues de la boîte de réception, tous comptes
+  réunis (le même que le titre « Mail (3) »), « 99+ » au-delà de 99, rien à zéro. Elle suit la
+  surveillance en arrière-plan de Plume Mail, même onglet fermé, et apparaît avec une courte
+  animation quand un mail arrive. Un point orange signale un compte Gmail à reconnecter ;
+- « Afficher l'icône Mail dans la barre » (Paramètres > Apparence et Paramètres > Mail, activé
+  par défaut) ou « Afficher / masquer l'icône Mail » dans la palette la masque. Jamais en
+  navigation privée.
+
+Dans une barre latérale étroite, les boutons de l'en-tête rétrécissent un peu plutôt que de
+déborder.
+
 ## Profils et espaces
 
 Comme dans Arc, il y a deux niveaux :
@@ -454,6 +474,12 @@ navigation privée.
   Plume Mail. Elle est muette (le son est celui de Plume) et Windows peut la masquer
   (Paramètres > Système > Notifications, Assistant de concentration). En développement
   (`npm run dev`), Windows l'attribue à « Electron ».
+- **Icône Mail dans la barre** (PLU-69) : une enveloppe à côté de Précédent / Suivant /
+  Actualiser ouvre Plume Mail (ou y revient) ; sa pastille compte les conversations non lues,
+  même onglet fermé, et un point orange signale un compte à reconnecter. Le main relit ce nombre
+  après chaque regard qui trouve du nouveau, après un changement de comptes et peu après une
+  conversation lue ou rangée, puis l'envoie à la barre de chaque fenêtre (canal
+  `mail-accounts:unread-changed`). Masquable : voir « La barre ».
 
 ### Ce qu'il faut faire une fois, avant de connecter un compte
 

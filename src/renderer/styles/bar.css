@@ -410,6 +410,21 @@
   outline: var(--border-width) solid var(--color-focus-ring);
 }
 
+/* Barre latérale étroite (contrôles de Windows, larges) : les boutons de la
+   navigation et l'icône Mail rétrécissent un peu, jusqu'à
+   --control-min-width, plutôt que de déborder de l'en-tête. */
+:root[data-orientation='vertical'] .navigation {
+  flex-shrink: 1;
+}
+
+/* Largeur de départ --control-size, sans largeur fixe : sinon la navigation
+   garderait la somme des largeurs fixes comme taille minimale. */
+:root[data-orientation='vertical'] .navigation .icon-button {
+  flex: 0 1 var(--control-size);
+  width: auto;
+  min-width: var(--control-min-width);
+}
+
 /* Contrôles de la fenêtre frameless : Fermer, Réduire, Agrandir, dans le
    style du système (data-platform sur <html>, posé par window-controls.ts) :
    boutons plats de Windows 11, boutons ronds gris de GNOME (Linux) ou

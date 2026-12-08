@@ -64,6 +64,7 @@ interface MainEvents {
   [IPC_CHANNELS.updatesStateChanged]: UpdateState
   [IPC_CHANNELS.mailAccountsStateChanged]: MailAccountsState
   [IPC_CHANNELS.mailNewMailSound]: null
+  [IPC_CHANNELS.mailUnreadChanged]: number
 }
 
 // Abonne l'interface à un message du main et renvoie la fonction de désabonnement.
@@ -228,7 +229,9 @@ const api: PlumeApi = {
     getState: () =>
       ipcRenderer.invoke(IPC_CHANNELS.mailAccountsGetState) as Promise<MailAccountsState>,
     onStateChange: (listener) => subscribe(IPC_CHANNELS.mailAccountsStateChanged, listener),
-    onNewMailSound: (listener) => subscribe(IPC_CHANNELS.mailNewMailSound, listener)
+    onNewMailSound: (listener) => subscribe(IPC_CHANNELS.mailNewMailSound, listener),
+    getUnread: () => ipcRenderer.invoke(IPC_CHANNELS.mailUnreadGet) as Promise<number | null>,
+    onUnreadChange: (listener) => subscribe(IPC_CHANNELS.mailUnreadChanged, listener)
   }
 }
 

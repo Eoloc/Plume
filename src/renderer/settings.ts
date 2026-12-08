@@ -96,6 +96,7 @@ type SwitchSetting =
   | 'mailSound'
   | 'mailNewsletterSound'
   | 'mailNotifications'
+  | 'mailBarIcon'
 
 function isSwitchSetting(value: unknown): value is SwitchSetting {
   return (
@@ -105,7 +106,8 @@ function isSwitchSetting(value: unknown): value is SwitchSetting {
     value === 'autoInstallUpdates' ||
     value === 'mailSound' ||
     value === 'mailNewsletterSound' ||
-    value === 'mailNotifications'
+    value === 'mailNotifications' ||
+    value === 'mailBarIcon'
   )
 }
 

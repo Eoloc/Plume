@@ -21,6 +21,13 @@
 // nouveaux mails (src/shared/mail-live.ts) font jouer un petit son au cadre
 // de la fenêtre, et, si on l'a activée, une notification du système.
 //
+// Pastille de l'icône Mail (PLU-69) : le main garde le nombre de conversations
+// non lues de la boîte de réception, tous comptes réunis (le même que le
+// titre « Mail (3) »), et l'envoie à l'interface de chaque fenêtre quand il
+// change, même sans onglet Plume Mail. Il le relit après un regard qui a
+// trouvé du nouveau, après un changement de comptes, et peu après une
+// modification faite depuis Plume Mail (conversation lue, archivée…).
+//
 // Conversations (PLU-59) : la liste réunit les fils Gmail d'une même
 // conversation (groupThreads, src/shared/mail-list.ts) ; le main garde les
 // fils un par un et ne les regroupe qu'à l'envoi de la liste. Rien n'est
@@ -357,6 +364,7 @@ function track<T>(promise: Promise<T>): Promise<T> {
     .catch(() => undefined)
     .finally(() => {
       pendingReads.delete(tracked)
+      scheduleUnreadRefresh()
     })
   pendingReads.add(tracked)
   return promise
@@ -737,6 +745,9 @@ async function checkAccounts(
       return false
     })
   )
+  // La pastille de la barre suit (PLU-69) : elle est relue après un
+  // changement, ou si elle ne l'a encore jamais été.
+  if (anyChanged || unread === null) void refreshUnread()
   signalNewMail(checks.flatMap(({ mails }) => mails))
   if ([...results.values()].includes('offline')) watchNetwork()
   return changedPages.some(Boolean)
@@ -1533,6 +1544,67 @@ async function unreadCount(): Promise<number | null> {
   return known.length === 0 ? null : known.reduce((sum, count) => sum + count, 0)
 }
 
+// ----- Pastille de l'icône Mail (PLU-69) -----
+
+// Après une modification (lu, archivé…), la pastille attend la fin d'une
+// série de modifications avant de relire le nombre de non lus.
+const UNREAD_REFRESH_DELAY_MS = 500
+
+// Dernier nombre connu de conversations non lues, envoyé aux interfaces ;
+// null tant qu'il n'a jamais été lu.
+let unread: number | null = null
+// Lecture en cours, et celle qui la suivra (demandée pendant la première).
+let unreadRun: Promise<number | null> | null = null
+let unreadNext: Promise<number | null> | null = null
+let unreadTimer: ReturnType<typeof setTimeout> | null = null
+// Comptes surveillés à la dernière lecture déclenchée par un changement de comptes.
+let unreadAccounts = ''
+
+// Envoie le nouveau nombre à l'interface de chaque fenêtre, s'il a changé.
+// Aucun compte lisible : sans compte surveillé, la pastille disparaît ; sinon
+// (hors ligne, Google injoignable), elle garde le dernier nombre connu.
+function publishUnread(count: number | null): void {
+  const next = count ?? (watchedAccounts().length === 0 ? 0 : unread)
+  if (next === null || next === unread) return
+  unread = next
+  for (const window of BrowserWindow.getAllWindows()) {
+    sendToInterfaces(window, IPC_CHANNELS.mailUnreadChanged, next)
+  }
+}
+
+// Relit le nombre de non lus et l'envoie aux interfaces. Une seule lecture à
+// la fois : une demande pendant la lecture en cours en lance une autre juste
+// après (la première a pu commencer avant le changement), une seule pour
+// toutes les demandes arrivées entre-temps.
+function refreshUnread(): Promise<number | null> {
+  if (unreadRun === null) {
+    unreadRun = unreadCount()
+      .catch(() => null)
+      .then((count) => {
+        publishUnread(count)
+        return count
+      })
+      .finally(() => {
+        unreadRun = null
+      })
+    return unreadRun
+  }
+  unreadNext ??= unreadRun.then(() => {
+    unreadNext = null
+    return refreshUnread()
+  })
+  return unreadNext
+}
+
+// Relit la pastille un peu après la dernière modification d'une série.
+function scheduleUnreadRefresh(): void {
+  if (unreadTimer !== null) clearTimeout(unreadTimer)
+  unreadTimer = setTimeout(() => {
+    unreadTimer = null
+    void refreshUnread()
+  }, UNREAD_REFRESH_DELAY_MS)
+}
+
 // ----- Ranger ses mails -----
 
 const sameThread = (thread: MailThread, ref: MailThreadRef): boolean =>
@@ -2090,8 +2162,16 @@ export function setupMail(): void {
       connection = { isPending: false, error: null }
     }
     notifyState()
-    // Compte ajouté, retiré ou à reconnecter : la surveillance suit (PLU-68).
+    // Compte ajouté, retiré ou à reconnecter : la surveillance suit (PLU-68),
+    // et la pastille de la barre (PLU-69).
     scheduleWatch()
+    const accounts = watchedAccounts()
+      .map(({ id }) => id)
+      .join()
+    if (accounts !== unreadAccounts) {
+      unreadAccounts = accounts
+      void refreshUnread()
+    }
   })
 
   // En direct (PLU-68) : Plume reprend le focus, les comptes sont regardés
@@ -2110,6 +2190,11 @@ export function setupMail(): void {
   ipcMain.handle(IPC_CHANNELS.mailAccountsGetState, (event) => {
     if (!windowFromEvent(event)) throw new Error('Émetteur IPC non autorisé')
     return getMailAccountsState()
+  })
+  // Barre : le dernier nombre de non lus connu, sans rien demander à Gmail.
+  ipcMain.handle(IPC_CHANNELS.mailUnreadGet, (event) => {
+    if (!windowFromEvent(event)) throw new Error('Émetteur IPC non autorisé')
+    return unread
   })
 
   // Page de Plume Mail seulement.
@@ -2155,9 +2240,11 @@ export function setupMail(): void {
     if (!isMailMessageRef(ref)) throw new Error('Demande invalide')
     return knownSenderFor(event.sender, ref)
   })
+  // Titre « Mail (3) » : le même nombre que la pastille de la barre. Une
+  // lecture déjà en cours (lancée par le même regard) sert aux deux.
   ipcMain.handle(IPC_CHANNELS.mailUnreadCount, (event) => {
     checkMailSender(event)
-    return unreadCount()
+    return unreadRun ?? refreshUnread()
   })
   ipcMain.handle(IPC_CHANNELS.mailModifyThreads, (event, request: unknown) => {
     checkMailSender(event)

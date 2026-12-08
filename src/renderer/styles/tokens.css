@@ -154,6 +154,11 @@
   /* Badge d'une extension (« 12 ») quand elle n'en choisit pas la couleur. */
   --color-extension-badge: #5f5f68;
   --color-extension-badge-text: #ffffff;
+  /* Icône Mail de la barre (PLU-69) : pastille des non lus en couleur
+     d'accent, texte blanc ; point orange d'un compte à reconnecter. */
+  --color-mail-badge: #3a6fe0;
+  --color-mail-badge-text: #ffffff;
+  --color-mail-badge-reconnect: #f5a524;
 
   /* Typographie */
   --font-family: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
@@ -197,8 +202,11 @@
   --radius-small: 4px;
   --radius-panel: 12px;
 
-  /* Boutons de la barre : navigation, fenêtre, nouvel onglet. */
+  /* Boutons de la barre : navigation, fenêtre, nouvel onglet. Dans une
+     barre latérale étroite, ceux de la navigation rétrécissent jusqu'à
+     --control-min-width plutôt que de déborder. */
   --control-size: 28px;
+  --control-min-width: 22px;
   /* Contrôles de la fenêtre. Windows : boutons plats de --control-size de
      haut, collés les uns aux autres. Linux : boutons ronds espacés. macOS :
      pastilles, dans des boutons étroits pour garder une cible de
@@ -335,6 +343,18 @@
   /* Paramètres : colonnes Standard et Strict des listes de filtres. */
   --adblock-level-column: 64px;
 
+  /* Icône Mail de la barre (PLU-69) : pastille des non lus, son décalage
+     vers le coin du bouton, son liseré de la couleur du cadre (qui la
+     détache de l'enveloppe), point d'un compte à reconnecter et taille de
+     départ de la pastille quand elle apparaît. */
+  --mail-badge-height: 14px;
+  --mail-badge-padding: 3px;
+  --mail-badge-offset: 1px;
+  --mail-badge-ring: 2px;
+  --mail-reconnect-dot-size: 8px;
+  --font-size-mail-badge: 9px;
+  --mail-badge-enter-scale: 0.4;
+
   /* Extensions : icône d'un bouton (barre, menu), son badge, menu des
      extensions accroché au coin de la page (même écart que le bloqueur,
      EXTENSION_POPUP_GAP dans src/shared/layout.ts) et icône des paramètres. */
@@ -460,6 +480,8 @@
   --duration-preview: 240ms;
   /* Un tour de l'indicateur de chargement. */
   --duration-spin: 800ms;
+  /* Apparition de la pastille de l'icône Mail quand un mail arrive. */
+  --duration-mail-badge: 320ms;
   /* Surbrillance du message d'origine d'un transfert, le temps de le repérer. */
   --duration-mail-flash: 1600ms;
   /* Courbe des changements d'état (survol, apparition d'un bouton…). */
@@ -559,5 +581,8 @@
     --color-mail-avatar-7-text: #3c4656;
     --color-extension-badge: #5f5f68;
     --color-extension-badge-text: #ffffff;
+    --color-mail-badge: #1f57d1;
+    --color-mail-badge-text: #ffffff;
+    --color-mail-badge-reconnect: #d97706;
   }
 }

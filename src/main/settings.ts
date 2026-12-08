@@ -61,7 +61,8 @@ function loadSettings(): Settings {
     mailGrouping,
     mailSound,
     mailNewsletterSound,
-    mailNotifications
+    mailNotifications,
+    mailBarIcon
   } = data
   return {
     searchEngine: isSearchEngineId(searchEngine) ? searchEngine : DEFAULT_SETTINGS.searchEngine,
@@ -104,7 +105,8 @@ function loadSettings(): Settings {
     mailNotifications:
       typeof mailNotifications === 'boolean'
         ? mailNotifications
-        : DEFAULT_SETTINGS.mailNotifications
+        : DEFAULT_SETTINGS.mailNotifications,
+    mailBarIcon: typeof mailBarIcon === 'boolean' ? mailBarIcon : DEFAULT_SETTINGS.mailBarIcon
   }
 }
 

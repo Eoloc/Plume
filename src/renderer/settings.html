@@ -73,6 +73,26 @@
               data-menu="tabPosition"
             ></div>
           </div>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label" id="setting-appearance-mail-icon"
+                >Afficher l’icône Mail dans la barre</span
+              >
+              <span class="setting__hint"
+                >À côté de Précédent, Suivant et Actualiser, avec le nombre de conversations non
+                lues. Jamais en navigation privée.</span
+              >
+            </div>
+            <button
+              class="switch"
+              type="button"
+              role="switch"
+              aria-checked="false"
+              aria-labelledby="setting-appearance-mail-icon"
+              data-command="mail.toggleBarIcon"
+              data-setting="mailBarIcon"
+            ></button>
+          </div>
         </section>
 
         <!-- Profils et leurs espaces, remplis par settings-profiles.ts
@@ -511,6 +531,26 @@
               aria-labelledby="setting-mail-grouping"
               data-menu="mailGrouping"
             ></div>
+          </div>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label" id="setting-mail-bar-icon"
+                >Afficher l’icône Mail dans la barre</span
+              >
+              <span class="setting__hint"
+                >Une enveloppe à côté de Précédent, Suivant et Actualiser, avec le nombre de
+                conversations non lues de la boîte de réception, tous comptes réunis.</span
+              >
+            </div>
+            <button
+              class="switch"
+              type="button"
+              role="switch"
+              aria-checked="false"
+              aria-labelledby="setting-mail-bar-icon"
+              data-command="mail.toggleBarIcon"
+              data-setting="mailBarIcon"
+            ></button>
           </div>
           <div class="setting setting--inline">
             <div class="setting__text">

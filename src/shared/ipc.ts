@@ -79,6 +79,10 @@ export const IPC_CHANNELS = {
   mailAccountsStateChanged: 'mail-accounts:state-changed',
   // Nouveau mail (PLU-68) : le cadre de la fenêtre joue le son.
   mailNewMailSound: 'mail-accounts:new-mail-sound',
+  // Pastille de l'icône Mail de la barre (PLU-69) : conversations non lues de
+  // la boîte de réception, tous comptes réunis.
+  mailUnreadGet: 'mail-accounts:get-unread',
+  mailUnreadChanged: 'mail-accounts:unread-changed',
   // Page de Plume Mail (plume://mail) : le main n'accepte ces messages que
   // d'elle (src/main/ipc-guard.ts), et elle ne peut en envoyer aucun autre.
   mailGetState: 'mail:get-state',
@@ -650,6 +654,10 @@ export interface MailAccountsApi {
   onStateChange: (listener: (state: MailAccountsState) => void) => () => void
   // Nouveau mail (PLU-68) : le cadre de la fenêtre joue le son.
   onNewMailSound: (listener: () => void) => () => void
+  // Pastille de l'icône Mail (PLU-69) : conversations non lues de la boîte de
+  // réception, tous comptes réunis ; null tant que le main ne l'a pas lu.
+  getUnread: () => Promise<number | null>
+  onUnreadChange: (listener: (count: number) => void) => () => void
 }
 
 // API complète disponible dans le renderer sous `window.plume`.
