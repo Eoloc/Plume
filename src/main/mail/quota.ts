@@ -14,6 +14,10 @@
 // passagère (500, 502, 503, 504), l'appel est refait seul, après 1, 2, 4, 8
 // puis 16 s (un peu au hasard, ± 20 %), ou le délai de l'en-tête Retry-After.
 // Jamais pour un envoi : un message déjà parti partirait deux fois.
+//
+// Outlook (PLU-49) passe par les mêmes limiteur et nouveaux essais. Microsoft
+// Graph accorde 10 000 requêtes par 10 minutes et par boîte : chaque appel y
+// coûte GRAPH_COST unités, soit au plus 1 000 appels par minute.
 
 import type { MailErrorKind } from '../../shared/mail'
 
@@ -41,6 +45,28 @@ export type GmailMethod =
   | 'labels.get'
   | 'history.list'
   | 'settings.sendAs.list'
+
+// Appels de Microsoft Graph utilisés par Plume Mail (src/main/mail/outlook.ts).
+export type GraphMethod =
+  | 'graph.me'
+  | 'graph.folder'
+  | 'graph.list'
+  | 'graph.conversation'
+  | 'graph.message'
+  | 'graph.attachments'
+  | 'graph.attachment'
+  | 'graph.delta'
+  | 'graph.update'
+  | 'graph.move'
+  | 'graph.send'
+  | 'graph.draft'
+  | 'graph.delete'
+
+export type MailMethod = GmailMethod | GraphMethod
+
+const GRAPH_COST = 4
+
+const isGraphMethod = (method: MailMethod): method is GraphMethod => method.startsWith('graph.')
 
 // Unités par appel (en format metadata pour threads.get et messages.get).
 const UNIT_COSTS: Readonly<Record<GmailMethod, number>> = {
@@ -72,15 +98,21 @@ const FULL_COSTS: Partial<Readonly<Record<GmailMethod, number>>> = {
   'messages.get': 60
 }
 
-export function unitCost(method: GmailMethod, isFull = false): number {
+export function unitCost(method: MailMethod, isFull = false): number {
+  if (isGraphMethod(method)) return GRAPH_COST
   return (isFull ? FULL_COSTS[method] : undefined) ?? UNIT_COSTS[method]
 }
 
 // Appels jamais refaits seuls : refaits, ils pourraient avoir lieu deux fois
 // (un message envoyé deux fois, deux brouillons).
-const NOT_RETRIED: readonly GmailMethod[] = ['messages.send', 'drafts.create']
+const NOT_RETRIED: readonly MailMethod[] = [
+  'messages.send',
+  'drafts.create',
+  'graph.send',
+  'graph.draft'
+]
 
-export const isRetried = (method: GmailMethod): boolean => !NOT_RETRIED.includes(method)
+export const isRetried = (method: MailMethod): boolean => !NOT_RETRIED.includes(method)
 
 // ----- Erreurs de Google -----
 
@@ -107,11 +139,12 @@ export function parseErrorBody(text: string): unknown {
 // Raisons et statut du corps d'erreur de Google :
 //   { "error": { "code": 429, "status": "RESOURCE_EXHAUSTED",
 //     "errors": [{ "reason": "rateLimitExceeded", … }] } }
+// Microsoft Graph donne son code en texte : { "error": { "code": "ErrorItemNotFound" } }.
 function errorDetails(body: unknown): { reasons: string[]; status: string } {
   const error =
     typeof body === 'object' && body !== null ? (body as Record<string, unknown>)['error'] : null
   if (typeof error !== 'object' || error === null) return { reasons: [], status: '' }
-  const { errors, status } = error as Record<string, unknown>
+  const { errors, status, code } = error as Record<string, unknown>
   const reasons = Array.isArray(errors)
     ? errors.flatMap((item: unknown) => {
         const reason =
@@ -121,7 +154,10 @@ function errorDetails(body: unknown): { reasons: string[]; status: string } {
         return typeof reason === 'string' ? [reason] : []
       })
     : []
-  return { reasons, status: typeof status === 'string' ? status : '' }
+  return {
+    reasons,
+    status: typeof status === 'string' ? status : typeof code === 'string' ? code : ''
+  }
 }
 
 // Classe une réponse en erreur d'après son code HTTP et son corps JSON.
@@ -328,7 +364,7 @@ export interface GoogleResponse {
 
 // Une ligne du journal : une erreur de Google, et le nouvel essai s'il y en a un.
 export interface MailLogEntry {
-  method: GmailMethod
+  method: MailMethod
   status: number
   reason: string
   // Numéro de l'essai qui a échoué (1 : le premier envoi).
@@ -340,7 +376,7 @@ export interface MailLogEntry {
 }
 
 export interface RetryOptions {
-  method: GmailMethod
+  method: MailMethod
   cost: number
   priority: MailPriority
   limiter: QuotaLimiter

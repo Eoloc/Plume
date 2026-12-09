@@ -13,7 +13,7 @@ import type { DownloadId } from './downloads'
 import type { ExtensionId } from './extensions'
 import type { PasswordId, PasswordPromptAnswer } from './passwords'
 import type { HistoryClearPeriod, HistoryEntryId } from './history'
-import type { MailAccountId } from './mail'
+import type { MailAccountId, MailService } from './mail'
 import type { TabId } from './ipc'
 import type { DevToolsDock, TabPosition } from './layout'
 import type {
@@ -457,10 +457,14 @@ export interface CommandArgs {
   // Plume Mail (src/main/mail/) : ouvre l'onglet plume://mail, ou affiche
   // celui de la fenêtre s'il existe déjà. Pas en navigation privée.
   'mail.open': undefined
+  // Ajouter un compte : la palette propose Gmail ou Outlook (PLU-49).
+  'mail.connect': undefined
   // Connecte un compte Gmail : la page de consentement de Google s'ouvre
   // dans un nouvel onglet. Sans identifiants du client, ouvre Paramètres > Mail.
   'mail.addAccount': undefined
-  // Reconnecte un compte dont Google a refusé le jeton.
+  // De même pour un compte Outlook.com ou Microsoft 365, avec Microsoft (PLU-49).
+  'mail.addOutlookAccount': undefined
+  // Reconnecte un compte dont Google ou Microsoft a refusé le jeton.
   'mail.reconnect': MailAccountId
   // Retire un compte, après confirmation (son jeton est révoqué chez Google) ;
   // sans compte précisé, la palette propose de le choisir.
@@ -501,6 +505,8 @@ export interface CommandArgs {
   'mail.openLog': undefined
   // ID client et code secret du client OAuth (Google Cloud), enregistrés chiffrés.
   'mail.setClient': { clientId: string; clientSecret: string }
+  // ID d'application de Microsoft Entra (Outlook, PLU-49), enregistré chiffré.
+  'mail.setOutlookClient': { clientId: string }
   // Nouveau message : ouvre Plume Mail (ou l'affiche) sur un message vide.
   'mail.compose': undefined
   // Commandes de la page de Plume Mail affichée, sur le fil choisi (ou les
@@ -543,6 +549,7 @@ export type PaletteMenu =
   | 'devToolsDock'
   | 'mailGrouping'
   | 'mailRemoteImages'
+  | 'mailService'
 
 // Commande qui fait partie d'une liste de choix, avec la valeur qu'elle choisit :
 // la palette s'en sert pour marquer le choix actuel.
@@ -559,6 +566,7 @@ export type CommandChoice =
   | { menu: 'devToolsDock'; value: DevToolsDock }
   | { menu: 'mailGrouping'; value: MailGrouping }
   | { menu: 'mailRemoteImages'; value: MailRemoteImages }
+  | { menu: 'mailService'; value: MailService }
 
 export interface CommandInfo {
   // Nom affiché à l'utilisateur (infobulles, palette).
@@ -1942,10 +1950,34 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['mail', 'e-mail', 'courriel', 'gmail', 'messagerie', 'boîte', 'réception'],
     shortcuts: ['CmdOrCtrl+Shift+M']
   },
+  'mail.connect': {
+    label: 'Plume Mail : ajouter un compte…',
+    keywords: ['mail', 'connecter', 'compte', 'boîte', 'gmail', 'outlook'],
+    shortcuts: []
+  },
   'mail.addAccount': {
     label: 'Plume Mail : ajouter un compte Gmail',
     keywords: ['mail', 'gmail', 'connecter', 'compte', 'google', 'boîte'],
-    shortcuts: []
+    shortcuts: [],
+    choice: { menu: 'mailService', value: 'gmail' }
+  },
+  'mail.addOutlookAccount': {
+    label: 'Plume Mail : ajouter un compte Outlook ou Microsoft 365',
+    keywords: [
+      'mail',
+      'outlook',
+      'hotmail',
+      'live',
+      'microsoft',
+      '365',
+      'office',
+      'exchange',
+      'connecter',
+      'compte',
+      'boîte'
+    ],
+    shortcuts: [],
+    choice: { menu: 'mailService', value: 'outlook' }
   },
   'mail.reconnect': {
     label: 'Plume Mail : reconnecter le compte',
@@ -2053,6 +2085,12 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'mail.setClient': {
     label: 'Plume Mail : identifiants du client OAuth',
     keywords: ['mail', 'oauth', 'client'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'mail.setOutlookClient': {
+    label: 'Plume Mail : ID d’application Microsoft',
+    keywords: ['mail', 'outlook', 'microsoft', 'entra', 'application'],
     shortcuts: [],
     hiddenInPalette: true
   },

@@ -1,6 +1,8 @@
-// Fournisseur de messagerie : ce que Plume Mail demande à un service (Gmail
-// aujourd'hui, src/main/mail/gmail.ts ; Outlook plus tard, PLU-49). Le reste
-// de Plume Mail (comptes, liste, page) ne dépend que de cette interface.
+// Fournisseur de messagerie : ce que Plume Mail demande à un service (Gmail,
+// src/main/mail/gmail.ts ; Outlook, src/main/mail/outlook.ts, PLU-49). Le
+// reste de Plume Mail (comptes, liste, page) ne dépend que de cette interface,
+// écrite dans la langue de Gmail (libellés, fils, historique) : Outlook s'y
+// traduit lui-même.
 
 import type {
   MailConversation,
@@ -133,11 +135,14 @@ export interface MailProvider {
   // Nom affiché de l'adresse d'envoi (réglages « Envoyer en tant que » de
   // Gmail) ; vide s'il n'y en a pas.
   senderName: () => Promise<string>
+  // Taille maximale d'un message à envoyer (RFC 2822, pièces jointes comprises).
+  maxMessageBytes: number
   // Envoie un message déjà mis en forme (RFC 2822), dans un fil s'il y a lieu.
   send: (raw: Buffer, threadId: string | null) => Promise<void>
-  // Brouillons : création (renvoie son identifiant), mise à jour, suppression.
+  // Brouillons : création (renvoie son identifiant), mise à jour (renvoie son
+  // identifiant, qui peut changer : Outlook le remplace), suppression.
   createDraft: (raw: Buffer, threadId: string | null) => Promise<string>
-  updateDraft: (draftId: string, raw: Buffer, threadId: string | null) => Promise<void>
+  updateDraft: (draftId: string, raw: Buffer, threadId: string | null) => Promise<string>
   deleteDraft: (draftId: string) => Promise<void>
   modifyLabels: (
     threadId: string,

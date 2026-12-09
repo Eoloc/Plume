@@ -108,7 +108,12 @@ import type { DevToolsPanel } from './devtools'
 import { getFindBar, type FindBar } from './find-bar'
 import { clearHistory, deleteHistoryEntry } from './history'
 import { windowFromEvent } from './ipc-guard'
-import { getMailAccounts, setMailClient, updateMailAccount } from './mail/accounts'
+import {
+  getMailAccounts,
+  setMailClient,
+  setOutlookClient,
+  updateMailAccount
+} from './mail/accounts'
 import {
   connectMailAccount,
   forgetMailImageSenders,
@@ -390,6 +395,25 @@ function isMailClient(arg: unknown): arg is CommandArgs['mail.setClient'] {
   if (typeof arg !== 'object' || arg === null) return false
   const { clientId, clientSecret } = arg as Record<string, unknown>
   return isMailClientValue(clientId) && isMailClientValue(clientSecret)
+}
+
+function isOutlookClient(arg: unknown): arg is CommandArgs['mail.setOutlookClient'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  return isMailClientValue((arg as Record<string, unknown>)['clientId'])
+}
+
+// Identifiants enregistrés chiffrés ; sinon (pas de chiffrement du système),
+// une fenêtre le dit.
+function warnUnsaved(window: Electron.BrowserWindow, isSaved: boolean): void {
+  if (isSaved || window.isDestroyed()) return
+  void dialog.showMessageBox(window, {
+    type: 'warning',
+    message: 'Identifiants non enregistrés',
+    detail:
+      'Le chiffrement du système est indisponible : Plume refuse de les enregistrer en clair.',
+    buttons: ['OK'],
+    noLink: true
+  })
 }
 
 // Commande de la page de Plume Mail (archiver, répondre…) : la page affichée
@@ -2130,10 +2154,22 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       tabs.openMail()
     }
   },
+  'mail.connect': {
+    isValidArg: isNothing,
+    run: ({ window, palette }) => {
+      if (!isPrivateWindow(window)) palette.toggle('mailService')
+    }
+  },
   'mail.addAccount': {
     isValidArg: isNothing,
     run: ({ window }) => {
-      void connectMailAccount(window)
+      void connectMailAccount(window, null, 'gmail')
+    }
+  },
+  'mail.addOutlookAccount': {
+    isValidArg: isNothing,
+    run: ({ window }) => {
+      void connectMailAccount(window, null, 'outlook')
     }
   },
   'mail.reconnect': {
@@ -2260,15 +2296,16 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     run: ({ window }, client) => {
       if (isPrivateWindow(window)) return
       void setMailClient(client).then((isSaved) => {
-        if (isSaved || window.isDestroyed()) return
-        void dialog.showMessageBox(window, {
-          type: 'warning',
-          message: 'Identifiants non enregistrés',
-          detail:
-            'Le chiffrement du système est indisponible : Plume refuse de les enregistrer en clair.',
-          buttons: ['OK'],
-          noLink: true
-        })
+        warnUnsaved(window, isSaved)
+      })
+    }
+  },
+  'mail.setOutlookClient': {
+    isValidArg: isOutlookClient,
+    run: ({ window }, { clientId }) => {
+      if (isPrivateWindow(window)) return
+      void setOutlookClient(clientId).then((isSaved) => {
+        warnUnsaved(window, isSaved)
       })
     }
   },

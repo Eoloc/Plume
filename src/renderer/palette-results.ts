@@ -409,7 +409,9 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'profile.settings': '',
   // Plume Mail : enveloppe, ajouter, se reconnecter, retirer, actualiser, réglages.
   'mail.open': '',
+  'mail.connect': '',
   'mail.addAccount': '',
+  'mail.addOutlookAccount': '',
   'mail.reconnect': '',
   'mail.removeAccount': '',
   'mail.renameAccount': ICON_RENAME,
@@ -433,6 +435,7 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   // Journal de Plume Mail : un document.
   'mail.openLog': '',
   'mail.setClient': '',
+  'mail.setOutlookClient': '',
   // Nouveau message : un crayon ; ranger : archive, corbeille, annuler,
   // enveloppe ouverte, étoile ; répondre, répondre à tous, transférer.
   'mail.compose': '',
@@ -1152,7 +1155,8 @@ export function isMenu(mode: PaletteMode): mode is PaletteMenu {
     mode === 'adblockLevel' ||
     mode === 'devToolsDock' ||
     mode === 'mailGrouping' ||
-    mode === 'mailRemoteImages'
+    mode === 'mailRemoteImages' ||
+    mode === 'mailService'
   )
 }
 

@@ -1,7 +1,9 @@
-// Plume Mail côté main : les comptes Gmail (src/main/mail/accounts.ts), leur
-// connexion (oauth.ts), la liste des fils de chaque page plume://mail et les
-// messages IPC de cette page. Tout l'accès à Google se fait ici : la page ne
-// reçoit que des données (fils, messages), jamais un jeton.
+// Plume Mail côté main : les comptes Gmail et Outlook (src/main/mail/accounts.ts),
+// leur connexion (oauth.ts), la liste des fils de chaque page plume://mail et
+// les messages IPC de cette page. Tout l'accès à Google et à Microsoft se fait
+// ici : la page ne reçoit que des données (fils, messages), jamais un jeton.
+// Chaque compte a son fournisseur (providerFor) : gmail.ts ou outlook.ts
+// (PLU-49), qui parlent tous deux la langue de Gmail (libellés, fils).
 //
 // Jetons : le jeton d'accès de chaque compte (une heure de validité) reste en
 // mémoire et se renouvelle seul avec le jeton d'actualisation, enregistré
@@ -93,6 +95,7 @@ import { app, BrowserWindow, dialog, ipcMain, net, Notification, shell } from 'e
 import { IPC_CHANNELS } from '../../shared/ipc'
 import {
   isMailAccountId,
+  isMailService,
   isMailConversationRef,
   isMailDraftRef,
   isMailListQuery,
@@ -105,6 +108,7 @@ import {
   MAX_MAIL_ATTACHMENTS_BYTES,
   type MailAccount,
   type MailAccountId,
+  type MailService,
   type MailComposePrefill,
   type MailConnection,
   type MailConversation,
@@ -194,6 +198,7 @@ import {
   sendToMailPages,
   windowFromEvent
 } from '../ipc-guard'
+import { getPalette } from '../palette'
 import { getPanels } from '../panels'
 import { isPrivateWindow } from '../private-window'
 import { getSettings, updateSettings } from '../settings'
@@ -203,12 +208,14 @@ import {
   getMailAccounts,
   getMailAccountsState,
   getMailClient,
+  getOutlookClient,
   getRefreshToken,
   loadMailAccounts,
   onMailAccountsChange,
   removeMailAccount,
   saveMailAccount,
-  setNeedsReconnect
+  setNeedsReconnect,
+  updateRefreshToken
 } from './accounts'
 import {
   forgetMailCache,
@@ -220,11 +227,15 @@ import {
 import { cachedGmailThreads, createGmail, forgetGmailAccount } from './gmail'
 import {
   AuthorizationCancelled,
+  googleServer,
+  microsoftServer,
   refreshAccessToken,
   revokeToken,
   startAuthorization,
-  type Authorization
+  type Authorization,
+  type OAuthServer
 } from './oauth'
+import { createOutlook, forgetOutlookAccount } from './outlook'
 import { setMailtoHandler } from './mailto'
 import { buildMime, replyReferences, type MimeAttachment } from './mime'
 import {
@@ -311,7 +322,7 @@ const pendingTokens = new Map<MailAccountId, Promise<string>>()
 // Dernier point de l'historique lu pour chaque compte.
 const historyIds = new Map<MailAccountId, string>()
 
-let connection: MailConnection = { isPending: false, error: null }
+let connection: MailConnection = { isPending: false, error: null, service: 'gmail' }
 // Connexion en cours : la page de Google, et l'onglet où elle s'affiche.
 let authorization: {
   auth: Authorization
@@ -442,18 +453,34 @@ async function accessToken(id: MailAccountId, forceRefresh: boolean): Promise<st
   return pending
 }
 
+// Service qui accorde les jetons d'un compte Gmail ou Outlook ; null sans
+// identifiants de l'application.
+async function oauthServer(service: MailService): Promise<OAuthServer | null> {
+  if (service === 'outlook') {
+    const clientId = await getOutlookClient()
+    return clientId === null ? null : microsoftServer(clientId)
+  }
+  const client = await getMailClient()
+  return client === null ? null : googleServer(client)
+}
+
 async function renewAccessToken(id: MailAccountId): Promise<string> {
   if (!net.isOnline()) throw new MailFailure('offline')
-  const client = await getMailClient()
-  if (!client) throw new MailFailure('noClient')
+  const service = getMailAccount(id)?.service ?? 'gmail'
+  const server = await oauthServer(service)
+  if (!server) throw new MailFailure(service === 'outlook' ? 'noOutlookClient' : 'noClient')
   const refreshToken = await getRefreshToken(id)
   if (!refreshToken) {
     setNeedsReconnect(id, true)
     throw new MailFailure('reconnect')
   }
   try {
-    const tokens = await refreshAccessToken(client, refreshToken)
+    const tokens = await refreshAccessToken(server, refreshToken)
     accessTokens.set(id, { token: tokens.accessToken, expiresAt: tokens.expiresAt })
+    // Microsoft donne un nouveau jeton d'actualisation à chaque fois.
+    if (tokens.refreshToken !== null && tokens.refreshToken !== refreshToken) {
+      await updateRefreshToken(id, tokens.refreshToken)
+    }
     setNeedsReconnect(id, false)
     return tokens.accessToken
   } catch (error) {
@@ -462,9 +489,10 @@ async function renewAccessToken(id: MailAccountId): Promise<string> {
   }
 }
 
-// Gmail pour un compte ; priority : qui attend les réponses (PLU-70).
+// Gmail ou Outlook pour un compte ; priority : qui attend les réponses (PLU-70).
 function providerFor(account: MailAccount, priority: MailPriority = 'user'): MailProvider {
-  return createGmail(account.id, account.email, (force) => accessToken(account.id, force), priority)
+  const create = account.service === 'outlook' ? createOutlook : createGmail
+  return create(account.id, account.email, (force) => accessToken(account.id, force), priority)
 }
 
 // Lignes de la liste selon le réglage : par sujet (PLU-59) ou par personne.
@@ -2010,6 +2038,10 @@ async function sendFor(
   const account = getMailAccount(outgoing.accountId)
   if (!account) return { status: 'failed', error: 'unknown' }
   const provider = providerFor(account)
+  // Outlook n'accepte pas un message aussi lourd que Gmail (PLU-49).
+  if (message.raw.byteLength > provider.maxMessageBytes) {
+    return { status: 'failed', error: 'tooLarge' }
+  }
   try {
     await provider.send(message.raw, message.threadId)
   } catch (error) {
@@ -2042,8 +2074,10 @@ async function saveDraftFor(
   try {
     if (outgoing.draftId !== null) {
       try {
-        await provider.updateDraft(outgoing.draftId, message.raw, message.threadId)
-        return { ok: true, value: outgoing.draftId }
+        return {
+          ok: true,
+          value: await provider.updateDraft(outgoing.draftId, message.raw, message.threadId)
+        }
       } catch (error) {
         // Hors ligne : on réessaiera ; brouillon effacé dans Gmail : un nouveau.
         const kind = failureKind(error)
@@ -2154,38 +2188,48 @@ function openConsentInBrowser(): void {
   closeConsentPage(current.window, page)
 }
 
-// Connecte un compte Gmail (ou reconnecte reconnectId) : la page de
-// consentement de Google s'ouvre dans un nouvel onglet de l'espace affiché,
-// dans son profil, où l'on est en général déjà connecté à Google. Sans
-// identifiants du client, Paramètres > Mail s'ouvre à la place.
+// Connecte un compte Gmail ou Outlook (ou reconnecte reconnectId, avec son
+// service) : la page de consentement de Google ou de Microsoft s'ouvre dans
+// un nouvel onglet de l'espace affiché, dans son profil, où l'on est en
+// général déjà connecté. Sans identifiants de l'application, Paramètres >
+// Mail s'ouvre à la place.
 export async function connectMailAccount(
   window: Electron.BrowserWindow,
-  reconnectId: MailAccountId | null = null
+  reconnectId: MailAccountId | null = null,
+  requestedService: MailService = 'gmail'
 ): Promise<void> {
   const tabs = getTabManager(window)
   if (!tabs || isPrivateWindow(window)) return
-  const client = await getMailClient()
-  if (!client) {
+  const reconnected = reconnectId === null ? null : getMailAccount(reconnectId)
+  const service = reconnected?.service ?? requestedService
+  const server = await oauthServer(service)
+  if (!server) {
     getPanels(window)?.open('settings', null, 'mail')
-    setConnection({ isPending: false, error: 'noClient' })
+    setConnection({
+      isPending: false,
+      error: service === 'outlook' ? 'noOutlookClient' : 'noClient',
+      service
+    })
     return
   }
   authorization?.auth.cancel()
-  const hint = reconnectId === null ? null : (getMailAccount(reconnectId)?.email ?? null)
+  const hint = reconnected?.email ?? null
   let auth: Authorization
   try {
-    auth = await startAuthorization(client, hint)
+    auth = await startAuthorization(server, hint)
   } catch {
-    setConnection({ isPending: false, error: 'unknown' })
+    setConnection({ isPending: false, error: 'unknown', service })
     return
   }
   const stopIgnoring = ignoreHistoryPrefix(`${auth.redirectOrigin}/`)
   const page = tabs.openFromMail(auth.url)
   const current: NonNullable<typeof authorization> = { auth, window, page }
   authorization = current
-  setConnection({ isPending: true, error: null })
+  setConnection({ isPending: true, error: null, service })
   page.on('did-navigate', (_event, url) => {
-    if (authorization === current && isGoogleRejection(url)) openConsentInBrowser()
+    if (authorization === current && service === 'gmail' && isGoogleRejection(url)) {
+      openConsentInBrowser()
+    }
   })
   // Onglet de Google fermé avant la fin : la connexion est abandonnée.
   page.once('destroyed', () => {
@@ -2194,17 +2238,16 @@ export async function connectMailAccount(
 
   try {
     const tokens = await auth.result
-    const { email } = await createGmail('', '', () =>
-      Promise.resolve(tokens.accessToken)
-    ).getProfile()
+    const create = service === 'outlook' ? createOutlook : createGmail
+    const { email } = await create('', '', () => Promise.resolve(tokens.accessToken)).getProfile()
     if (email === '' || tokens.refreshToken === null) throw new MailFailure('unknown')
-    const account = await saveMailAccount(email, tokens.refreshToken)
+    const account = await saveMailAccount(email, tokens.refreshToken, service)
     if (!account) throw new MailFailure('encryption')
     accessTokens.set(account.id, { token: tokens.accessToken, expiresAt: tokens.expiresAt })
     // Reconnecté : regardé tout de suite, sans attendre la fin du délai
     // laissé par les erreurs d'avant.
     watches.delete(account.id)
-    setConnection({ isPending: false, error: null })
+    setConnection({ isPending: false, error: null, service })
     // « Compte connecté », puis l'onglet se ferme et Plume Mail s'affiche.
     const shownPage = current.page
     current.page = null
@@ -2216,7 +2259,8 @@ export async function connectMailAccount(
     if (authorization === current || !(error instanceof AuthorizationCancelled)) {
       setConnection({
         isPending: false,
-        error: error instanceof AuthorizationCancelled ? null : failureKind(error)
+        error: error instanceof AuthorizationCancelled ? null : failureKind(error),
+        service
       })
     }
   } finally {
@@ -2227,18 +2271,22 @@ export async function connectMailAccount(
 
 // Retire un compte après confirmation : son jeton est révoqué chez Google
 // (l'accès disparaît de myaccount.google.com/permissions), puis effacé.
+// Microsoft n'a pas de révocation pour une application de bureau : le jeton
+// est effacé, et l'on dit où retirer l'accès.
 export async function removeMailAccountWithConfirm(
   window: Electron.BrowserWindow,
   id: MailAccountId
 ): Promise<void> {
   const account = getMailAccount(id)
   if (!account) return
+  const isOutlook = account.service === 'outlook'
   const { response } = await dialog.showMessageBox(window, {
     type: 'warning',
     message: `Retirer le compte ${account.email} de Plume Mail ?`,
-    detail:
-      "Plume Mail n'y aura plus accès : l'autorisation est révoquée chez Google. " +
-      'Vos messages restent dans Gmail.',
+    detail: isOutlook
+      ? "Plume Mail oublie sa connexion et n'y aura plus accès. Vos messages restent dans Outlook."
+      : "Plume Mail n'y aura plus accès : l'autorisation est révoquée chez Google. " +
+        'Vos messages restent dans Gmail.',
     buttons: ['Annuler', 'Retirer le compte'],
     defaultId: 0,
     cancelId: 0,
@@ -2252,8 +2300,22 @@ export async function removeMailAccountWithConfirm(
   senderNames.delete(id)
   knownSenders.delete(id)
   forgetGmailAccount(id)
+  forgetOutlookAccount(id)
   // Les résumés de ses fils enregistrés sur le disque (PLU-70).
   void forgetMailCache(id)
+  if (isOutlook) {
+    if (window.isDestroyed()) return
+    await dialog.showMessageBox(window, {
+      type: 'info',
+      message: 'Le compte est retiré de Plume Mail.',
+      detail:
+        "Pour retirer aussi l'autorisation chez Microsoft : https://account.live.com/consent/Manage " +
+        '(compte personnel) ou https://myapps.microsoft.com (compte professionnel).',
+      buttons: ['OK'],
+      noLink: true
+    })
+    return
+  }
   const isRevoked = token !== null && (await revokeToken(token))
   if (!isRevoked && !window.isDestroyed()) {
     await dialog.showMessageBox(window, {
@@ -2312,10 +2374,14 @@ export function setupMail(): void {
   setupMailBackground()
   setupMailCache(getMailAccounts().map(({ id }) => id))
   onMailAccountsChange(() => {
-    // Les identifiants du client viennent d'être renseignés : l'erreur qui
-    // les réclamait n'a plus lieu d'être.
-    if (connection.error === 'noClient' && getMailAccountsState().hasClient) {
-      connection = { isPending: false, error: null }
+    // Les identifiants de l'application viennent d'être renseignés : l'erreur
+    // qui les réclamait n'a plus lieu d'être.
+    const state = getMailAccountsState()
+    if (
+      (connection.error === 'noClient' && state.hasClient) ||
+      (connection.error === 'noOutlookClient' && state.hasOutlookClient)
+    ) {
+      connection = { ...connection, error: null }
     }
     notifyState()
     // Compte ajouté, retiré ou à reconnecter : la surveillance suit (PLU-68),
@@ -2427,9 +2493,13 @@ export function setupMail(): void {
     return saveDraftFor(event.sender, outgoing)
   })
   // Messages sans réponse : ceux d'un autre émetteur sont ignorés.
-  ipcMain.on(IPC_CHANNELS.mailAddAccount, (event) => {
+  // Sans service précisé (bouton « Ajouter un compte » du rail), la palette
+  // propose Gmail ou Outlook.
+  ipcMain.on(IPC_CHANNELS.mailAddAccount, (event, service: unknown) => {
     const window = mailWindowFromEvent(event)
-    if (window) void connectMailAccount(window)
+    if (!window) return
+    if (isMailService(service)) void connectMailAccount(window, null, service)
+    else getPalette(window)?.toggle('mailService')
   })
   ipcMain.on(IPC_CHANNELS.mailReconnect, (event, id: unknown) => {
     const window = mailWindowFromEvent(event)

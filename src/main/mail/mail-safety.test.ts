@@ -9,6 +9,7 @@ import {
   fileExtension,
   hasRiskyEntry,
   isRiskyFilename,
+  isUnverifiedByMicrosoft,
   isUnverifiedSender,
   isZipAttachment,
   misleadingLink,
@@ -240,5 +241,28 @@ describe('lien trompeur', () => {
 
   test('un lien qui ne mène pas sur le web ne donne rien', () => {
     assert.equal(misleadingLink('https://www.banque.fr', 'mailto:jean@banque.fr'), null)
+  })
+})
+
+describe('expéditeur vérifié par Microsoft (Outlook, PLU-49)', () => {
+  test('un message authentifié est vérifié', () => {
+    const header =
+      'spf=pass (sender IP is 203.0.113.5) smtp.mailfrom=exemple.fr; dkim=pass (signature ' +
+      'was verified) header.d=exemple.fr;dmarc=pass action=none header.from=exemple.fr;' +
+      'compauth=pass reason=100'
+    assert.equal(isUnverifiedByMicrosoft([header]), false)
+  })
+
+  test('DMARC en échec : non vérifié', () => {
+    const header =
+      'spf=fail (sender IP is 203.0.113.5) smtp.mailfrom=paypal.com; dkim=none (message not ' +
+      'signed) header.d=none;dmarc=fail action=quarantine header.from=paypal.com;' +
+      'compauth=fail reason=000'
+    assert.equal(isUnverifiedByMicrosoft([header]), true)
+  })
+
+  test('un en-tête d’un autre format est ignoré', () => {
+    assert.equal(isUnverifiedByMicrosoft(['mx.exemple.fr; dmarc=fail']), false)
+    assert.equal(isUnverifiedByMicrosoft([]), false)
   })
 })

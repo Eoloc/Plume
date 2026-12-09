@@ -48,6 +48,8 @@
 
 import { COMMANDS, type CommandId } from '../shared/commands'
 import {
+  isMailClientError,
+  isMailService,
   mailActionErrorMessage,
   MAIL_ERROR_MESSAGES,
   MAIL_FOLDER_LABELS,
@@ -148,9 +150,10 @@ const listNotes = createListNotes(threadsList, () => {
 
 let state: MailState = {
   hasClient: false,
+  hasOutlookClient: false,
   encryption: true,
   accounts: [],
-  connection: { isPending: false, error: null },
+  connection: { isPending: false, error: null, service: 'gmail' },
   remoteImages: 'known',
   imageSenders: [],
   grouping: 'subject'
@@ -236,7 +239,7 @@ function renderNav(): void {
       reconnect.className = 'mail-nav__warning'
       reconnect.textContent = 'Reconnecter'
       reconnect.dataset['reconnect'] = account.id
-      reconnect.title = 'Google ne reconnaît plus la connexion de ce compte'
+      reconnect.title = 'La connexion de ce compte a expiré ou a été retirée'
       item.append(reconnect)
     }
     return item
@@ -354,9 +357,14 @@ function banner(
 
 // Ce qu'on peut faire après une erreur de connexion.
 function connectionAction(error: MailErrorKind): { label: string; run: () => void } {
-  return error === 'noClient' || error === 'invalidClient'
+  return isMailClientError(error)
     ? { label: 'Ouvrir les paramètres', run: plumeMail.openSettings }
-    : { label: 'Réessayer', run: plumeMail.addAccount }
+    : {
+        label: 'Réessayer',
+        run: () => {
+          plumeMail.addAccount(state.connection.service)
+        }
+      }
 }
 
 // Connexion d'un compte en cours, ou qui vient d'échouer.
@@ -364,10 +372,14 @@ function connectionBanners(): HTMLElement[] {
   const { connection } = state
   if (connection.isPending) {
     return [
-      banner('Connexion à Google dans un nouvel onglet…', 'info', {
-        label: 'Ouvrir dans le navigateur du système',
-        run: plumeMail.openInBrowser
-      })
+      banner(
+        `Connexion à ${connection.service === 'outlook' ? 'Microsoft' : 'Google'} dans un nouvel onglet…`,
+        'info',
+        {
+          label: 'Ouvrir dans le navigateur du système',
+          run: plumeMail.openInBrowser
+        }
+      )
     ]
   }
   if (connection.error) {
@@ -395,7 +407,7 @@ function renderBanners(): void {
               plumeMail.reconnect(accountId)
             }
           }
-        : error === 'noClient' || error === 'invalidClient'
+        : isMailClientError(error)
           ? { label: 'Ouvrir les paramètres', run: plumeMail.openSettings }
           : null
     items.push(banner(`${account.name} : ${MAIL_ERROR_MESSAGES[error]}`, 'error', action))
@@ -1466,8 +1478,12 @@ document.addEventListener('keydown', (event) => {
   event.preventDefault()
 })
 
-for (const button of document.querySelectorAll('[data-add-account]')) {
-  button.addEventListener('click', plumeMail.addAccount)
+// Gmail ou Outlook (accueil) ; sans service (rail), la palette propose les deux.
+for (const button of document.querySelectorAll<HTMLElement>('[data-add-account]')) {
+  button.addEventListener('click', () => {
+    const service = button.dataset['addAccount']
+    plumeMail.addAccount(isMailService(service) ? service : undefined)
+  })
 }
 // Icônes des boutons du bas du rail (le libellé ne s'affiche que déplié).
 element('[data-nav-action="add"]').prepend(mailIcon('add'))
