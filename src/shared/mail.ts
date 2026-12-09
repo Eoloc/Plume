@@ -7,6 +7,9 @@
 
 import { isWebUrl } from './address'
 import { MAX_CONVERSATION_THREADS } from './mail-list'
+import { isMailHost, type MailProviderId } from './mail-providers'
+
+export { isMailHost }
 import type { MailGrouping, MailRemoteImages } from './settings'
 import { isSpaceColorId, type SpaceColorId } from './space-colors'
 
@@ -74,17 +77,129 @@ export function isMailAccountName(value: unknown): value is string {
   )
 }
 
-// Service d'un compte : Gmail (API de Gmail) ou Outlook (Outlook.com et
-// Microsoft 365, par Microsoft Graph, PLU-49).
-export type MailService = 'gmail' | 'outlook'
+// Service d'un compte : Gmail (API de Gmail), Outlook (Outlook.com et
+// Microsoft 365, par Microsoft Graph, PLU-49) ou toute autre adresse, par
+// IMAP et SMTP avec son mot de passe (PLU-73).
+export type MailService = 'gmail' | 'outlook' | 'imap'
 
 export function isMailService(value: unknown): value is MailService {
+  return value === 'gmail' || value === 'outlook' || value === 'imap'
+}
+
+// Services connectés par leur bouton (« Se connecter avec Google »…).
+export type MailOAuthService = Exclude<MailService, 'imap'>
+
+export function isMailOAuthService(value: unknown): value is MailOAuthService {
   return value === 'gmail' || value === 'outlook'
 }
 
 export const MAIL_SERVICE_NAMES: Readonly<Record<MailService, string>> = {
   gmail: 'Gmail',
-  outlook: 'Outlook'
+  outlook: 'Outlook',
+  imap: 'IMAP'
+}
+
+// ----- Comptes IMAP (PLU-73) -----
+
+// Chiffrement d'une connexion : TLS dès le départ (SSL/TLS, ports 993 et
+// 465), ou STARTTLS (ports 143 et 587). Jamais sans chiffrement.
+export type MailSecurity = 'tls' | 'starttls'
+
+export function isMailSecurity(value: unknown): value is MailSecurity {
+  return value === 'tls' || value === 'starttls'
+}
+
+export interface MailServer {
+  host: string
+  port: number
+  security: MailSecurity
+}
+
+// Réglages d'un compte IMAP : serveurs de réception (IMAP) et d'envoi
+// (SMTP), et nom d'utilisateur (l'adresse, le plus souvent). Pas des
+// secrets : le mot de passe est à part, chiffré.
+export interface MailServerSettings {
+  imap: MailServer
+  smtp: MailServer
+  username: string
+}
+
+export const MAX_MAIL_PASSWORD_LENGTH = 1024
+export const MAX_MAIL_USERNAME_LENGTH = 320
+export const MAX_MAIL_ADDRESS_LENGTH = 320
+
+export function isMailServer(value: unknown): value is MailServer {
+  if (typeof value !== 'object' || value === null) return false
+  const { host, port, security } = value as Record<string, unknown>
+  return (
+    isMailHost(host) &&
+    typeof port === 'number' &&
+    Number.isInteger(port) &&
+    port > 0 &&
+    port < 65536 &&
+    isMailSecurity(security)
+  )
+}
+
+export function isMailServerSettings(value: unknown): value is MailServerSettings {
+  if (typeof value !== 'object' || value === null) return false
+  const { imap, smtp, username } = value as Record<string, unknown>
+  return (
+    isMailServer(imap) &&
+    isMailServer(smtp) &&
+    typeof username === 'string' &&
+    username.trim() !== '' &&
+    username.length <= MAX_MAIL_USERNAME_LENGTH &&
+    !/[\r\n]/.test(username)
+  )
+}
+
+// Adresse mail simple (quelque chose@domaine.tld).
+export function isMailAddress(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= MAX_MAIL_ADDRESS_LENGTH &&
+    /^[^\s@"<>,;]+@[^\s@"<>,;]+\.[^\s@"<>,;]+$/.test(value.trim())
+  )
+}
+
+// Réglages trouvés pour une adresse (src/main/mail/discover.ts) :
+// - oauth : Google ou Microsoft, connexion par leur bouton ;
+// - imap : les serveurs, et le fournisseur s'il demande une étape (provider,
+//   src/shared/mail-providers.ts) ;
+// - notFound : rien trouvé (reason none), ou seulement des serveurs sans
+//   chiffrement (insecure), ou qui n'acceptent pas de mot de passe (oauthOnly).
+export type MailDiscovery =
+  | { kind: 'oauth'; service: MailOAuthService }
+  | { kind: 'imap'; settings: MailServerSettings; provider: MailProviderId | null }
+  | {
+      kind: 'notFound'
+      reason: 'none' | 'insecure' | 'oauthOnly'
+      provider: MailProviderId | null
+    }
+
+// Connexion d'un compte IMAP depuis la fenêtre « Ajouter un compte mail ».
+// settings : ceux des Paramètres avancés (remplis par la recherche) ; null
+// pour reconnecter un compte (reconnectId), qui garde les siens.
+export interface MailImapConnectRequest {
+  email: string
+  password: string
+  settings: MailServerSettings | null
+  reconnectId: MailAccountId | null
+}
+
+export function isMailImapConnectRequest(value: unknown): value is MailImapConnectRequest {
+  if (typeof value !== 'object' || value === null) return false
+  const { email, password, settings, reconnectId } = value as Record<string, unknown>
+  return (
+    isMailAddress(email) &&
+    typeof password === 'string' &&
+    password !== '' &&
+    password.length <= MAX_MAIL_PASSWORD_LENGTH &&
+    (settings === null || isMailServerSettings(settings)) &&
+    (reconnectId === null || isMailAccountId(reconnectId)) &&
+    (settings !== null || reconnectId !== null)
+  )
 }
 
 // Identifiants du client OAuth (Google Cloud, « Application de bureau »), et
@@ -135,6 +250,11 @@ export interface MailAccountsState {
 // - noOutlookClient, invalidOutlookClient : de même pour l'ID d'application
 //   de Microsoft ;
 // - encryption : le système ne chiffre pas, aucun jeton n'est enregistré ;
+// - comptes IMAP (PLU-73) : badCredentials (adresse ou mot de passe
+//   refusé), appPassword (refusé chez un fournisseur qui demande un mot de
+//   passe pour app), serverNotFound, insecureServer (ni TLS ni STARTTLS),
+//   badCertificate, oauthOnly (le serveur ne prend pas de mot de passe),
+//   mailboxFull, sendRefused (le serveur SMTP refuse le message) ;
 // - unknown : autre erreur de Google.
 export type MailErrorKind =
   | 'offline'
@@ -147,6 +267,14 @@ export type MailErrorKind =
   | 'noOutlookClient'
   | 'invalidOutlookClient'
   | 'encryption'
+  | 'badCredentials'
+  | 'appPassword'
+  | 'serverNotFound'
+  | 'insecureServer'
+  | 'badCertificate'
+  | 'oauthOnly'
+  | 'mailboxFull'
+  | 'sendRefused'
   // Erreurs de Gmail, classées par src/main/mail/quota.ts (PLU-70) : trop de
   // requêtes (après les nouveaux essais), service indisponible, demande refusée.
   | 'rateLimited'
@@ -178,6 +306,18 @@ export const MAIL_ERROR_MESSAGES: Readonly<Record<MailErrorKind, string>> = {
     'http://localhost, flux de clients publics autorisés).',
   encryption:
     'Le chiffrement du système est indisponible : Plume ne peut pas enregistrer la connexion.',
+  badCredentials: 'Adresse ou mot de passe incorrect.',
+  appPassword:
+    'Ce service refuse votre mot de passe habituel : il faut un mot de passe pour les apps.',
+  serverNotFound:
+    'Plume ne trouve pas le serveur de cette messagerie : vérifiez son nom dans les Paramètres avancés.',
+  insecureServer: "Ce serveur n'est pas sécurisé : Plume ne s'y connecte pas.",
+  badCertificate:
+    "Le certificat de sécurité de ce serveur n'est pas valide : Plume ne s'y connecte pas.",
+  oauthOnly:
+    "Ce serveur n'accepte pas de connexion par mot de passe : Plume ne peut pas s'y connecter.",
+  mailboxFull: 'Votre boîte mail est pleine : faites de la place pour continuer.',
+  sendRefused: "Le serveur d'envoi refuse ce message.",
   // La liste est relue 30 s après (src/main/mail/index.ts, MAIL_RATE_LIMIT_RETRY_MS).
   rateLimited: 'Le serveur de mail ralentit Plume Mail, nouvel essai dans 30 s.',
   unavailable: 'Le serveur de mail ne répond pas pour le moment.',
@@ -707,15 +847,21 @@ export function isMailOutgoing(value: unknown): value is MailOutgoing {
 }
 
 // Issue d'un envoi : parti, retenu par « Annuler », ou refusé (adresse
-// invalide : invalidRecipients ; trop lourd : tooLarge ; sinon l'erreur de Google).
+// invalide : invalidRecipients ; trop lourd : tooLarge ; sinon l'erreur du
+// service, avec la raison donnée par le serveur SMTP s'il y en a une).
 export type MailSendResult =
   | { status: 'sent' }
   | { status: 'cancelled' }
-  | { status: 'failed'; error: MailErrorKind | 'invalidRecipients' | 'tooLarge' }
+  | {
+      status: 'failed'
+      error: MailErrorKind | 'invalidRecipients' | 'tooLarge'
+      reason?: string
+    }
 
 export const MAIL_SEND_ERROR_MESSAGES = {
   invalidRecipients: 'Une adresse est invalide : vérifiez les destinataires.',
-  tooLarge: 'Le message est trop lourd : 25 Mo au plus avec Gmail, 3 Mo avec Outlook.'
+  tooLarge:
+    'Le message est trop lourd : 25 Mo au plus avec Gmail, 3 Mo avec Outlook, ou la limite de votre serveur.'
 } as const
 
 // Nouveau message prérempli (lien mailto:).
