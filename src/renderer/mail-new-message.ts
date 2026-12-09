@@ -13,6 +13,11 @@
 // liste s'actualise (la bulle apparaît dans la conversation ouverte). Fermer
 // le panneau entre-temps n'arrête pas l'envoi : « Nouveau message » le rouvre
 // tel quel, tant qu'il n'est pas parti.
+//
+// Fermer le panneau ou supprimer le brouillon le dit à côté du bouton
+// « Nouveau message » (PLU-72, mail-note.ts), quelques secondes :
+// « Brouillon enregistré · Rouvrir » (rouvre ce brouillon) ou « Brouillon
+// supprimé » (Gmail l'efface pour de bon : rien à annuler).
 
 import type {
   MailAccount,
@@ -24,11 +29,13 @@ import type {
 import { createComposer, type ComposerSnapshot } from './mail-composer'
 import { mailIcon } from './mail-icons'
 import { newSendId, sendErrorText, sendWithUndo } from './mail-send'
+import { createNote, type Note } from './mail-note'
 import type { SendStatus } from './mail-send-status'
-import { showToast } from './mail-toast'
 
 // Attente après la dernière frappe avant d'enregistrer le brouillon.
 const DRAFT_DELAY_MS = 3000
+// « Brouillon enregistré · Rouvrir », à côté du bouton « Nouveau message ».
+const DRAFT_NOTE_MS = 5000
 
 export interface NewMessageHost {
   accounts: () => readonly MailAccount[]
@@ -62,6 +69,7 @@ export function setupNewMessage(host: NewMessageHost): NewMessageView {
   const body = element('[data-compose-body]')
   const closeButton = element('[data-compose-close]')
   const discardButton = element('[data-compose-discard]')
+  const noteBox = element('[data-compose-note]')
   closeButton.replaceChildren(mailIcon('close'))
   discardButton.replaceChildren(mailIcon('trash'))
 
@@ -96,6 +104,15 @@ export function setupNewMessage(host: NewMessageHost): NewMessageView {
     onModeChange: () => undefined
   })
   body.append(composer.root)
+
+  // Ligne affichée à côté du bouton « Nouveau message ».
+  let note: Note | null = null
+
+  function showNote(text: string, action?: { label: string; run: () => void }): void {
+    note?.close()
+    note = createNote({ text, action, durationMs: DRAFT_NOTE_MS })
+    noteBox.replaceChildren(note.element)
+  }
 
   // Lu par une fonction : la valeur change pendant un enregistrement.
   const hasPendingChanges = (): boolean => isDirty
@@ -166,6 +183,7 @@ export function setupNewMessage(host: NewMessageHost): NewMessageView {
   }
 
   function open(prefill: MailComposePrefill | null): void {
+    note?.close()
     if (sending && !sending.detached) {
       // Le message en cours d'envoi revient, toujours annulable.
       if (prefill === null) {
@@ -211,7 +229,22 @@ export function setupNewMessage(host: NewMessageHost): NewMessageView {
     const hasDraft = !composer.isBlank()
     void saveDraft()
     hide()
-    if (hasDraft) showToast({ text: 'Brouillon enregistré dans Gmail' })
+    if (hasDraft) {
+      showNote('Brouillon enregistré', {
+        label: 'Rouvrir',
+        run: () => {
+          reopen()
+        }
+      })
+    }
+  }
+
+  // « Rouvrir » : le brouillon qu'on vient de fermer revient tel quel (il
+  // n'a pas quitté le panneau caché, ni son identifiant chez Gmail).
+  function reopen(): void {
+    if (!pane.hidden || composer.isBlank()) return
+    show()
+    composer.focus()
   }
 
   async function send(): Promise<void> {
@@ -268,7 +301,7 @@ export function setupNewMessage(host: NewMessageHost): NewMessageView {
     isDirty = false
     composer.clear()
     hide()
-    showToast({ text: 'Brouillon supprimé' })
+    showNote('Brouillon supprimé')
   })
   pane.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && !event.defaultPrevented) {

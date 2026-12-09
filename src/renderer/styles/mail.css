@@ -1770,6 +1770,75 @@ button.mail-origin:focus-visible {
   font-weight: var(--font-weight-medium);
 }
 
+/* Ligne fine à l'endroit de l'action (PLU-72, mail-note.ts) : « Conversation
+   archivée · Annuler » à la place de la conversation, « Message placé dans
+   la corbeille · Annuler » à la place de la bulle, « Brouillon enregistré ·
+   Rouvrir » à côté du bouton « Nouveau message ». Texte discret ; elle
+   apparaît et s'efface en fondu. */
+.mail-note {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  animation: mail-fade-in var(--duration-normal) var(--ease-out);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+  transition: opacity var(--duration-normal) var(--ease-standard);
+}
+
+/* Remise à sa place à chaque rendu de la liste : le fondu ne se rejoue pas. */
+.mail-note.is-shown {
+  animation: none;
+}
+
+.mail-note.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mail-note__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mail-note__action.mail-link {
+  flex-shrink: 0;
+  color: var(--color-text);
+  font-weight: var(--font-weight-medium);
+}
+
+.mail-note--error,
+.mail-note--error .mail-note__action.mail-link {
+  color: var(--color-danger);
+}
+
+/* Dans la liste : une demi-conversation, alignée sur le texte des lignes. */
+.mail-note--list {
+  min-height: var(--mail-note-height);
+  padding: 0 var(--space-3);
+}
+
+/* Dans la conversation, à la place de la bulle : centrée. */
+.mail-note--centered {
+  align-self: center;
+  max-width: 100%;
+  padding: var(--space-1) 0;
+}
+
+/* À côté du bouton « Nouveau message » ; vide, elle ne prend pas de place. */
+.mail-compose-note {
+  display: flex;
+  flex-shrink: 0;
+  max-width: 50%;
+}
+
+.mail-compose-note:empty {
+  display: none;
+}
+
 /* Texte réservé au lecteur d'écran. */
 .mail-sr-only {
   position: absolute;

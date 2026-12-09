@@ -1,7 +1,12 @@
-// Plume Mail : la notification en bas de la page (« Conversation archivée ·
-// Annuler », brouillon enregistré, erreurs). Une seule à la fois : une
-// nouvelle remplace la précédente. L'envoi d'un message n'y passe plus : son
-// état et « Annuler » sont sous le message (mail-send-status.ts, PLU-71). Elle entre et sort en fondu (opacity et transform).
+// Plume Mail : la notification en bas de la page, seulement pour ce qui n'a
+// pas de place naturelle dans la page (PLU-72) : l'avertissement d'un lien
+// trompeur (le lien peut être dans l'iframe du vrai mail), et le refus de
+// Gmail pour une action dont l'élément n'est plus à l'écran (on a changé de
+// boîte ou de conversation entre-temps). Tout le reste s'affiche là où
+// l'action a eu lieu : l'envoi sous le message (mail-send-status.ts,
+// PLU-71), ranger et brouillons en lignes fines (mail-note.ts, PLU-72).
+// Une seule à la fois : une nouvelle remplace la précédente. Elle entre et
+// sort en fondu (opacity et transform).
 
 export interface ToastOptions {
   text: string

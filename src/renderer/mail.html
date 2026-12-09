@@ -73,6 +73,8 @@
             maxlength="512"
             data-search
           />
+          <!-- « Brouillon enregistré · Rouvrir », à côté du bouton (PLU-72). -->
+          <div class="mail-compose-note" data-compose-note></div>
           <button
             class="mail-icon-button mail-list__compose"
             type="button"
@@ -245,7 +247,9 @@
       </button>
       <div class="mail-banners" data-welcome-banners></div>
     </div>
-    <!-- Notifications (« Conversation archivée · Annuler », « Envoi… »). -->
+    <!-- Notification sans place naturelle dans la page (lien trompeur, action
+         sur une boîte qu'on a quittée). Les autres s'affichent là où l'action
+         a eu lieu (mail-note.ts, PLU-72). -->
     <div class="mail-toasts" data-toasts></div>
     <!-- Adresse du lien survolé, comme la barre d'état d'un navigateur (PLU-66). -->
     <div class="mail-link-status" aria-hidden="true" data-link-status></div>

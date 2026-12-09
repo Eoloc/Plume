@@ -386,6 +386,9 @@
   --mail-sidebar-width: 220px;
   --mail-list-width: 340px;
   --mail-thread-height: 64px;
+  /* Ligne fine qui remplace une conversation rangée (PLU-72) : une
+     demi-conversation. */
+  --mail-note-height: calc(var(--mail-thread-height) / 2);
   --mail-search-height: 36px;
   /* Ligne d'une conversation : avatar (seul, puis deux ronds superposés),
      cercle autour du second rond et de la pastille du compte, point non lu,
