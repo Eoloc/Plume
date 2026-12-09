@@ -38,7 +38,10 @@
 //   Par personne, le menu « + » propose aussi un nouveau sujet.
 // - Ranger : en haut de la conversation (archiver, supprimer, lu / non lu,
 //   suivre) et dans l'en-tête du vrai mail (supprimer ce message, le marquer
-//   non lu) ; la page (mail.ts) fait le reste.
+//   non lu) ; la page (mail.ts) fait le reste. Un message mis à la corbeille
+//   laisse à la place de sa bulle une ligne fine « Message placé dans la
+//   corbeille · Annuler » (PLU-72, mail-note.ts) ; « Annuler » fait revenir
+//   la bulle, et un refus de Gmail s'affiche sous elle.
 // - Transferts (PLU-67) : sous un message transféré à d'autres personnes,
 //   une ligne centrée « Vous avez transféré ce message à Paul → » ouvre la
 //   conversation du transfert. Celle d'un transfert commence par une carte
@@ -104,6 +107,7 @@ import { renderLines, summarize, type MessageSummary } from './mail-content'
 import { frameDocument, type InlineImages } from './mail-frame'
 import { mailIcon, type MailIcon } from './mail-icons'
 import { conversationPeople, peopleAvatar, peopleText } from './mail-people'
+import type { Note } from './mail-note'
 import { newSendId, sendErrorText, sendWithUndo } from './mail-send'
 
 // Part de la conversation quand le vrai mail est ouvert, mémorisée par la page.
@@ -187,9 +191,15 @@ export interface ConversationView {
   reply: (mode: ReplyMode) => boolean
   // Le fil a changé (lu, suivi, archivé) : les boutons du haut suivent.
   refreshActions: () => void
-  // Un message supprimé quitte la conversation ; reload relit le fil (Annuler).
-  removeMessage: (messageId: string) => void
-  reload: () => void
+  // Un message mis à la corbeille : sa bulle laisse la place à la ligne fine
+  // note (PLU-72), jusqu'à showMessage (Annuler, refus de Gmail) ou
+  // dropMessage (la ligne s'est effacée). Quitter la conversation ferme la ligne.
+  hideMessage: (messageId: string, note: Note) => void
+  showMessage: (messageId: string) => void
+  dropMessage: (messageId: string) => void
+  // Gmail a refusé une action sur ce message : la raison sous sa bulle, avec
+  // « Réessayer ». Faux si la bulle n'est plus affichée.
+  messageFailure: (messageId: string, text: string, retry: () => void) => boolean
   // La liste vient d'être relue : le fil ouvert suit, et ses nouveaux
   // messages s'ajoutent en bas de la conversation.
   sync: (threads: readonly MailThread[]) => void
@@ -335,6 +345,9 @@ export function setupConversation(host: ConversationHost): ConversationView {
   // Bulle de chaque message affiché, gardée d'une mise en page à l'autre
   // (texte déplié, clavier, vrai mail ouvert).
   const articles = new Map<string, HTMLElement>()
+  // Messages mis à la corbeille dont la ligne fine est encore affichée à la
+  // place de la bulle (PLU-72) : ils gardent leur place dans la conversation.
+  const hidden = new Map<string, { message: MailMessage; note: Note }>()
   // Numéro de la dernière relecture d'un fil déjà ouvert (sync).
   let syncId = 0
   // Conversation « Par personne » : d'autres messages restent à charger, et
@@ -749,7 +762,10 @@ export function setupConversation(host: ConversationHost): ConversationView {
   // Messages affichés, du plus ancien au plus récent : ceux de Gmail, puis
   // les réponses envoyées d'ici qu'il n'a pas encore renvoyées.
   function displayed(): MailMessage[] {
-    return [...(conversation?.messages ?? []), ...locals].sort((a, b) => a.date - b.date)
+    const messages = [...(conversation?.messages ?? []), ...locals]
+    const ids = new Set(messages.map(({ id }) => id))
+    for (const { message } of hidden.values()) if (!ids.has(message.id)) messages.push(message)
+    return messages.sort((a, b) => a.date - b.date)
   }
 
   // Transferts de chaque message (PLU-67), dans l'ordre.
@@ -1231,6 +1247,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
     // Un vrai mail ouvert se referme tout de suite : la liste et la
     // conversation reprennent leur largeur pendant la lecture du fil.
     closeViewer(false)
+    forgetHidden()
     thread = next
     conversation = null
     byPeople = options.byPeople ?? host.byPeople()
@@ -1320,6 +1337,9 @@ export function setupConversation(host: ConversationHost): ConversationView {
         return false
       })
       conversation = result.value
+      // Un message dont la ligne « placé dans la corbeille » est affichée
+      // garde sa ligne, même si Gmail le renvoie encore.
+      conversation.messages = conversation.messages.filter(({ id }) => !hidden.has(id))
       hasOlder = result.value.hasOlder
       adoptThreadIds(result.value)
       const shownId = viewed?.message.id
@@ -1345,6 +1365,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
   function close(restoreFocus: boolean): void {
     const closed = thread
     closeViewer(false)
+    forgetHidden()
     readId++
     thread = null
     conversation = null
@@ -1361,12 +1382,87 @@ export function setupConversation(host: ConversationHost): ConversationView {
     if (closed) host.onClose(closed, restoreFocus)
   }
 
-  // Un message supprimé (en-tête du vrai mail) quitte la conversation.
-  function removeMessage(messageId: string): void {
-    if (!conversation) return
+  // ----- Message mis à la corbeille (PLU-72) -----
+
+  // La bulle laisse la place à la ligne fine, au même endroit : le groupe
+  // garde le message (displayed), seule la bulle change.
+  function hideMessage(messageId: string, note: Note): void {
+    const message = conversation?.messages.find(({ id }) => id === messageId)
+    if (!conversation || !message) {
+      note.close()
+      return
+    }
     if (viewed?.message.id === messageId) closeViewer(false)
     conversation.messages = conversation.messages.filter(({ id }) => id !== messageId)
+    note.element.classList.add('mail-note--centered')
+    note.element.setAttribute('role', 'listitem')
+    const article = articles.get(messageId)
+    const hadFocus = article?.contains(document.activeElement) ?? false
+    article?.replaceWith(note.element)
+    articles.set(messageId, note.element)
+    hidden.set(messageId, { message, note })
+    if (hadFocus) note.element.querySelector('button')?.focus({ preventScroll: true })
+  }
+
+  // La bulle revient à la place de la ligne (Annuler, refus de Gmail).
+  function showMessage(messageId: string): void {
+    const entry = hidden.get(messageId)
+    if (!entry || !conversation) return
+    hidden.delete(messageId)
+    if (!conversation.messages.some(({ id }) => id === messageId)) {
+      conversation.messages = [...conversation.messages, entry.message].sort(
+        (a, b) => a.date - b.date
+      )
+    }
+    articles.delete(messageId)
+    const fresh: HTMLElement[] = []
+    const item = articleOf(entry.message, fresh, false)
+    if (entry.note.element.isConnected) entry.note.element.replaceWith(item)
+    else layout(false, false)
+    entry.note.close()
+    requestAnimationFrame(() => {
+      foldLongTexts(fresh)
+    })
+  }
+
+  // La ligne s'est effacée : le message quitte la conversation.
+  function dropMessage(messageId: string): void {
+    if (!hidden.delete(messageId) || !conversation) return
+    articles.delete(messageId)
+    conversation.messages = conversation.messages.filter(({ id }) => id !== messageId)
     layout(false, false)
+  }
+
+  // Une autre conversation, ou plus aucune : les lignes s'en vont (Z
+  // n'annule plus rien ici).
+  function forgetHidden(): void {
+    const notes = [...hidden.values()].map(({ note }) => note)
+    hidden.clear()
+    for (const note of notes) note.close()
+  }
+
+  function messageFailure(messageId: string, text: string, retry: () => void): boolean {
+    const article = articles.get(messageId)
+    if (!article?.isConnected || hidden.has(messageId)) return false
+    article.querySelector('.mail-bubble__failure')?.remove()
+    const failure = document.createElement('p')
+    failure.className = 'mail-bubble__failure'
+    failure.setAttribute('role', 'alert')
+    const reason = document.createElement('span')
+    reason.textContent = text
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'mail-link'
+    button.textContent = 'Réessayer'
+    button.addEventListener('click', (event) => {
+      // Le clic ne doit pas ouvrir le vrai mail de la bulle.
+      event.stopPropagation()
+      failure.remove()
+      retry()
+    })
+    failure.append(reason, button)
+    article.append(failure)
+    return true
   }
 
   // ----- Vrai mail -----
@@ -1734,10 +1830,10 @@ export function setupConversation(host: ConversationHost): ConversationView {
     handleKey,
     reply,
     refreshActions,
-    removeMessage,
-    reload: () => {
-      if (thread) open(thread)
-    },
+    hideMessage,
+    showMessage,
+    dropMessage,
+    messageFailure,
     sync
   }
 }

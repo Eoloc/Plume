@@ -22,15 +22,19 @@
 // Clavier, seulement dans cette page et jamais quand on écrit dans un champ :
 // ↑ / ↓ (ou J / K) dans la liste, Entrée pour ouvrir, Échap pour revenir ;
 // ↑ / ↓ entre les bulles, Entrée pour le vrai mail. Ranger : E archiver,
-// # ou Suppr supprimer, Maj+U lu / non lu, S suivre ; écrire : R répondre,
-// A répondre à tous, F transférer, C nouveau message. Une touche avec Ctrl,
-// Alt ou Cmd reste aux raccourcis de Plume (sauf # tapé avec AltGr, et
-// Ctrl+Maj+B, qu'aucun raccourci de Plume ne prend).
+// # ou Suppr supprimer, Maj+U lu / non lu, S suivre, Z annuler la dernière
+// action ; écrire : R répondre, A répondre à tous, F transférer, C nouveau
+// message. Une touche avec Ctrl, Alt ou Cmd reste aux raccourcis de Plume
+// (sauf # tapé avec AltGr, et Ctrl+Maj+B, qu'aucun raccourci de Plume ne
+// prend).
 //
 // Ranger est immédiat et réversible : le fil quitte la liste tout de suite
-// (animation courte), puis « Conversation archivée · Annuler » reste 5 s. Si
-// Gmail refuse, le fil revient et un message l'explique. Ctrl+clic et
-// Maj+clic choisissent plusieurs fils, à archiver ou supprimer d'un coup.
+// (animation courte), et une ligne fine prend sa place : « Conversation
+// archivée · Annuler » (PLU-72, mail-note.ts), 8 s, ou tant que la souris est
+// dessus. « Annuler » (ou Z) le remet à la même place. Si Gmail refuse, le
+// fil revient avec, sous lui, « Gmail a refusé : … · Réessayer ». Ctrl+clic
+// et Maj+clic choisissent plusieurs fils, à archiver ou supprimer d'un coup
+// (une seule ligne fine, à la place du premier).
 //
 // Fraîcheur (PLU-68) : la liste est lue à l'ouverture, puis c'est le main
 // qui surveille Gmail (toutes les 30 s onglet affiché, 60 s sinon) et envoie
@@ -60,6 +64,7 @@ import {
   type MailMessage,
   type MailPageAction,
   type MailPageCommand,
+  type MailResult,
   type MailState,
   type MailThread,
   type MailThreadAction
@@ -74,6 +79,7 @@ import { SPACE_COLORS } from '../shared/space-colors'
 import { setupConversation, type ThreadCommand } from './mail-conversation'
 import { mailIcon, type MailIcon } from './mail-icons'
 import { setupNewMessage } from './mail-new-message'
+import { createListNotes, createNote, threadActionLabel, undoLast } from './mail-note'
 import { conversationPeople, peopleAvatar, peopleText } from './mail-people'
 import { showToast } from './mail-toast'
 
@@ -134,6 +140,11 @@ const status = element('[data-status]')
 const selectionBar = element('[data-selection]')
 const selectionCount = element('[data-selection-count]')
 const selectionActions = element('[data-selection-actions]')
+// Lignes fines de la liste (« Conversation archivée · Annuler », PLU-72) :
+// quand l'une s'efface, les conversations du dessous remontent en glissant.
+const listNotes = createListNotes(threadsList, () => {
+  renderThreadsAnimated([])
+})
 
 let state: MailState = {
   hasClient: false,
@@ -480,6 +491,8 @@ function threadRow(thread: MailThread): HTMLElement {
   )
   row.dataset['thread'] = thread.id
   row.dataset['threadAccount'] = thread.accountId
+  // Les lignes fines se rangent par date parmi les conversations (mail-note.ts).
+  row.dataset['date'] = String(thread.date)
   if (account) row.style.setProperty('--mail-account-color', SPACE_COLORS[account.color].swatch)
 
   const people = conversationPeople(thread, account)
@@ -564,12 +577,20 @@ function renderThreads(): void {
   const focusedKey = focusedIndex >= 0 ? rowKey(before[focusedIndex]) : null
   const threads = visibleThreads()
   threadsList.replaceChildren(...threads.map(threadRow))
+  listNotes.place()
   if (focusedKey !== null) {
     const after = rows()
     const target =
       after.find((row) => rowKey(row) === focusedKey) ??
       after[Math.min(focusedIndex, after.length - 1)]
     target?.focus({ preventScroll: true })
+  } else if (
+    // « Annuler » d'une ligne fine, remise à sa place, garde le clavier.
+    active instanceof HTMLElement &&
+    active.isConnected &&
+    document.activeElement !== active
+  ) {
+    active.focus({ preventScroll: true })
   }
   if (isLoading && threads.length === 0) status.textContent = 'Chargement…'
   else if (threads.length === 0 && list.errors.length === 0) {
@@ -723,6 +744,8 @@ async function regroup(): Promise<void> {
   isLoadingMore = false
   selected.clear()
   selectionAnchor = null
+  // Les lignes se rangent autrement : les lignes fines s'en vont.
+  listNotes.clear()
   const next = await plumeMail.refresh()
   if (id !== requestId) return
   if (next === null) {
@@ -755,6 +778,7 @@ function select(next: Partial<MailListQuery>): void {
   renderFilters()
   selected.clear()
   selectionAnchor = null
+  listNotes.clear()
   conversation.close(false)
   void load()
 }
@@ -846,43 +870,52 @@ function selectRow(thread: MailThread, range: boolean): void {
 
 // ----- Ranger -----
 
-// Ce que dit la notification après une action, selon le nombre de lignes.
-// Par personne, une ligne de plusieurs fils le dit : « 12 conversations avec
+// Ce que dit la ligne fine après une action, selon le nombre de lignes. Par
+// personne, une ligne de plusieurs fils le dit : « 12 conversations avec
 // Jean archivées ».
 function actionLabel(action: MailThreadAction, threads: readonly MailThread[]): string | null {
   const [only] = threads
-  const count = threads.length
   const scope =
-    listGrouping === 'people' && only && count === 1 && only.threadIds.length > 1
+    listGrouping === 'people' && only && threads.length === 1 && only.threadIds.length > 1
       ? `${String(only.threadIds.length)} conversations avec ${peopleText(
           conversationPeople(only, accountOf(only.accountId))
         )}`
       : null
-  const many = count > 1 || scope !== null
-  const subject = scope ?? (many ? `${String(count)} conversations` : 'Conversation')
-  switch (action) {
-    case 'archive':
-      return `${subject} archivée${many ? 's' : ''}`
-    case 'unarchive':
-      return `${subject} remise${many ? 's' : ''} dans la boîte de réception`
-    case 'trash':
-      return `${subject} placée${many ? 's' : ''} dans la corbeille`
-    case 'untrash':
-      return `${subject} restaurée${many ? 's' : ''}`
-    default:
-      return null
-  }
+  return threadActionLabel(action, threads.length, scope)
+}
+
+// Refus de Gmail, tel que la ligne fine le dit.
+const refusedText = (error: MailErrorKind): string =>
+  `Gmail a refusé : ${mailActionErrorMessage(error)}`
+
+// Fils à reprendre plus tard (Annuler, Réessayer) : une actualisation a pu
+// remplacer leurs objets dans la liste, ou les en retirer (le main ne garde
+// que les fils de la boîte). On reprend ceux de la liste ; un fil qui n'y est
+// plus y revient, à sa place parmi les autres (par date).
+function listedThreads(threads: readonly MailThread[]): MailThread[] {
+  return threads.map((thread) => {
+    const found = list.threads.find((other) => threadKey(other) === threadKey(thread))
+    if (found) return found
+    const index = list.threads.findIndex((other) => other.date < thread.date)
+    list.threads.splice(index < 0 ? list.threads.length : index, 0, thread)
+    return thread
+  })
 }
 
 // Applique une action à des fils : tout de suite dans la page, puis chez
-// Gmail. Les fils qui quittent la boîte s'effacent ; la notification
-// propose « Annuler » (undoable). Si Gmail refuse, tout revient comme avant.
+// Gmail. Les fils qui quittent la boîte s'effacent, et une ligne fine prend
+// la place du premier, avec « Annuler » (undoable). Si Gmail refuse, tout
+// revient comme avant, et la raison s'affiche sous le premier fil.
 async function runThreadAction(
   threads: readonly MailThread[],
   action: MailThreadAction,
   undoable = true
 ): Promise<void> {
-  if (threads.length === 0) return
+  const [first] = threads
+  if (!first) return
+  // La boîte affichée : si on en change avant la réponse de Gmail, son refus
+  // n'a plus de place dans la page.
+  const shownRequest = requestId
   const before = threads.map((thread) => ({ thread, saved: { ...thread } }))
   for (const thread of threads) Object.assign(thread, applyThreadAction(thread, action))
   const leaving = threads.filter((thread) => !matchesFolder(thread, query.folder))
@@ -894,32 +927,69 @@ async function runThreadAction(
     conversation.close(false)
   }
   conversation.refreshActions()
-  renderThreadsAnimated(leaving)
 
-  const result = await plumeMail.modifyThreads({
+  const pending = plumeMail.modifyThreads({
     action,
     threads: threads.flatMap(({ accountId, threadIds }) =>
       threadIds.map((threadId) => ({ accountId, threadId }))
     )
   })
+  // Réponse de Gmail, une fois arrivée.
+  let answer: MailResult<null> | null = null
+  void pending.then((result) => {
+    answer = result
+  })
+  const undo = (result: MailResult<null>): void => {
+    if (result.ok) void runThreadAction(listedThreads(threads), MAIL_THREAD_UNDO[action], false)
+  }
+  const label = undoable ? actionLabel(action, threads) : null
+  // La ligne fine, à la place de la première conversation partie (ou sous
+  // elle, si elle reste dans la boîte). « Annuler » attend la réponse de
+  // Gmail : on n'annule que ce qui a été fait. Déjà arrivée, la conversation
+  // reprend sa place tout de suite, à la place de la ligne.
+  const note =
+    label === null
+      ? null
+      : listNotes.add(
+          {
+            text: label,
+            isUndo: true,
+            action: {
+              label: 'Annuler',
+              run: () => {
+                if (answer) undo(answer)
+                else void pending.then(undo)
+              }
+            }
+          },
+          (leaving[0] ?? first).date
+        )
+  renderThreadsAnimated(leaving)
+
+  const result = await pending
   if (!result.ok) {
+    note?.close()
     for (const { thread, saved } of before) Object.assign(thread, saved)
     conversation.refreshActions()
+    if (shownRequest === requestId) {
+      // Les fils reviennent à leur place, la raison sous le premier.
+      listNotes.add(
+        {
+          text: refusedText(result.error),
+          tone: 'error',
+          action: {
+            label: 'Réessayer',
+            run: () => void runThreadAction(listedThreads(threads), action, undoable)
+          }
+        },
+        first.date
+      )
+    } else showToast({ text: mailActionErrorMessage(result.error), tone: 'error' })
     renderThreadsAnimated([])
-    showToast({ text: mailActionErrorMessage(result.error), tone: 'error' })
     void refresh()
     return
   }
   void updateUnread()
-  const label = actionLabel(action, threads)
-  if (!undoable || label === null) return
-  showToast({
-    text: label,
-    action: {
-      label: 'Annuler',
-      run: () => void runThreadAction(threads, MAIL_THREAD_UNDO[action], false)
-    }
-  })
 }
 
 // Fils visés par une commande : les fils choisis, sinon celui qui a le
@@ -969,33 +1039,92 @@ async function runMessageAction(message: MailMessage, action: 'trash' | 'unread'
   if (!open) return
   const ref = { accountId: open.accountId, messageId: message.id }
   if (action === 'unread') {
-    Object.assign(open, applyThreadAction(open, 'unread'))
-    conversation.close(false)
-    renderThreads()
-    const result = await plumeMail.modifyMessage({ action, message: ref })
-    if (!result.ok) showToast({ text: mailActionErrorMessage(result.error), tone: 'error' })
-    void updateUnread()
+    await markMessageUnread(open, ref)
     return
   }
-  conversation.removeMessage(message.id)
-  const result = await plumeMail.modifyMessage({ action: 'trash', message: ref })
-  if (!result.ok) {
-    conversation.reload()
-    showToast({ text: mailActionErrorMessage(result.error), tone: 'error' })
-    return
-  }
-  showToast({
+  const pending = plumeMail.modifyMessage({ action: 'trash', message: ref })
+  // À la place de la bulle : « Message placé dans la corbeille · Annuler ».
+  const note = createNote({
     text: 'Message placé dans la corbeille',
+    isUndo: true,
     action: {
       label: 'Annuler',
       run: () => {
-        void plumeMail.modifyMessage({ action: 'untrash', message: ref }).then(() => {
-          if (conversation.current() === open) conversation.reload()
+        conversation.showMessage(message.id)
+        void pending.then(async (result) => {
+          if (result.ok) await untrashMessage(open, message, ref)
         })
       }
+    },
+    onClose: (reason) => {
+      if (reason === 'expired') conversation.dropMessage(message.id)
     }
   })
-  void refresh()
+  conversation.hideMessage(message.id, note)
+  const result = await pending
+  if (result.ok) {
+    void refresh()
+    return
+  }
+  // La bulle revient, la raison sous elle.
+  const isShown = conversation.current() === open
+  if (isShown) conversation.showMessage(message.id)
+  const retry = (): void => {
+    if (conversation.current() === open) void runMessageAction(message, 'trash')
+  }
+  if (!isShown || !conversation.messageFailure(message.id, refusedText(result.error), retry)) {
+    showToast({ text: mailActionErrorMessage(result.error), tone: 'error' })
+  }
+}
+
+// « Annuler » : le message sort de la corbeille. Refusé, la raison s'affiche
+// sous sa bulle, revenue entre-temps.
+async function untrashMessage(
+  open: MailThread,
+  message: MailMessage,
+  ref: { accountId: MailAccountId; messageId: string }
+): Promise<void> {
+  const result = await plumeMail.modifyMessage({ action: 'untrash', message: ref })
+  if (result.ok) {
+    void refresh()
+    return
+  }
+  const retry = (): void => void untrashMessage(open, message, ref)
+  const isShown =
+    conversation.current() === open &&
+    conversation.messageFailure(message.id, refusedText(result.error), retry)
+  if (!isShown) showToast({ text: mailActionErrorMessage(result.error), tone: 'error' })
+}
+
+// « Marquer comme non lu » : la conversation se ferme (rouverte, elle serait
+// de nouveau lue) et sa ligne passe en non lu. Refusé, la ligne redevient lue
+// et la raison s'affiche sous elle, dans la liste : la bulle n'est plus à
+// l'écran.
+async function markMessageUnread(
+  open: MailThread,
+  ref: { accountId: MailAccountId; messageId: string }
+): Promise<void> {
+  const shownRequest = requestId
+  Object.assign(open, applyThreadAction(open, 'unread'))
+  if (conversation.current() === open) conversation.close(false)
+  renderThreads()
+  const result = await plumeMail.modifyMessage({ action: 'unread', message: ref })
+  void updateUnread()
+  if (result.ok) return
+  Object.assign(open, applyThreadAction(open, 'read'))
+  if (shownRequest !== requestId || !list.threads.includes(open)) {
+    showToast({ text: mailActionErrorMessage(result.error), tone: 'error' })
+    return
+  }
+  listNotes.add(
+    {
+      text: refusedText(result.error),
+      tone: 'error',
+      action: { label: 'Réessayer', run: () => void markMessageUnread(open, ref) }
+    },
+    open.date
+  )
+  renderThreads()
 }
 
 // ----- Écrire -----
@@ -1323,7 +1452,10 @@ document.addEventListener('keydown', (event) => {
   }
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
   if (key === 'u' && event.shiftKey) void runPageCommand('toggleRead')
-  else if (key === 'ArrowDown' || key === 'j') moveInList(1)
+  // Z : annule la dernière action encore affichée (ligne fine), comme Gmail.
+  else if (key === 'z' && !event.shiftKey) {
+    if (!undoLast()) return
+  } else if (key === 'ArrowDown' || key === 'j') moveInList(1)
   else if (key === 'ArrowUp' || key === 'k') moveInList(-1)
   else {
     const command = event.shiftKey && key !== '#' ? undefined : COMMAND_KEYS[key]

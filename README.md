@@ -429,7 +429,9 @@ navigation privée.
   objet, mise en forme et Envoyer. Plus proche d'un mail, pour un texte plus long : Entrée va à
   la ligne, **Ctrl+Entrée envoie** (Cmd+Entrée sous macOS). Les adresses se complètent à partir des correspondants des mails chargés (pas
   d'accès aux contacts Google). Le brouillon est enregistré chez Gmail trois secondes après la
-  dernière frappe (`drafts.create` puis `drafts.update`) : fermer l'onglet ne perd rien.
+  dernière frappe (`drafts.create` puis `drafts.update`) : fermer l'onglet ne perd rien. Fermer
+  le panneau affiche 5 s, à côté du bouton « Nouveau message », « Brouillon enregistré ·
+  Rouvrir » (rouvre ce brouillon) ; « Supprimer le brouillon », « Brouillon supprimé ».
 - **Envoi** : le message part au bout de 5 s. La bulle envoyée apparaît tout de suite à
   droite, grisée, avec juste dessous « Envoi dans 5 s · Annuler » (le décompte descend chaque
   seconde), puis « Envoyé » un instant (PLU-71). « Annuler » le retient : la bulle s'en va et le
@@ -443,15 +445,22 @@ navigation privée.
   archiver »…, proposées quand l'onglet Plume Mail est affiché) et au clavier. Sur un seul
   message, depuis l'en-tête du vrai mail : supprimer, marquer non lu. Ctrl+clic et Maj+clic
   choisissent plusieurs fils, à archiver ou supprimer d'un coup. Le fil quitte la liste tout de
-  suite, puis « Conversation archivée · Annuler » reste 5 s ; si Gmail refuse, il revient et un
-  message l'explique. Dans la corbeille, « Restaurer » le remet dans la boîte de réception.
+  suite, et une ligne fine prend sa place : « Conversation archivée · Annuler » (une seule pour
+  plusieurs fils, « 3 conversations archivées »), 8 s, ou tant que la souris est dessus ;
+  « Annuler » ou Z le remet à la même place. Si Gmail refuse, le fil revient avec, sous lui,
+  « Gmail a refusé : … · Réessayer ». Un message mis à la corbeille laisse de même, à la place
+  de sa bulle, « Message placé dans la corbeille · Annuler ». Dans la corbeille, « Restaurer »
+  le remet dans la boîte de réception (PLU-72 : chaque message s'affiche là où l'action a eu
+  lieu ; seuls l'avertissement d'un lien trompeur et le refus d'une action sur une boîte qu'on
+  a quittée restent en bas de la page).
 - **Liens `mailto:`** : cliqués dans une page web ou dans un mail, ils ouvrent un nouveau
   message prérempli (destinataires, objet, texte), si au moins un compte est connecté ; sinon
   le comportement habituel.
 - **Clavier** (jamais pendant la saisie, ni dans la zone de réponse, et sans masquer un
   raccourci de Plume) : dans la liste ↑ / ↓ (ou J / K) et Entrée ; ouvrir une conversation
   donne le clavier à la dernière bulle : ↑ / ↓ entre les bulles et Entrée pour le vrai mail ;
-  Échap pour revenir. E archiver, # ou Suppr supprimer, Maj+U lu / non lu, S suivre ; R
+  Échap pour revenir. E archiver, # ou Suppr supprimer, Maj+U lu / non lu, S suivre, Z annuler
+  la dernière action ; R
   répondre, A répondre à tous, F transférer (ou un clic dans le champ) mettent le clavier dans
   la zone de réponse, où les lettres s'écrivent ; C nouveau message. Dans la réponse, Entrée
   envoie et Maj+Entrée va à la ligne ; dans le nouveau message, Ctrl+Entrée envoie. Ctrl+Maj+B
