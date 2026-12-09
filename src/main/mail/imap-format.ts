@@ -25,10 +25,12 @@ export type BoxRole = 'inbox' | 'sent' | 'archive' | 'trash' | 'junk' | 'drafts'
 
 export const BOX_ROLES: readonly BoxRole[] = ['inbox', 'sent', 'archive', 'trash', 'junk', 'drafts']
 
-// Où se trouve un message : son dossier et son UID.
+// Où se trouve un message : son dossier et son UID ; à la corbeille, le
+// dossier d'où il vient (pour l'en sortir).
 export interface Place {
   box: BoxRole
   uid: number
+  from?: BoxRole
 }
 
 // Message gardé dans l'index local d'un compte.

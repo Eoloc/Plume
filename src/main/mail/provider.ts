@@ -16,6 +16,9 @@ import type { AddedMessage, IncomingMessage } from '../../shared/mail-live'
 // Échec d'un appel, avec sa raison (affichée par la page).
 export class MailFailure extends Error {
   readonly kind: MailErrorKind
+  // Raison donnée par le serveur, à montrer telle quelle (envoi refusé par un
+  // serveur SMTP, PLU-73).
+  reason = ''
 
   constructor(kind: MailErrorKind, detail = '') {
     super(detail === '' ? kind : `${kind} : ${detail}`)

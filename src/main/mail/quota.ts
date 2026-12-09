@@ -64,6 +64,9 @@ export type GraphMethod =
 
 export type MailMethod = GmailMethod | GraphMethod
 
+// Opérations d'un compte IMAP (PLU-73), notées dans le journal seulement.
+export type ImapMethod = `imap.${string}` | `smtp.${string}`
+
 const GRAPH_COST = 4
 
 const isGraphMethod = (method: MailMethod): method is GraphMethod => method.startsWith('graph.')
@@ -364,7 +367,7 @@ export interface GoogleResponse {
 
 // Une ligne du journal : une erreur de Google, et le nouvel essai s'il y en a un.
 export interface MailLogEntry {
-  method: MailMethod
+  method: MailMethod | ImapMethod
   status: number
   reason: string
   // Numéro de l'essai qui a échoué (1 : le premier envoi).
