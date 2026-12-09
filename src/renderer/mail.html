@@ -32,11 +32,11 @@
           <button
             class="mail-link mail-nav__action"
             type="button"
-            title="Ajouter un compte Gmail"
+            title="Ajouter un compte (Gmail ou Outlook)"
             data-add-account
             data-nav-action="add"
           >
-            <span class="mail-nav__label">Ajouter un compte Gmail</span>
+            <span class="mail-nav__label">Ajouter un compte</span>
           </button>
           <button
             class="mail-link mail-nav__action"
@@ -236,15 +236,20 @@
       </div>
     </div>
 
-    <!-- Aucun compte connecté : un seul bouton. -->
+    <!-- Aucun compte connecté : un bouton par service. -->
     <div class="mail-welcome" data-welcome hidden>
       <h1 class="mail-welcome__title">Plume Mail</h1>
       <p class="mail-welcome__text">
-        Vos boîtes Gmail réunies dans une seule liste, plus calme que Gmail.
+        Vos boîtes Gmail et Outlook réunies dans une seule liste, plus calme qu’une messagerie.
       </p>
-      <button class="mail-button mail-button--primary" type="button" data-add-account>
-        Connecter un compte Gmail
-      </button>
+      <div class="mail-welcome__actions">
+        <button class="mail-button mail-button--primary" type="button" data-add-account="gmail">
+          Connecter Gmail
+        </button>
+        <button class="mail-button mail-button--primary" type="button" data-add-account="outlook">
+          Connecter Outlook
+        </button>
+      </div>
       <div class="mail-banners" data-welcome-banners></div>
     </div>
     <!-- Notification sans place naturelle dans la page (lien trompeur, action

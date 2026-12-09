@@ -73,6 +73,7 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   devToolsDock: 'Position des outils de développement',
   mailGrouping: 'Plume Mail : regrouper les conversations…',
   mailRemoteImages: 'Plume Mail : afficher les images distantes…',
+  mailService: 'Plume Mail : ajouter un compte…',
   spaces: 'Aller à l’espace…',
   spaceNew: 'Nouvel espace : saisir son nom',
   spaceName: 'Nom de l’espace',

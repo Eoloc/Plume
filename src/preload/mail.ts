@@ -79,8 +79,8 @@ const api: MailApi = {
   },
   onHoverLink: (listener) => subscribe(IPC_CHANNELS.mailHoverLink, listener),
   unreadCount: () => ipcRenderer.invoke(IPC_CHANNELS.mailUnreadCount) as Promise<number | null>,
-  addAccount: () => {
-    ipcRenderer.send(IPC_CHANNELS.mailAddAccount)
+  addAccount: (service) => {
+    ipcRenderer.send(IPC_CHANNELS.mailAddAccount, service ?? null)
   },
   reconnect: (id) => {
     ipcRenderer.send(IPC_CHANNELS.mailReconnect, id)

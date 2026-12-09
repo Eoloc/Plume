@@ -224,6 +224,20 @@ export function isUnverifiedSender(headers: readonly string[]): boolean {
   return results.spf !== 'pass' && results.dkim !== 'pass'
 }
 
+// Même verdict pour un message d'Outlook (PLU-49) : Microsoft écrit son
+// en-tête sans nom de serveur (« spf=pass (sender IP is …) smtp.mailfrom=…;
+// dkim=pass …; dmarc=fail action=… header.from=…; compauth=fail … »). Seul le
+// premier compte : celui de Microsoft, posé en dernier, donc en haut.
+export function isUnverifiedByMicrosoft(headers: readonly string[]): boolean {
+  const [first] = headers
+  if (first === undefined || !/^\s*(spf|dkim|dmarc)\s*=/i.test(first)) return false
+  const results = parseAuthenticationResults(`microsoft; ${first}`)
+  if (!results) return false
+  if (results.dmarc === 'fail') return true
+  if (results.spf === null && results.dkim === null) return false
+  return results.spf !== 'pass' && results.dkim !== 'pass'
+}
+
 // Domaine d'une adresse e-mail (« jean@exemple.fr » : « exemple.fr »).
 export function emailDomain(email: string): string {
   const at = email.lastIndexOf('@')

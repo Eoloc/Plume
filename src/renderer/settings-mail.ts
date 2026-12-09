@@ -1,15 +1,18 @@
 // Section « Mail » de la page des paramètres (settings.ts), ouverte par
-// « Paramètres de Plume Mail » : les comptes Gmail connectés, chacun avec son
-// nom court (« Perso », « Pro »), sa couleur, « Reconnecter » si Google a
-// refusé son jeton, et « Retirer » ; puis l'ID client et le code secret du
-// client OAuth. Ceux-ci partent au main (commande mail.setClient), qui les
-// enregistre chiffrés : la page ne les reçoit jamais en retour, elle sait
-// seulement qu'ils sont renseignés. Une fenêtre privée n'affiche pas la section.
+// « Paramètres de Plume Mail » : les comptes Gmail et Outlook connectés,
+// chacun avec son nom court (« Perso », « Pro »), sa couleur, « Reconnecter »
+// si Google ou Microsoft a refusé son jeton, et « Retirer » ; puis l'ID client
+// et le code secret du client OAuth de Google, et l'ID d'application de
+// Microsoft (PLU-49). Ils partent au main (commandes mail.setClient et
+// mail.setOutlookClient), qui les enregistre chiffrés : la page ne les reçoit
+// jamais en retour, elle sait seulement qu'ils sont renseignés. Une fenêtre
+// privée n'affiche pas la section.
 
 import type { CommandId } from '../shared/commands'
 import {
   isMailAccountId,
   isMailClientValue,
+  MAIL_SERVICE_NAMES,
   MAX_MAIL_ACCOUNT_NAME_LENGTH,
   type MailAccount,
   type MailAccountsState
@@ -80,12 +83,13 @@ function accountRow(account: MailAccount): HTMLElement {
   name.setAttribute('aria-label', `Nom court de ${account.email}`)
   name.title = 'Nom court affiché par Plume Mail'
   name.dataset['mailAccount'] = account.id
-  // L'adresse vient de Google : jamais interprétée comme du HTML.
+  // L'adresse vient de Google ou de Microsoft : jamais interprétée comme du HTML.
   const email = document.createElement('span')
   email.className = 'setting__hint'
+  const service = MAIL_SERVICE_NAMES[account.service]
   email.textContent = account.needsReconnect
-    ? `${account.email} · connexion refusée par Google`
-    : account.email
+    ? `${account.email} · ${service} · connexion refusée`
+    : `${account.email} · ${service}`
   text.append(name, email)
 
   const actions = document.createElement('div')
@@ -108,12 +112,32 @@ export function setupMailSettings(panel: HTMLElement): MailSettings {
   const clientId = panel.querySelector<HTMLInputElement>('[data-mail-client-id]')
   const clientSecret = panel.querySelector<HTMLInputElement>('[data-mail-client-secret]')
   const save = panel.querySelector<HTMLButtonElement>('[data-mail-client-save]')
-  if (!section || !summary || !list || !clientStatus || !clientId || !clientSecret || !save) {
+  const outlookStatus = panel.querySelector<HTMLElement>('[data-mail-outlook-status]')
+  const outlookId = panel.querySelector<HTMLInputElement>('[data-mail-outlook-id]')
+  const outlookSave = panel.querySelector<HTMLButtonElement>('[data-mail-outlook-save]')
+  if (
+    !section ||
+    !summary ||
+    !list ||
+    !clientStatus ||
+    !clientId ||
+    !clientSecret ||
+    !save ||
+    !outlookStatus ||
+    !outlookId ||
+    !outlookSave
+  ) {
     throw new Error('Éléments de la section « Mail » introuvables')
   }
   save.title = commandTitle('mail.setClient')
+  outlookSave.title = commandTitle('mail.setOutlookClient')
 
-  let state: MailAccountsState = { hasClient: false, encryption: true, accounts: [] }
+  let state: MailAccountsState = {
+    hasClient: false,
+    hasOutlookClient: false,
+    encryption: true,
+    accounts: []
+  }
 
   const render = (): void => {
     const count = state.accounts.length
@@ -132,7 +156,12 @@ export function setupMailSettings(panel: HTMLElement): MailSettings {
       ? 'Le chiffrement du système est indisponible : rien ne peut être enregistré.'
       : state.hasClient
         ? 'Identifiants enregistrés (chiffrés). En coller de nouveaux les remplace.'
-        : 'À renseigner avant de connecter un compte.'
+        : 'À renseigner avant de connecter un compte Gmail.'
+    outlookStatus.textContent = !state.encryption
+      ? 'Le chiffrement du système est indisponible : rien ne peut être enregistré.'
+      : state.hasOutlookClient
+        ? 'ID d’application enregistré (chiffré). En coller un nouveau le remplace.'
+        : 'À renseigner avant de connecter un compte Outlook ou Microsoft 365.'
   }
 
   const updateSave = (): void => {
@@ -159,6 +188,21 @@ export function setupMailSettings(panel: HTMLElement): MailSettings {
       if (event.key === 'Enter') saveClient()
     })
   }
+
+  // ID d'application de Microsoft : même chemin, un seul champ.
+  outlookId.addEventListener('input', () => {
+    outlookSave.disabled = !isMailClientValue(outlookId.value)
+  })
+  const saveOutlookClient = (): void => {
+    if (outlookSave.disabled) return
+    commands.run('mail.setOutlookClient', { clientId: outlookId.value.trim() })
+    outlookId.value = ''
+    outlookSave.disabled = true
+  }
+  outlookSave.addEventListener('click', saveOutlookClient)
+  outlookId.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') saveOutlookClient()
+  })
 
   list.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return
@@ -213,8 +257,10 @@ export function setupMailSettings(panel: HTMLElement): MailSettings {
     open: (showSection) => {
       if (!showSection || section.hidden) return
       section.scrollIntoView({ block: 'start' })
-      if (state.hasClient) section.focus({ preventScroll: true })
-      else clientId.focus({ preventScroll: true })
+      // Le seul champ encore vide, s'il n'y en a qu'un.
+      if (state.hasClient === state.hasOutlookClient) section.focus({ preventScroll: true })
+      else if (!state.hasClient) clientId.focus({ preventScroll: true })
+      else outlookId.focus({ preventScroll: true })
     }
   }
 }

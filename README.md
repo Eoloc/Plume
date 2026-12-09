@@ -303,8 +303,8 @@ présente donc comme Chrome, dans toutes les sessions (profils, navigation priv�
 Plume Mail est une page de Plume qui s'ouvre comme une application dans un onglet
 (`plume://mail`, Ctrl+Maj+M ou « Ouvrir Plume Mail » dans la palette) : on peut l'épingler, la
 mettre en vue partagée, et elle revient au redémarrage. Elle réunit les boîtes de plusieurs
-comptes Gmail (le perso et le pro, par exemple) dans une seule liste. Elle n'existe pas en
-navigation privée.
+comptes Gmail et Outlook (le perso et le pro, par exemple) dans une seule liste. Elle n'existe
+pas en navigation privée.
 
 - **Comptes** : « Plume Mail : ajouter un compte Gmail » ouvre la page de Google dans un nouvel
   onglet, dans le profil affiché (où l'on est en général déjà connecté à Google) ; l'onglet se
@@ -312,6 +312,23 @@ navigation privée.
   page s'ouvre dans le navigateur du système. Nom court (« Perso », « Pro »), couleur et
   « Retirer » se règlent dans Paramètres > Mail ; retirer un compte révoque son accès chez
   Google.
+- **Outlook.com et Microsoft 365** (PLU-49) : « Plume Mail : ajouter un compte Outlook ou
+  Microsoft 365 » (ou « Connecter Outlook » à l'accueil, ou « Ajouter un compte » du rail, qui
+  propose Gmail ou Outlook dans la palette) ouvre la page de Microsoft de la même façon. Le compte
+  rejoint les autres : boîte réunie, conversations, vrai mail, réponse, archivage, suppression,
+  lu / non lu, suivi, nouveaux mails et pastille, comme pour Gmail. Plume Mail passe par
+  Microsoft Graph (`src/main/mail/outlook.ts`) et présente chaque message comme un message de
+  Gmail (`src/main/mail/outlook-format.ts`) : un fil est une conversation d'Outlook ; archiver
+  déplace vers le dossier **Archive** (créé s'il n'existe pas), supprimer vers **Éléments
+  supprimés**, et « Suivre » pose l'indicateur de suivi d'Outlook ; « Envoyés », « Tous les
+  messages » (tous les dossiers, sans brouillons, corbeille ni courrier indésirable) et
+  « Corbeille » correspondent aux dossiers d'Outlook. La recherche accepte la même syntaxe
+  (`from:`, `subject:`, `has:attachment`), traduite pour Outlook ; `is:`, `in:` et `label:` n'y
+  ont pas d'équivalent et sont ignorés. Limites : un message envoyé depuis un compte Outlook ne
+  dépasse pas 3 Mo, pièces jointes comprises (limite d'une requête de Microsoft Graph) ; la
+  fraîcheur suit la boîte de réception et les éléments envoyés des 7 derniers jours (requêtes
+  `delta`) ; retirer un compte Outlook efface sa connexion dans Plume, mais Microsoft n'offre pas
+  de révocation à une application de bureau (voir plus bas).
 - **Liste, comme une messagerie** (PLU-61) : deux colonnes, la liste et la conversation. À
   gauche, un rail étroit : « Toutes les boîtes » et chaque compte (pastilles), puis Envoyés,
   Tous les messages et Corbeille (icônes, libellés en infobulle) ; son bouton du bas, Ctrl+Maj+B
@@ -501,9 +518,9 @@ navigation privée.
   (surveillance, compteur de non-lus), au plus 5 à la fois dont 3 en arrière-plan. Quand Google
   freine (429, 403 `rateLimitExceeded`) ou a une panne passagère (500 à 504), l'appel est refait
   seul après 1, 2, 4, 8 puis 16 s (ou le délai de `Retry-After`), sans rien afficher ; jamais un
-  envoi : le bouton « Réessayer » reste le chemin. Si cela dure, la page le dit : « Gmail ralentit
-  Plume Mail, nouvel essai dans 30 s » ou « Gmail ne répond pas pour le moment ». Pour dépenser
-  moins : le compteur de non-lus ne relit aucun fil (il réunit ceux déjà connus, les autres sont
+  envoi : le bouton « Réessayer » reste le chemin. Si cela dure, la page le dit : « Le serveur
+  de mail ralentit Plume Mail, nouvel essai dans 30 s » ou « Le serveur de mail ne répond pas
+  pour le moment ». Pour dépenser moins : le compteur de non-lus ne relit aucun fil (il réunit ceux déjà connus, les autres sont
   lus peu à peu en arrière-plan), un regard qui trouve du nouveau ne relit que les fils changés,
   et les résumés des fils sont gardés sur le disque, chiffrés (`safeStorage`), dans
   `%APPDATA%\Plume\mail-cache\<compte>.cache` : au démarrage, la boîte de réception s'affiche
@@ -515,7 +532,7 @@ navigation privée.
   unités dépensées dans la minute. Jamais de jeton, d'adresse, d'objet ni de contenu de mail.
   « Ouvrir le journal de Plume Mail » (Paramètres > Mail, palette) l'ouvre.
 
-### Ce qu'il faut faire une fois, avant de connecter un compte
+### Ce qu'il faut faire une fois, avant de connecter un compte Gmail
 
 Le dépôt est public : l'identifiant du client OAuth de Google n'y est pas. Chacun crée le sien,
 gratuitement, pour son usage personnel (aucune validation de Google n'est nécessaire) :
@@ -538,17 +555,50 @@ gratuitement, pour son usage personnel (aucune validation de Google n'est néces
 7. Dans Plume : Paramètres > Mail, coller l'ID client et le code secret, puis « Ajouter un
    compte Gmail ».
 
+### Ce qu'il faut faire une fois, avant de connecter un compte Outlook
+
+De même, l'application Microsoft n'est pas dans le dépôt. Son inscription est gratuite, sans
+abonnement Azure ni carte bancaire, et sans validation de Microsoft pour un usage personnel :
+
+1. Sur https://entra.microsoft.com (ou https://portal.azure.com, « Microsoft Entra ID »), se
+   connecter avec un compte Microsoft (le compte Outlook.com convient ; sans annuaire,
+   Microsoft en crée un, gratuit).
+2. « Applications » > « Inscriptions d'applications » > « Nouvelle inscription » : nom
+   « Plume Mail » ; types de comptes : **Comptes dans un annuaire organisationnel et comptes
+   Microsoft personnels** (Outlook.com et Microsoft 365) ; URI de redirection : plateforme
+   **Client public/natif (mobile et bureau)**, adresse `http://localhost`. Inscrire.
+3. Page de l'application, « Vue d'ensemble » : copier l'**ID d'application (client)**.
+4. « Authentification » : vérifier que `http://localhost` figure sous « Applications mobiles et
+   de bureau », puis, dans « Paramètres avancés », mettre **Autoriser les flux de clients
+   publics** sur **Oui**. Enregistrer. Aucun code secret n'est nécessaire.
+5. « Autorisations des API » : « Ajouter une autorisation » > Microsoft Graph > Autorisations
+   déléguées : `Mail.ReadWrite`, `Mail.Send`, `offline_access` et `User.Read` (déjà présente).
+   Microsoft les demandera aussi à la première connexion.
+6. Compte professionnel (Microsoft 365) : selon les règles de l'organisation, l'administrateur
+   doit approuver l'application (Microsoft Entra > Applications d'entreprise > Plume Mail >
+   Autorisations > « Accorder un consentement administrateur »). Plume Mail l'indique si la
+   connexion est refusée : lui transmettre l'ID d'application.
+7. Dans Plume : Paramètres > Mail, coller l'ID d'application dans « Application Microsoft
+   (Outlook) », puis « Ajouter un compte Outlook ou Microsoft 365 ».
+
+Pour retirer l'accès de Plume Mail chez Microsoft : https://account.live.com/consent/Manage
+(compte personnel) ou https://myapps.microsoft.com (compte professionnel).
+
 ### Sécurité
 
 - **Une seule autorisation** : `gmail.modify` (lire, envoyer, changer les libellés, mettre à la
-  corbeille ; jamais de suppression définitive).
+  corbeille ; jamais de suppression définitive). Outlook : `Mail.ReadWrite`, `Mail.Send`,
+  `User.Read` et `offline_access` ; Plume Mail ne fait que déplacer les messages (Archive,
+  Éléments supprimés), jamais de suppression définitive.
 - **Connexion** : OAuth 2.0 « application de bureau » avec PKCE ; Plume écoute sur
   `http://127.0.0.1:<port libre>` le temps de la connexion seulement, vérifie le paramètre
   `state`, puis ferme ce serveur (`src/main/mail/oauth.ts`). Cette page de retour n'entre pas
-  dans l'historique.
+  dans l'historique. Pour Microsoft, l'adresse de retour est `http://localhost:<port>` (la seule
+  qu'Entra accepte pour une application de bureau), sans code secret (client public) ; Microsoft
+  renouvelle le jeton d'actualisation à chaque usage, et Plume enregistre le nouveau.
 - **Jetons** : tout l'accès à Gmail se fait dans le main ; la page ne reçoit que des fils et des
-  messages. L'ID client, le code secret et le jeton d'actualisation de chaque compte sont
-  chiffrés par le système (`safeStorage`, comme les mots de passe) dans
+  messages. L'ID client, le code secret, l'ID d'application de Microsoft et le jeton
+  d'actualisation de chaque compte sont chiffrés par le système (`safeStorage`, comme les mots de passe) dans
   `%APPDATA%\Plume\mail-accounts.json` ; le jeton d'accès reste en mémoire.
 - **Page isolée** : l'onglet a sa propre session (`persist:plume-mail` : ni extension, ni
   bloqueur, aucune autorisation) et son propre preload (`src/preload/mail.ts`), qui n'expose

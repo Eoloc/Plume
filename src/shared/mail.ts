@@ -74,7 +74,21 @@ export function isMailAccountName(value: unknown): value is string {
   )
 }
 
-// Identifiants du client OAuth (Google Cloud, « Application de bureau »).
+// Service d'un compte : Gmail (API de Gmail) ou Outlook (Outlook.com et
+// Microsoft 365, par Microsoft Graph, PLU-49).
+export type MailService = 'gmail' | 'outlook'
+
+export function isMailService(value: unknown): value is MailService {
+  return value === 'gmail' || value === 'outlook'
+}
+
+export const MAIL_SERVICE_NAMES: Readonly<Record<MailService, string>> = {
+  gmail: 'Gmail',
+  outlook: 'Outlook'
+}
+
+// Identifiants du client OAuth (Google Cloud, « Application de bureau »), et
+// ID d'application de Microsoft Entra (Outlook).
 export const MAX_MAIL_CLIENT_LENGTH = 512
 
 export function isMailClientValue(value: unknown): value is string {
@@ -92,16 +106,19 @@ export interface MailAccount {
   email: string
   name: string
   color: SpaceColorId
-  // Vrai quand Google a refusé le jeton (expiré, révoqué) : le compte
-  // affiche « Reconnecter ».
+  service: MailService
+  // Vrai quand Google ou Microsoft a refusé le jeton (expiré, révoqué) : le
+  // compte affiche « Reconnecter ».
   needsReconnect: boolean
 }
 
 // Comptes et réglages de Plume Mail, pour les interfaces (paramètres,
-// palette). hasClient : l'ID client et le code secret sont enregistrés.
+// palette). hasClient : l'ID client et le code secret de Google sont
+// enregistrés ; hasOutlookClient : l'ID d'application de Microsoft aussi.
 // encryption : faux si le système ne peut pas chiffrer (rien n'est alors enregistré).
 export interface MailAccountsState {
   hasClient: boolean
+  hasOutlookClient: boolean
   encryption: boolean
   accounts: MailAccount[]
 }
@@ -111,8 +128,12 @@ export interface MailAccountsState {
 // - reconnect : jeton expiré ou révoqué (invalid_grant) ;
 // - adminPolicy : l'administrateur du domaine bloque l'application ;
 // - accessDenied : connexion refusée (par l'utilisateur ou l'administrateur) ;
+// - adminConsent : connexion Microsoft refusée, l'administrateur de
+//   l'organisation doit peut-être approuver l'application (PLU-49) ;
 // - noClient : l'ID client et le code secret ne sont pas renseignés ;
 // - invalidClient : Google ne reconnaît pas l'ID client ou le code secret ;
+// - noOutlookClient, invalidOutlookClient : de même pour l'ID d'application
+//   de Microsoft ;
 // - encryption : le système ne chiffre pas, aucun jeton n'est enregistré ;
 // - unknown : autre erreur de Google.
 export type MailErrorKind =
@@ -120,8 +141,11 @@ export type MailErrorKind =
   | 'reconnect'
   | 'adminPolicy'
   | 'accessDenied'
+  | 'adminConsent'
   | 'noClient'
   | 'invalidClient'
+  | 'noOutlookClient'
+  | 'invalidOutlookClient'
   | 'encryption'
   // Erreurs de Gmail, classées par src/main/mail/quota.ts (PLU-70) : trop de
   // requêtes (après les nouveaux essais), service indisponible, demande refusée.
@@ -132,7 +156,7 @@ export type MailErrorKind =
 
 export const MAIL_ERROR_MESSAGES: Readonly<Record<MailErrorKind, string>> = {
   offline: 'Hors ligne : Plume Mail se mettra à jour au retour du réseau.',
-  reconnect: 'Google ne reconnaît plus la connexion de ce compte : reconnectez-le.',
+  reconnect: 'La connexion de ce compte a expiré ou a été retirée : reconnectez-le.',
   adminPolicy:
     "L'administrateur du domaine bloque Plume Mail. Il doit autoriser l'ID client de " +
     "l'application (console d'administration > Sécurité > Contrôle des accès aux API).",
@@ -140,24 +164,43 @@ export const MAIL_ERROR_MESSAGES: Readonly<Record<MailErrorKind, string>> = {
     "Connexion refusée. Pour un compte professionnel, l'administrateur du domaine doit " +
     "autoriser l'ID client de l'application (console d'administration > Sécurité > " +
     'Contrôle des accès aux API).',
+  adminConsent:
+    'Connexion refusée. Pour un compte professionnel ou scolaire, l’administrateur de votre ' +
+    'organisation doit d’abord approuver Plume Mail (Microsoft Entra > Applications ' +
+    'd’entreprise > Consentement administrateur) : transmettez-lui l’ID d’application.',
   noClient: "Renseignez d'abord l'ID client et le code secret dans Paramètres > Mail.",
   invalidClient:
     "Google ne reconnaît pas l'ID client ou le code secret : vérifiez-les dans Paramètres > Mail.",
+  noOutlookClient: "Renseignez d'abord l'ID d'application de Microsoft dans Paramètres > Mail.",
+  invalidOutlookClient:
+    "Microsoft ne reconnaît pas l'ID d'application : vérifiez-le dans Paramètres > Mail, ainsi " +
+    "que l'application dans Microsoft Entra (« Application de bureau », redirection " +
+    'http://localhost, flux de clients publics autorisés).',
   encryption:
     'Le chiffrement du système est indisponible : Plume ne peut pas enregistrer la connexion.',
   // La liste est relue 30 s après (src/main/mail/index.ts, MAIL_RATE_LIMIT_RETRY_MS).
-  rateLimited: 'Gmail ralentit Plume Mail, nouvel essai dans 30 s.',
-  unavailable: 'Gmail ne répond pas pour le moment.',
-  refused: 'Gmail refuse cette demande.',
-  unknown: 'Google a répondu par une erreur.'
+  rateLimited: 'Le serveur de mail ralentit Plume Mail, nouvel essai dans 30 s.',
+  unavailable: 'Le serveur de mail ne répond pas pour le moment.',
+  refused: 'Le serveur de mail refuse cette demande.',
+  unknown: 'Le serveur de mail a répondu par une erreur.'
+}
+
+// Erreurs qui se règlent dans Paramètres > Mail (identifiants de l'application).
+export function isMailClientError(kind: MailErrorKind): boolean {
+  return (
+    kind === 'noClient' ||
+    kind === 'invalidClient' ||
+    kind === 'noOutlookClient' ||
+    kind === 'invalidOutlookClient'
+  )
 }
 
 // Une action d'Alexandre (ouvrir, envoyer, ranger) n'est jamais refaite plus
 // tard : son message le dit autrement que celui de la liste.
 const MAIL_ACTION_ERROR_MESSAGES: Partial<Readonly<Record<MailErrorKind, string>>> = {
-  rateLimited: 'Gmail ralentit Plume Mail : réessayez dans 30 s.',
-  unavailable: 'Gmail ne répond pas pour le moment : réessayez dans un instant.',
-  unknown: 'Google a répondu par une erreur. Réessayez dans un instant.'
+  rateLimited: 'Le serveur de mail ralentit Plume Mail : réessayez dans 30 s.',
+  unavailable: 'Le serveur de mail ne répond pas pour le moment : réessayez dans un instant.',
+  unknown: 'Le serveur de mail a répondu par une erreur. Réessayez dans un instant.'
 }
 
 export function mailActionErrorMessage(kind: MailErrorKind): string {
@@ -165,10 +208,12 @@ export function mailActionErrorMessage(kind: MailErrorKind): string {
 }
 
 // Connexion d'un compte en cours, dans un onglet de Plume (ou dans le
-// navigateur du système, en repli) ; error : la dernière a échoué.
+// navigateur du système, en repli) ; error : la dernière a échoué ;
+// service : celui de la connexion en cours (ou de la dernière).
 export interface MailConnection {
   isPending: boolean
   error: MailErrorKind | null
+  service: MailService
 }
 
 // État complet de Plume Mail, pour sa page.
@@ -296,10 +341,12 @@ export interface MailThreadRef {
 }
 
 // Identifiant Gmail d'un fil ou d'un message (lettres et chiffres).
-const GMAIL_ID_PATTERN = /^[A-Za-z0-9]{1,64}$/
-// Fil de la liste : un fil Gmail, ou un transfert découpé dans un fil
-// (« <fil>-<message> », PLU-67).
-const PIECE_ID_PATTERN = /^[A-Za-z0-9]{1,64}(?:-[A-Za-z0-9]{1,64})?$/
+// Identifiant d'un fil ou d'un message : hexadécimal chez Gmail, base64 chez
+// Microsoft Graph, dont les « - » deviennent des « . » (src/main/mail/outlook-format.ts).
+const MAIL_ID_PATTERN = /^[A-Za-z0-9_.=+/]{1,256}$/
+// Fil de la liste : un fil Gmail ou une conversation Outlook, ou un transfert
+// découpé dans un fil (« <fil>-<message> », PLU-67).
+const PIECE_ID_PATTERN = /^[A-Za-z0-9_.=+/]{1,256}(?:-[A-Za-z0-9_.=+/]{1,256})?$/
 
 export function isMailThreadRef(value: unknown): value is MailThreadRef {
   if (typeof value !== 'object' || value === null) return false
@@ -442,7 +489,7 @@ export function isMailPartRef(value: unknown): value is MailPartRef {
   return (
     isMailAccountId(accountId) &&
     typeof messageId === 'string' &&
-    GMAIL_ID_PATTERN.test(messageId) &&
+    MAIL_ID_PATTERN.test(messageId) &&
     typeof partId === 'string' &&
     /^[0-9][0-9.]{0,31}$/.test(partId)
   )
@@ -517,7 +564,7 @@ export function isMailMessageRef(value: unknown): value is MailMessageRef {
   if (typeof value !== 'object' || value === null) return false
   const { accountId, messageId } = value as Record<string, unknown>
   return (
-    isMailAccountId(accountId) && typeof messageId === 'string' && GMAIL_ID_PATTERN.test(messageId)
+    isMailAccountId(accountId) && typeof messageId === 'string' && MAIL_ID_PATTERN.test(messageId)
   )
 }
 
@@ -585,8 +632,8 @@ export interface MailOutgoing {
   draftId: string | null
 }
 
-// Identifiant d'un brouillon chez Gmail (« r-123… »).
-const DRAFT_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
+// Identifiant d'un brouillon chez Gmail (« r-123… ») ou Outlook (base64).
+const DRAFT_ID_PATTERN = /^[A-Za-z0-9_.=+/-]{1,256}$/
 
 export function isMailDraftId(value: unknown): value is string {
   return typeof value === 'string' && DRAFT_ID_PATTERN.test(value)
@@ -624,9 +671,9 @@ function isReplyContext(value: unknown): value is MailReplyContext {
   return (
     (kind === 'reply' || kind === 'forward') &&
     typeof threadId === 'string' &&
-    GMAIL_ID_PATTERN.test(threadId) &&
+    MAIL_ID_PATTERN.test(threadId) &&
     typeof messageId === 'string' &&
-    GMAIL_ID_PATTERN.test(messageId) &&
+    MAIL_ID_PATTERN.test(messageId) &&
     Array.isArray(forwardParts) &&
     forwardParts.length <= MAX_MAIL_ATTACHMENTS &&
     forwardParts.every((part) => typeof part === 'string' && /^[0-9][0-9.]{0,31}$/.test(part))
@@ -668,7 +715,7 @@ export type MailSendResult =
 
 export const MAIL_SEND_ERROR_MESSAGES = {
   invalidRecipients: 'Une adresse est invalide : vérifiez les destinataires.',
-  tooLarge: 'Le message dépasse 25 Mo, la limite de Gmail.'
+  tooLarge: 'Le message est trop lourd : 25 Mo au plus avec Gmail, 3 Mo avec Outlook.'
 } as const
 
 // Nouveau message prérempli (lien mailto:).
@@ -763,10 +810,12 @@ export interface MailApi {
   // Nombre de conversations non lues dans la boîte de réception, tous comptes
   // réunis (titre de l'onglet) ; null s'il n'a pas pu être lu.
   unreadCount: () => Promise<number | null>
-  // Connecte un compte Gmail (ou reconnecte celui-ci).
-  addAccount: () => void
+  // Connecte un compte Gmail ou Outlook ; sans service, la palette propose
+  // les deux (PLU-49).
+  addAccount: (service?: MailService) => void
   reconnect: (id: MailAccountId) => void
-  // Connexion en cours : ouvre la page de Google dans le navigateur du système.
+  // Connexion en cours : ouvre la page de Google ou de Microsoft dans le
+  // navigateur du système.
   openInBrowser: () => void
   // Ouvre Paramètres > Mail.
   openSettings: () => void

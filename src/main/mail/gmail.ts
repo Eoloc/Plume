@@ -32,6 +32,10 @@
 // d'autres personnes. La liste reçoit un résumé par morceau ; ranger un
 // morceau d'un fil découpé ne touche que ses messages (messages.batchModify,
 // messages.trash), pas tout le fil.
+//
+// Outlook (PLU-49, src/main/mail/outlook.ts) présente ses messages comme ceux
+// de Gmail et partage ce qui suit : résumé des fils, découpage, cache et
+// limiteur de chaque compte (les fonctions exportées ci-dessous).
 
 import { net } from 'electron'
 import type { MailAccountId, MailMessage, MailPart, MailThread } from '../../shared/mail'
@@ -103,12 +107,12 @@ const LIST_HEADERS = [
 // Jeton d'accès du compte ; forceRefresh : celui qu'on a vient d'être refusé.
 export type AccessToken = (forceRefresh: boolean) => Promise<string>
 
-interface GmailHeader {
+export interface GmailHeader {
   name: string
   value: string
 }
 
-interface GmailPart {
+export interface GmailPart {
   partId?: string
   mimeType?: string
   filename?: string
@@ -117,7 +121,7 @@ interface GmailPart {
   parts?: GmailPart[]
 }
 
-interface GmailMessage {
+export interface GmailMessage {
   id: string
   threadId: string
   labelIds?: string[]
@@ -140,7 +144,7 @@ interface GmailHistory {
   nextPageToken?: string
 }
 
-interface GmailThread {
+export interface GmailThread {
   id: string
   historyId?: string
   messages?: GmailMessage[]
@@ -148,7 +152,7 @@ interface GmailThread {
 
 // Un fil déjà lu : le résumé de chacun de ses morceaux (le fil lui-même en
 // premier) et les identifiants Gmail de leurs messages, par morceau.
-interface CachedThread {
+export interface CachedThread {
   historyId: string
   pieces: MailThread[]
   members: Map<string, string[]>
@@ -163,7 +167,7 @@ const limiters = new Map<MailAccountId, QuotaLimiter>()
 
 const cacheKey = (accountId: MailAccountId, threadId: string): string => `${accountId}:${threadId}`
 
-function limiterOf(accountId: MailAccountId): QuotaLimiter {
+export function limiterOf(accountId: MailAccountId): QuotaLimiter {
   let limiter = limiters.get(accountId)
   if (!limiter) {
     limiter = new QuotaLimiter()
@@ -187,13 +191,37 @@ function notifyCache(accountId: MailAccountId): void {
   for (const listener of cacheListeners) listener(accountId)
 }
 
-function rememberThread(accountId: MailAccountId, threadId: string, entry: CachedThread): void {
+export function rememberThread(
+  accountId: MailAccountId,
+  threadId: string,
+  entry: CachedThread
+): void {
   touchThread(cacheKey(accountId, threadId), entry)
   notifyCache(accountId)
 }
 
-function forgetThread(accountId: MailAccountId, threadId: string): void {
+export function forgetThread(accountId: MailAccountId, threadId: string): void {
   if (threadCache.delete(cacheKey(accountId, threadId))) notifyCache(accountId)
+}
+
+// Fil gardé d'un compte (il passe en dernier) ; undefined s'il ne l'est pas.
+export function cachedThread(accountId: MailAccountId, threadId: string): CachedThread | undefined {
+  const key = cacheKey(accountId, threadId)
+  const entry = threadCache.get(key)
+  if (entry) touchThread(key, entry)
+  return entry
+}
+
+// Fil gardé qui contient ce message ; null s'il n'y en a pas.
+export function cachedThreadOf(accountId: MailAccountId, messageId: string): string | null {
+  const prefix = `${accountId}:`
+  for (const [key, { members }] of threadCache) {
+    if (!key.startsWith(prefix)) continue
+    for (const ids of members.values()) {
+      if (ids.includes(messageId)) return key.slice(prefix.length)
+    }
+  }
+  return null
 }
 
 // Oublie les fils d'un compte retiré.
@@ -254,13 +282,13 @@ export function cachedGmailThreads(accountId: MailAccountId): MailThread[] {
     .flatMap(([, { pieces }]) => pieces)
 }
 
-function header(part: GmailPart | undefined, name: string): string {
+export function header(part: GmailPart | undefined, name: string): string {
   const lower = name.toLowerCase()
   return part?.headers?.find((item) => item.name.toLowerCase() === lower)?.value ?? ''
 }
 
 // Toutes les valeurs d'un en-tête répété, de haut en bas du message.
-function headerValues(part: GmailPart | undefined, name: string): string[] {
+export function headerValues(part: GmailPart | undefined, name: string): string[] {
   const lower = name.toLowerCase()
   return (part?.headers ?? [])
     .filter((item) => item.name.toLowerCase() === lower)
@@ -268,7 +296,7 @@ function headerValues(part: GmailPart | undefined, name: string): string[] {
 }
 
 // Exécute fn sur chaque élément, au plus limit à la fois, dans l'ordre.
-async function mapLimit<T, R>(
+export async function mapLimit<T, R>(
   items: readonly T[],
   limit: number,
   fn: (item: T) => Promise<R>
@@ -349,7 +377,7 @@ const hasLabel = (message: GmailMessage, label: string): boolean =>
 
 // Messages d'un morceau, sans ceux mis seuls à la corbeille (sauf s'il n'a
 // que cela : un morceau entier à la corbeille).
-function shownMessages(messages: readonly GmailMessage[]): GmailMessage[] {
+export function shownMessages(messages: readonly GmailMessage[]): GmailMessage[] {
   const shown = messages.filter((message) => !hasLabel(message, 'TRASH'))
   return shown.length > 0 ? shown : [...messages]
 }
@@ -372,14 +400,14 @@ function splitInput(message: GmailMessage): SplitMessage {
 
 // Morceau d'un fil Gmail (PLU-67) : le fil lui-même, ou un transfert à
 // d'autres personnes avec ses réponses.
-interface Piece {
+export interface Piece {
   id: string
   messages: GmailMessage[]
 }
 
 // Morceaux d'un fil, sans ses brouillons (sauf s'il n'a que cela), le fil
 // lui-même en premier.
-function piecesOf(thread: GmailThread, email: string): Piece[] {
+export function piecesOf(thread: GmailThread, email: string): Piece[] {
   const all = thread.messages ?? []
   const sent = all.filter((message) => !hasLabel(message, 'DRAFT'))
   const kept = sent.length > 0 ? sent : all
@@ -396,7 +424,7 @@ function piecesOf(thread: GmailThread, email: string): Piece[] {
 }
 
 // Résumés et membres des morceaux d'un fil, pour le cache.
-function cacheEntry(
+export function cacheEntry(
   accountId: MailAccountId,
   email: string,
   thread: GmailThread,
@@ -411,7 +439,7 @@ function cacheEntry(
 }
 
 // Résumé d'un morceau de fil pour la liste.
-function summarize(
+export function summarize(
   accountId: MailAccountId,
   email: string,
   id: string,
@@ -813,6 +841,10 @@ export function createGmail(
       return entry?.displayName?.trim() ?? ''
     },
 
+    // La limite de Gmail : 25 Mo de pièces jointes (MAX_MAIL_ATTACHMENTS_BYTES),
+    // un peu plus une fois encodées.
+    maxMessageBytes: 35 * 1024 * 1024,
+
     send: async (raw, threadId) => {
       const thread = threadId === null ? {} : { threadId }
       await call(
@@ -857,6 +889,7 @@ export function createGmail(
       )
       // Brouillon effacé entre-temps (dans Gmail) : la page en créera un autre.
       required(updated, path)
+      return draftId
     },
 
     deleteDraft: async (draftId) => {
