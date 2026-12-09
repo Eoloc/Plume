@@ -10,7 +10,11 @@
 // des adresses. Sans chiffrement du système, rien n'est enregistré. Au plus
 // MAX_SAVED_THREADS fils par compte (les plus récemment utilisés), et un
 // fichier de plus de MAX_FILE_BYTES n'est pas relu. Il est effacé quand on
-// retire le compte. Une fois déchiffré :
+// retire le compte.
+//
+// Comptes IMAP (PLU-73) : leur index local (en-têtes, extraits, drapeaux et
+// dossiers des messages, src/main/mail/imap.ts), dans mail-cache\<compte>.imap,
+// chiffré de même et effacé avec le compte. Une fois déchiffré :
 //   { "version": 1, "folders": ["inbox"], "threads": [{ "id": "…", "historyId": "…",
 //     "pieces": [<MailThread>…], "members": [["<morceau>", ["<message>"…]]] }] }
 
@@ -39,6 +43,9 @@ let writing: Promise<void> = Promise.resolve()
 
 const cacheDir = (): string => join(app.getPath('userData'), CACHE_DIR)
 const cachePath = (accountId: MailAccountId): string => join(cacheDir(), `${accountId}.cache`)
+const imapIndexPath = (accountId: MailAccountId): string => join(cacheDir(), `${accountId}.imap`)
+// Index IMAP à enregistrer, par compte (le dernier état demandé).
+const imapIndexTimers = new Map<MailAccountId, ReturnType<typeof setTimeout>>()
 
 const isString = (value: unknown): value is string => typeof value === 'string'
 
@@ -147,16 +154,58 @@ export function markFolderListed(accountId: MailAccountId, folder: MailFolder): 
   scheduleSave(accountId)
 }
 
+// Index local d'un compte IMAP, déchiffré ; null s'il n'y en a pas (ou illisible).
+export async function readImapIndex(accountId: MailAccountId): Promise<unknown> {
+  const path = imapIndexPath(accountId)
+  try {
+    if ((await stat(path)).size > MAX_FILE_BYTES) return null
+    return JSON.parse(await decryptSecret(await readFile(path))) as unknown
+  } catch {
+    return null
+  }
+}
+
+// Enregistre l'index d'un compte IMAP un peu après son dernier changement ;
+// data le donne au moment d'écrire.
+export function saveImapIndex(accountId: MailAccountId, data: () => unknown): void {
+  if (removed.has(accountId)) return
+  const timer = imapIndexTimers.get(accountId)
+  if (timer !== undefined) clearTimeout(timer)
+  imapIndexTimers.set(
+    accountId,
+    setTimeout(() => {
+      imapIndexTimers.delete(accountId)
+      writing = writing
+        .then(async () => {
+          if (removed.has(accountId) || !(await canEncrypt())) return
+          const encrypted = await encryptSecret(JSON.stringify(data()))
+          if (removed.has(accountId)) return
+          const path = imapIndexPath(accountId)
+          await mkdir(cacheDir(), { recursive: true })
+          await writeFile(`${path}.tmp`, encrypted)
+          await rename(`${path}.tmp`, path)
+        })
+        .catch((error: unknown) => {
+          console.error('Plume : impossible d’enregistrer l’index IMAP de Plume Mail', error)
+        })
+    }, SAVE_DELAY_MS)
+  )
+}
+
 // Efface le cache d'un compte retiré (mémoire et disque).
 export async function forgetMailCache(accountId: MailAccountId): Promise<void> {
   removed.add(accountId)
   const timer = saveTimers.get(accountId)
   if (timer !== undefined) clearTimeout(timer)
   saveTimers.delete(accountId)
+  const indexTimer = imapIndexTimers.get(accountId)
+  if (indexTimer !== undefined) clearTimeout(indexTimer)
+  imapIndexTimers.delete(accountId)
   listedFolders.delete(accountId)
   restoring.delete(accountId)
   await writing
   await rm(cachePath(accountId), { force: true }).catch(() => undefined)
+  await rm(imapIndexPath(accountId), { force: true }).catch(() => undefined)
 }
 
 // À appeler une seule fois au démarrage : relit le cache de ces comptes et
