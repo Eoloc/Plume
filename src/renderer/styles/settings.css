@@ -496,6 +496,30 @@
 
 /* À propos : les numéros de version alignés, et l'état d'Electron mis en
    avant quand il est en retard. */
+/* Navigateur par défaut (section « Général ») : une coche discrète à la place
+   du bouton quand Plume l'est déjà. */
+.default-browser__done {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.default-browser__done[hidden] {
+  display: none;
+}
+
+.default-browser__check {
+  width: 1em;
+  height: 1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .about__version {
   font-variant-numeric: tabular-nums;
   user-select: text;

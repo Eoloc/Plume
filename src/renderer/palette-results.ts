@@ -264,6 +264,8 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'search.engineEcosia': '',
   'search.text': '',
   'session.toggleRestore': '',
+  // Globe : le web, ouvert dans Plume.
+  'defaultBrowser.set': '',
   'history.open': '',
   'history.clear': '',
   'history.clearHour': '',

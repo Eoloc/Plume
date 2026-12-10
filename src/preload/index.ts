@@ -27,6 +27,7 @@ import {
   type WindowState
 } from '../shared/ipc'
 import type { AboutState } from '../shared/about'
+import type { DefaultBrowserState } from '../shared/default-browser'
 import type { AdblockState } from '../shared/adblock'
 import type { ArchivedTab } from '../shared/archive'
 import type { BookmarksState } from '../shared/bookmarks'
@@ -63,6 +64,7 @@ interface MainEvents {
   [IPC_CHANNELS.adblockStateChanged]: AdblockState
   [IPC_CHANNELS.extensionsStateChanged]: ExtensionsState
   [IPC_CHANNELS.aboutStateChanged]: AboutState
+  [IPC_CHANNELS.defaultBrowserStateChanged]: DefaultBrowserState
   [IPC_CHANNELS.updatesStateChanged]: UpdateState
   [IPC_CHANNELS.mailAccountsStateChanged]: MailAccountsState
   [IPC_CHANNELS.mailNewMailSound]: null
@@ -223,6 +225,11 @@ const api: PlumeApi = {
   about: {
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.aboutGetState) as Promise<AboutState>,
     onStateChange: (listener) => subscribe(IPC_CHANNELS.aboutStateChanged, listener)
+  },
+  defaultBrowser: {
+    getState: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.defaultBrowserGetState) as Promise<DefaultBrowserState>,
+    onStateChange: (listener) => subscribe(IPC_CHANNELS.defaultBrowserStateChanged, listener)
   },
   updates: {
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.updatesGetState) as Promise<UpdateState>,

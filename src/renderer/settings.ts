@@ -3,6 +3,9 @@
 // elle-même : chaque bouton lance une commande du registre, et la page suit
 // les réglages que le main lui renvoie.
 // Clavier : Tab pour passer d'un réglage à l'autre, ← → pour choisir, Échap pour fermer.
+// La section « Général » (settings-general.ts) dit si Plume est le navigateur
+// par défaut ; « Définir Plume comme navigateur par défaut » l'ouvre sur elle
+// quand il n'y a rien à faire.
 // La section « Profils » (settings-profiles.ts) liste les profils et gère
 // celui qui est affiché ; « Paramètres des profils » ouvre la page sur elle.
 // La section « Autorisations » liste les choix mémorisés de chaque site ;
@@ -49,6 +52,7 @@ import { IS_MAC } from './platform'
 import { setupAboutSettings } from './settings-about'
 import { setupAdblockSettings } from './settings-adblock'
 import { setupExtensionSettings } from './settings-extensions'
+import { setupGeneralSettings } from './settings-general'
 import { setupMailSettings } from './settings-mail'
 import { setupPasswordSettings } from './settings-passwords'
 import { setupProfileSettings } from './settings-profiles'
@@ -293,6 +297,7 @@ function setupSettings(): void {
     const menu = group.dataset['menu']
     if (isSettingsMenu(menu)) renderMenu(group, menu)
   }
+  const generalSettings = setupGeneralSettings(panel)
   const profileSettings = setupProfileSettings(panel)
   const passwordSettings = setupPasswordSettings(panel)
   const adblockSettings = setupAdblockSettings(panel)
@@ -386,6 +391,7 @@ function setupSettings(): void {
     root.classList.add('is-open')
     focusedSite = request.site
     renderSites()
+    generalSettings.open(request.section === 'general')
     profileSettings.open(request.section === 'profiles')
     passwordSettings.open(request.section === 'passwords')
     adblockSettings.open(request.section === 'privacy')
@@ -394,8 +400,8 @@ function setupSettings(): void {
     aboutSettings.open(request.section === 'about')
     const card = sitesList.querySelector<HTMLElement>('.site-permission.is-focused')
     if (request.section !== null) {
-      // « Profils », « Mots de passe », « Confidentialité », « Extensions »,
-      // « Mail », « À propos » : la section a pris le clavier.
+      // « Général », « Profils », « Mots de passe », « Confidentialité »,
+      // « Extensions », « Mail », « À propos » : la section a pris le clavier.
     } else if (card) {
       // « Autorisations de ce site » : la page s'ouvre sur le site, qui prend le clavier.
       card.focus({ preventScroll: true })

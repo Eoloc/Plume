@@ -37,6 +37,10 @@ nsis:
   createDesktopShortcut: true
   deleteAppDataOnUninstall: false
   artifactName: Plume-Setup-${version}.${ext}
+  # Plume parmi les navigateurs de Windows (PLU-75) : build/installer.nsh
+  # inscrit Plume dans le registre (HKCU) à l'installation et l'en retire à
+  # la désinstallation.
+  include: build/installer.nsh
 
 # Mises à jour automatiques (src/main/updates.ts) : les versions sont publiées
 # dans les releases GitHub du dépôt par le workflow .github/workflows/release.yml.
@@ -60,6 +64,15 @@ mac:
       arch: universal
   icon: build/icon.icns
   category: public.app-category.productivity
+  # Plume sait ouvrir les liens http et https (PLU-75) : inscrit dans
+  # Info.plist, il peut devenir le navigateur par défaut de macOS. Sous
+  # Windows, c'est build/installer.nsh qui s'en charge.
+  protocols:
+    - name: Lien web
+      role: Viewer
+      schemes:
+        - http
+        - https
   # Pas de certificat Apple (compte développeur payant) : Plume est signé « ad
   # hoc », sans identité. C'est le minimum pour qu'un Mac à puce Apple accepte
   # de le lancer, mais Gatekeeper le bloque au premier lancement (voir le

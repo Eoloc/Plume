@@ -2,6 +2,7 @@
 // Chaque canal est déclaré ici une seule fois pour éviter les fautes de frappe.
 
 import type { AboutState } from './about'
+import type { DefaultBrowserState } from './default-browser'
 import type { AdblockLevel, AdblockState, BlockedCounts } from './adblock'
 import type { ArchivedTab } from './archive'
 import type { BookmarkId, BookmarksState } from './bookmarks'
@@ -74,6 +75,9 @@ export const IPC_CHANNELS = {
   extensionsStateChanged: 'extensions:state-changed',
   aboutGetState: 'about:get-state',
   aboutStateChanged: 'about:state-changed',
+  // Navigateur par défaut (PLU-75), section « Général » des paramètres.
+  defaultBrowserGetState: 'default-browser:get-state',
+  defaultBrowserStateChanged: 'default-browser:state-changed',
   updatesGetState: 'updates:get-state',
   updatesStateChanged: 'updates:state-changed',
   // Comptes de Plume Mail, pour les interfaces (paramètres, palette).
@@ -390,7 +394,8 @@ export interface FolderPanelRequest {
 }
 
 // Section des paramètres qu'une commande peut ouvrir directement.
-export type SettingsSection = 'profiles' | 'passwords' | 'privacy' | 'extensions' | 'mail' | 'about'
+export type SettingsSection =
+  'general' | 'profiles' | 'passwords' | 'privacy' | 'extensions' | 'mail' | 'about'
 
 // Panneau de l'interface (paramètres, historique, téléchargements), exposé par
 // le preload. Comme la palette, chaque panneau s'affiche dans sa propre vue,
@@ -510,6 +515,16 @@ export interface AboutApi {
   getState: () => Promise<AboutState>
   // Renvoie une fonction qui annule l'abonnement.
   onStateChange: (listener: (state: AboutState) => void) => () => void
+}
+
+// Plume est-il le navigateur par défaut ? (section « Général » des
+// paramètres), exposé par le preload. getState relit l'état ; le main le
+// relit aussi quand une fenêtre de Plume revient au premier plan. Pour le
+// changer, l'interface passe par la commande defaultBrowser.set.
+export interface DefaultBrowserApi {
+  getState: () => Promise<DefaultBrowserState>
+  // Renvoie une fonction qui annule l'abonnement.
+  onStateChange: (listener: (state: DefaultBrowserState) => void) => () => void
 }
 
 // Mise à jour de Plume (indicateur de la barre, section « À propos » des
@@ -707,6 +722,7 @@ export interface PlumeApi {
   adblock: AdblockApi
   extensions: ExtensionsApi
   about: AboutApi
+  defaultBrowser: DefaultBrowserApi
   updates: UpdatesApi
   mailAccounts: MailAccountsApi
 }
