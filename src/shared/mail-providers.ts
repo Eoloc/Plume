@@ -16,14 +16,7 @@
 // Fournisseur reconnu par le domaine de l'adresse, ou par ses serveurs MX
 // (domaine personnel hébergé chez lui : Google Workspace, iCloud+…).
 export type MailProviderId =
-  | 'google'
-  | 'microsoft'
-  | 'icloud'
-  | 'yahoo'
-  | 'aol'
-  | 'gmx'
-  | 'webde'
-  | 'proton'
+  'google' | 'microsoft' | 'icloud' | 'yahoo' | 'aol' | 'gmx' | 'webde' | 'proton'
 
 // oauth : bouton « Se connecter avec… » ; appPassword : mot de passe pour app ;
 // enableImap : accès IMAP à activer ; bridge : application locale (Proton).
@@ -201,7 +194,10 @@ export function isMailHost(value: unknown): value is string {
 }
 
 export function mailProvider(id: MailProviderId): MailProviderGuide {
-  return MAIL_PROVIDERS.find((provider) => provider.id === id) ?? (MAIL_PROVIDERS[0] as MailProviderGuide)
+  return (
+    MAIL_PROVIDERS.find((provider) => provider.id === id) ??
+    (MAIL_PROVIDERS[0] as MailProviderGuide)
+  )
 }
 
 export function isMailProviderId(value: unknown): value is MailProviderId {
@@ -217,7 +213,9 @@ export function addressDomain(address: string): string {
 // Fournisseur reconnu par le domaine de l'adresse ; null : aucun de la table.
 export function providerOfDomain(domain: string): MailProviderGuide | null {
   const lower = domain.toLowerCase()
-  return MAIL_PROVIDERS.find(({ domains }) => domains.some((pattern) => pattern.test(lower))) ?? null
+  return (
+    MAIL_PROVIDERS.find(({ domains }) => domains.some((pattern) => pattern.test(lower))) ?? null
+  )
 }
 
 // Fournisseur reconnu par le nom d'un serveur MX ; null : aucun de la table.

@@ -25,12 +25,7 @@
 import { resolveMx, resolveSrv } from 'node:dns/promises'
 import { connect as netConnect, type Socket } from 'node:net'
 import { connect as tlsConnect, type PeerCertificate, type TLSSocket } from 'node:tls'
-import type {
-  MailDiscovery,
-  MailSecurity,
-  MailServer,
-  MailServerSettings
-} from '../../shared/mail'
+import type { MailDiscovery, MailSecurity, MailServer, MailServerSettings } from '../../shared/mail'
 import {
   addressDomain,
   isMailHost,
@@ -145,8 +140,8 @@ const decodeXml = (text: string): string =>
     .trim()
 
 const tagValues = (block: string, tag: string): string[] =>
-  [...block.matchAll(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, 'gi'))].map(
-    (match) => decodeXml(match[1] ?? '')
+  [...block.matchAll(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, 'gi'))].map((match) =>
+    decodeXml(match[1] ?? '')
   )
 
 const tagValue = (block: string, tag: string): string => tagValues(block, tag)[0] ?? ''
@@ -179,9 +174,7 @@ export function parseClientConfig(xml: string): ConfigServer[] | null {
 // Ce qu'une source a trouvé : des réglages, ou un refus (serveurs sans
 // chiffrement, ou qui ne prennent pas de mot de passe) ; null : rien.
 export type Candidate =
-  | { settings: MailServerSettings }
-  | { reason: 'insecure' | 'oauthOnly' }
-  | null
+  { settings: MailServerSettings } | { reason: 'insecure' | 'oauthOnly' } | null
 
 const securityOf = (socketType: string): MailSecurity | null =>
   socketType === 'SSL' || socketType === 'TLS'
@@ -446,7 +439,11 @@ export async function discoverMail(email: string, net: DiscoverNet): Promise<Mai
       mxRecords
     ]).then(([candidate, records]) => {
       const mxDomain = baseDomain(records[0]?.exchange ?? '')
-      if (candidate && 'settings' in candidate && serversUnder(candidate.settings, [domain, mxDomain]))
+      if (
+        candidate &&
+        'settings' in candidate &&
+        serversUnder(candidate.settings, [domain, mxDomain])
+      )
         return candidate
       return null
     })
@@ -608,7 +605,7 @@ export async function readLocalCertificate(
   try {
     socket = await withTimeout(openTls(server, protocol, true), DISCOVER_TIMEOUT_MS)
     const certificate: PeerCertificate = socket.getPeerCertificate(false)
-    if (!certificate.raw) return null
+    if (certificate.raw.length === 0) return null
     const base64 = certificate.raw.toString('base64').replace(/(.{64})/g, '$1\n')
     return {
       fingerprint: certificate.fingerprint256,

@@ -22,10 +22,11 @@ export function newSendId(): string {
 
 // Pourquoi un envoi a échoué, en une phrase.
 export function sendErrorText(result: Extract<MailSendResult, { status: 'failed' }>): string {
-  const { error } = result
-  return error === 'invalidRecipients' || error === 'tooLarge'
-    ? MAIL_SEND_ERROR_MESSAGES[error]
-    : `Message non envoyé. ${mailActionErrorMessage(error)}`
+  const { error, reason } = result
+  if (error === 'invalidRecipients' || error === 'tooLarge') return MAIL_SEND_ERROR_MESSAGES[error]
+  const text = `Message non envoyé. ${mailActionErrorMessage(error)}`
+  // Raison donnée par le serveur d'envoi (PLU-73), telle quelle.
+  return reason === undefined || reason === '' ? text : `${text} (${reason})`
 }
 
 // Envoie le message au bout du délai d'annulation ; la ligne d'envoi

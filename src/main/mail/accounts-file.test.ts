@@ -34,18 +34,21 @@ describe('mail-accounts.json', () => {
     }
     const file = parseAccountsFile(v1)
     assert.equal(file.client?.toString(), 'client')
+    const [gmail, outlook] = file.accounts
     assert.equal(file.accounts.length, 2)
-    assert.equal(file.accounts[0]?.service, 'gmail')
-    assert.equal(file.accounts[0]?.secret.toString(), 'jeton-gmail')
-    assert.equal(file.accounts[1]?.service, 'outlook')
-    assert.equal(file.accounts[1]?.needsReconnect, true)
+    assert.ok(gmail && outlook)
+    assert.equal(gmail.service, 'gmail')
+    assert.equal(gmail.secret.toString(), 'jeton-gmail')
+    assert.equal(outlook.service, 'outlook')
+    assert.equal(outlook.needsReconnect, true)
     assert.deepEqual(file.domains, {})
     const v2 = accountsFileData(file)
     assert.equal(v2['version'], 2)
-    const accounts = v2['accounts'] as Record<string, unknown>[]
-    assert.equal(accounts[0]?.['refreshToken'], secret('jeton-gmail'))
-    assert.equal(accounts[0]?.['service'], 'gmail')
-    assert.equal(accounts[1]?.['refreshToken'], secret('jeton-outlook'))
+    const [first, second] = v2['accounts'] as Record<string, unknown>[]
+    assert.ok(first && second)
+    assert.equal(first['refreshToken'], secret('jeton-gmail'))
+    assert.equal(first['service'], 'gmail')
+    assert.equal(second['refreshToken'], secret('jeton-outlook'))
     // Relu, le fichier de la version 2 donne les mêmes comptes.
     assert.deepEqual(parseAccountsFile(v2), file)
   })
@@ -79,13 +82,16 @@ describe('mail-accounts.json', () => {
       ],
       domains: { 'asousa.eu': { ...server, username: '%EMAILADDRESS%' }, 'pas un domaine': server }
     })
+    const [account] = file.accounts
     assert.equal(file.accounts.length, 1)
-    assert.equal(file.accounts[0]?.server?.imap.host, 'ssl0.ovh.net')
-    assert.equal(file.accounts[0]?.secret.toString(), 'mot-de-passe')
+    assert.ok(account)
+    assert.equal(account.server?.imap.host, 'ssl0.ovh.net')
+    assert.equal(account.secret.toString(), 'mot-de-passe')
     assert.deepEqual(Object.keys(file.domains), ['asousa.eu'])
-    const written = accountsFileData(file)['accounts'] as Record<string, unknown>[]
-    assert.equal(written[0]?.['password'], secret('mot-de-passe'))
-    assert.equal(written[0]?.['refreshToken'], undefined)
+    const [written] = accountsFileData(file)['accounts'] as Record<string, unknown>[]
+    assert.ok(written)
+    assert.equal(written['password'], secret('mot-de-passe'))
+    assert.equal(written['refreshToken'], undefined)
   })
 
   test('une version inconnue n’est pas lue', () => {

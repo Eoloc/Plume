@@ -241,13 +241,14 @@ export async function saveImapAccount(
   const encrypted = await encryptSecret(password)
   const domain = addressDomain(email)
   if (domain !== '') {
-    delete domains[domain]
-    domains[domain] = {
+    // Le domaine passe en dernier (le plus récent) ; les plus anciens partent.
+    const others = Object.entries(domains).filter(([name]) => name !== domain)
+    const settings = {
       imap: server.imap,
       smtp: server.smtp,
       username: usernameTemplate(server.username, email)
     }
-    domains = Object.fromEntries(Object.entries(domains).slice(-MAX_DOMAINS))
+    domains = Object.fromEntries([...others, [domain, settings] as const].slice(-MAX_DOMAINS))
   }
   return storeAccount(email, encrypted, 'imap', server)
 }

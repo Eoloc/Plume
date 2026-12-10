@@ -39,7 +39,11 @@ function fakeNet(options: {
       const page = options.pages?.[url]
       return Promise.resolve(
         page
-          ? { status: page.status ?? 200, contentType: page.contentType ?? 'text/xml', text: page.text }
+          ? {
+              status: page.status ?? 200,
+              contentType: page.contentType ?? 'text/xml',
+              text: page.text
+            }
           : { status: 404, contentType: 'text/html', text: '<html>introuvable</html>' }
       )
     },
@@ -286,9 +290,9 @@ describe('recherche', () => {
       }
     })
     const viaMx = await discoverMail('a@famille.fr', custom)
-    assert.equal(viaMx.kind, 'imap')
-    assert.equal(viaMx.kind === 'imap' && viaMx.provider, 'icloud')
-    assert.equal(viaMx.kind === 'imap' && viaMx.settings.smtp.security, 'starttls')
+    assert.ok(viaMx.kind === 'imap')
+    assert.equal(viaMx.provider, 'icloud')
+    assert.equal(viaMx.settings.smtp.security, 'starttls')
   })
 
   test('Proton : Proton Mail Bridge en local', async () => {

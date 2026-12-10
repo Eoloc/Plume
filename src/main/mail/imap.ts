@@ -44,16 +44,27 @@ import {
   ImapFlow,
   type FetchMessageObject,
   type ListResponse,
-  type MessageStructureObject,
-  type SearchObject
+  type MessageStructureObject
 } from 'imapflow'
 import { createTransport } from 'nodemailer'
-import type { MailAccountId, MailMessage, MailPart, MailServer, MailThread } from '../../shared/mail'
+import type {
+  MailAccountId,
+  MailMessage,
+  MailPart,
+  MailServer,
+  MailThread
+} from '../../shared/mail'
 import { threadOfPiece } from '../../shared/mail-forward'
 import { emailAddress, splitAddresses, displayName } from '../../shared/mail-list'
 import type { AddedMessage, IncomingMessage } from '../../shared/mail-live'
 import { isUnverifiedSender } from '../../shared/mail-safety'
-import { getImapPassword, getImapServer, getMailAccount, type ImapServer } from './accounts'
+import {
+  getImapPassword,
+  getImapServer,
+  getMailAccount,
+  setNeedsReconnect,
+  type ImapServer
+} from './accounts'
 import { readImapIndex, saveImapIndex } from './cache-store'
 import {
   cacheEntry,
@@ -65,7 +76,6 @@ import {
   rememberThread,
   shownMessages,
   summarize,
-  type GmailMessage,
   type GmailThread
 } from './gmail'
 import {
@@ -272,7 +282,11 @@ export function imapFailure(error: unknown): MailFailure {
   const responseNumber = typeof fields['responseCode'] === 'number' ? fields['responseCode'] : 0
   const detail = `${code} ${responseCode} ${message}`.trim().slice(0, 300)
   if (/login is disabled/i.test(message)) return new MailFailure('oauthOnly', detail)
-  if (fields['authenticationFailed'] === true || code === 'EAUTH' || responseCode === 'AUTHENTICATIONFAILED')
+  if (
+    fields['authenticationFailed'] === true ||
+    code === 'EAUTH' ||
+    responseCode === 'AUTHENTICATIONFAILED'
+  )
     return new MailFailure('badCredentials', detail)
   if (CERTIFICATE_ERRORS.has(code) || /certificate/i.test(message))
     return new MailFailure('badCertificate', detail)
@@ -280,7 +294,11 @@ export function imapFailure(error: unknown): MailFailure {
     return new MailFailure('insecureServer', detail)
   if (responseCode === 'OVERQUOTA' || /quota|mailbox (is )?full/i.test(message))
     return new MailFailure('mailboxFull', detail)
-  if (code === 'EENVELOPE' || code === 'EMESSAGE' || (responseNumber >= 500 && responseNumber < 600)) {
+  if (
+    code === 'EENVELOPE' ||
+    code === 'EMESSAGE' ||
+    (responseNumber >= 500 && responseNumber < 600)
+  ) {
     const failure = new MailFailure('sendRefused', detail)
     const response = typeof fields['response'] === 'string' ? fields['response'] : message
     failure.reason = response.replace(/^\d{3}[\s-](\d\.\d\.\d+\s)?/, '').slice(0, 200)
@@ -381,7 +399,9 @@ function smtpTransport(settings: ImapServer, password: string): ReturnType<typeo
 }
 
 // Réglages et mot de passe d'un compte ; à reconnecter si illisibles.
-async function credentials(accountId: MailAccountId): Promise<{ settings: ImapServer; password: string }> {
+async function credentials(
+  accountId: MailAccountId
+): Promise<{ settings: ImapServer; password: string }> {
   const settings = getImapServer(accountId)
   const password = await getImapPassword(accountId)
   if (!settings || password === null) throw new MailFailure('reconnect')
@@ -488,7 +508,9 @@ async function withClient<T>(
     } catch (error) {
       const failure = imapFailure(error)
       if (failure.kind === 'badCredentials') {
-        // Mot de passe changé ou révoqué : le compte affiche « Reconnecter ».
+        // Mot de passe changé ou révoqué : le compte affiche « Reconnecter »,
+        // et n'est plus interrogé (le serveur pourrait bloquer l'adresse).
+        setNeedsReconnect(session.accountId, true)
         throw new MailFailure('reconnect', failure.message)
       }
       const delay = RETRY_DELAYS_MS[attempt]
@@ -560,7 +582,8 @@ function parseIndex(data: unknown): ImapIndex {
   }
   const messages = Array.isArray(data['messages']) ? data['messages'] : []
   for (const item of messages) {
-    if (!isRecord(item) || typeof item['id'] !== 'string' || typeof item['key'] !== 'string') continue
+    if (!isRecord(item) || typeof item['id'] !== 'string' || typeof item['key'] !== 'string')
+      continue
     const text = (name: string): string => (typeof item[name] === 'string' ? item[name] : '')
     const places = (Array.isArray(item['places']) ? item['places'] : []).filter(
       (place): place is Place =>
@@ -629,7 +652,10 @@ function indexChanged(session: Session): void {
 
 // Fils de l'index : identifiant du fil de chaque message, et messages de
 // chaque fil (du plus ancien au plus récent).
-function threadsOf(session: Session, index: ImapIndex): {
+function threadsOf(
+  session: Session,
+  index: ImapIndex
+): {
   threads: Map<string, string>
   members: Map<string, IndexedMessage[]>
 } {
@@ -734,7 +760,11 @@ async function indexMessages(
   const snippets = new Map<number, string>()
   for (const [key, uids] of byPart) {
     const parts = await client
-      .fetchAll(uids.join(','), { uid: true, bodyParts: [{ key, start: 0, maxLength: SNIPPET_BYTES }] }, { uid: true })
+      .fetchAll(
+        uids.join(','),
+        { uid: true, bodyParts: [{ key, start: 0, maxLength: SNIPPET_BYTES }] },
+        { uid: true }
+      )
       .catch((): FetchMessageObject[] => [])
     for (const item of parts) {
       const node = textNodes.get(item.uid)
@@ -758,7 +788,8 @@ async function indexMessages(
     if (known) {
       if (!known.places.some((other) => other.box === role && other.uid === item.uid)) {
         // Un message déplacé garde son dossier d'origine (corbeille).
-        const origin = role === 'trash' ? known.places.find(({ box }) => box !== 'trash') : undefined
+        const origin =
+          role === 'trash' ? known.places.find(({ box }) => box !== 'trash') : undefined
         known.places = [
           ...known.places.filter((other) => other.box !== role),
           origin ? { ...place, from: origin.box } : place
@@ -797,7 +828,9 @@ async function indexMessages(
 }
 
 const uidsFrom = (uids: number[] | false | undefined, min: number): number[] =>
-  (uids === false || uids === undefined ? [] : uids).filter((uid) => uid >= min).sort((a, b) => a - b)
+  (uids === false || uids === undefined ? [] : uids)
+    .filter((uid) => uid >= min)
+    .sort((a, b) => a - b)
 
 // Met un dossier à jour dans l'index : nouveaux messages, messages
 // supprimés, drapeaux. Réindexé en entier si UIDVALIDITY a changé. Renvoie
@@ -840,7 +873,14 @@ async function syncBox(
       index.boxes[role] = state
       if (mailbox.exists > 0) {
         const start = Math.max(1, mailbox.exists - INDEX_BATCH + 1)
-        const added = await indexMessages(client, index, role, uidValidity, `${String(start)}:*`, true)
+        const added = await indexMessages(
+          client,
+          index,
+          role,
+          uidValidity,
+          `${String(start)}:*`,
+          true
+        )
         for (const message of added) changed.add(message.id)
         const uids = [...index.messages.values()].flatMap(({ places }) =>
           places.filter(({ box }) => box === role).map(({ uid }) => uid)
@@ -867,7 +907,10 @@ async function syncBox(
     }
     // Messages supprimés ou déplacés ailleurs.
     const present = new Set(
-      uidsFrom(await client.search({ uid: `${String(state.oldest)}:*` }, { uid: true }), state.oldest)
+      uidsFrom(
+        await client.search({ uid: `${String(state.oldest)}:*` }, { uid: true }),
+        state.oldest
+      )
     )
     for (const message of [...index.messages.values()]) {
       for (const place of message.places.filter(({ box }) => box === role)) {
@@ -883,8 +926,16 @@ async function syncBox(
       modseq !== null && state.modseq !== null
         ? modseq === state.modseq
           ? []
-          : await client.fetchAll('1:*', { uid: true, flags: true }, { changedSince: BigInt(state.modseq) })
-        : await client.fetchAll(`${String(state.oldest)}:*`, { uid: true, flags: true }, { uid: true })
+          : await client.fetchAll(
+              '1:*',
+              { uid: true, flags: true },
+              { changedSince: BigInt(state.modseq) }
+            )
+        : await client.fetchAll(
+            `${String(state.oldest)}:*`,
+            { uid: true, flags: true },
+            { uid: true }
+          )
     for (const item of flags) {
       const message = messageAt(index, role, item.uid)
       if (!message || !item.flags) continue
@@ -907,11 +958,7 @@ async function syncBox(
 
 // Indexe les INDEX_BATCH messages suivants (plus anciens) d'un dossier ; faux
 // s'il n'y en a plus.
-async function extendBox(
-  client: ImapFlow,
-  index: ImapIndex,
-  role: BoxRole
-): Promise<boolean> {
+async function extendBox(client: ImapFlow, index: ImapIndex, role: BoxRole): Promise<boolean> {
   const state = index.boxes[role]
   if (!state || state.complete || state.oldest <= 1) {
     if (state) state.complete = true
@@ -994,7 +1041,11 @@ async function syncBoxes(session: Session, roles: readonly BoxRole[]): Promise<v
 }
 
 // Dossiers qui ont bougé depuis le dernier regard (STATUS, sans les ouvrir).
-async function movedBoxes(session: Session, index: ImapIndex, roles: readonly BoxRole[]): Promise<BoxRole[]> {
+async function movedBoxes(
+  session: Session,
+  index: ImapIndex,
+  roles: readonly BoxRole[]
+): Promise<BoxRole[]> {
   return withClient(session, 'imap.status', async (client) => {
     const moved: BoxRole[] = []
     for (const role of roles) {
@@ -1037,7 +1088,7 @@ const stateOf = (messages: readonly IndexedMessage[]): string =>
     messages
       .map(
         (message) =>
-          `${message.id}:${message.seen ? 1 : 0}${message.flagged ? 1 : 0}:${message.places
+          `${message.id}:${message.seen ? '1' : '0'}${message.flagged ? '1' : '0'}:${message.places
             .map(({ box, uid }) => `${box}${String(uid)}`)
             .join('.')}`
       )
@@ -1050,7 +1101,10 @@ function gmailThread(threadId: string, messages: readonly IndexedMessage[]): Gma
 
 // Vrai si un fil correspond à la boîte demandée (libellés de Gmail).
 function matchesLabels(messages: readonly IndexedMessage[], labelIds: readonly string[]): boolean {
-  const shown = messages.filter((message) => !message.draft && !message.places.every(({ box }) => box === 'drafts' || box === 'junk'))
+  const shown = messages.filter(
+    (message) =>
+      !message.draft && !message.places.every(({ box }) => box === 'drafts' || box === 'junk')
+  )
   if (shown.length === 0) return false
   const labels = shown.map(messageLabels)
   if (labelIds.includes('TRASH')) return labels.some((list) => list.includes('TRASH'))
@@ -1075,7 +1129,10 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
   const own = email.toLowerCase()
 
   // Résumé d'un fil gardé (ou recalculé s'il a changé).
-  const entryOf = (threadId: string, messages: readonly IndexedMessage[]): ReturnType<typeof cacheEntry> => {
+  const entryOf = (
+    threadId: string,
+    messages: readonly IndexedMessage[]
+  ): ReturnType<typeof cacheEntry> => {
     const state = stateOf(messages)
     const cached = cachedThread(accountId, threadId)
     if (cached?.historyId === state) return cached
@@ -1098,17 +1155,24 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
     const { threads, members } = threadsOf(session, index)
     const wanted = only === null ? null : new Set([...only].map((id) => threads.get(id)))
     return [...members]
-      .filter(([threadId, messages]) => (wanted === null || wanted.has(threadId)) && matchesLabels(messages, labelIds))
+      .filter(
+        ([threadId, messages]) =>
+          (wanted === null || wanted.has(threadId)) && matchesLabels(messages, labelIds)
+      )
       .sort((a, b) => (b[1].at(-1)?.date ?? 0) - (a[1].at(-1)?.date ?? 0))
   }
 
   // Messages trouvés par une recherche dans ces dossiers (indexés au besoin).
-  const searchMessages = async (search: string, roles: readonly BoxRole[]): Promise<Set<string>> => {
+  const searchMessages = async (
+    search: string,
+    roles: readonly BoxRole[]
+  ): Promise<Set<string>> => {
     const query = imapSearch(search, email)
     const found = new Set<string>()
     if (query === null) return found
     const index = await loadIndex(session)
-    let changed = false
+    // Changé dans le rappel ci-dessous (un objet, pour que TypeScript le sache).
+    const indexing = { changed: false }
     await withClient(session, 'imap.search', async (client) => {
       for (const role of roles) {
         const path = await boxPath(session, client, role)
@@ -1116,13 +1180,13 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
         if (path === null || !state) continue
         const lock = await client.getMailboxLock(path)
         try {
-          const uids = uidsFrom(await client.search(query as SearchObject, { uid: true }), 1).slice(
+          const uids = uidsFrom(await client.search(query, { uid: true }), 1).slice(
             -MAX_SEARCH_RESULTS
           )
           const missing = uids.filter((uid) => !messageAt(index, role, uid))
           if (missing.length > 0) {
             await indexMessages(client, index, role, state.uidValidity, missing.join(','))
-            changed = true
+            indexing.changed = true
           }
           for (const uid of uids) {
             const message = messageAt(index, role, uid)
@@ -1133,7 +1197,7 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
         }
       }
     })
-    if (changed) indexChanged(session)
+    if (indexing.changed) indexChanged(session)
     return found
   }
 
@@ -1148,7 +1212,11 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
       if (path === null) throw new MailFailure('unknown', 'dossier introuvable')
       const lock = await client.getMailboxLock(path)
       try {
-        const item = await client.fetchOne(String(place.uid), { uid: true, source: true }, { uid: true })
+        const item = await client.fetchOne(
+          String(place.uid),
+          { uid: true, source: true },
+          { uid: true }
+        )
         if (!item || !item.source) throw new MailFailure('unknown', 'message introuvable')
         return item.source
       } finally {
@@ -1180,7 +1248,14 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
       const isInline = contentId !== null && lowerHtml.includes(`cid:${contentId.toLowerCase()}`)
       if (!isInline && filename === '') return
       const size = part.body?.size ?? 0
-      const mailPart: MailPart = { partId: part.partId, filename, mimeType, size, contentId, isInline }
+      const mailPart: MailPart = {
+        partId: part.partId,
+        filename,
+        mimeType,
+        size,
+        contentId,
+        isInline
+      }
       sources.push({
         messageId,
         part: mailPart,
@@ -1221,7 +1296,7 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
     const index = await loadIndex(session)
     const moving = places.filter(({ box }) => box !== target)
     if (moving.length === 0) return
-    let needsSync = false
+    const moved = { needsSync: false }
     await withClient(session, 'imap.move', async (client) => {
       const destination = await boxPath(session, client, target, true)
       if (destination === null) throw new MailFailure('unknown', 'dossier introuvable')
@@ -1236,11 +1311,17 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
             const message = messageAt(index, role, uid)
             if (!message) continue
             const next = result && result.uidMap ? result.uidMap.get(uid) : undefined
-            message.places = message.places.filter((place) => !(place.box === role && place.uid === uid))
+            message.places = message.places.filter(
+              (place) => !(place.box === role && place.uid === uid)
+            )
             if (next !== undefined) {
-              message.places.push(target === 'trash' ? { box: target, uid: next, from: role } : { box: target, uid: next })
+              message.places.push(
+                target === 'trash'
+                  ? { box: target, uid: next, from: role }
+                  : { box: target, uid: next }
+              )
             } else {
-              needsSync = true
+              moved.needsSync = true
               if (message.places.length === 0) index.messages.delete(message.id)
             }
           }
@@ -1250,7 +1331,8 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
       }
     })
     indexChanged(session)
-    if (needsSync) await syncBoxes(session, [...new Set([...moving.map(({ box }) => box), target])])
+    if (moved.needsSync)
+      await syncBoxes(session, [...new Set([...moving.map(({ box }) => box), target])])
   }
 
   const isOwnMessage = (message: IndexedMessage): boolean =>
@@ -1268,7 +1350,11 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
     const lastReceived = shown.filter((message) => !isOwnMessage(message)).at(-1) ?? last
     if (remove.includes('UNREAD')) {
       const unread = shown.filter((message) => !message.seen)
-      await storeFlags(unread.flatMap(({ places }) => places), '\\Seen', true)
+      await storeFlags(
+        unread.flatMap(({ places }) => places),
+        '\\Seen',
+        true
+      )
       for (const message of unread) message.seen = true
     }
     // Non lu, comme une messagerie : le dernier message reçu suffit.
@@ -1282,11 +1368,18 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
     }
     if (remove.includes('STARRED')) {
       const starred = shown.filter((message) => message.flagged)
-      await storeFlags(starred.flatMap(({ places }) => places), '\\Flagged', false)
+      await storeFlags(
+        starred.flatMap(({ places }) => places),
+        '\\Flagged',
+        false
+      )
       for (const message of starred) message.flagged = false
     }
     if (remove.includes('INBOX')) {
-      await moveTo(shown.flatMap(({ places }) => places.filter(({ box }) => box === 'inbox')), 'archive')
+      await moveTo(
+        shown.flatMap(({ places }) => places.filter(({ box }) => box === 'inbox')),
+        'archive'
+      )
     }
     if (add.includes('INBOX')) {
       await moveTo(
@@ -1350,7 +1443,10 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
   }
 
   const createDraft = async (raw: Buffer): Promise<string> => {
-    const { uid, uidValidity } = await append('drafts', withMessageId(raw, email), ['\\Draft', '\\Seen'])
+    const { uid, uidValidity } = await append('drafts', withMessageId(raw, email), [
+      '\\Draft',
+      '\\Seen'
+    ])
     if (uid === null) return `${uidValidity || '0'}.0.${randomBytes(4).toString('hex')}`
     return `${uidValidity || '0'}.${String(uid)}`
   }
@@ -1406,11 +1502,12 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
       let threads = listedThreads(index, labelIds, only)
       // Plus assez de fils indexés pour cette page : les messages suivants.
       while (only === null && threads.length < offset + pageSize) {
-        let extended = false
+        const more = { extended: false }
         await withClient(session, 'imap.more', async (client) => {
-          for (const role of roles) extended = (await extendBox(client, index, role)) || extended
+          for (const role of roles)
+            more.extended = (await extendBox(client, index, role)) || more.extended
         })
-        if (!extended) break
+        if (!more.extended) break
         indexChanged(session)
         threads = listedThreads(index, labelIds, only)
       }
@@ -1466,7 +1563,7 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
       const shown = pieces.flatMap(({ messages }) => shownMessages(messages))
       const all: MailMessage[] = []
       // Un message à la fois : une seule connexion par compte.
-      for (const message of shown as GmailMessage[]) {
+      for (const message of shown) {
         const item = byId.get(message.id)
         if (!item) continue
         const isShown = pieceOf.get(message.id) === id
@@ -1608,7 +1705,9 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
       } catch (error) {
         const failure = imapFailure(error)
         logImap(accountId, 'smtp.send', failure.kind, 1)
-        throw failure.kind === 'badCredentials' ? new MailFailure('reconnect', failure.message) : failure
+        throw failure.kind === 'badCredentials'
+          ? new MailFailure('reconnect', failure.message)
+          : failure
       } finally {
         transport.close()
       }
@@ -1620,7 +1719,10 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
           if (path === null) return false
           const lock = await client.getMailboxLock(path)
           try {
-            const found = await client.search({ header: { 'Message-ID': messageId } }, { uid: true })
+            const found = await client.search(
+              { header: { 'Message-ID': messageId } },
+              { uid: true }
+            )
             return found !== false && found !== undefined && found.length > 0
           } finally {
             lock.release()

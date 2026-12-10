@@ -2077,7 +2077,9 @@ async function sendFor(
   try {
     await provider.send(message.raw, message.threadId)
   } catch (error) {
-    return { status: 'failed', error: failureKind(error) }
+    // Raison donnée par un serveur SMTP qui refuse le message (PLU-73).
+    const reason = error instanceof MailFailure ? error.reason : ''
+    return { status: 'failed', error: failureKind(error), ...(reason === '' ? {} : { reason }) }
   }
   // Le brouillon de ce message n'a plus lieu d'être.
   if (outgoing.draftId !== null) void provider.deleteDraft(outgoing.draftId).catch(() => undefined)
@@ -2239,7 +2241,8 @@ export async function connectMailAccount(
     openAddAccount(window, reconnected.id)
     return
   }
-  const service = reconnected?.service === 'outlook' ? 'outlook' : reconnected ? 'gmail' : requestedService
+  const service =
+    reconnected?.service === 'outlook' ? 'outlook' : reconnected ? 'gmail' : requestedService
   const server = await oauthServer(service)
   if (!server) {
     getPanels(window)?.open('settings', null, 'mail')
@@ -2344,7 +2347,10 @@ function discoverFor(email: string): Promise<MailDiscovery> {
         : result
     )
   }
-  const result = discoverMail(email, realDiscoverNet((url, init) => net.fetch(url, init)))
+  const result = discoverMail(
+    email,
+    realDiscoverNet((url, init) => net.fetch(url, init))
+  )
   discoveries.set(domain, { at: Date.now(), result })
   result.catch(() => discoveries.delete(domain))
   return result
@@ -2544,7 +2550,8 @@ export function setupMail(): void {
   // compte est regardé tout de suite (sauf juste après un regard).
   onImapActivity((accountId) => {
     void watchNow(
-      (watch, now) => watch === watchOf(accountId) && watch.failures === 0 && now - watch.lastAt >= 2000
+      (watch, now) =>
+        watch === watchOf(accountId) && watch.failures === 0 && now - watch.lastAt >= 2000
     )
   })
 

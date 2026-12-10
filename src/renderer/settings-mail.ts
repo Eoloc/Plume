@@ -1,5 +1,5 @@
 // Section « Mail » de la page des paramètres (settings.ts), ouverte par
-// « Paramètres de Plume Mail » : les comptes Gmail et Outlook connectés,
+// « Paramètres de Plume Mail » : les comptes Gmail, Outlook et IMAP connectés,
 // chacun avec son nom court (« Perso », « Pro »), sa couleur, « Reconnecter »
 // si Google ou Microsoft a refusé son jeton, et « Retirer » ; puis l'ID client
 // et le code secret du client OAuth de Google, et l'ID d'application de

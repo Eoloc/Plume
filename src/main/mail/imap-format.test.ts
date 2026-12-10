@@ -117,13 +117,19 @@ describe('fils', () => {
       ]
     })
     assert.deepEqual(messageLabels(unread), ['INBOX', 'SENT', 'UNREAD', 'STARRED'])
-    assert.deepEqual(messageLabels(message({ messageId: '<2@x>', places: [{ box: 'archive', uid: 1 }] })), [])
-    assert.deepEqual(messageLabels(message({ messageId: '<3@x>', places: [{ box: 'trash', uid: 1 }] })), [
-      'TRASH'
-    ])
+    assert.deepEqual(
+      messageLabels(message({ messageId: '<2@x>', places: [{ box: 'archive', uid: 1 }] })),
+      []
+    )
+    assert.deepEqual(
+      messageLabels(message({ messageId: '<3@x>', places: [{ box: 'trash', uid: 1 }] })),
+      ['TRASH']
+    )
     const gmail = asGmailMessage(unread, 'abc')
     assert.equal(gmail.threadId, 'abc')
-    assert.ok(gmail.payload?.headers?.some(({ name, value }) => name === 'Message-ID' && value === '<1@x>'))
+    assert.ok(
+      gmail.payload?.headers?.some(({ name, value }) => name === 'Message-ID' && value === '<1@x>')
+    )
   })
 })
 
@@ -201,8 +207,9 @@ describe('MIME', () => {
     assert.ok(html)
     assert.equal(partText(html), '<p>Café <b>crème</b></p>')
     const pdf = findPartById(root, '2')
-    assert.equal(pdf?.filename, 'devis.pdf')
-    assert.equal(Buffer.from(pdf?.body?.data ?? '', 'base64url').toString(), '%PDF-1.4')
+    assert.ok(pdf)
+    assert.equal(pdf.filename, 'devis.pdf')
+    assert.equal(Buffer.from(pdf.body?.data ?? '', 'base64url').toString(), '%PDF-1.4')
     assert.equal(snippetOf(root), 'Café crème')
   })
 

@@ -61,14 +61,17 @@ export function decodeQuotedPrintable(text: string): Buffer {
 export function decodeWords(value: string): string {
   return value
     .replace(/(=\?[^?\s]+\?[bq]\?[^?\s]*\?=)\s+(?==\?[^?\s]+\?[bq]\?)/gi, '$1')
-    .replace(/=\?([^?\s]+)\?([bq])\?([^?\s]*)\?=/gi, (_match, charset: string, encoding: string, text: string) => {
-      const bytes =
-        encoding.toLowerCase() === 'b'
-          ? Buffer.from(text, 'base64')
-          : decodeQuotedPrintable(text.replace(/_/g, ' '))
-      // « UTF-8*fr » : la langue (RFC 2231) est ignorée.
-      return decodeCharset(bytes, charset.split('*')[0] ?? '')
-    })
+    .replace(
+      /=\?([^?\s]+)\?([bq])\?([^?\s]*)\?=/gi,
+      (_match, charset: string, encoding: string, text: string) => {
+        const bytes =
+          encoding.toLowerCase() === 'b'
+            ? Buffer.from(text, 'base64')
+            : decodeQuotedPrintable(text.replace(/_/g, ' '))
+        // « UTF-8*fr » : la langue (RFC 2231) est ignorée.
+        return decodeCharset(bytes, charset.split('*')[0] ?? '')
+      }
+    )
 }
 
 // Octets bruts d'en-têtes (8 bits sans encodage) : UTF-8 s'ils en sont, sinon latin-1.
@@ -146,7 +149,9 @@ export function headerParams(value: string): { value: string; params: Map<string
         }
         bytes.push(
           Buffer.from(
-            text.replace(/%([0-9a-f]{2})/gi, (_m, hex: string) => String.fromCharCode(parseInt(hex, 16))),
+            text.replace(/%([0-9a-f]{2})/gi, (_m, hex: string) =>
+              String.fromCharCode(parseInt(hex, 16))
+            ),
             'latin1'
           )
         )
@@ -173,7 +178,8 @@ function splitMessage(raw: Buffer): { head: Buffer; body: Buffer } {
 // Corps d'une partie, décodé selon son Content-Transfer-Encoding.
 function decodeBody(body: Buffer, encoding: string): Buffer {
   const name = encoding.trim().toLowerCase()
-  if (name === 'base64') return Buffer.from(body.toString('latin1').replace(/[^A-Za-z0-9+/=]/g, ''), 'base64')
+  if (name === 'base64')
+    return Buffer.from(body.toString('latin1').replace(/[^A-Za-z0-9+/=]/g, ''), 'base64')
   if (name === 'quoted-printable') return decodeQuotedPrintable(body.toString('latin1'))
   return body
 }
@@ -219,8 +225,7 @@ function parsePart(raw: Buffer, partId: string, depth: number, count: { parts: n
   const contentType = headerParams(headerOf(headers, 'Content-Type') || 'text/plain')
   const disposition = headerParams(headerOf(headers, 'Content-Disposition'))
   const mimeType = contentType.value.includes('/') ? contentType.value : 'text/plain'
-  const filename =
-    disposition.params.get('filename') ?? contentType.params.get('name') ?? ''
+  const filename = disposition.params.get('filename') ?? contentType.params.get('name') ?? ''
   const part: MimePart = { partId, mimeType, filename: filename.trim(), headers }
   const boundary = contentType.params.get('boundary') ?? ''
   if (mimeType.startsWith('multipart/') && boundary !== '') {

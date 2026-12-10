@@ -45,8 +45,8 @@ const OAUTH_NAMES: Readonly<Record<MailOAuthService, string>> = {
   outlook: 'Microsoft'
 }
 
-function element<T extends HTMLElement>(root: ParentNode, selector: string): T {
-  const found = root.querySelector<T>(selector)
+function element(root: ParentNode, selector: string): HTMLElement {
+  const found = root.querySelector<HTMLElement>(selector)
   if (!found) throw new Error(`Élément introuvable : ${selector}`)
   return found
 }
@@ -56,37 +56,47 @@ export interface AddAccountDialog {
 }
 
 export function setupAddAccount(dialog: HTMLDialogElement): AddAccountDialog {
-  const form = element<HTMLFormElement>(dialog, '[data-add-form]')
+  const form = element(dialog, '[data-add-form]') as HTMLFormElement
   const title = element(dialog, '[data-add-title]')
   const oauth = element(dialog, '[data-add-oauth]')
   const serviceButtons = [...dialog.querySelectorAll<HTMLButtonElement>('[data-add-service]')]
-  const email = element<HTMLInputElement>(dialog, '[data-add-email]')
+  const email = element(dialog, '[data-add-email]') as HTMLInputElement
   const hint = element(dialog, '[data-add-hint]')
   const guide = element(dialog, '[data-add-guide]')
   const guideIntro = element(dialog, '[data-add-guide-intro]')
   const guideSteps = element(dialog, '[data-add-guide-steps]')
-  const guideLink = element<HTMLButtonElement>(dialog, '[data-add-guide-link]')
+  const guideLink = element(dialog, '[data-add-guide-link]') as HTMLButtonElement
   const passwordField = element(dialog, '[data-add-password-field]')
   const passwordLabel = element(dialog, '[data-add-password-label]')
-  const password = element<HTMLInputElement>(dialog, '[data-add-password]')
-  const advanced = element<HTMLDetailsElement>(dialog, '[data-add-advanced]')
+  const password = element(dialog, '[data-add-password]') as HTMLInputElement
+  const advanced = element(dialog, '[data-add-advanced]') as HTMLDetailsElement
   const advancedNote = element(dialog, '[data-add-advanced-note]')
   const status = element(dialog, '[data-add-status]')
-  const submit = element<HTMLButtonElement>(dialog, '[data-add-submit]')
-  const cancel = element<HTMLButtonElement>(dialog, '[data-add-cancel]')
-  const server = (name: 'imap' | 'smtp'): {
+  const submit = element(dialog, '[data-add-submit]') as HTMLButtonElement
+  const cancel = element(dialog, '[data-add-cancel]') as HTMLButtonElement
+  const server = (
+    name: 'imap' | 'smtp'
+  ): {
     host: HTMLInputElement
     port: HTMLInputElement
     security: HTMLSelectElement
   } => ({
-    host: element<HTMLInputElement>(dialog, `[data-add-${name}-host]`),
-    port: element<HTMLInputElement>(dialog, `[data-add-${name}-port]`),
-    security: element<HTMLSelectElement>(dialog, `[data-add-${name}-security]`)
+    host: element(dialog, `[data-add-${name}-host]`) as HTMLInputElement,
+    port: element(dialog, `[data-add-${name}-port]`) as HTMLInputElement,
+    security: element(dialog, `[data-add-${name}-security]`) as HTMLSelectElement
   })
   const imap = server('imap')
   const smtp = server('smtp')
-  const username = element<HTMLInputElement>(dialog, '[data-add-username]')
-  const advancedInputs = [imap.host, imap.port, imap.security, smtp.host, smtp.port, smtp.security, username]
+  const username = element(dialog, '[data-add-username]') as HTMLInputElement
+  const advancedInputs = [
+    imap.host,
+    imap.port,
+    imap.security,
+    smtp.host,
+    smtp.port,
+    smtp.security,
+    username
+  ]
 
   // Compte à reconnecter (mot de passe seul), ou null.
   let reconnect: MailAccount | null = null
@@ -170,7 +180,8 @@ export function setupAddAccount(dialog: HTMLDialogElement): AddAccountDialog {
       guideLink.textContent = provider.link?.label ?? ''
     }
     passwordLabel.textContent = showsGuide && provider ? provider.passwordLabel : 'Mot de passe'
-    submit.textContent = isOAuth && oauthService ? `Continuer avec ${OAUTH_NAMES[oauthService]}` : 'Se connecter'
+    submit.textContent =
+      isOAuth && oauthService ? `Continuer avec ${OAUTH_NAMES[oauthService]}` : 'Se connecter'
   }
 
   // Ce que l'adresse seule dit du fournisseur (sans attendre le réseau).
@@ -189,7 +200,10 @@ export function setupAddAccount(dialog: HTMLDialogElement): AddAccountDialog {
       provider = mailProvider(result.service === 'gmail' ? 'google' : 'microsoft')
     } else {
       oauthService = null
-      provider = result.provider === null ? providerOfDomain(addressDomain(email.value)) : mailProvider(result.provider)
+      provider =
+        result.provider === null
+          ? providerOfDomain(addressDomain(email.value))
+          : mailProvider(result.provider)
       if (result.kind === 'imap') fillAdvanced(result.settings)
     }
     render()
@@ -261,7 +275,8 @@ export function setupAddAccount(dialog: HTMLDialogElement): AddAccountDialog {
       let settings: MailServerSettings | null = null
       if (reconnect === null) {
         setStatus('Recherche des réglages de votre messagerie…')
-        const result = found ?? (await (startDiscovery() ?? Promise.resolve(null)).catch(() => null))
+        const result =
+          found ?? (await (startDiscovery() ?? Promise.resolve(null)).catch(() => null))
         if (result) applyDiscovery(result)
         if (result?.kind === 'oauth') {
           setStatus('')

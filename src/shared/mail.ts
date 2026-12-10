@@ -14,8 +14,7 @@ import {
   type MailAccountId,
   type MailDiscovery,
   type MailImapConnectRequest,
-  type MailOAuthService,
-  type MailService
+  type MailOAuthService
 } from './mail-accounts'
 import type { MailProviderId } from './mail-providers'
 
@@ -195,7 +194,7 @@ export function mailActionErrorMessage(kind: MailErrorKind): string {
 export interface MailConnection {
   isPending: boolean
   error: MailErrorKind | null
-  service: MailService
+  service: MailOAuthService
 }
 
 // État complet de Plume Mail, pour sa page.
@@ -742,7 +741,6 @@ export type MailPageAction =
   | { type: 'compose'; prefill: MailComposePrefill | null }
   | { type: 'back' }
   | { type: 'openThread'; accountId: MailAccountId; threadId: string }
-
 
 // Page de Plume Mail, exposée par son preload (src/preload/mail.ts) sous
 // window.plumeMail. C'est tout ce que la page peut demander au main.
