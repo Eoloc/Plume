@@ -84,7 +84,8 @@ const api: MailApi = {
     ipcRenderer.send(IPC_CHANNELS.mailAddAccount, service)
   },
   // Comptes IMAP (PLU-73) : le main vérifie l'adresse et la demande.
-  discover: (email) => ipcRenderer.invoke(IPC_CHANNELS.mailDiscover, email) as Promise<MailDiscovery>,
+  discover: (email) =>
+    ipcRenderer.invoke(IPC_CHANNELS.mailDiscover, email) as Promise<MailDiscovery>,
   connectImap: (request) =>
     ipcRenderer.invoke(IPC_CHANNELS.mailConnectImap, request) as Promise<MailResult<null>>,
   openProviderPage: (id) => {
