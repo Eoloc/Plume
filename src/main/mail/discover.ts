@@ -22,7 +22,7 @@
 // compte pas). On garde IMAP (jamais POP3) et SMTP, SSL/TLS de préférence à
 // STARTTLS, et jamais un serveur sans chiffrement.
 
-import { resolveMx, resolveSrv } from 'node:dns/promises'
+import { Resolver, resolveMx, resolveSrv } from 'node:dns/promises'
 import { connect as netConnect, type Socket } from 'node:net'
 import { connect as tlsConnect, type PeerCertificate, type TLSSocket } from 'node:tls'
 import type { MailDiscovery, MailSecurity, MailServer, MailServerSettings } from '../../shared/mail'
@@ -618,6 +618,32 @@ export async function readLocalCertificate(
   }
 }
 
+// DNS publics, en repli quand celui du système ne répond pas (vu sous
+// Windows : Node interroge 127.0.0.1, laissé par une carte réseau virtuelle,
+// quand Windows passe lui-même au DNS de la box). Ils ne reçoivent que le
+// domaine.
+const FALLBACK_DNS = ['1.1.1.1', '9.9.9.9', '8.8.8.8']
+let fallbackResolver: Resolver | null = null
+
+// Une requête DNS par le système, puis par les DNS publics si le système
+// n'a pas pu répondre (pas si le domaine n'a simplement pas cet enregistrement).
+async function withFallback<T>(
+  system: () => Promise<T>,
+  fallback: (resolver: Resolver) => Promise<T>
+): Promise<T> {
+  try {
+    return await withTimeout(system(), DISCOVER_TIMEOUT_MS)
+  } catch (error) {
+    const code = (error as { code?: unknown }).code
+    if (code === 'ENODATA' || code === 'ENOTFOUND') throw error
+    if (!fallbackResolver) {
+      fallbackResolver = new Resolver({ timeout: DISCOVER_TIMEOUT_MS / 2, tries: 1 })
+      fallbackResolver.setServers(FALLBACK_DNS)
+    }
+    return withTimeout(fallback(fallbackResolver), DISCOVER_TIMEOUT_MS)
+  }
+}
+
 // Le réseau réel ; fetchText est donné par le main (net.fetch d'Electron,
 // qui suit les réglages de proxy du système).
 export function realDiscoverNet(
@@ -649,8 +675,16 @@ export function realDiscoverNet(
         clearTimeout(timer)
       }
     },
-    resolveMx: (domain) => withTimeout(resolveMx(domain), DISCOVER_TIMEOUT_MS),
-    resolveSrv: (name) => withTimeout(resolveSrv(name), DISCOVER_TIMEOUT_MS),
+    resolveMx: (domain) =>
+      withFallback(
+        () => resolveMx(domain),
+        (resolver) => resolver.resolveMx(domain)
+      ),
+    resolveSrv: (name) =>
+      withFallback(
+        () => resolveSrv(name),
+        (resolver) => resolver.resolveSrv(name)
+      ),
     probeTls: async (server, protocol) => {
       let socket: TLSSocket | null = null
       try {
