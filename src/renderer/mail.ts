@@ -49,7 +49,6 @@
 import { COMMANDS, type CommandId } from '../shared/commands'
 import {
   isMailClientError,
-  isMailService,
   mailActionErrorMessage,
   MAIL_ERROR_MESSAGES,
   MAIL_FOLDER_LABELS,
@@ -78,6 +77,7 @@ import { misleadingLink } from '../shared/mail-safety'
 import { snippetText } from '../shared/mail-text'
 import type { MailGrouping } from '../shared/settings'
 import { SPACE_COLORS } from '../shared/space-colors'
+import { setupAddAccount } from './mail-add-account'
 import { setupConversation, type ThreadCommand } from './mail-conversation'
 import { mailIcon, type MailIcon } from './mail-icons'
 import { setupNewMessage } from './mail-new-message'
@@ -137,6 +137,7 @@ const search = document.querySelector<HTMLInputElement>('[data-search]')
 if (!search) throw new Error('Recherche de Plume Mail introuvable')
 const banners = element('[data-banners]')
 const welcomeBanners = element('[data-welcome-banners]')
+const addAccount = setupAddAccount(element('[data-add-dialog]') as HTMLDialogElement)
 const threadsList = element('[data-threads]')
 const status = element('[data-status]')
 const selectionBar = element('[data-selection]')
@@ -1168,6 +1169,12 @@ function handleAction(action: MailPageAction): void {
     waitingActions.push(action)
     return
   }
+  // Fenêtre « Ajouter un compte mail » (PLU-73), même sans compte.
+  if (action.type === 'addAccount') {
+    const account = action.reconnectId === null ? undefined : accountOf(action.reconnectId)
+    addAccount.open(account ?? null)
+    return
+  }
   if (state.accounts.length === 0) return
   if (action.type === 'compose') newMessage.open(action.prefill)
   else if (action.type === 'toggleNav') toggleNav()
@@ -1478,11 +1485,10 @@ document.addEventListener('keydown', (event) => {
   event.preventDefault()
 })
 
-// Gmail ou Outlook (accueil) ; sans service (rail), la palette propose les deux.
+// « Ajouter un compte » (accueil, rail) : la fenêtre « Ajouter un compte mail ».
 for (const button of document.querySelectorAll<HTMLElement>('[data-add-account]')) {
   button.addEventListener('click', () => {
-    const service = button.dataset['addAccount']
-    plumeMail.addAccount(isMailService(service) ? service : undefined)
+    addAccount.open(null)
   })
 }
 // Icônes des boutons du bas du rail (le libellé ne s'affiche que déplié).

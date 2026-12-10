@@ -107,6 +107,11 @@ export const IPC_CHANNELS = {
   mailAddAccount: 'mail:add-account',
   mailReconnect: 'mail:reconnect',
   mailOpenInBrowser: 'mail:open-in-browser',
+  // Comptes IMAP (PLU-73) : réglages d'une adresse, connexion, et page d'un
+  // fournisseur (mot de passe pour app…).
+  mailDiscover: 'mail:discover',
+  mailConnectImap: 'mail:connect-imap',
+  mailOpenProviderPage: 'mail:open-provider-page',
   mailOpenSettings: 'mail:open-settings',
   mailRefreshRequest: 'mail:refresh-request',
   // La liste a changé chez Gmail (PLU-68) : la nouvelle liste, ou null si

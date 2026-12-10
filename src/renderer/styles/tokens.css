@@ -390,6 +390,9 @@
      demi-conversation. */
   --mail-note-height: calc(var(--mail-thread-height) / 2);
   --mail-search-height: 36px;
+  /* Fenêtre « Ajouter un compte mail » (PLU-73). */
+  --mail-add-width: 420px;
+  --mail-add-disabled-opacity: 0.6;
   /* Ligne d'une conversation : avatar (seul, puis deux ronds superposés),
      cercle autour du second rond et de la pastille du compte, point non lu,
      part de la ligne laissée à l'objet et son opacité. */

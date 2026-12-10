@@ -8,7 +8,15 @@
 import { isWebUrl } from './address'
 import { MAX_CONVERSATION_THREADS } from './mail-list'
 import type { MailGrouping, MailRemoteImages } from './settings'
-import { isSpaceColorId, type SpaceColorId } from './space-colors'
+import {
+  isMailAccountId,
+  type MailAccount,
+  type MailAccountId,
+  type MailDiscovery,
+  type MailImapConnectRequest,
+  type MailOAuthService
+} from './mail-accounts'
+import type { MailProviderId } from './mail-providers'
 
 // Adresse de Plume Mail. Le protocole plume: est servi par le main
 // (src/main/mail/session.ts), seulement dans la session de Plume Mail.
@@ -56,61 +64,9 @@ export function isTabUrl(address: string): boolean {
   return isWebUrl(address) || isMailUrl(address)
 }
 
-// Identifiant d'un compte, tiré au hasard par le main à sa connexion.
-export type MailAccountId = string
-
-export function isMailAccountId(value: unknown): value is MailAccountId {
-  return typeof value === 'string' && /^[a-f0-9]{16}$/.test(value)
-}
-
-// Nom court d'un compte (« Perso », « Pro »).
-export const MAX_MAIL_ACCOUNT_NAME_LENGTH = 30
-
-export function isMailAccountName(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value.trim() !== '' &&
-    value.trim().length <= MAX_MAIL_ACCOUNT_NAME_LENGTH
-  )
-}
-
-// Service d'un compte : Gmail (API de Gmail) ou Outlook (Outlook.com et
-// Microsoft 365, par Microsoft Graph, PLU-49).
-export type MailService = 'gmail' | 'outlook'
-
-export function isMailService(value: unknown): value is MailService {
-  return value === 'gmail' || value === 'outlook'
-}
-
-export const MAIL_SERVICE_NAMES: Readonly<Record<MailService, string>> = {
-  gmail: 'Gmail',
-  outlook: 'Outlook'
-}
-
-// Identifiants du client OAuth (Google Cloud, « Application de bureau »), et
-// ID d'application de Microsoft Entra (Outlook).
-export const MAX_MAIL_CLIENT_LENGTH = 512
-
-export function isMailClientValue(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value.trim() !== '' &&
-    value.length <= MAX_MAIL_CLIENT_LENGTH &&
-    !/\s/.test(value.trim())
-  )
-}
-
-// Compte connecté, tel que la page et les paramètres le voient.
-export interface MailAccount {
-  id: MailAccountId
-  email: string
-  name: string
-  color: SpaceColorId
-  service: MailService
-  // Vrai quand Google ou Microsoft a refusé le jeton (expiré, révoqué) : le
-  // compte affiche « Reconnecter ».
-  needsReconnect: boolean
-}
+// Comptes, services et réglages des serveurs IMAP : src/shared/mail-accounts.ts
+// (sans dépendance, pour les tests), repris ici.
+export * from './mail-accounts'
 
 // Comptes et réglages de Plume Mail, pour les interfaces (paramètres,
 // palette). hasClient : l'ID client et le code secret de Google sont
@@ -135,6 +91,11 @@ export interface MailAccountsState {
 // - noOutlookClient, invalidOutlookClient : de même pour l'ID d'application
 //   de Microsoft ;
 // - encryption : le système ne chiffre pas, aucun jeton n'est enregistré ;
+// - comptes IMAP (PLU-73) : badCredentials (adresse ou mot de passe
+//   refusé), appPassword (refusé chez un fournisseur qui demande un mot de
+//   passe pour app), serverNotFound, insecureServer (ni TLS ni STARTTLS),
+//   badCertificate, oauthOnly (le serveur ne prend pas de mot de passe),
+//   mailboxFull, sendRefused (le serveur SMTP refuse le message) ;
 // - unknown : autre erreur de Google.
 export type MailErrorKind =
   | 'offline'
@@ -147,6 +108,14 @@ export type MailErrorKind =
   | 'noOutlookClient'
   | 'invalidOutlookClient'
   | 'encryption'
+  | 'badCredentials'
+  | 'appPassword'
+  | 'serverNotFound'
+  | 'insecureServer'
+  | 'badCertificate'
+  | 'oauthOnly'
+  | 'mailboxFull'
+  | 'sendRefused'
   // Erreurs de Gmail, classées par src/main/mail/quota.ts (PLU-70) : trop de
   // requêtes (après les nouveaux essais), service indisponible, demande refusée.
   | 'rateLimited'
@@ -178,6 +147,18 @@ export const MAIL_ERROR_MESSAGES: Readonly<Record<MailErrorKind, string>> = {
     'http://localhost, flux de clients publics autorisés).',
   encryption:
     'Le chiffrement du système est indisponible : Plume ne peut pas enregistrer la connexion.',
+  badCredentials: 'Adresse ou mot de passe incorrect.',
+  appPassword:
+    'Ce service refuse votre mot de passe habituel : il faut un mot de passe pour les apps.',
+  serverNotFound:
+    'Plume ne trouve pas le serveur de cette messagerie : vérifiez son nom dans les Paramètres avancés.',
+  insecureServer: "Ce serveur n'est pas sécurisé : Plume ne s'y connecte pas.",
+  badCertificate:
+    "Le certificat de sécurité de ce serveur n'est pas valide : Plume ne s'y connecte pas.",
+  oauthOnly:
+    "Ce serveur n'accepte pas de connexion par mot de passe : Plume ne peut pas s'y connecter.",
+  mailboxFull: 'Votre boîte mail est pleine : faites de la place pour continuer.',
+  sendRefused: "Le serveur d'envoi refuse ce message.",
   // La liste est relue 30 s après (src/main/mail/index.ts, MAIL_RATE_LIMIT_RETRY_MS).
   rateLimited: 'Le serveur de mail ralentit Plume Mail, nouvel essai dans 30 s.',
   unavailable: 'Le serveur de mail ne répond pas pour le moment.',
@@ -213,7 +194,7 @@ export function mailActionErrorMessage(kind: MailErrorKind): string {
 export interface MailConnection {
   isPending: boolean
   error: MailErrorKind | null
-  service: MailService
+  service: MailOAuthService
 }
 
 // État complet de Plume Mail, pour sa page.
@@ -707,15 +688,21 @@ export function isMailOutgoing(value: unknown): value is MailOutgoing {
 }
 
 // Issue d'un envoi : parti, retenu par « Annuler », ou refusé (adresse
-// invalide : invalidRecipients ; trop lourd : tooLarge ; sinon l'erreur de Google).
+// invalide : invalidRecipients ; trop lourd : tooLarge ; sinon l'erreur du
+// service, avec la raison donnée par le serveur SMTP s'il y en a une).
 export type MailSendResult =
   | { status: 'sent' }
   | { status: 'cancelled' }
-  | { status: 'failed'; error: MailErrorKind | 'invalidRecipients' | 'tooLarge' }
+  | {
+      status: 'failed'
+      error: MailErrorKind | 'invalidRecipients' | 'tooLarge'
+      reason?: string
+    }
 
 export const MAIL_SEND_ERROR_MESSAGES = {
   invalidRecipients: 'Une adresse est invalide : vérifiez les destinataires.',
-  tooLarge: 'Le message est trop lourd : 25 Mo au plus avec Gmail, 3 Mo avec Outlook.'
+  tooLarge:
+    'Le message est trop lourd : 25 Mo au plus avec Gmail, 3 Mo avec Outlook, ou la limite de votre serveur.'
 } as const
 
 // Nouveau message prérempli (lien mailto:).
@@ -748,20 +735,12 @@ export type MailPageCommand =
 // sa conversation (threadId : le fil Gmail).
 export type MailPageAction =
   | { type: MailPageCommand }
+  // Fenêtre « Ajouter un compte mail » (PLU-73) ; reconnectId : reconnecter
+  // ce compte IMAP (mot de passe seul).
+  | { type: 'addAccount'; reconnectId: MailAccountId | null }
   | { type: 'compose'; prefill: MailComposePrefill | null }
   | { type: 'back' }
   | { type: 'openThread'; accountId: MailAccountId; threadId: string }
-
-// Couleur proposée pour un nouveau compte : la première que les autres
-// comptes n'ont pas encore, en commençant par le bleu.
-export function nextAccountColor(used: readonly SpaceColorId[]): SpaceColorId {
-  const order: readonly SpaceColorId[] = ['blue', 'green', 'violet', 'rose', 'amber', 'gray']
-  return order.find((color) => !used.includes(color)) ?? 'blue'
-}
-
-export function isMailAccountColor(value: unknown): value is SpaceColorId {
-  return isSpaceColorId(value)
-}
 
 // Page de Plume Mail, exposée par son preload (src/preload/mail.ts) sous
 // window.plumeMail. C'est tout ce que la page peut demander au main.
@@ -810,9 +789,15 @@ export interface MailApi {
   // Nombre de conversations non lues dans la boîte de réception, tous comptes
   // réunis (titre de l'onglet) ; null s'il n'a pas pu être lu.
   unreadCount: () => Promise<number | null>
-  // Connecte un compte Gmail ou Outlook ; sans service, la palette propose
-  // les deux (PLU-49).
-  addAccount: (service?: MailService) => void
+  // Connecte un compte Gmail ou Outlook (boutons « Se connecter avec… »).
+  addAccount: (service: MailOAuthService) => void
+  // Comptes IMAP (PLU-73) : les réglages d'une adresse (recherchés par le
+  // main), puis la connexion avec le mot de passe (vérifiée avant
+  // d'enregistrer le compte).
+  discover: (email: string) => Promise<MailDiscovery>
+  connectImap: (request: MailImapConnectRequest) => Promise<MailResult<null>>
+  // Ouvre dans un onglet la page d'un fournisseur de la table (mot de passe pour app…).
+  openProviderPage: (id: MailProviderId) => void
   reconnect: (id: MailAccountId) => void
   // Connexion en cours : ouvre la page de Google ou de Microsoft dans le
   // navigateur du système.

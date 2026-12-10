@@ -10,30 +10,45 @@
 // (src/main/mail/index.ts). Sans chiffrement du système, rien n'est enregistré.
 // Outlook (PLU-49) : l'ID d'application de Microsoft Entra (outlookClient),
 // chiffré de même, et le service de chaque compte (sans service : Gmail).
-//   { "version": 1, "client": "<chiffré, base64>", "outlookClient": "<chiffré, base64>",
+// Comptes IMAP (PLU-73, version 2 du fichier) : le service imap, les
+// réglages des serveurs (en clair : ce ne sont pas des secrets) et le mot de
+// passe, chiffré comme un jeton (password) ; pour Proton Mail Bridge, le
+// certificat épinglé du serveur local. domains : les réglages qui ont marché
+// pour chaque domaine (un deuxième compte du même domaine est immédiat).
+// La version 1 (sans comptes IMAP) se relit telle quelle.
+//   { "version": 2, "client": "<chiffré, base64>", "outlookClient": "<chiffré, base64>",
 //     "accounts": [{ "id": "…", "email": "alex@gmail.com", "name": "Perso",
 //       "color": "blue", "service": "gmail", "needsReconnect": false,
-//       "refreshToken": "<chiffré, base64>" }] }
+//       "refreshToken": "<chiffré, base64>" },
+//       { "id": "…", "email": "alex@asousa.eu", "service": "imap", …,
+//         "server": { "imap": { "host": "ssl0.ovh.net", "port": 993, "security": "tls" },
+//           "smtp": {…}, "username": "alex@asousa.eu", "certificate": null },
+//         "password": "<chiffré, base64>" }],
+//     "domains": { "asousa.eu": { "imap": {…}, "smtp": {…}, "username": "%EMAILADDRESS%" } } }
 
 import { randomBytes } from 'node:crypto'
 import {
-  isMailAccountColor,
-  isMailAccountId,
-  isMailAccountName,
   isMailClientValue,
-  isMailService,
   nextAccountColor,
   type MailAccount,
   type MailAccountId,
   type MailAccountsState,
+  type MailServerSettings,
   type MailService
 } from '../../shared/mail'
+import { addressDomain } from '../../shared/mail-providers'
+import {
+  accountsFileData,
+  MAX_DOMAINS,
+  parseAccountsFile,
+  type ImapServer,
+  type StoredAccount
+} from './accounts-file'
 import type { SpaceColorId } from '../../shared/space-colors'
 import { canEncrypt, decryptSecret, encryptSecret } from '../password-vault'
 import { readSettings, writeSettings } from '../settings-file'
 
 const ACCOUNTS_FILE = 'mail-accounts.json'
-const ACCOUNTS_VERSION = 1
 
 // Identifiants du client OAuth (Google Cloud, « Application de bureau »).
 export interface MailClient {
@@ -41,59 +56,22 @@ export interface MailClient {
   clientSecret: string
 }
 
-interface StoredAccount extends MailAccount {
-  refreshToken: Buffer
-}
-
 let client: Buffer | null = null
 let outlookClient: Buffer | null = null
 let accounts: StoredAccount[] = []
+let domains: Record<string, MailServerSettings> = {}
 let hasEncryption = true
 const listeners: (() => void)[] = []
-
-function fromBase64(value: unknown): Buffer | null {
-  return typeof value === 'string' && value !== '' ? Buffer.from(value, 'base64') : null
-}
-
-// Le fichier vient du disque : un compte invalide (ou en double : même
-// identifiant, ou même adresse chez le même service) est ignoré.
-function parseAccounts(data: unknown): StoredAccount[] {
-  if (!Array.isArray(data)) return []
-  const seen = new Set<string>()
-  return data.flatMap((item: unknown): StoredAccount[] => {
-    if (typeof item !== 'object' || item === null) return []
-    const { id, email, name, color, service, needsReconnect, refreshToken } = item as Record<
-      string,
-      unknown
-    >
-    const token = fromBase64(refreshToken)
-    if (!isMailAccountId(id) || typeof email !== 'string' || email === '' || !token) return []
-    const accountService = isMailService(service) ? service : 'gmail'
-    const address = `${accountService}:${email.toLowerCase()}`
-    if (seen.has(id) || seen.has(address)) return []
-    seen.add(id)
-    seen.add(address)
-    return [
-      {
-        id,
-        email,
-        name: isMailAccountName(name) ? name.trim() : email,
-        color: isMailAccountColor(color) ? color : 'blue',
-        service: accountService,
-        needsReconnect: needsReconnect === true,
-        refreshToken: token
-      }
-    ]
-  })
-}
 
 // À appeler une seule fois au démarrage.
 export function loadMailAccounts(): void {
   const data = readSettings(ACCOUNTS_FILE)
-  if (data?.['version'] !== ACCOUNTS_VERSION) return
-  client = fromBase64(data['client'])
-  outlookClient = fromBase64(data['outlookClient'])
-  accounts = parseAccounts(data['accounts'])
+  if (!data) return
+  const parsed = parseAccountsFile(data)
+  client = parsed.client
+  outlookClient = parsed.outlookClient
+  accounts = parsed.accounts
+  domains = parsed.domains
   void canEncrypt().then((isAvailable) => {
     if (isAvailable === hasEncryption) return
     hasEncryption = isAvailable
@@ -102,19 +80,7 @@ export function loadMailAccounts(): void {
 }
 
 function save(): void {
-  writeSettings(
-    ACCOUNTS_FILE,
-    {
-      version: ACCOUNTS_VERSION,
-      client: client?.toString('base64') ?? null,
-      outlookClient: outlookClient?.toString('base64') ?? null,
-      accounts: accounts.map(({ refreshToken, ...account }) => ({
-        ...account,
-        refreshToken: refreshToken.toString('base64')
-      }))
-    },
-    true
-  )
+  writeSettings(ACCOUNTS_FILE, accountsFileData({ client, outlookClient, accounts, domains }), true)
 }
 
 function notify(): void {
@@ -208,15 +174,83 @@ export async function setOutlookClient(clientId: string): Promise<boolean> {
   return true
 }
 
-// Jeton d'actualisation d'un compte, déchiffré ; null si illisible.
+// Jeton d'actualisation d'un compte (ou mot de passe d'un compte IMAP),
+// déchiffré ; null si illisible.
 export async function getRefreshToken(id: MailAccountId): Promise<string | null> {
   const account = accounts.find((other) => other.id === id)
   if (!account) return null
   try {
-    return await decryptSecret(account.refreshToken)
+    return await decryptSecret(account.secret)
   } catch {
     return null
   }
+}
+
+// Mot de passe d'un compte IMAP, déchiffré au moment de se connecter ; null
+// si illisible. Il ne quitte jamais le main.
+export async function getImapPassword(id: MailAccountId): Promise<string | null> {
+  const account = accounts.find((other) => other.id === id)
+  return account?.service === 'imap' ? getRefreshToken(id) : null
+}
+
+// Réglages des serveurs d'un compte IMAP ; null pour un autre compte.
+export type { ImapServer }
+
+export function getImapServer(id: MailAccountId): ImapServer | null {
+  return accounts.find((other) => other.id === id)?.server ?? null
+}
+
+// Nom d'utilisateur gardé comme modèle (%EMAILADDRESS%…), pour servir à
+// toutes les adresses du domaine.
+function usernameTemplate(username: string, email: string): string {
+  const address = email.trim()
+  if (username.toLowerCase() === address.toLowerCase()) return '%EMAILADDRESS%'
+  const local = address.slice(0, address.lastIndexOf('@'))
+  return username === local ? '%EMAILLOCALPART%' : username
+}
+
+// Réglages qui ont marché pour le domaine de cette adresse ; null s'il n'y en a pas.
+export function knownDomainSettings(email: string): MailServerSettings | null {
+  const domain = addressDomain(email)
+  const known = domain === '' ? undefined : domains[domain]
+  if (!known) return null
+  const local = email.trim().slice(0, email.trim().lastIndexOf('@'))
+  return {
+    imap: known.imap,
+    smtp: known.smtp,
+    username: known.username
+      .replace('%EMAILADDRESS%', email.trim())
+      .replace('%EMAILLOCALPART%', local)
+  }
+}
+
+// Enregistre un compte IMAP dont la connexion vient de réussir : un nouveau
+// compte, ou le même (même adresse) avec son nouveau mot de passe et ses
+// réglages. Ses réglages servent ensuite à son domaine. null si le système
+// ne chiffre pas.
+export async function saveImapAccount(
+  email: string,
+  password: string,
+  server: ImapServer
+): Promise<MailAccount | null> {
+  if (!(await canEncrypt())) {
+    hasEncryption = false
+    notify()
+    return null
+  }
+  const encrypted = await encryptSecret(password)
+  const domain = addressDomain(email)
+  if (domain !== '') {
+    // Le domaine passe en dernier (le plus récent) ; les plus anciens partent.
+    const others = Object.entries(domains).filter(([name]) => name !== domain)
+    const settings = {
+      imap: server.imap,
+      smtp: server.smtp,
+      username: usernameTemplate(server.username, email)
+    }
+    domains = Object.fromEntries([...others, [domain, settings] as const].slice(-MAX_DOMAINS))
+  }
+  return storeAccount(email, encrypted, 'imap', server)
 }
 
 // Nouveau jeton d'actualisation d'un compte : Microsoft en donne un à chaque
@@ -224,7 +258,7 @@ export async function getRefreshToken(id: MailAccountId): Promise<string | null>
 export async function updateRefreshToken(id: MailAccountId, refreshToken: string): Promise<void> {
   const account = accounts.find((other) => other.id === id)
   if (!account || !(await canEncrypt())) return
-  account.refreshToken = await encryptSecret(refreshToken)
+  account.secret = await encryptSecret(refreshToken)
   save()
 }
 
@@ -241,12 +275,21 @@ export async function saveMailAccount(
     notify()
     return null
   }
-  const encrypted = await encryptSecret(refreshToken)
+  return storeAccount(email, await encryptSecret(refreshToken), service, null)
+}
+
+function storeAccount(
+  email: string,
+  encrypted: Buffer,
+  service: MailService,
+  server: ImapServer | null
+): MailAccount | null {
   const known = accounts.find(
     (account) => account.service === service && account.email.toLowerCase() === email.toLowerCase()
   )
   if (known) {
-    known.refreshToken = encrypted
+    known.secret = encrypted
+    known.server = server
     known.needsReconnect = false
   } else {
     // Nom court de départ : le début de l'adresse ; à changer dans les paramètres.
@@ -258,7 +301,8 @@ export async function saveMailAccount(
       color: nextAccountColor(accounts.map(({ color }) => color)),
       service,
       needsReconnect: false,
-      refreshToken: encrypted
+      secret: encrypted,
+      server
     })
   }
   save()
@@ -291,10 +335,12 @@ export function updateMailAccount(
   notify()
 }
 
-// Retire un compte ; renvoie son jeton (déchiffré) pour le révoquer chez
-// Google, null s'il n'était pas lisible.
+// Retire un compte (et son mot de passe, pour un compte IMAP) ; renvoie son
+// jeton (déchiffré) pour le révoquer chez Google, null s'il n'était pas
+// lisible, ou pour un compte IMAP.
 export async function removeMailAccount(id: MailAccountId): Promise<string | null> {
-  const token = await getRefreshToken(id)
+  const isImap = accounts.find((account) => account.id === id)?.service === 'imap'
+  const token = isImap ? null : await getRefreshToken(id)
   const index = accounts.findIndex((account) => account.id === id)
   if (index === -1) return null
   accounts.splice(index, 1)

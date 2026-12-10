@@ -2421,3 +2421,242 @@ button.mail-origin:focus-visible {
 .mail-toast__action:focus-visible {
   background: var(--color-control-hover);
 }
+
+/* ----- Ajouter un compte mail (PLU-73) ----- */
+
+/* Fenêtre modale au centre, sur un voile ; elle apparaît en glissant un peu. */
+.mail-add {
+  width: min(var(--mail-add-width), calc(100vw - var(--space-4) * 2));
+  max-height: calc(100vh - var(--space-4) * 2);
+  padding: 0;
+  overflow: auto;
+  border: var(--border-width) solid var(--color-palette-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-palette-bg);
+  box-shadow: var(--shadow-palette);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-base);
+}
+
+.mail-add[open] {
+  animation: mail-add-in var(--duration-normal) var(--ease-out);
+}
+
+.mail-add::backdrop {
+  background: var(--color-backdrop);
+}
+
+@keyframes mail-add-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-2));
+  }
+}
+
+.mail-add__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) calc(var(--space-4) + var(--space-2));
+}
+
+.mail-add__title {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
+}
+
+.mail-add__oauth {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.mail-add__oauth[hidden] {
+  display: none;
+}
+
+.mail-add__service {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+}
+
+.mail-add__service:hover {
+  background: var(--color-field-bg-hover);
+}
+
+.mail-add__service.mail-button--primary:hover {
+  background: var(--color-button-primary-bg-hover);
+}
+
+.mail-add__logo {
+  width: var(--space-4);
+  font-weight: var(--font-weight-strong);
+  text-align: center;
+}
+
+/* « ou », entre deux traits fins. */
+.mail-add__or {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.mail-add__or::before,
+.mail-add__or::after {
+  flex: 1;
+  height: var(--border-width);
+  background: var(--color-separator);
+  content: '';
+}
+
+.mail-add__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.mail-add__field[hidden],
+.mail-add__guide[hidden],
+.mail-add__advanced[hidden] {
+  display: none;
+}
+
+.mail-add__label {
+  padding: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.mail-add__input {
+  min-width: 0;
+  height: var(--mail-search-height);
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--color-field-bg);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-base);
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.mail-add__input:hover {
+  background: var(--color-field-bg-hover);
+}
+
+.mail-add__input:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+.mail-add__input[readonly] {
+  color: var(--color-text-muted);
+}
+
+.mail-add__input option {
+  background: var(--color-palette-bg);
+}
+
+.mail-add__hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+/* Étape guidée du fournisseur : quelques lignes numérotées et un bouton. */
+.mail-add__guide {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-field-bg);
+  font-size: var(--font-size-small);
+  line-height: 1.5;
+}
+
+.mail-add__guide-intro {
+  margin: 0;
+  font-weight: var(--font-weight-medium);
+}
+
+.mail-add__steps {
+  margin: 0;
+  padding-left: var(--space-4);
+  color: var(--color-text-muted);
+}
+
+.mail-add__guide-link {
+  margin-top: var(--space-1);
+  color: var(--color-mail-link);
+}
+
+.mail-add__advanced {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.mail-add__summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.mail-add__advanced[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.mail-add__note {
+  margin: 0;
+  color: var(--color-text);
+  line-height: 1.5;
+}
+
+/* Un serveur : nom, port et sécurité sur une ligne. */
+.mail-add__server {
+  display: grid;
+  grid-template-columns: 1fr calc(var(--space-4) * 5) auto;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.mail-add__server legend {
+  margin-bottom: var(--space-1);
+}
+
+.mail-add__status {
+  min-height: 1.5em;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  line-height: 1.5;
+}
+
+.mail-add__status.is-error {
+  color: var(--color-danger);
+}
+
+.mail-add__actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-4);
+}
+
+.mail-add button:disabled,
+.mail-add input:disabled,
+.mail-add select:disabled {
+  opacity: var(--mail-add-disabled-opacity);
+  cursor: default;
+}

@@ -303,18 +303,22 @@ présente donc comme Chrome, dans toutes les sessions (profils, navigation priv�
 Plume Mail est une page de Plume qui s'ouvre comme une application dans un onglet
 (`plume://mail`, Ctrl+Maj+M ou « Ouvrir Plume Mail » dans la palette) : on peut l'épingler, la
 mettre en vue partagée, et elle revient au redémarrage. Elle réunit les boîtes de plusieurs
-comptes Gmail et Outlook (le perso et le pro, par exemple) dans une seule liste. Elle n'existe
+comptes (Gmail, Outlook, et toute autre adresse : iCloud, Orange, Free, OVH…) dans une seule
+liste. Elle n'existe
 pas en navigation privée.
 
-- **Comptes** : « Plume Mail : ajouter un compte Gmail » ouvre la page de Google dans un nouvel
+- **Ajouter un compte** (PLU-73) : « Ajouter un compte » (accueil, rail de Plume Mail,
+  Paramètres > Mail) ou « Plume Mail : ajouter un compte » dans la palette ouvre la même fenêtre :
+  les boutons **Se connecter avec Google** et **Se connecter avec Microsoft**, ou l'adresse mail
+  et le mot de passe, rien d'autre. Voir « N'importe quelle adresse mail » ci-dessous.
+- **Gmail** : « Se connecter avec Google » (palette : « Plume Mail : se connecter avec Google ») ouvre la page de Google dans un nouvel
   onglet, dans le profil affiché (où l'on est en général déjà connecté à Google) ; l'onglet se
   ferme tout seul une fois le compte connecté. Si Google refuse la connexion dans Plume, la
   page s'ouvre dans le navigateur du système. Nom court (« Perso », « Pro »), couleur et
   « Retirer » se règlent dans Paramètres > Mail ; retirer un compte révoque son accès chez
   Google.
-- **Outlook.com et Microsoft 365** (PLU-49) : « Plume Mail : ajouter un compte Outlook ou
-  Microsoft 365 » (ou « Connecter Outlook » à l'accueil, ou « Ajouter un compte » du rail, qui
-  propose Gmail ou Outlook dans la palette) ouvre la page de Microsoft de la même façon. Le compte
+- **Outlook.com et Microsoft 365** (PLU-49) : « Se connecter avec Microsoft » (palette : « Plume
+  Mail : se connecter avec Microsoft ») ouvre la page de Microsoft de la même façon. Le compte
   rejoint les autres : boîte réunie, conversations, vrai mail, réponse, archivage, suppression,
   lu / non lu, suivi, nouveaux mails et pastille, comme pour Gmail. Plume Mail passe par
   Microsoft Graph (`src/main/mail/outlook.ts`) et présente chaque message comme un message de
@@ -531,6 +535,58 @@ pas en navigation privée.
   `plume-mail.1.log`) : heure, nom court du compte, appel, code et raison, numéro d'essai, délai,
   unités dépensées dans la minute. Jamais de jeton, d'adresse, d'objet ni de contenu de mail.
   « Ouvrir le journal de Plume Mail » (Paramètres > Mail, palette) l'ouvre.
+
+### N'importe quelle adresse mail (IMAP et SMTP)
+
+Toute adresse qui n'est ni chez Google ni chez Microsoft se connecte avec **son adresse et son
+mot de passe** : iCloud, Yahoo, Orange, Free, SFR, La Poste, GMX, un domaine perso (chez OVH,
+par exemple), Proton… Plume trouve seul ses serveurs (`src/main/mail/discover.ts`), en
+parallèle et dans cet ordre de confiance : le domaine lui-même (« autoconfig »), la base de
+Mozilla (ISPDB, qui ne reçoit que le domaine), les serveurs MX du domaine (`asousa.eu` → MX chez
+OVH → réglages d'OVH), les enregistrements SRV, Autodiscover, puis une devinette (`imap.`,
+`mail.`, `smtp.`) validée par une vraie connexion TLS. Si le DNS du système ne répond pas, les MX
+sont demandés à des DNS publics (1.1.1.1, 9.9.9.9, 8.8.8.8), qui ne reçoivent que le domaine.
+Une adresse dont le domaine (ou les MX) est chez Google ou Microsoft cache le champ mot de passe
+et met leur bouton en avant : **le mot de passe n'est jamais envoyé à Google ou à Microsoft**.
+
+- **Ce qu'il faut faire chez certains fournisseurs** (l'étape s'affiche dans la fenêtre dès que
+  l'adresse est reconnue, avec un bouton qui ouvre la bonne page dans un onglet) :
+  - **iCloud** (`icloud.com`, `me.com`, `mac.com`, domaines perso iCloud+) : un **mot de passe
+    pour les apps**, sur https://account.apple.com › Connexion et sécurité › Mots de passe pour
+    les apps (aide : https://support.apple.com/102654). Le mot de passe habituel est refusé.
+  - **Yahoo** et **AOL** : un mot de passe d'application, dans la sécurité du compte.
+  - **GMX** et **WEB.DE** : activer d'abord l'accès POP3/IMAP dans les réglages de la boîte.
+  - **Proton Mail** : l'application **Proton Mail Bridge** (offres payantes), ouverte ; on colle
+    le mot de passe qu'elle affiche. Plume se connecte à Bridge en local (127.0.0.1, IMAP 1143,
+    SMTP 1025, STARTTLS) ; son certificat auto-signé est accepté **seulement pour 127.0.0.1**,
+    et épinglé au premier ajout.
+  - Orange, Free, SFR, La Poste, OVH… : rien, l'adresse et le mot de passe habituel.
+- **Paramètres avancés** (repliés sous le mot de passe) : serveurs IMAP et SMTP (nom, port,
+  SSL/TLS ou STARTTLS) et nom d'utilisateur, remplis par la recherche. Ils ne s'ouvrent seuls
+  que si Plume n'a rien trouvé. Jamais de connexion sans chiffrement.
+- **Avant d'enregistrer**, Plume se connecte en IMAP puis en SMTP (sans rien envoyer) : un
+  mauvais mot de passe n'enregistre rien. Les réglages qui ont marché servent ensuite à tout le
+  domaine (un deuxième compte du même domaine est immédiat).
+- **Mot de passe** : chiffré par le système (`safeStorage`, comme les jetons), déchiffré
+  seulement au moment de se connecter, jamais renvoyé à la page ni écrit dans le journal (les
+  traces d'ImapFlow et de Nodemailer sont coupées). Sans chiffrement du système, rien n'est
+  enregistré. S'il est refusé plus tard (changé, révoqué), le compte affiche « Reconnecter »,
+  qui ne redemande que le mot de passe. Retirer le compte efface son mot de passe et son index.
+- **Comment ça marche** (`src/main/mail/imap.ts`) : IMAP (ImapFlow) pour lire, SMTP
+  (Nodemailer) pour envoyer, une seule connexion par compte, rouverte seule si elle tombe. IMAP
+  n'a pas de fils : Plume les reconstruit (Message-ID, In-Reply-To, References) sur la boîte de
+  réception, Envoyés, Archive et Corbeille, à partir d'un index local des messages les plus
+  récents (200 par dossier, puis davantage en faisant défiler), enregistré chiffré dans
+  `mail-cache\<compte>.imap`. Archiver déplace vers **Archive** (créé s'il n'existe pas),
+  supprimer vers la **Corbeille**, restaurer vers le dossier d'origine. Un message envoyé part en
+  SMTP après le délai d'annulation, puis est copié dans **Envoyés** si le serveur ne l'y a pas
+  déjà mis. Nouveaux mails : IDLE sur la boîte de réception (Plume est prévenu tout de suite),
+  et le même regard que Gmail toutes les 30 s / 60 s. La recherche accepte `from:`, `to:`,
+  `subject:`, `is:unread`, `is:starred` et du texte libre ; les autres mots de Gmail sont ignorés.
+- **Limites** : la recherche ne regarde que la boîte de réception, Envoyés et Archive ; les
+  autres dossiers (créés par soi) ne sont pas listés ; les quotas de Gmail (PLU-70) ne
+  s'appliquent pas. Les comptes Outlook.com passent par « Se connecter avec Microsoft » :
+  Microsoft a coupé la connexion par mot de passe.
 
 ### Ce qu'il faut faire une fois, avant de connecter un compte Gmail
 
