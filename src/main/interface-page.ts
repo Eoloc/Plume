@@ -1,7 +1,7 @@
 // Chargement des pages de l'interface (src/renderer) : la fenêtre, la barre,
 // la palette, la recherche dans la page, les demandes d'autorisation, la
 // liste des comptes sous un champ de connexion, le voile de l'aperçu d'un
-// lien et les panneaux (paramètres, historique, favoris, téléchargements,
+// lien, les pages d'erreur posées sur une page et les panneaux (paramètres, historique, favoris, téléchargements,
 // bloqueur de publicités, menu des extensions, dossier de la grille).
 
 import { join } from 'node:path'
@@ -16,6 +16,7 @@ export type InterfacePage =
   | 'autofill.html'
   | 'preview.html'
   | 'page-drop.html'
+  | 'error.html'
   | 'settings.html'
   | 'history.html'
   | 'bookmarks.html'

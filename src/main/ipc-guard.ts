@@ -5,7 +5,9 @@
 // comptes sous un champ de connexion, le voile de l'aperçu d'un lien, le
 // voile de dépôt d'un onglet glissé sur la page, les pages des paramètres, de
 // l'historique et des téléchargements, le panneau du bloqueur de publicités
-// et le menu des extensions, chacune dans sa propre vue.
+// et le menu des extensions, chacune dans sa propre vue. S'y ajoute la page
+// d'erreur d'une page qui ne s'affiche pas (src/main/page-errors.ts), le
+// temps de l'erreur.
 // Seules ces interfaces, déclarées ici, peuvent piloter le main ; les pages web jamais.
 //
 // Les pages de Plume Mail (plume://mail, dans un onglet) sont déclarées à
@@ -35,6 +37,12 @@ export function registerInterface(
   webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   interfaceWindows.set(webContents, window)
   windowInterfaces.set(window, [...(windowInterfaces.get(window) ?? []), webContents])
+  // Une interface peut être fermée avant sa fenêtre (une page d'erreur) :
+  // elle ne reçoit plus rien.
+  webContents.once('destroyed', () => {
+    const remaining = windowInterfaces.get(window)?.filter((other) => other !== webContents)
+    if (remaining) windowInterfaces.set(window, remaining)
+  })
 }
 
 // Vrai pour une interface de Plume, faux pour une page web.

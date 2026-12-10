@@ -197,6 +197,34 @@ fenêtre, Précédent, Suivant, Actualiser et l'**icône Mail** (PLU-69) :
 Dans une barre latérale étroite, les boutons de l'en-tête rétrécissent un peu plutôt que de
 déborder.
 
+## Pages d'erreur
+
+Electron n'affiche pas les pages d'erreur de Chrome : sans elles, une page qui ne se charge pas
+resterait blanche. Plume pose donc sa propre page d'erreur sur la page (PLU-74), en français,
+dans ses thèmes clair et sombre. L'adresse reste celle demandée (barre, palette, session), et
+**Recharger** (Ctrl+R, F5, palette) la réessaie. Un échec n'entre pas dans l'historique.
+
+| Ce qui arrive                                                  | Ce que Plume affiche                                                                       |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Pas de connexion                                               | « Pas de connexion Internet » ; la page se recharge toute seule quand la connexion revient |
+| Faute de frappe, site disparu                                  | « Ce site est introuvable », avec « Rechercher « exemple.fr » » (moteur des paramètres)    |
+| Site qui refuse la connexion, trop lent, redirections sans fin | Un message adapté et Recharger                                                             |
+| Certificat invalide (expiré, autosigné…)                       | « Connexion non sécurisée », avec Retour (ou Fermer l'onglet)                              |
+| Page plantée                                                   | « Cette page a planté » (ou « …, faute de mémoire »), avec Recharger                       |
+| Page bloquée (script qui tourne en boucle)                     | Un bandeau « Cette page ne répond pas · Attendre · Recharger »                             |
+
+- Sous **Détails**, le code de l'erreur (`net::ERR_NAME_NOT_RESOLVED`…). Pour un certificat
+  invalide, « Continuer vers ce site (dangereux) » accepte ce certificat-là, pour ce site
+  seulement, jusqu'à la fermeture de Plume (rien n'est enregistré). Jamais pour Plume Mail.
+- Un onglet planté en arrière-plan affiche une icône d'alerte rouge dans la barre ; il se
+  recharge tout seul quand on l'affiche, comme dans Chrome.
+- Même comportement dans la vue partagée, les onglets épinglés, l'aperçu d'un lien et les
+  fenêtres privées. Pour l'onglet Plume Mail, seul le plantage est concerné.
+
+Code : classement des erreurs et textes dans `src/shared/page-errors.ts` (testés par
+`npm test`), suivi des pages dans `src/main/page-errors.ts`, certificats acceptés dans
+`src/main/certificates.ts`, page d'erreur dans `src/renderer/error.html`.
+
 ## Profils et espaces
 
 Comme dans Arc, il y a deux niveaux :

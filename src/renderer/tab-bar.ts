@@ -84,6 +84,9 @@ function createGroup(): HTMLElement {
   return group
 }
 
+// Infobulle d'un onglet dont la page a planté.
+const CRASHED_NOTE = "La page a planté : elle se rechargera quand vous afficherez l'onglet"
+
 function createTabItem(id: TabId): TabItem {
   const root = document.createElement('div')
   root.className = 'tab'
@@ -139,11 +142,16 @@ function updateTabItem(item: TabItem, tab: TabState, isActive: boolean): void {
   root.classList.toggle('is-loading', tab.isLoading)
   // Caméra ou micro utilisés : un point coloré sur l'icône, même en arrière-plan.
   root.classList.toggle('is-capturing', tab.usesCamera || tab.usesMicrophone)
+  // Page plantée (en arrière-plan) : une icône d'alerte à la place de celle
+  // du site, jusqu'à ce qu'on l'affiche et qu'elle se recharge (PLU-74).
+  root.classList.toggle('is-crashed', tab.isCrashed)
   root.setAttribute('aria-selected', String(isActive))
   if (item.title.textContent !== tab.title) item.title.textContent = tab.title
   const tooltip = tab.url === '' ? tab.title : `${tab.title}\n${tab.url}`
-  const usage = mediaUsage(tab)
-  root.title = usage ? `${tooltip}\n${usage}` : tooltip
+  const notes = [mediaUsage(tab), tab.isCrashed ? CRASHED_NOTE : null].filter(
+    (note): note is string => note !== null
+  )
+  root.title = [tooltip, ...notes].join('\n')
 
   if (tab.favicon !== item.faviconUrl) {
     item.faviconUrl = tab.favicon

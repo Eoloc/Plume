@@ -459,6 +459,16 @@
   content: none;
 }
 
+/* Page plantée (PLU-74) : une icône d'alerte remplace celle du site. */
+.tab.is-crashed .tab__favicon {
+  display: none;
+}
+
+.tab.is-crashed .tab__icon::before {
+  color: var(--color-danger);
+  content: '\E7BA';
+}
+
 /* Chargement : un anneau qui tourne remplace l'icône. Seule la rotation est
    animée (transform), ce que le GPU fait sans recalculer la mise en page. */
 .tab.is-loading .tab__favicon {

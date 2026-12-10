@@ -1,7 +1,7 @@
 // Preload : seul pont entre le renderer (le cadre de la fenêtre, la barre, la
 // palette, la recherche dans la page, les demandes d'autorisation, la liste
 // des comptes sous un champ de connexion, le voile de l'aperçu d'un lien, le
-// voile de dépôt d'un onglet sur la page et les panneaux : paramètres, historique, favoris, téléchargements, bloqueur
+// voile de dépôt d'un onglet sur la page, les pages d'erreur et les panneaux : paramètres, historique, favoris, téléchargements, bloqueur
 // de publicités, menu des extensions) et le main. Il s'exécute isolé (contextIsolation) et
 // sandboxé, et n'expose via contextBridge que le strict nécessaire : jamais
 // ipcRenderer lui-même. Il n'est chargé que dans ces interfaces : les pages
@@ -13,6 +13,7 @@ import type { PageLayout } from '../shared/layout'
 import {
   IPC_CHANNELS,
   type AutofillRequest,
+  type ErrorPageRequest,
   type FindRequest,
   type FrameState,
   type PageDropRequest,
@@ -56,6 +57,7 @@ interface MainEvents {
   [IPC_CHANNELS.permissionPromptRequest]: PermissionPromptRequest
   [IPC_CHANNELS.previewRequest]: PreviewRequest
   [IPC_CHANNELS.pageDropRequest]: PageDropRequest
+  [IPC_CHANNELS.errorPageRequest]: ErrorPageRequest
   [IPC_CHANNELS.passwordsStateChanged]: PasswordsState
   [IPC_CHANNELS.autofillRequest]: AutofillRequest
   [IPC_CHANNELS.adblockStateChanged]: AdblockState
@@ -187,6 +189,9 @@ const api: PlumeApi = {
     hidden: (showId) => {
       ipcRenderer.send(IPC_CHANNELS.pageDropHidden, showId)
     }
+  },
+  errorPage: {
+    onRequest: (listener) => subscribe(IPC_CHANNELS.errorPageRequest, listener)
   },
   browserImport: {
     getSources: () =>

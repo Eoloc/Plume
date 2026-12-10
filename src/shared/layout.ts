@@ -126,6 +126,16 @@ export const FIND_BAR_HEIGHT = 40
 export const FIND_BAR_GAP = 8
 export const FIND_BAR_SHADOW_SIZE = 12
 
+// Bandeau d'une page qui ne répond plus, posé en haut au centre de la page
+// (--unresponsive-banner-width, --unresponsive-banner-height). Comme la
+// barre de recherche, sa vue l'entoure d'un écart avec le haut de la page
+// (--unresponsive-banner-gap) et de la place de son ombre, sur les côtés et
+// en bas (--unresponsive-banner-shadow-size).
+export const UNRESPONSIVE_BANNER_WIDTH = 400
+export const UNRESPONSIVE_BANNER_HEIGHT = 40
+export const UNRESPONSIVE_BANNER_GAP = 8
+export const UNRESPONSIVE_BANNER_SHADOW_SIZE = 12
+
 // Demande d'autorisation d'un site, posée en haut à gauche de la page
 // (--permission-prompt-width, --permission-prompt-height). Comme la barre de
 // recherche, sa vue l'entoure d'un écart avec les bords de la page, en haut et

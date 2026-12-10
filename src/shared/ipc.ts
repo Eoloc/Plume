@@ -11,6 +11,7 @@ import type { Download } from './downloads'
 import type { ExtensionsState } from './extensions'
 import type { HistoryEntry, HistoryList, HistoryListQuery } from './history'
 import type { MailAccountsState } from './mail'
+import type { PageErrorView } from './page-errors'
 import type { AutofillState, PasswordId, PasswordPromptState, PasswordsState } from './passwords'
 import type { Bounds, PageLayout, TabPosition } from './layout'
 import type { PermissionPromptState, SitePermissions } from './permissions'
@@ -48,6 +49,7 @@ export const IPC_CHANNELS = {
   downloadsStateChanged: 'downloads:state-changed',
   findRequest: 'find:request',
   findHidden: 'find:hidden',
+  errorPageRequest: 'error-page:request',
   permissionsGetState: 'permissions:get-state',
   permissionsStateChanged: 'permissions:state-changed',
   permissionPromptRequest: 'permission-prompt:request',
@@ -197,6 +199,9 @@ export interface TabState {
   // Vrai si le bloqueur est désactivé pour ce site alors qu'il est actif
   // ailleurs : l'adresse le signale.
   adblockPaused: boolean
+  // Vrai quand la page a planté et n'a pas encore été rechargée
+  // (src/main/page-errors.ts) : la barre le signale, même en arrière-plan.
+  isCrashed: boolean
 }
 
 // Onglet fermé que la commande « Rouvrir l'onglet fermé » peut rouvrir.
@@ -611,6 +616,18 @@ export interface PageDropApi {
   hidden: (showId: number) => void
 }
 
+// Demande du main à la page d'erreur posée sur une page (PLU-74) : afficher
+// l'erreur de la page à sa place, ou le bandeau d'une page qui ne répond
+// plus, posé en haut de la page.
+export type ErrorPageRequest = { type: 'error'; view: PageErrorView } | { type: 'unresponsive' }
+
+// Page d'erreur, exposée par le preload. Elle ne fait qu'afficher : ses
+// boutons passent par les commandes (navigation.reload, page.searchAddress…).
+export interface ErrorPageApi {
+  // Renvoie une fonction qui annule l'abonnement.
+  onRequest: (listener: (request: ErrorPageRequest) => void) => () => void
+}
+
 // Import depuis un autre navigateur, exposé par le preload. Pour importer un
 // profil, l'interface passe par la commande import.run.
 export interface BrowserImportApi {
@@ -683,6 +700,7 @@ export interface PlumeApi {
   permissionPrompt: PermissionPromptApi
   preview: PreviewApi
   pageDrop: PageDropApi
+  errorPage: ErrorPageApi
   browserImport: BrowserImportApi
   passwords: PasswordsApi
   autofill: AutofillApi

@@ -35,10 +35,11 @@ export default defineConfig({
     root: resolve(__dirname, 'src/renderer'),
     build: {
       rolldownOptions: {
-        // Seize pages : le cadre de la fenêtre, la barre, la palette de
+        // Dix-sept pages : le cadre de la fenêtre, la barre, la palette de
         // commandes, la recherche dans la page, les demandes d'autorisation,
         // la liste des comptes d'un site, le voile de l'aperçu d'un lien, le
-        // voile de dépôt d'un onglet glissé sur la page, les paramètres,
+        // voile de dépôt d'un onglet glissé sur la page, la page d'erreur
+        // posée sur une page qui ne s'affiche pas, les paramètres,
         // l'historique, les favoris, les téléchargements, le panneau du
         // bloqueur de publicités, le menu des extensions et le contenu d'un
         // dossier de la grille (barre horizontale). Plus Plume Mail, servie
@@ -52,6 +53,7 @@ export default defineConfig({
           autofill: resolve(__dirname, 'src/renderer/autofill.html'),
           preview: resolve(__dirname, 'src/renderer/preview.html'),
           'page-drop': resolve(__dirname, 'src/renderer/page-drop.html'),
+          error: resolve(__dirname, 'src/renderer/error.html'),
           settings: resolve(__dirname, 'src/renderer/settings.html'),
           history: resolve(__dirname, 'src/renderer/history.html'),
           bookmarks: resolve(__dirname, 'src/renderer/bookmarks.html'),

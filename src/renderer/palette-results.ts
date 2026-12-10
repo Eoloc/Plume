@@ -210,6 +210,11 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'navigation.forward': '',
   'navigation.reload': '',
   'navigation.stop': '',
+  // Boutons de la page d'erreur (absents de la palette) : rechercher,
+  // alerte, horloge.
+  'page.searchAddress': '',
+  'page.proceedUnsafe': '',
+  'page.waitUnresponsive': '',
   // Code source, outils de développement : console, pointeur (sélectionner
   // un élément), places des outils (à droite, en bas, dans une fenêtre).
   'page.viewSource': '',

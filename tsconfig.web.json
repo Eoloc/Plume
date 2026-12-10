@@ -19,6 +19,7 @@
     "skipLibCheck": true
   },
   "include": ["src/renderer/**/*", "src/shared/**/*"],
-  // Les tests de l'interface tournent sous Node : tsconfig.web-test.json.
-  "exclude": ["src/renderer/**/*.test.ts"]
+  // Les tests de l'interface tournent sous Node : tsconfig.web-test.json ;
+  // ceux du code partagé sont vérifiés avec le main (tsconfig.node.json).
+  "exclude": ["src/renderer/**/*.test.ts", "src/shared/**/*.test.ts"]
 }

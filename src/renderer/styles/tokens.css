@@ -314,6 +314,19 @@
   /* Taille de départ de la barre à l'apparition (elle grandit jusqu'à 1). */
   --find-enter-scale: 0.96;
 
+  /* Page d'erreur posée sur une page (PLU-74) : largeur du texte, taille de
+     l'icône. Bandeau d'une page qui ne répond plus : doivent rester égales à
+     UNRESPONSIVE_BANNER_WIDTH, UNRESPONSIVE_BANNER_HEIGHT,
+     UNRESPONSIVE_BANNER_GAP et UNRESPONSIVE_BANNER_SHADOW_SIZE
+     (src/shared/layout.ts). Son ombre est celle de la barre de recherche. */
+  --error-page-width: 440px;
+  --error-icon-size: 48px;
+  --font-size-error-icon: 22px;
+  --unresponsive-banner-width: 400px;
+  --unresponsive-banner-height: 40px;
+  --unresponsive-banner-gap: 8px;
+  --unresponsive-banner-shadow-size: 12px;
+
   /* Demande d'autorisation : doivent rester égales à PERMISSION_PROMPT_WIDTH,
      PERMISSION_PROMPT_HEIGHT, PERMISSION_PROMPT_GAP et
      PERMISSION_PROMPT_SHADOW_SIZE (src/shared/layout.ts). */
