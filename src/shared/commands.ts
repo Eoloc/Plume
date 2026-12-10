@@ -13,7 +13,7 @@ import type { DownloadId } from './downloads'
 import type { ExtensionId } from './extensions'
 import type { PasswordId, PasswordPromptAnswer } from './passwords'
 import type { HistoryClearPeriod, HistoryEntryId } from './history'
-import type { MailAccountId, MailService } from './mail'
+import type { MailAccountId } from './mail'
 import type { TabId } from './ipc'
 import type { DevToolsDock, TabPosition } from './layout'
 import type {
@@ -549,7 +549,6 @@ export type PaletteMenu =
   | 'devToolsDock'
   | 'mailGrouping'
   | 'mailRemoteImages'
-  | 'mailService'
 
 // Commande qui fait partie d'une liste de choix, avec la valeur qu'elle choisit :
 // la palette s'en sert pour marquer le choix actuel.
@@ -566,7 +565,6 @@ export type CommandChoice =
   | { menu: 'devToolsDock'; value: DevToolsDock }
   | { menu: 'mailGrouping'; value: MailGrouping }
   | { menu: 'mailRemoteImages'; value: MailRemoteImages }
-  | { menu: 'mailService'; value: MailService }
 
 export interface CommandInfo {
   // Nom affiché à l'utilisateur (infobulles, palette).
@@ -1950,19 +1948,36 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['mail', 'e-mail', 'courriel', 'gmail', 'messagerie', 'boîte', 'réception'],
     shortcuts: ['CmdOrCtrl+Shift+M']
   },
+  // Fenêtre « Ajouter un compte mail » (PLU-73) : n'importe quelle adresse,
+  // avec son mot de passe, ou les boutons Google et Microsoft.
   'mail.connect': {
-    label: 'Plume Mail : ajouter un compte…',
-    keywords: ['mail', 'connecter', 'compte', 'boîte', 'gmail', 'outlook'],
+    label: 'Plume Mail : ajouter un compte',
+    keywords: [
+      'mail',
+      'connecter',
+      'compte',
+      'boîte',
+      'adresse',
+      'imap',
+      'icloud',
+      'yahoo',
+      'orange',
+      'free',
+      'sfr',
+      'ovh',
+      'proton',
+      'gmail',
+      'outlook'
+    ],
     shortcuts: []
   },
   'mail.addAccount': {
-    label: 'Plume Mail : ajouter un compte Gmail',
+    label: 'Plume Mail : se connecter avec Google',
     keywords: ['mail', 'gmail', 'connecter', 'compte', 'google', 'boîte'],
-    shortcuts: [],
-    choice: { menu: 'mailService', value: 'gmail' }
+    shortcuts: []
   },
   'mail.addOutlookAccount': {
-    label: 'Plume Mail : ajouter un compte Outlook ou Microsoft 365',
+    label: 'Plume Mail : se connecter avec Microsoft (Outlook, Microsoft 365)',
     keywords: [
       'mail',
       'outlook',
@@ -1976,8 +1991,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
       'compte',
       'boîte'
     ],
-    shortcuts: [],
-    choice: { menu: 'mailService', value: 'outlook' }
+    shortcuts: []
   },
   'mail.reconnect': {
     label: 'Plume Mail : reconnecter le compte',

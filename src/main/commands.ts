@@ -119,6 +119,7 @@ import {
   forgetMailImageSenders,
   goBackInMail,
   openMailCompose,
+  openAddAccount,
   removeMailAccountWithConfirm,
   requestMailRefresh,
   runMailPageCommand,
@@ -2156,8 +2157,9 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   },
   'mail.connect': {
     isValidArg: isNothing,
-    run: ({ window, palette }) => {
-      if (!isPrivateWindow(window)) palette.toggle('mailService')
+    run: ({ window, preview }) => {
+      preview.close()
+      openAddAccount(window)
     }
   },
   'mail.addAccount': {

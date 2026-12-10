@@ -1155,8 +1155,7 @@ export function isMenu(mode: PaletteMode): mode is PaletteMenu {
     mode === 'adblockLevel' ||
     mode === 'devToolsDock' ||
     mode === 'mailGrouping' ||
-    mode === 'mailRemoteImages' ||
-    mode === 'mailService'
+    mode === 'mailRemoteImages'
   )
 }
 

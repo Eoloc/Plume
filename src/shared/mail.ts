@@ -12,8 +12,12 @@ import {
   isMailAccountId,
   type MailAccount,
   type MailAccountId,
+  type MailDiscovery,
+  type MailImapConnectRequest,
+  type MailOAuthService,
   type MailService
 } from './mail-accounts'
+import type { MailProviderId } from './mail-providers'
 
 // Adresse de Plume Mail. Le protocole plume: est servi par le main
 // (src/main/mail/session.ts), seulement dans la session de Plume Mail.
@@ -732,6 +736,9 @@ export type MailPageCommand =
 // sa conversation (threadId : le fil Gmail).
 export type MailPageAction =
   | { type: MailPageCommand }
+  // Fenêtre « Ajouter un compte mail » (PLU-73) ; reconnectId : reconnecter
+  // ce compte IMAP (mot de passe seul).
+  | { type: 'addAccount'; reconnectId: MailAccountId | null }
   | { type: 'compose'; prefill: MailComposePrefill | null }
   | { type: 'back' }
   | { type: 'openThread'; accountId: MailAccountId; threadId: string }
@@ -784,9 +791,15 @@ export interface MailApi {
   // Nombre de conversations non lues dans la boîte de réception, tous comptes
   // réunis (titre de l'onglet) ; null s'il n'a pas pu être lu.
   unreadCount: () => Promise<number | null>
-  // Connecte un compte Gmail ou Outlook ; sans service, la palette propose
-  // les deux (PLU-49).
-  addAccount: (service?: MailService) => void
+  // Connecte un compte Gmail ou Outlook (boutons « Se connecter avec… »).
+  addAccount: (service: MailOAuthService) => void
+  // Comptes IMAP (PLU-73) : les réglages d'une adresse (recherchés par le
+  // main), puis la connexion avec le mot de passe (vérifiée avant
+  // d'enregistrer le compte).
+  discover: (email: string) => Promise<MailDiscovery>
+  connectImap: (request: MailImapConnectRequest) => Promise<MailResult<null>>
+  // Ouvre dans un onglet la page d'un fournisseur de la table (mot de passe pour app…).
+  openProviderPage: (id: MailProviderId) => void
   reconnect: (id: MailAccountId) => void
   // Connexion en cours : ouvre la page de Google ou de Microsoft dans le
   // navigateur du système.

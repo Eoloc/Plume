@@ -32,7 +32,7 @@
           <button
             class="mail-link mail-nav__action"
             type="button"
-            title="Ajouter un compte (Gmail ou Outlook)"
+            title="Plume Mail : ajouter un compte"
             data-add-account
             data-nav-action="add"
           >
@@ -236,22 +236,138 @@
       </div>
     </div>
 
-    <!-- Aucun compte connecté : un bouton par service. -->
+    <!-- Aucun compte connecté : un seul bouton, qui ouvre « Ajouter un compte mail ». -->
     <div class="mail-welcome" data-welcome hidden>
       <h1 class="mail-welcome__title">Plume Mail</h1>
       <p class="mail-welcome__text">
-        Vos boîtes Gmail et Outlook réunies dans une seule liste, plus calme qu’une messagerie.
+        Toutes vos boîtes mail réunies dans une seule liste, plus calme qu’une messagerie.
       </p>
       <div class="mail-welcome__actions">
-        <button class="mail-button mail-button--primary" type="button" data-add-account="gmail">
-          Connecter Gmail
-        </button>
-        <button class="mail-button mail-button--primary" type="button" data-add-account="outlook">
-          Connecter Outlook
+        <button class="mail-button mail-button--primary" type="button" data-add-account>
+          Ajouter un compte
         </button>
       </div>
       <div class="mail-banners" data-welcome-banners></div>
     </div>
+    <!-- « Ajouter un compte mail » (mail-add-account.ts, PLU-73) : l'adresse et
+         le mot de passe, rien d'autre. Fenêtre modale : Échap la ferme. -->
+    <dialog class="mail-add" aria-labelledby="mail-add-title" data-add-dialog>
+      <form class="mail-add__form" novalidate data-add-form>
+        <h1 class="mail-add__title" id="mail-add-title" data-add-title>Ajouter un compte mail</h1>
+        <div class="mail-add__oauth" data-add-oauth>
+          <button class="mail-button mail-add__service" type="button" data-add-service="gmail">
+            <span class="mail-add__logo" aria-hidden="true">G</span>
+            Se connecter avec Google
+          </button>
+          <button class="mail-button mail-add__service" type="button" data-add-service="outlook">
+            <span class="mail-add__logo" aria-hidden="true">⊞</span>
+            Se connecter avec Microsoft
+          </button>
+          <p class="mail-add__or"><span>ou</span></p>
+        </div>
+        <label class="mail-add__field">
+          <span class="mail-add__label">Adresse mail</span>
+          <input
+            class="mail-add__input"
+            type="email"
+            autocomplete="email"
+            spellcheck="false"
+            maxlength="320"
+            placeholder="vous@exemple.fr"
+            data-add-email
+          />
+        </label>
+        <p class="mail-add__hint" data-add-hint hidden></p>
+        <!-- Étape guidée du fournisseur (iCloud, Yahoo, Proton…). -->
+        <section class="mail-add__guide" data-add-guide hidden>
+          <p class="mail-add__guide-intro" data-add-guide-intro></p>
+          <ol class="mail-add__steps" data-add-guide-steps></ol>
+          <button class="mail-link mail-add__guide-link" type="button" data-add-guide-link></button>
+        </section>
+        <label class="mail-add__field" data-add-password-field>
+          <span class="mail-add__label" data-add-password-label>Mot de passe</span>
+          <input
+            class="mail-add__input"
+            type="password"
+            autocomplete="current-password"
+            maxlength="1024"
+            data-add-password
+          />
+        </label>
+        <details class="mail-add__advanced" data-add-advanced>
+          <summary class="mail-add__summary">Paramètres avancés</summary>
+          <p class="mail-add__note" data-add-advanced-note hidden>
+            Plume n’a pas trouvé les réglages de cette adresse. Votre fournisseur les indique sur
+            son site d’aide (cherchez « réglages IMAP »).
+          </p>
+          <fieldset class="mail-add__server">
+            <legend class="mail-add__label">Serveur de réception (IMAP)</legend>
+            <input
+              class="mail-add__input mail-add__host"
+              type="text"
+              spellcheck="false"
+              placeholder="imap.exemple.fr"
+              aria-label="Serveur IMAP"
+              data-add-imap-host
+            />
+            <input
+              class="mail-add__input mail-add__port"
+              type="number"
+              min="1"
+              max="65535"
+              placeholder="993"
+              aria-label="Port IMAP"
+              data-add-imap-port
+            />
+            <select class="mail-add__input" aria-label="Sécurité IMAP" data-add-imap-security>
+              <option value="tls">SSL/TLS</option>
+              <option value="starttls">STARTTLS</option>
+            </select>
+          </fieldset>
+          <fieldset class="mail-add__server">
+            <legend class="mail-add__label">Serveur d’envoi (SMTP)</legend>
+            <input
+              class="mail-add__input mail-add__host"
+              type="text"
+              spellcheck="false"
+              placeholder="smtp.exemple.fr"
+              aria-label="Serveur SMTP"
+              data-add-smtp-host
+            />
+            <input
+              class="mail-add__input mail-add__port"
+              type="number"
+              min="1"
+              max="65535"
+              placeholder="465"
+              aria-label="Port SMTP"
+              data-add-smtp-port
+            />
+            <select class="mail-add__input" aria-label="Sécurité SMTP" data-add-smtp-security>
+              <option value="tls">SSL/TLS</option>
+              <option value="starttls">STARTTLS</option>
+            </select>
+          </fieldset>
+          <label class="mail-add__field">
+            <span class="mail-add__label">Nom d’utilisateur</span>
+            <input
+              class="mail-add__input"
+              type="text"
+              spellcheck="false"
+              placeholder="Votre adresse mail"
+              data-add-username
+            />
+          </label>
+        </details>
+        <p class="mail-add__status" role="status" data-add-status></p>
+        <div class="mail-add__actions">
+          <button class="mail-link" type="button" data-add-cancel>Annuler</button>
+          <button class="mail-button mail-button--primary" type="submit" data-add-submit>
+            Se connecter
+          </button>
+        </div>
+      </form>
+    </dialog>
     <!-- Notification sans place naturelle dans la page (lien trompeur, action
          sur une boîte qu'on a quittée). Les autres s'affichent là où l'action
          a eu lieu (mail-note.ts, PLU-72). -->

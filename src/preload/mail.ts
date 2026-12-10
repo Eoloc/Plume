@@ -10,6 +10,7 @@ import { IPC_CHANNELS } from '../shared/ipc'
 import type {
   MailApi,
   MailConversation,
+  MailDiscovery,
   MailList,
   MailPageAction,
   MailResult,
@@ -80,7 +81,14 @@ const api: MailApi = {
   onHoverLink: (listener) => subscribe(IPC_CHANNELS.mailHoverLink, listener),
   unreadCount: () => ipcRenderer.invoke(IPC_CHANNELS.mailUnreadCount) as Promise<number | null>,
   addAccount: (service) => {
-    ipcRenderer.send(IPC_CHANNELS.mailAddAccount, service ?? null)
+    ipcRenderer.send(IPC_CHANNELS.mailAddAccount, service)
+  },
+  // Comptes IMAP (PLU-73) : le main vérifie l'adresse et la demande.
+  discover: (email) => ipcRenderer.invoke(IPC_CHANNELS.mailDiscover, email) as Promise<MailDiscovery>,
+  connectImap: (request) =>
+    ipcRenderer.invoke(IPC_CHANNELS.mailConnectImap, request) as Promise<MailResult<null>>,
+  openProviderPage: (id) => {
+    ipcRenderer.send(IPC_CHANNELS.mailOpenProviderPage, id)
   },
   reconnect: (id) => {
     ipcRenderer.send(IPC_CHANNELS.mailReconnect, id)

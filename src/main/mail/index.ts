@@ -1,9 +1,18 @@
-// Plume Mail côté main : les comptes Gmail et Outlook (src/main/mail/accounts.ts),
-// leur connexion (oauth.ts), la liste des fils de chaque page plume://mail et
-// les messages IPC de cette page. Tout l'accès à Google et à Microsoft se fait
-// ici : la page ne reçoit que des données (fils, messages), jamais un jeton.
-// Chaque compte a son fournisseur (providerFor) : gmail.ts ou outlook.ts
-// (PLU-49), qui parlent tous deux la langue de Gmail (libellés, fils).
+// Plume Mail côté main : les comptes Gmail, Outlook et IMAP
+// (src/main/mail/accounts.ts), leur connexion (oauth.ts ; pour IMAP,
+// discover.ts et imap.ts), la liste des fils de chaque page plume://mail et
+// les messages IPC de cette page. Tout l'accès aux serveurs de mail se fait
+// ici : la page ne reçoit que des données (fils, messages), jamais un jeton
+// ni un mot de passe enregistré.
+// Chaque compte a son fournisseur (providerFor) : gmail.ts, outlook.ts
+// (PLU-49) ou imap.ts (PLU-73), qui parlent tous la langue de Gmail.
+//
+// Comptes IMAP (PLU-73) : la fenêtre « Ajouter un compte mail » de la page
+// demande les réglages d'une adresse (discoverFor, mémorisés par domaine),
+// puis envoie l'adresse, le mot de passe et les réglages (connectImapFor) :
+// le main vérifie IMAP puis SMTP avant d'enregistrer le compte, mot de passe
+// chiffré. Un mot de passe n'est jamais envoyé aux serveurs de Google ou de
+// Microsoft : ces comptes passent par leur bouton (OAuth).
 //
 // Jetons : le jeton d'accès de chaque compte (une heure de validité) reste en
 // mémoire et se renouvelle seul avec le jeton d'actualisation, enregistré
@@ -94,8 +103,16 @@
 import { app, BrowserWindow, dialog, ipcMain, net, Notification, shell } from 'electron'
 import { IPC_CHANNELS } from '../../shared/ipc'
 import {
+  addressDomain,
+  isMailProviderId,
+  mailProvider,
+  providerOfDomain
+} from '../../shared/mail-providers'
+import {
   isMailAccountId,
-  isMailService,
+  isMailAddress,
+  isMailImapConnectRequest,
+  isMailOAuthService,
   isMailConversationRef,
   isMailDraftRef,
   isMailListQuery,
@@ -108,6 +125,9 @@ import {
   MAX_MAIL_ATTACHMENTS_BYTES,
   type MailAccount,
   type MailAccountId,
+  type MailDiscovery,
+  type MailImapConnectRequest,
+  type MailOAuthService,
   type MailService,
   type MailComposePrefill,
   type MailConnection,
@@ -198,7 +218,6 @@ import {
   sendToMailPages,
   windowFromEvent
 } from '../ipc-guard'
-import { getPalette } from '../palette'
 import { getPanels } from '../panels'
 import { isPrivateWindow } from '../private-window'
 import { getSettings, updateSettings } from '../settings'
@@ -209,14 +228,25 @@ import {
   getMailAccountsState,
   getMailClient,
   getOutlookClient,
+  getImapServer,
   getRefreshToken,
+  knownDomainSettings,
   loadMailAccounts,
   onMailAccountsChange,
   removeMailAccount,
+  saveImapAccount,
   saveMailAccount,
   setNeedsReconnect,
   updateRefreshToken
 } from './accounts'
+import { discoverMail, readLocalCertificate, realDiscoverNet } from './discover'
+import {
+  closeImapConnection,
+  createImap,
+  forgetImapAccount,
+  onImapActivity,
+  testImapAccount
+} from './imap'
 import {
   forgetMailCache,
   isFolderListed,
@@ -489,8 +519,10 @@ async function renewAccessToken(id: MailAccountId): Promise<string> {
   }
 }
 
-// Gmail ou Outlook pour un compte ; priority : qui attend les réponses (PLU-70).
+// Gmail, Outlook ou IMAP pour un compte ; priority : qui attend les réponses
+// (PLU-70 ; IMAP n'a pas de quotas).
 function providerFor(account: MailAccount, priority: MailPriority = 'user'): MailProvider {
+  if (account.service === 'imap') return createImap(account.id, account.email)
   const create = account.service === 'outlook' ? createOutlook : createGmail
   return create(account.id, account.email, (force) => accessToken(account.id, force), priority)
 }
@@ -2196,12 +2228,18 @@ function openConsentInBrowser(): void {
 export async function connectMailAccount(
   window: Electron.BrowserWindow,
   reconnectId: MailAccountId | null = null,
-  requestedService: MailService = 'gmail'
+  requestedService: MailOAuthService = 'gmail'
 ): Promise<void> {
   const tabs = getTabManager(window)
   if (!tabs || isPrivateWindow(window)) return
   const reconnected = reconnectId === null ? null : getMailAccount(reconnectId)
-  const service = reconnected?.service ?? requestedService
+  // Compte IMAP : la fenêtre « Ajouter un compte mail » ne redemande que
+  // son mot de passe.
+  if (reconnected?.service === 'imap') {
+    openAddAccount(window, reconnected.id)
+    return
+  }
+  const service = reconnected?.service === 'outlook' ? 'outlook' : reconnected ? 'gmail' : requestedService
   const server = await oauthServer(service)
   if (!server) {
     getPanels(window)?.open('settings', null, 'mail')
@@ -2269,6 +2307,105 @@ export async function connectMailAccount(
   }
 }
 
+// ----- Comptes IMAP (PLU-73) -----
+
+// Ouvre Plume Mail sur la fenêtre « Ajouter un compte mail » (reconnectId :
+// reconnecter ce compte, mot de passe seul).
+export function openAddAccount(
+  window: Electron.BrowserWindow,
+  reconnectId: MailAccountId | null = null
+): void {
+  if (isPrivateWindow(window)) return
+  const page = getTabManager(window)?.openMail() ?? null
+  if (page) deliverAction(page, { type: 'addAccount', reconnectId })
+}
+
+// Recherches de réglages, par domaine, gardées DISCOVERY_TTL_MS.
+const DISCOVERY_TTL_MS = 10 * 60 * 1000
+const discoveries = new Map<string, { at: number; result: Promise<MailDiscovery> }>()
+
+// Réglages d'une adresse : ceux qui ont déjà marché pour son domaine, sinon
+// la recherche (discover.ts). Les fournisseurs à bouton (Google, Microsoft)
+// sont toujours reconnus, même pour un domaine connu.
+function discoverFor(email: string): Promise<MailDiscovery> {
+  const domain = addressDomain(email)
+  const byDomain = providerOfDomain(domain)
+  const known = knownDomainSettings(email)
+  if (known && byDomain?.kind !== 'oauth') {
+    const provider = byDomain?.id ?? null
+    return Promise.resolve({ kind: 'imap', settings: known, provider })
+  }
+  const cached = discoveries.get(domain)
+  if (cached && Date.now() - cached.at < DISCOVERY_TTL_MS) {
+    // Adresse différente du même domaine : le nom d'utilisateur suit.
+    return cached.result.then((result) =>
+      result.kind === 'imap' && result.settings.username.includes('@')
+        ? { ...result, settings: { ...result.settings, username: email.trim() } }
+        : result
+    )
+  }
+  const result = discoverMail(email, realDiscoverNet((url, init) => net.fetch(url, init)))
+  discoveries.set(domain, { at: Date.now(), result })
+  result.catch(() => discoveries.delete(domain))
+  return result
+}
+
+// Serveurs de Google et de Microsoft : jamais de mot de passe par IMAP.
+const OAUTH_HOSTS =
+  /(^|\.)(gmail\.com|googlemail\.com|google\.com|outlook\.com|office365\.com|hotmail\.com|live\.com)$/i
+
+// Connecte un compte IMAP : vérifie IMAP puis SMTP avec ce mot de passe, puis
+// enregistre le compte (mot de passe chiffré). Reconnecter garde les réglages
+// du compte. Rien n'est enregistré si une étape échoue.
+async function connectImapFor(
+  window: Electron.BrowserWindow,
+  request: MailImapConnectRequest
+): Promise<MailResult<null>> {
+  const email = request.email.trim()
+  const reconnected = request.reconnectId === null ? null : getMailAccount(request.reconnectId)
+  if (request.reconnectId !== null) {
+    if (reconnected?.service !== 'imap' || reconnected.email.toLowerCase() !== email.toLowerCase())
+      return { ok: false, error: 'unknown' }
+  }
+  const saved = reconnected ? getImapServer(reconnected.id) : null
+  const settings = saved ?? request.settings
+  if (!settings) return { ok: false, error: 'serverNotFound' }
+  if (
+    providerOfDomain(addressDomain(email))?.kind === 'oauth' ||
+    OAUTH_HOSTS.test(settings.imap.host) ||
+    OAUTH_HOSTS.test(settings.smtp.host)
+  ) {
+    return { ok: false, error: 'oauthOnly' }
+  }
+  if (!net.isOnline() && settings.imap.host !== '127.0.0.1') return { ok: false, error: 'offline' }
+  // Proton Mail Bridge, en local : son certificat auto-signé est épinglé au
+  // premier ajout (et gardé ensuite).
+  let certificate = saved?.certificate ?? null
+  if (settings.imap.host === '127.0.0.1' && certificate === null) {
+    certificate = (await readLocalCertificate(settings.imap, 'imap'))?.pem ?? null
+    if (certificate === null) return { ok: false, error: 'unavailable' }
+  }
+  const server = {
+    imap: settings.imap,
+    smtp: settings.smtp,
+    username: settings.username.trim(),
+    certificate
+  }
+  try {
+    await testImapAccount(server, request.password)
+  } catch (error) {
+    return { ok: false, error: failureKind(error) }
+  }
+  const account = await saveImapAccount(email, request.password, server)
+  if (!account) return { ok: false, error: 'encryption' }
+  // Nouveau mot de passe : la connexion se rouvre avec lui, et le compte est
+  // regardé tout de suite.
+  closeImapConnection(account.id)
+  watches.delete(account.id)
+  if (!window.isDestroyed()) getTabManager(window)?.openMail()
+  return { ok: true, value: null }
+}
+
 // Retire un compte après confirmation : son jeton est révoqué chez Google
 // (l'accès disparaît de myaccount.google.com/permissions), puis effacé.
 // Microsoft n'a pas de révocation pour une application de bureau : le jeton
@@ -2280,13 +2417,17 @@ export async function removeMailAccountWithConfirm(
   const account = getMailAccount(id)
   if (!account) return
   const isOutlook = account.service === 'outlook'
+  const isImap = account.service === 'imap'
   const { response } = await dialog.showMessageBox(window, {
     type: 'warning',
     message: `Retirer le compte ${account.email} de Plume Mail ?`,
-    detail: isOutlook
-      ? "Plume Mail oublie sa connexion et n'y aura plus accès. Vos messages restent dans Outlook."
-      : "Plume Mail n'y aura plus accès : l'autorisation est révoquée chez Google. " +
-        'Vos messages restent dans Gmail.',
+    detail: isImap
+      ? 'Plume Mail oublie son mot de passe et ce qu’il gardait de la boîte. ' +
+        'Vos messages restent sur le serveur de votre messagerie.'
+      : isOutlook
+        ? "Plume Mail oublie sa connexion et n'y aura plus accès. Vos messages restent dans Outlook."
+        : "Plume Mail n'y aura plus accès : l'autorisation est révoquée chez Google. " +
+          'Vos messages restent dans Gmail.',
     buttons: ['Annuler', 'Retirer le compte'],
     defaultId: 0,
     cancelId: 0,
@@ -2301,8 +2442,11 @@ export async function removeMailAccountWithConfirm(
   knownSenders.delete(id)
   forgetGmailAccount(id)
   forgetOutlookAccount(id)
-  // Les résumés de ses fils enregistrés sur le disque (PLU-70).
+  forgetImapAccount(id)
+  // Les résumés de ses fils enregistrés sur le disque (PLU-70), et l'index
+  // d'un compte IMAP.
   void forgetMailCache(id)
+  if (isImap) return
   if (isOutlook) {
     if (window.isDestroyed()) return
     await dialog.showMessageBox(window, {
@@ -2394,6 +2538,14 @@ export function setupMail(): void {
       unreadAccounts = accounts
       void refreshUnread()
     }
+  })
+
+  // IMAP (PLU-73) : le serveur annonce un nouveau mail pendant IDLE, le
+  // compte est regardé tout de suite (sauf juste après un regard).
+  onImapActivity((accountId) => {
+    void watchNow(
+      (watch, now) => watch === watchOf(accountId) && watch.failures === 0 && now - watch.lastAt >= 2000
+    )
   })
 
   // En direct (PLU-68) : Plume reprend le focus, les comptes sont regardés
@@ -2493,13 +2645,30 @@ export function setupMail(): void {
     return saveDraftFor(event.sender, outgoing)
   })
   // Messages sans réponse : ceux d'un autre émetteur sont ignorés.
-  // Sans service précisé (bouton « Ajouter un compte » du rail), la palette
-  // propose Gmail ou Outlook.
+  // Boutons « Se connecter avec Google / Microsoft » de la fenêtre « Ajouter
+  // un compte mail ».
   ipcMain.on(IPC_CHANNELS.mailAddAccount, (event, service: unknown) => {
     const window = mailWindowFromEvent(event)
-    if (!window) return
-    if (isMailService(service)) void connectMailAccount(window, null, service)
-    else getPalette(window)?.toggle('mailService')
+    if (window && isMailOAuthService(service)) void connectMailAccount(window, null, service)
+  })
+  // Comptes IMAP (PLU-73) : réglages d'une adresse, puis connexion.
+  ipcMain.handle(IPC_CHANNELS.mailDiscover, (event, email: unknown) => {
+    checkMailSender(event)
+    if (!isMailAddress(email)) throw new Error('Demande invalide')
+    return discoverFor(email)
+  })
+  ipcMain.handle(IPC_CHANNELS.mailConnectImap, (event, request: unknown) => {
+    checkMailSender(event)
+    const window = mailWindowFromEvent(event)
+    if (!window || !isMailImapConnectRequest(request)) throw new Error('Demande invalide')
+    return connectImapFor(window, request)
+  })
+  // Page d'un fournisseur (mot de passe pour app…), dans un onglet de Plume :
+  // seulement les adresses de la table des fournisseurs.
+  ipcMain.on(IPC_CHANNELS.mailOpenProviderPage, (event, id: unknown) => {
+    const window = mailWindowFromEvent(event)
+    const link = isMailProviderId(id) ? mailProvider(id).link : null
+    if (window && link) getTabManager(window)?.openFromMail(link.url)
   })
   ipcMain.on(IPC_CHANNELS.mailReconnect, (event, id: unknown) => {
     const window = mailWindowFromEvent(event)
