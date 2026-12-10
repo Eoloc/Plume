@@ -55,7 +55,8 @@ désinstaller : Paramètres Windows > Applications > Plume (les données sont ga
   (`npm run dev`, `npm run preview`), Plume utilise `%APPDATA%\Plume-dev`, pour que les deux ne
   se mélangent pas (les cookies de la version installée sont chiffrés, illisibles en
   développement).
-- **Un seul Plume à la fois** : relancer Plume ramène sa fenêtre au premier plan.
+- **Un seul Plume à la fois** : relancer Plume ramène sa fenêtre au premier plan (avec un lien,
+  il s'ouvre dans un nouvel onglet : voir « Navigateur par défaut »).
 - **Verrouillage** : la version installée ne peut pas servir à lancer du code Node, refuse le
   débogueur (`--inspect`, `NODE_OPTIONS`) et ne charge que son archive `app.asar`, vérifiée au
   démarrage ([fuses d'Electron](https://www.electronjs.org/docs/latest/tutorial/fuses)).
@@ -101,6 +102,39 @@ Sur Mac :
   mise à jour.
 - **Import depuis un autre navigateur** : Chrome, Edge, Brave et Arc sont cherchés dans
   `~/Library/Application Support`. Safari n'est pas pris en charge.
+
+## Navigateur par défaut
+
+Plume peut ouvrir les liens cliqués dans les autres applications (un mail dans Outlook, Teams,
+un PDF, un raccourci) : chacun arrive dans un **nouvel onglet** de la fenêtre normale, dans
+l'espace affiché, fenêtre ramenée au premier plan, que Plume soit déjà ouvert ou non (lancé par
+le lien, Plume restaure d'abord sa session puis ajoute l'onglet). Sans fenêtre normale (seulement
+des fenêtres privées), une nouvelle s'ouvre.
+
+- **Le choisir** : Paramètres (Ctrl+,) > Général > « Navigateur par défaut » > **Définir par
+  défaut**, ou la commande « Définir Plume comme navigateur par défaut » de la palette. Rien
+  n'est demandé au démarrage.
+  - **Windows** : Windows 10 et 11 ne laissent aucune application se déclarer navigateur par
+    défaut toute seule. Le bouton ouvre la page de Plume dans Paramètres Windows > Applications >
+    Applications par défaut : y choisir Plume pour **HTTP** et **HTTPS**. L'installeur inscrit
+    Plume parmi les navigateurs (`build/installer.nsh`, registre de l'utilisateur, `HKCU`) et l'en
+    retire à la désinstallation.
+  - **macOS** : le système demande « Utiliser Plume comme navigateur par défaut ? ».
+- **État** : la coche « Par défaut » remplace le bouton une fois Plume choisi ; il est relu au
+  retour dans Plume. En développement (`npm run dev`, `npm run preview`), rien n'est inscrit et
+  le réglage l'indique.
+- **Sécurité** : le lien est passé à Plume après `--` (`Plume.exe -- "<lien>"`), il n'est donc
+  jamais lu comme une option de Chromium ou d'Electron ; seules les adresses `http:` et `https:`
+  sont ouvertes (`src/shared/launch-urls.ts`), tout le reste est ignoré (`file:`,
+  `javascript:`, chemins…).
+- **Essayer en développement** : Plume lancé (`npm run dev` ou `npm run preview`), dans un autre
+  PowerShell, à la racine du dépôt :
+
+  ```powershell
+  & .\node_modules\electron\dist\electron.exe . -- https://example.com
+  ```
+
+  Cette seconde instance se ferme aussitôt et l'adresse s'ouvre dans un nouvel onglet de Plume.
 
 ## Mises à jour de Plume
 

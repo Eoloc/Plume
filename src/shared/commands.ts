@@ -195,6 +195,11 @@ export interface CommandArgs {
   'search.text': string
   // Active ou désactive la réouverture des onglets au démarrage.
   'session.toggleRestore': undefined
+  // Fait de Plume le navigateur par défaut (PLU-75) : ouvre la page de Plume
+  // dans les Paramètres de Windows, ou pose la question de macOS. Déjà par
+  // défaut, ou hors version installée : ouvre la section « Général » des
+  // paramètres, qui le dit.
+  'defaultBrowser.set': undefined
   // Ouvre la page historique, ou la ferme si elle est déjà ouverte.
   'history.open': undefined
   // Ouvre la palette sur les périodes à effacer.
@@ -1092,6 +1097,20 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'session.toggleRestore': {
     label: 'Activer / désactiver la restauration de session',
     keywords: ['démarrage', 'rouvrir', 'onglets', 'paramètres'],
+    shortcuts: []
+  },
+  'defaultBrowser.set': {
+    label: 'Définir Plume comme navigateur par défaut',
+    keywords: [
+      'navigateur',
+      'défaut',
+      'principal',
+      'liens',
+      'ouvrir',
+      'windows',
+      'applications par défaut',
+      'paramètres'
+    ],
     shortcuts: []
   },
   'history.open': {

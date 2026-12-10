@@ -7,6 +7,7 @@ import { setupArchive } from './archive'
 import { attachAutofill, registerAutofill } from './autofill'
 import { attachBar, registerBar } from './bar'
 import { setupCertificates } from './certificates'
+import { setupDefaultBrowser } from './default-browser'
 import { setupExtensions, watchExtensionsWindow } from './extensions'
 import { setupBookmarks } from './bookmarks'
 import { setupBrowserImport } from './browser-import'
@@ -21,21 +22,22 @@ import { watchContextMenu } from './context-menu'
 import { attachFindBar, registerFindBar } from './find-bar'
 import { interfacePreferences, loadInterfacePage } from './interface-page'
 import { registerInterface } from './ipc-guard'
-import { attachPalette, registerPalette } from './palette'
+import { attachPalette, getPalette, registerPalette } from './palette'
 import { loadSession, pinnedTabsOnly, watchSession } from './session-store'
 import { getSettings, setupSettings } from './settings'
 import { setupHistory } from './history'
 import { attachPageDrop, registerPageDrop } from './page-drop'
 import { setupMail } from './mail'
 import { registerMailScheme } from './mail/session'
-import { attachPanels, registerPanels } from './panels'
+import { attachPanels, getPanels, registerPanels } from './panels'
 import { setupPasswords, watchPasswords } from './passwords'
 import { attachPermissionPrompt, registerPermissionPrompt } from './permission-prompt'
 import { setupPermissions } from './permissions'
 import { attachPreview, registerPreview } from './preview'
 import { markPrivateWindow } from './private-window'
-import { attachTabs, registerTabs, windowName } from './tabs'
+import { attachTabs, getTabManager, registerTabs, windowName } from './tabs'
 import { consumeUpdateRestart, setupUpdates } from './updates'
+import { extractLaunchUrls, parseLaunchUrl } from '../shared/launch-urls'
 import { updateWindowBackground } from './space-color'
 import { setupSpaces } from './spaces'
 import { setupTheme } from './theme'
@@ -82,6 +84,19 @@ registerMailScheme()
 // (raccourci, menu Démarrer) ramène la fenêtre déjà ouverte au premier plan.
 const isFirstInstance = app.requestSingleInstanceLock()
 if (!isFirstInstance) app.quit()
+
+// Liens cliqués ailleurs (PLU-75) et pas encore ouverts : celui qui a lancé
+// Plume (process.argv), ou ceux reçus pendant le démarrage. La première
+// fenêtre les ouvre après avoir restauré la session (createWindow).
+const pendingUrls: string[] = isFirstInstance ? extractLaunchUrls(process.argv) : []
+
+// macOS ne passe pas les liens par la ligne de commande : il les envoie par
+// open-url, dès le lancement, avant même que Plume ne soit prêt.
+app.on('open-url', (event, url) => {
+  event.preventDefault()
+  const address = parseLaunchUrl(url)
+  if (address !== null) openExternalUrls([address])
+})
 
 // Hors version installée, Maj+F12 ouvre les outils de développement de
 // l'interface qui a le clavier (cadre de la fenêtre, barre, palette,
@@ -227,6 +242,11 @@ function createWindow(isPrivate = false): BrowserWindow {
     isUpdateRestart = false
     const session = saved && (restoreAll ? saved : pinnedTabsOnly(saved))
     if (session) tabs.restore(session)
+    // Liens cliqués ailleurs : un nouvel onglet chacun, dans l'espace
+    // affiché, en plus des onglets restaurés.
+    for (const url of pendingUrls.splice(0)) {
+      tabs.create({ url, activate: true, openerId: null })
+    }
     watchSession(window, tabs)
     watchWindowPlacement(window)
     mainWindow = window
@@ -280,13 +300,36 @@ app.on('web-contents-created', (_event, webContents) => {
 // premier plan, ou s'ouvre s'il ne reste que des fenêtres privées (pas
 // pendant le démarrage, qui ouvre lui-même la première fenêtre).
 let isStarted = false
-app.on('second-instance', () => {
-  if (!mainWindow) {
+
+// Liens cliqués ailleurs (PLU-75) : chacun dans un nouvel onglet actif de la
+// fenêtre normale, dans l'espace affiché, fenêtre restaurée et au premier
+// plan. Sans fenêtre normale (seulement des privées, ou aucune sous macOS),
+// une nouvelle s'ouvre et les reçoit après sa session ; pendant le démarrage,
+// ils attendent la première fenêtre. Sans lien, la fenêtre revient seulement
+// au premier plan.
+function openExternalUrls(urls: readonly string[]): void {
+  if (!isStarted || !mainWindow) {
+    pendingUrls.push(...urls)
     if (isStarted) createWindow()
     return
   }
-  if (mainWindow.isMinimized()) mainWindow.restore()
-  mainWindow.focus()
+  const window = mainWindow
+  const tabs = getTabManager(window)
+  if (tabs && urls.length > 0) {
+    // La palette ou un panneau ouverts (paramètres…) masqueraient la page.
+    getPalette(window)?.requestClose()
+    getPanels(window)?.requestClose()
+    for (const url of urls) tabs.create({ url, activate: true, openerId: null })
+  }
+  if (window.isMinimized()) window.restore()
+  window.focus()
+}
+
+// Sous Windows, la commande inscrite par l'installeur relance Plume.exe avec
+// le lien (« Plume.exe -- "%1" ») : cette seconde instance se ferme aussitôt
+// et sa ligne de commande arrive ici.
+app.on('second-instance', (_event, argv) => {
+  openExternalUrls(extractLaunchUrls(argv))
 })
 
 void app.whenReady().then(async () => {
@@ -306,6 +349,7 @@ void app.whenReady().then(async () => {
   setupExtensions()
   setupWebSession()
   setupCertificates()
+  setupDefaultBrowser()
   setupPasswords()
   setupDownloads()
   setupSpaces()

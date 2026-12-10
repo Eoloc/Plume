@@ -104,6 +104,7 @@ import {
   setExtensionPinned,
   updateWindowExtensions
 } from './extensions'
+import { getDefaultBrowserState, makeDefaultBrowser } from './default-browser'
 import type { DevToolsPanel } from './devtools'
 import { getFindBar, type FindBar } from './find-bar'
 import { clearHistory, deleteHistoryEntry } from './history'
@@ -1227,6 +1228,14 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isNothing,
     run: () => {
       updateSettings({ restoreSession: !getSettings().restoreSession })
+    }
+  },
+  'defaultBrowser.set': {
+    isValidArg: isNothing,
+    run: ({ palette, panels }) => {
+      palette.requestClose()
+      if (getDefaultBrowserState() === 'notDefault') makeDefaultBrowser()
+      else panels.open('settings', null, 'general')
     }
   },
   'history.open': {

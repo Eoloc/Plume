@@ -29,6 +29,35 @@
       >
         <h1 class="settings__title" id="settings-title">Paramètres</h1>
 
+        <!-- Navigateur par défaut (PLU-75), rempli par settings-general.ts :
+             une coche si Plume l'est déjà, sinon le bouton « Définir par
+             défaut » (commande « Définir Plume comme navigateur par défaut »). -->
+        <section
+          class="settings__section"
+          aria-labelledby="settings-general"
+          tabindex="-1"
+          data-general-section
+        >
+          <h2 class="settings__section-title" id="settings-general">Général</h2>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label">Navigateur par défaut</span>
+              <span class="setting__hint" role="status" data-default-browser="hint"></span>
+            </div>
+            <div class="setting__actions">
+              <span class="default-browser__done" data-default-browser="done" hidden>
+                <svg class="default-browser__check" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="M3.5 8.5l3 3 6-7" />
+                </svg>
+                Par défaut
+              </span>
+              <button class="button" type="button" data-command="defaultBrowser.set" hidden>
+                Définir par défaut
+              </button>
+            </div>
+          </div>
+        </section>
+
         <section class="settings__section" aria-labelledby="settings-appearance">
           <h2 class="settings__section-title" id="settings-appearance">Apparence</h2>
           <div class="setting">
