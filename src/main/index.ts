@@ -6,6 +6,7 @@ import { setupAppMenu } from './app-menu'
 import { setupArchive } from './archive'
 import { attachAutofill, registerAutofill } from './autofill'
 import { attachBar, registerBar } from './bar'
+import { setupCertificates } from './certificates'
 import { setupExtensions, watchExtensionsWindow } from './extensions'
 import { setupBookmarks } from './bookmarks'
 import { setupBrowserImport } from './browser-import'
@@ -162,10 +163,10 @@ function createWindow(isPrivate = false): BrowserWindow {
   registerInterface(window, window.webContents)
   watchWindowState(window)
   // Les raccourcis du registre de commandes marchent dans les interfaces
-  // (cadre, barre, palette) comme dans les pages (Plume Mail compris), et en
-  // partie dans les outils de développement des pages. Le menu du clic droit
-  // et le zoom à la molette ne concernent que les pages web, pas le cadre de
-  // la fenêtre ni Plume Mail.
+  // (cadre, barre, palette, pages d'erreur) comme dans les pages (Plume Mail
+  // compris), et en partie dans les outils de développement des pages. Le
+  // menu du clic droit et le zoom à la molette ne concernent que les pages
+  // web, pas le cadre de la fenêtre ni Plume Mail.
   const tabs = attachTabs(window, (webContents, kind) => {
     if (kind === 'devtools') {
       watchDevToolsShortcuts(window, webContents)
@@ -304,6 +305,7 @@ void app.whenReady().then(async () => {
   setupAdblock()
   setupExtensions()
   setupWebSession()
+  setupCertificates()
   setupPasswords()
   setupDownloads()
   setupSpaces()

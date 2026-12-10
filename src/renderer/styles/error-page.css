@@ -1,0 +1,292 @@
+/* Page d'erreur posée sur une page qui ne s'affiche pas (PLU-74) : l'erreur
+   au centre de la carte de la page, ou le bandeau d'une page qui ne répond
+   plus, en haut au centre. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-base);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* L'erreur prend la place de la page : même fond que la carte de la page,
+   dont la vue reprend les coins arrondis. */
+body[data-mode='error'] {
+  background: var(--color-surface);
+}
+
+.error {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: var(--space-4);
+  overflow: auto;
+}
+
+.error[hidden] {
+  display: none;
+}
+
+.error__content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: var(--error-page-width);
+}
+
+/* Apparition : seules l'opacité et la transformation changent. */
+.error.is-entering .error__content {
+  animation: error-enter var(--duration-normal) var(--ease-out);
+}
+
+.error__icon {
+  display: grid;
+  place-items: center;
+  width: var(--error-icon-size);
+  height: var(--error-icon-size);
+  margin-bottom: var(--space-1);
+  border-radius: var(--radius-panel);
+  background: var(--color-field-bg);
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-error-icon);
+}
+
+/* Une icône par sorte d'erreur (police d'icônes de Windows). */
+.error__icon::before {
+  content: '\E774';
+}
+
+.error[data-kind='offline'] .error__icon::before {
+  content: '\E701';
+}
+
+.error[data-kind='notFound'] .error__icon::before {
+  content: '\E721';
+}
+
+.error[data-kind='timeout'] .error__icon::before {
+  content: '\E823';
+}
+
+.error[data-kind='redirects'] .error__icon::before {
+  content: '\E72C';
+}
+
+.error[data-kind='certificate'] .error__icon,
+.error[data-kind='blocked'] .error__icon {
+  color: var(--color-danger);
+}
+
+.error[data-kind='certificate'] .error__icon::before {
+  content: '\E72E';
+}
+
+.error[data-kind='blocked'] .error__icon::before,
+.error[data-kind='crashed'] .error__icon::before,
+.error[data-kind='oom'] .error__icon::before {
+  content: '\E7BA';
+}
+
+.error__title {
+  margin: 0;
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
+}
+
+.error__message {
+  margin: 0;
+  color: var(--color-text-muted);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.error__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.error__button,
+.banner__button {
+  height: var(--segment-height);
+  padding: 0 var(--space-3);
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--color-field-bg);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-address);
+  white-space: nowrap;
+  transition: background-color var(--duration-fast) var(--ease-standard);
+}
+
+.error__button[hidden],
+.error__proceed[hidden],
+.error__details[hidden] {
+  display: none;
+}
+
+.error__button:hover,
+.banner__button:hover {
+  background: var(--color-field-bg-hover);
+}
+
+.error__button:active,
+.banner__button:active {
+  background: var(--color-control-pressed);
+}
+
+.error__button--primary {
+  background: var(--color-button-primary-bg);
+  color: var(--color-button-primary-text);
+}
+
+.error__button--primary:hover {
+  background: var(--color-button-primary-bg-hover);
+}
+
+.error__button--primary:active {
+  background: var(--color-button-primary-bg);
+}
+
+/* Détails : repliés, discrets, sous les boutons. */
+.error__details {
+  margin-top: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.error__summary {
+  width: fit-content;
+  border-radius: var(--radius-small);
+  outline: none;
+  cursor: default;
+  user-select: none;
+}
+
+.error__summary:hover {
+  color: var(--color-text);
+}
+
+.error__code {
+  margin: var(--space-2) 0 0;
+  font-family: var(--font-family-mono);
+  user-select: text;
+}
+
+/* Continuer malgré un certificat invalide : un lien discret, pas un bouton
+   qui attire l'œil. */
+.error__proceed {
+  margin-top: var(--space-2);
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-danger);
+  font-family: var(--font-family);
+  font-size: var(--font-size-small);
+  text-decoration: underline;
+}
+
+.error__button:focus-visible,
+.banner__button:focus-visible,
+.error__summary:focus-visible,
+.error__proceed:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+/* Bandeau d'une page qui ne répond plus : la vue l'entoure d'un écart avec le
+   haut de la page et de la place de son ombre ; la page reste visible autour. */
+.banner {
+  display: flex;
+  justify-content: center;
+  height: 100%;
+  padding: var(--unresponsive-banner-gap) var(--unresponsive-banner-shadow-size)
+    var(--unresponsive-banner-shadow-size);
+  user-select: none;
+}
+
+.banner[hidden] {
+  display: none;
+}
+
+.banner__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  max-width: var(--unresponsive-banner-width);
+  height: var(--unresponsive-banner-height);
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border: var(--border-width) solid var(--color-palette-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-palette-bg);
+  box-shadow: var(--shadow-find-bar);
+  font-size: var(--font-size-address);
+}
+
+.banner.is-entering .banner__bar {
+  animation: banner-enter var(--duration-normal) var(--ease-out);
+}
+
+.banner__icon::before {
+  color: var(--color-danger);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+  content: '\E7BA';
+}
+
+.banner__text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.banner__button {
+  height: calc(var(--unresponsive-banner-height) - 2 * var(--space-1));
+  padding: 0 var(--space-2);
+  background: transparent;
+}
+
+@keyframes error-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-2));
+  }
+}
+
+@keyframes banner-enter {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--space-2))) scale(var(--find-enter-scale));
+  }
+}
+
+/* Mouvements réduits demandés par le système : sans animation. */
+@media (prefers-reduced-motion: reduce) {
+  .error.is-entering .error__content,
+  .banner.is-entering .banner__bar {
+    animation: none;
+  }
+}

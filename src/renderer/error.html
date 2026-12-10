@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Même politique de sécurité que les autres interfaces, sans images : seuls
+         les scripts et styles de l'application. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Page d'erreur</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/error-page.css" />
+  </head>
+  <body>
+    <!-- Posée par le main sur une page qui ne s'affiche pas (PLU-74), dans sa propre
+         vue : l'erreur prend toute la place de la page, ou, pour une page qui ne
+         répond plus, un bandeau en haut de la page. Les textes viennent de
+         src/shared/page-errors.ts, les boutons lancent des commandes. -->
+    <main class="error" id="error" hidden>
+      <div class="error__content" role="alert" aria-labelledby="error-title">
+        <span class="error__icon" aria-hidden="true"></span>
+        <h1 class="error__title" id="error-title"></h1>
+        <p class="error__message"></p>
+        <div class="error__actions">
+          <button
+            class="error__button error__button--primary"
+            type="button"
+            data-slot="primary"
+          ></button>
+          <button class="error__button" type="button" data-slot="secondary"></button>
+        </div>
+        <details class="error__details">
+          <summary class="error__summary">Détails</summary>
+          <p class="error__code"></p>
+          <button class="error__proceed" type="button"></button>
+        </details>
+      </div>
+    </main>
+    <div class="banner" id="banner" role="alert" hidden>
+      <div class="banner__bar">
+        <span class="banner__icon" aria-hidden="true"></span>
+        <span class="banner__text"></span>
+        <button class="banner__button" type="button" data-banner="wait">Attendre</button>
+        <button class="banner__button" type="button" data-banner="reload">Recharger</button>
+      </div>
+    </div>
+    <script type="module" src="./error-page.ts"></script>
+  </body>
+</html>

@@ -109,6 +109,13 @@ export interface CommandArgs {
   'navigation.forward': undefined
   'navigation.reload': undefined
   'navigation.stop': undefined
+  // Page d'erreur de la page affichée (PLU-74) : « Rechercher « exemple.fr » »
+  // pour un site introuvable, « Continuer vers ce site (dangereux) » pour un
+  // certificat invalide (cet hôte et ce certificat, jusqu'à la fermeture de
+  // Plume), « Attendre » pour une page qui ne répond plus.
+  'page.searchAddress': undefined
+  'page.proceedUnsafe': undefined
+  'page.waitUnresponsive': undefined
   // Ouvre le code source de la page dans un nouvel onglet.
   'page.viewSource': undefined
   // Ouvre ou ferme les outils de développement de la page ; avec un point de
@@ -811,6 +818,28 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     label: 'Arrêter le chargement',
     keywords: ['stop', 'annuler'],
     shortcuts: []
+  },
+  // Boutons de la page d'erreur : ils n'agissent que sur la page qu'elle
+  // couvre. Continuer malgré un certificat invalide reste volontairement
+  // hors de la palette : on ne le fait qu'en connaissance de cause, depuis
+  // les détails de la page d'erreur.
+  'page.searchAddress': {
+    label: "Rechercher l'adresse introuvable",
+    keywords: ['erreur', 'introuvable', 'recherche'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'page.proceedUnsafe': {
+    label: 'Continuer vers ce site (dangereux)',
+    keywords: ['certificat', 'erreur', 'non sécurisé'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'page.waitUnresponsive': {
+    label: 'Attendre que la page réponde',
+    keywords: ['erreur', 'bloquée', 'figée'],
+    shortcuts: [],
+    hiddenInPalette: true
   },
   'page.viewSource': {
     label: 'Afficher le code source',

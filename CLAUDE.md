@@ -88,6 +88,7 @@ Montée de version :
 
 À tester à la main après chaque montée de version (`npm run dev`, puis `npm run build` et `npm run preview`) :
 - **Onglets** : ouvrir, fermer, rouvrir (Ctrl+Maj+T), épingler, glisser, vue partagée ; pas de flash blanc au changement d'onglet ; Maj+clic (aperçu).
+- **Pages d'erreur** (PLU-74) : une adresse inexistante affiche « Ce site est introuvable » (Rechercher, Recharger) ; https://expired.badssl.com « Connexion non sécurisée », et « Continuer vers ce site (dangereux) » sous Détails l'ouvre ; Wi-Fi coupé, « Pas de connexion Internet », la page revient seule avec le réseau ; `setTimeout(() => { for (;;) {} })` dans la console (F12) puis un clic dans la page : bandeau « Cette page ne répond pas », Recharger la rouvre ; rien de tout cela dans l'historique.
 - **Palette** : Ctrl+K, Ctrl+L, Ctrl+T, recherche, commandes, suggestions de l'historique.
 - **Barre** : les quatre positions, masquée (Ctrl+S), contrôles de la fenêtre, thèmes clair et sombre.
 - **Téléchargements** : un fichier, pause et reprise, annulation, « Afficher dans le dossier ».

@@ -68,6 +68,12 @@
 // jamais d'autre adresse : un site demandé dans cet onglet s'ouvre dans un
 // nouvel onglet. Une fenêtre n'en a qu'un, jamais en navigation privée ; il
 // n'entre ni dans l'historique, ni dans les onglets fermés ou archivés.
+//
+// Pages d'erreur (src/main/page-errors.ts) : une page qui ne se charge pas,
+// qui plante ou ne répond plus affiche la page d'erreur de Plume, posée sur
+// elle dans sa propre vue. Tant qu'elle la couvre, la page est masquée ;
+// l'onglet garde l'adresse demandée (barre, session), et un onglet planté
+// le signale dans son état.
 
 import { join } from 'node:path'
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
@@ -115,6 +121,7 @@ import {
   type DevToolsPanel
 } from './devtools'
 import { selectExtensionTab, trackExtensionTab } from './extensions'
+import { getPageErrors, hasPageError, watchPageErrors } from './page-errors'
 import { recordFavicon, recordTitle, recordVisit } from './history'
 import { registerMailPage, sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { isMailtoUrl, openMailto } from './mail/mailto'
@@ -231,11 +238,12 @@ interface CreateTabOptions {
 }
 
 // Appelée pour l'interface de la fenêtre (frame), pour chaque nouvelle page
-// (celle de Plume Mail : mail), puis pour les outils de développement de
-// chaque page à leur ouverture : de quoi y brancher les raccourcis clavier.
+// (celle de Plume Mail : mail), pour chaque page d'erreur posée sur une page
+// (interface), puis pour les outils de développement de chaque page à leur
+// ouverture : de quoi y brancher les raccourcis clavier.
 type WebContentsListener = (
   webContents: Electron.WebContents,
-  kind: 'frame' | 'page' | 'mail' | 'devtools'
+  kind: 'frame' | 'page' | 'mail' | 'interface' | 'devtools'
 ) => void
 
 // Interface posée sur une page (la barre de recherche dans la page) qui peut
@@ -590,6 +598,7 @@ export class TabManager {
     view.setVisible(false)
     const { webContents } = view
     this.onWebContents(webContents, 'page')
+    this.watchErrors(view, false)
     // Un lien « nouvel onglet » d'une fenêtre surgissante ouvre un onglet,
     // à côté de celui de la page qui l'a fait naître.
     watchPopups(this.window, webContents, (url) => {
@@ -604,6 +613,14 @@ export class TabManager {
     return view
   }
 
+  // Suit les échecs de la page d'une vue (src/main/page-errors.ts) ; ses
+  // pages d'erreur reçoivent les raccourcis clavier, comme la page.
+  private watchErrors(view: WebContentsView, isMail: boolean): void {
+    watchPageErrors(this.window, view, isMail, (webContents) => {
+      this.onWebContents(webContents, 'interface')
+    })
+  }
+
   // Crée la vue de l'onglet de Plume Mail : une page de Plume, avec sa
   // session et son preload (src/main/mail/session.ts), et pas les scripts,
   // l'historique, les extensions ni le menu du clic droit des pages web. Un
@@ -613,6 +630,7 @@ export class TabManager {
     view.setVisible(false)
     const { webContents } = view
     this.onWebContents(webContents, 'mail')
+    this.watchErrors(view, true)
     registerMailPage(this.window, webContents)
     watchMailView(
       view,
@@ -1126,8 +1144,11 @@ export class TabManager {
     }
     const tab = this.getActiveTab()
     if (tab?.hasPage) {
+      // La barre de recherche, sinon la page d'erreur posée sur la page.
       const page = tab.view.webContents
-      ;(this.pageFocusTarget?.(page) ?? page).focus()
+      const target = this.pageFocusTarget?.(page)
+      if (target) target.focus()
+      else if (!getPageErrors(page)?.focus()) page.focus()
     } else {
       this.window.webContents.focus()
     }
@@ -1348,12 +1369,16 @@ export class TabManager {
     for (const tab of shown) {
       this.loadPendingHistory(tab)
       this.placeTab(tab)
-      tab.view.setVisible(tab.hasPage)
+      // Plantée en arrière-plan, la page se recharge ici ; sinon sa page
+      // d'erreur s'affiche avec elle, à sa place.
+      getPageErrors(tab.view.webContents)?.setShown(true)
+      tab.view.setVisible(isPageVisible(tab))
       if (tab.devtools?.isDocked) tab.devtools.view.setVisible(true)
     }
     for (const tab of before) {
       if (shown.includes(tab)) continue
       tab.view.setVisible(false)
+      getPageErrors(tab.view.webContents)?.setShown(false)
       if (tab.devtools?.isDocked) tab.devtools.view.setVisible(false)
     }
     const active = this.getActiveTab()
@@ -1423,7 +1448,9 @@ export class TabManager {
   // Place la page d'un onglet et, s'ils sont ancrés, ses outils de développement.
   private placeTab(tab: Tab): void {
     const docked = this.dockedLayout(tab)
-    tab.view.setBounds(docked?.page ?? this.slotOf(tab))
+    const bounds = docked?.page ?? this.slotOf(tab)
+    tab.view.setBounds(bounds)
+    getPageErrors(tab.view.webContents)?.place(bounds)
     if (docked) tab.devtools?.view.setBounds(docked.devtools)
   }
 
@@ -1504,9 +1531,10 @@ export class TabManager {
     }
     tab.hasPage = true
     tab.pendingHistory = null
-    if (this.shownTabs().includes(tab)) tab.view.setVisible(true)
-    // Un échec (site injoignable, navigation annulée…) rejette la promesse ;
-    // la page reste alors sur l'erreur, sans faire planter le main.
+    if (this.shownTabs().includes(tab)) tab.view.setVisible(isPageVisible(tab))
+    // Un échec (site injoignable, navigation annulée…) rejette la promesse,
+    // sans faire planter le main : la page d'erreur de Plume s'affiche
+    // (src/main/page-errors.ts).
     tab.view.webContents.loadURL(url).catch(() => undefined)
   }
 
@@ -1516,7 +1544,7 @@ export class TabManager {
     const history = tab.pendingHistory
     if (!history) return
     tab.pendingHistory = null
-    // Comme pour load(), un échec laisse la page sur l'erreur.
+    // Comme pour load(), un échec affiche la page d'erreur de Plume.
     tab.view.webContents.navigationHistory.restore(history).catch(() => undefined)
   }
 
@@ -1525,6 +1553,20 @@ export class TabManager {
   // (src/main/mail/session.ts) : ni aperçu, ni extension, ni nouvel onglet ici.
   private watch(tab: Tab): void {
     const { webContents } = tab.view
+    // Page d'erreur de l'onglet : elle masque sa page tant qu'elle la couvre.
+    getPageErrors(webContents)?.setHost({
+      onChange: () => {
+        if (this.shownTabs().includes(tab)) tab.view.setVisible(isPageVisible(tab))
+        if (tab.id === this.activeTabId) this.updateWindowTitle()
+        this.scheduleNotify()
+      },
+      onActivate: () => {
+        if (tab.id !== this.activeTabId && this.shownTabs().includes(tab))
+          this.select(tab.id, false)
+      },
+      leave: 'tab.close',
+      radius: CONTENT_RADIUS
+    })
     if (!this.isPrivate && !tab.isMail) trackExtensionTab(this.window, webContents)
     const onChange = (): void => {
       if (tab.id === this.activeTabId) this.updateWindowTitle()
@@ -1812,7 +1854,8 @@ function getTabState(tab: Tab): TabState {
       usesMicrophone: false,
       blocked: NO_BLOCKED,
       adblockLevel: isReplaced ? null : adblockLevelOf(entry.url),
-      adblockPaused: !isReplaced && isAdblockPaused(entry.url)
+      adblockPaused: !isReplaced && isAdblockPaused(entry.url),
+      isCrashed: false
     }
   }
 
@@ -1832,13 +1875,21 @@ function getTabState(tab: Tab): TabState {
     usesMicrophone: tab.usesMicrophone,
     blocked: blockedCounts(webContents),
     adblockLevel: isReplaced ? null : adblockLevelOf(url),
-    adblockPaused: !isReplaced && isAdblockPaused(url)
+    adblockPaused: !isReplaced && isAdblockPaused(url),
+    isCrashed: getPageErrors(webContents)?.isCrashed ?? false
   }
+}
+
+// La page d'un onglet affiché est visible, sauf si la page d'erreur de Plume
+// la couvre (src/main/page-errors.ts).
+function isPageVisible(tab: Tab): boolean {
+  return tab.hasPage && !hasPageError(tab.view.webContents)
 }
 
 // Historique : chaque page visitée, puis son titre et son icône une fois
 // connus (l'icône sert aussi aux favoris). Recharger la page ou passer d'une
-// ancre à l'autre (#section) n'est pas une nouvelle visite. Appelée une fois
+// ancre à l'autre (#section) n'est pas une nouvelle visite, ni un échec :
+// Chromium ne signale pas sa page d'erreur par did-navigate. Appelée une fois
 // par page, hors navigation privée : le suivi continue quand un aperçu
 // devient un onglet.
 function watchHistory(webContents: Electron.WebContents): void {
@@ -1854,7 +1905,9 @@ function watchHistory(webContents: Electron.WebContents): void {
   // Le titre est relu à la fin du chargement : une page rouverte depuis la
   // session garde son titre enregistré, et Chromium ne signale alors aucun
   // changement de titre. getTitle() renvoie l'adresse si la page n'en a pas.
+  // Une page d'erreur a pour titre le nom du site : il n'est pas enregistré.
   const saveTitle = (): void => {
+    if (hasPageError(webContents)) return
     const url = webContents.getURL()
     const title = webContents.getTitle()
     if (title === recordedTitle || title === url) return

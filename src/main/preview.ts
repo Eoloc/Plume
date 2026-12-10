@@ -26,6 +26,7 @@ import { IPC_CHANNELS, type PreviewRequest, type TabId } from '../shared/ipc'
 import { PREVIEW_RADIUS, previewCard } from '../shared/layout'
 import { interfacePreferences, loadInterfacePage } from './interface-page'
 import { registerInterface, windowFromEvent } from './ipc-guard'
+import { getPageErrors } from './page-errors'
 import { isPopup } from './popup-window'
 import { getPrivateSession } from './private-window'
 import type { TabManager } from './tabs'
@@ -140,6 +141,16 @@ export class Preview {
     }
     this.current = current
     current.unwatch = this.watch(current)
+    // Page d'erreur de l'aperçu (src/main/page-errors.ts) : posée sur la
+    // carte, elle masque la page tant qu'elle la couvre.
+    getPageErrors(view.webContents)?.setHost({
+      onChange: () => {
+        if (this.current === current) this.showPage()
+      },
+      onActivate: () => undefined,
+      leave: 'preview.close',
+      radius: PREVIEW_RADIUS
+    })
     this.layout()
     this.tabs.setPreview({
       page: view.webContents,
@@ -147,7 +158,7 @@ export class Preview {
         this.focus()
       }
     })
-    // Comme pour un onglet, un échec laisse la page sur l'erreur.
+    // Comme pour un onglet, un échec affiche la page d'erreur de Plume.
     view.webContents.loadURL(url).catch(() => undefined)
 
     this.openId += 1
@@ -167,7 +178,10 @@ export class Preview {
     const current = this.current
     if (!current) return
     const { webContents } = current.view
-    const hadKeyboard = webContents.isFocused() || this.backdrop.webContents.isFocused()
+    const hadKeyboard =
+      webContents.isFocused() ||
+      this.backdrop.webContents.isFocused() ||
+      (getPageErrors(webContents)?.hasKeyboard ?? false)
     this.release(current)
     this.window.contentView.removeChildView(current.view)
     webContents.close()
@@ -202,19 +216,26 @@ export class Preview {
     if (this.current === null && openId === this.openId) this.backdrop.setVisible(false)
   }
 
-  // Pose la page sur la carte, une fois celle-ci apparue et la page prête.
-  // Le clavier passe à la page s'il était sur le voile.
+  // Pose la page sur la carte, une fois celle-ci apparue et la page prête,
+  // ou sa page d'erreur à sa place. Le clavier passe à la page (ou à sa page
+  // d'erreur) s'il était sur le voile.
   private showPage(): void {
     const current = this.current
-    if (!current?.isRevealed || !current.isPageReady || current.view.getVisible()) return
-    current.view.setVisible(true)
-    if (this.backdrop.webContents.isFocused()) current.view.webContents.focus()
+    if (!current?.isRevealed || !current.isPageReady) return
+    const errors = getPageErrors(current.view.webContents)
+    errors?.setShown(true)
+    const isVisible = !(errors?.coversPage ?? false)
+    if (current.view.getVisible() === isVisible) return
+    current.view.setVisible(isVisible)
+    if (!this.backdrop.webContents.isFocused()) return
+    if (isVisible) current.view.webContents.focus()
+    else errors?.focus()
   }
 
   private focus(): void {
     const view = this.current?.view
     if (view?.getVisible()) view.webContents.focus()
-    else this.backdrop.webContents.focus()
+    else if (!(view && getPageErrors(view.webContents)?.focus())) this.backdrop.webContents.focus()
   }
 
   // L'aperçu n'est plus affiché (fermé, ou devenu un onglet) : le voile
@@ -251,7 +272,8 @@ export class Preview {
       })
     }
     webContents.on('dom-ready', onReady)
-    // Une page en erreur, ou très lente, s'affiche quand même une fois le chargement arrêté.
+    // Une page très lente s'affiche quand même une fois le chargement
+    // arrêté ; une page en erreur, sa page d'erreur.
     webContents.on('did-stop-loading', onReady)
     webContents.on('did-navigate', onNavigate)
     webContents.on('page-favicon-updated', onFavicon)
@@ -289,12 +311,14 @@ export class Preview {
     this.backdrop.setBounds(area)
     if (!this.current) return
     const card = previewCard(area)
-    this.current.view.setBounds({
+    const bounds = {
       x: area.x + card.x,
       y: area.y + card.y,
       width: card.width,
       height: card.height
-    })
+    }
+    this.current.view.setBounds(bounds)
+    getPageErrors(this.current.view.webContents)?.place(bounds)
     this.send({ type: 'layout', card })
   }
 

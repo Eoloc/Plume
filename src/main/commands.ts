@@ -127,6 +127,7 @@ import {
   setMailRemoteImages
 } from './mail'
 import { openMailLog } from './mail/mail-log'
+import { getPageErrors, reloadPage } from './page-errors'
 import { getPalette, type Palette } from './palette'
 import { getPanels, type Panels } from './panels'
 import {
@@ -891,16 +892,41 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       tabs.getShownPage()?.navigationHistory.goForward()
     }
   },
+  // Une page qui ne répond plus est d'abord arrêtée (src/main/page-errors.ts).
   'navigation.reload': {
     isValidArg: isNothing,
     run: ({ tabs }) => {
-      tabs.getShownPage()?.reload()
+      const page = tabs.getShownPage()
+      if (page) reloadPage(page)
     }
   },
   'navigation.stop': {
     isValidArg: isNothing,
     run: ({ tabs }) => {
       tabs.getShownPage()?.stop()
+    }
+  },
+  // Boutons de la page d'erreur : sans erreur de ce type sur la page
+  // affichée, rien ne se passe.
+  'page.searchAddress': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      const page = tabs.getShownPage()
+      if (page) getPageErrors(page)?.searchAddress()
+    }
+  },
+  'page.proceedUnsafe': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      const page = tabs.getShownPage()
+      if (page) getPageErrors(page)?.proceed()
+    }
+  },
+  'page.waitUnresponsive': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      const page = tabs.getShownPage()
+      if (page) getPageErrors(page)?.wait()
     }
   },
   // Le code source de la page affichée s'ouvre dans un onglet à part
