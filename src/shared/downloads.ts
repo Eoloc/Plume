@@ -32,6 +32,9 @@ export interface Download {
   endTime: number | null
   // Fichier terminé introuvable : supprimé ou déplacé depuis.
   isMissing: boolean
+  // Page enregistrée en PDF par Plume (PLU-76), et non fichier reçu d'un site :
+  // la barre l'annonce « PDF enregistré ».
+  isSavedPdf: boolean
 }
 
 // Actions possibles sur un téléchargement, chacune lancée par sa commande.

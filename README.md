@@ -231,6 +231,28 @@ fenêtre, Précédent, Suivant, Actualiser et l'**icône Mail** (PLU-69) :
 Dans une barre latérale étroite, les boutons de l'en-tête rétrécissent un peu plutôt que de
 déborder.
 
+## Imprimer et enregistrer en PDF
+
+Comme dans Chrome (PLU-76), sur la page affichée (en vue partagée, celle qui a le clavier) :
+
+- **Imprimer…** (Ctrl+P, Cmd+P sous macOS ; palette ; clic droit sur la page) ouvre la boîte
+  d'impression du système : imprimante, pages, copies. Electron n'a pas l'aperçu de Chrome. Sous
+  Windows, l'imprimante « Microsoft Print to PDF » enregistre aussi un PDF. En développement, la
+  boîte s'intitule « Electron – Imprimer » ; c'est « Plume » dans la version installée.
+- **Enregistrer la page en PDF…** (palette ; clic droit) ouvre « Enregistrer sous » dans le
+  dossier de téléchargement, avec le titre de la page comme nom (caractères refusés par Windows
+  retirés), puis écrit la page en A4, arrière-plans compris, marges par défaut. Le PDF rejoint
+  la liste des téléchargements : la barre l'annonce quelques secondes (« PDF enregistré »), et
+  la page des téléchargements (Ctrl+J) ou la palette (« Ouvrir le fichier téléchargé »,
+  « Afficher le téléchargement dans le dossier ») l'ouvrent. Depuis une fenêtre privée, il n'apparaît que dans
+  celle-ci et n'est pas retenu.
+- Les deux sont grisés (et absents de la palette) sur un onglet vide, sur le code source d'une
+  page et sur Plume Mail, dont Ctrl+P imprimerait toute l'interface (« Imprimer un mail »
+  viendra à part). Un échec affiche un message ; annuler la boîte n'en est pas un.
+
+Code : nom du fichier et pages imprimables dans `src/shared/print.ts` (testés par `npm test`),
+impression et PDF dans `src/main/print.ts`.
+
 ## Pages d'erreur
 
 Electron n'affiche pas les pages d'erreur de Chrome : sans elles, une page qui ne se charge pas

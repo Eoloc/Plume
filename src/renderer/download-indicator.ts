@@ -2,7 +2,8 @@
 // (comme Arc), au bout de la barre horizontale. Il n'apparaît que lorsqu'il
 // est utile : pendant un téléchargement (nom du fichier, pourcentage et barre
 // de progression), puis quelques secondes une fois le fichier arrivé
-// (« Terminé »). Un clic ouvre la page des téléchargements (Ctrl+J).
+// (« Terminé », ou « PDF enregistré » pour une page enregistrée en PDF). Un
+// clic ouvre la page des téléchargements (Ctrl+J).
 
 import { downloadProgress, formatBytes, isActiveDownload, type Download } from '../shared/downloads'
 import { commandTitle } from './commands'
@@ -88,8 +89,8 @@ export function setupDownloadIndicator(bar: HTMLElement): void {
       hide()
       return
     }
-    if (last.state === 'completed') show('done', last.filename, 'Terminé')
-    else show('failed', last.filename, 'Échec')
+    if (last.state !== 'completed') show('failed', last.filename, 'Échec')
+    else show('done', last.filename, last.isSavedPdf ? 'PDF enregistré' : 'Terminé')
     hideTimer = window.setTimeout(render, last.endTime + DONE_VISIBLE_MS - Date.now())
   }
 

@@ -118,6 +118,11 @@ export interface CommandArgs {
   'page.waitUnresponsive': undefined
   // Ouvre le code source de la page dans un nouvel onglet.
   'page.viewSource': undefined
+  // Imprime la page affichée (boîte d'impression du système), ou l'enregistre
+  // en PDF (boîte « Enregistrer sous », PLU-76). Seulement sur une page web :
+  // ni onglet vide, ni Plume Mail.
+  'page.print': undefined
+  'page.savePdf': undefined
   // Ouvre ou ferme les outils de développement de la page ; avec un point de
   // la page (« Inspecter » au clic droit), les ouvre sur l'élément situé là.
   'page.inspect': { x: number; y: number } | undefined
@@ -850,6 +855,20 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     label: 'Afficher le code source',
     keywords: ['source', 'html', 'développeur', 'page'],
     shortcuts: ['CmdOrCtrl+U']
+  },
+  // Comme dans Chrome, Ctrl+P (Cmd+P sous macOS) imprime ; Electron n'a pas
+  // l'aperçu de Chrome : c'est la boîte d'impression du système qui s'ouvre.
+  // Sous Windows, l'imprimante « Microsoft Print to PDF » y enregistre aussi
+  // un PDF.
+  'page.print': {
+    label: 'Imprimer…',
+    keywords: ['impression', 'imprimante', 'papier', 'pdf', 'page'],
+    shortcuts: ['CmdOrCtrl+P']
+  },
+  'page.savePdf': {
+    label: 'Enregistrer la page en PDF…',
+    keywords: ['pdf', 'exporter', 'sauvegarder', 'fichier', 'imprimer', 'document', 'page'],
+    shortcuts: []
   },
   // Outils de développement, comme dans Chrome : F12 et Ctrl+Maj+I les
   // ouvrent ou les ferment, Ctrl+Maj+J sur la console, Ctrl+Maj+C pour

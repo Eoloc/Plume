@@ -144,6 +144,7 @@ import {
 import { getPermissionPrompt, type PermissionPrompt } from './permission-prompt'
 import { forgetSite, setSitePermission } from './permissions'
 import { getPreview, type Preview } from './preview'
+import { printPage, savePageAsPdf } from './print'
 import { isPrivateWindow } from './private-window'
 import { getSettings, updateSettings } from './settings'
 import { matchShortcut } from './shortcuts'
@@ -940,6 +941,23 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       if (tab && isWebUrl(url)) {
         tabs.create({ url: `view-source:${url}`, activate: true, openerId: tab.id })
       }
+    }
+  },
+  // Impression et PDF (src/main/print.ts) : la page affichée, celle de
+  // l'onglet actif (en vue partagée, celle qui a le clavier) ou de l'aperçu.
+  // Sans page web (onglet vide, Plume Mail), rien ne se passe.
+  'page.print': {
+    isValidArg: isNothing,
+    run: ({ window, tabs }) => {
+      const page = tabs.getShownPage()
+      if (page) printPage(window, page)
+    }
+  },
+  'page.savePdf': {
+    isValidArg: isNothing,
+    run: ({ window, tabs }) => {
+      const page = tabs.getShownPage()
+      if (page) void savePageAsPdf(window, page)
     }
   },
   // Les outils de développement agissent sur la page affichée : ceux de
