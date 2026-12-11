@@ -21,7 +21,8 @@
 // elle est masquée) et sous la palette, qui peut s'ouvrir par-dessus l'aperçu.
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
-import { formatDomain, isFaviconUrl, isWebUrl } from '../shared/address'
+import { formatDomain, isWebUrl } from '../shared/address'
+import { faviconAfterNavigation, faviconAfterUpdate } from '../shared/favicon'
 import { IPC_CHANNELS, type PreviewRequest, type TabId } from '../shared/ipc'
 import { PREVIEW_RADIUS, previewCard } from '../shared/layout'
 import { interfacePreferences, loadInterfacePage } from './interface-page'
@@ -254,12 +255,16 @@ export class Preview {
       current.isPageReady = true
       this.showPage()
     }
-    const onNavigate = (): void => {
+    // Icône de la page, d'une page à l'autre, comme pour un onglet
+    // (src/shared/favicon.ts) : elle le suit quand l'aperçu en devient un.
+    let faviconPageUrl = ''
+    const onNavigate = (_event: Electron.Event, url: string): void => {
       current.hasShownPage = true
-      current.favicon = null
+      current.favicon = faviconAfterNavigation(current.favicon, faviconPageUrl, url)
+      faviconPageUrl = url
     }
     const onFavicon = (_event: Electron.Event, favicons: string[]): void => {
-      current.favicon = favicons.find(isFaviconUrl) ?? null
+      current.favicon = faviconAfterUpdate(current.favicon, favicons)
     }
     // Échap ferme l'aperçu, même quand sa page a le clavier.
     const onInput = (event: Electron.Event, input: Electron.Input): void => {

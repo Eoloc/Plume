@@ -3,7 +3,7 @@
 // paramètres. Partagé : la palette s'en sert pour annoncer ce qu'elle va
 // ouvrir, le main pour vérifier ce qu'il charge.
 
-import { SEARCH_ENGINES, type SearchEngineId } from './settings'
+import { SEARCH_ENGINES, type SearchEngineId } from './settings.ts'
 
 // Seuls ces protocoles peuvent être ouverts depuis la palette :
 // file:, javascript:, data:… sont refusés et deviennent une recherche.

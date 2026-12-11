@@ -102,7 +102,8 @@ import {
 } from '../shared/layout'
 import { NO_BLOCKED } from '../shared/adblock'
 import { tabsToMute } from '../shared/tab-audio'
-import { isFaviconUrl, isSameSite, isWebUrl, resolveAddress } from '../shared/address'
+import { isSameSite, isWebUrl, resolveAddress } from '../shared/address'
+import { faviconAfterNavigation, faviconAfterUpdate } from '../shared/favicon'
 import { isMailUrl, isTabUrl, MAIL_FAVICON, MAIL_URL } from '../shared/mail'
 import {
   sessionKey,
@@ -169,6 +170,9 @@ interface Tab {
   // fichier à télécharger n'affiche rien : l'onglet reste vide.
   hasShownPage: boolean
   favicon: string | null
+  // Adresse de la page à laquelle l'icône appartient : une nouvelle page du
+  // même site garde l'icône (src/shared/favicon.ts).
+  faviconPageUrl: string
   // Onglet depuis lequel celui-ci a été ouvert par un lien : on y revient
   // quand on le ferme.
   openerId: TabId | null
@@ -528,13 +532,14 @@ export class TabManager {
   private restoreTabs(group: SpaceTabs, saved: SavedTabs): void {
     const restored = saved.tabs.map((savedTab) => {
       const history = savedTab.history
-      const isMail = isMailUrl(history?.entries[history.index]?.url ?? '')
+      const isMail = isMailUrl(currentUrl(history))
       const tab = isMail
         ? this.addTab(this.createMailPage(), null, group, true)
         : this.addTab(this.createPage(group), null, group)
       tab.hasPage = savedTab.history !== null
       tab.pendingHistory = savedTab.history
       tab.favicon = isMail ? MAIL_FAVICON : savedTab.favicon
+      tab.faviconPageUrl = currentUrl(history)
       tab.pinnedUrl = savedTab.pinnedUrl
       tab.lastActiveAt = savedTab.lastActiveAt
       return tab
@@ -696,6 +701,7 @@ export class TabManager {
     tab.hasPage = true
     tab.hasShownPage = view.webContents.getURL() !== ''
     tab.favicon = favicon
+    tab.faviconPageUrl = view.webContents.getURL()
     this.activate(tab.id)
   }
 
@@ -1331,6 +1337,7 @@ export class TabManager {
     tab.hasPage = true
     tab.pendingHistory = history
     tab.favicon = favicon
+    tab.faviconPageUrl = currentUrl(history)
     return tab
   }
 
@@ -1355,6 +1362,7 @@ export class TabManager {
       hasPage: false,
       hasShownPage: false,
       favicon: null,
+      faviconPageUrl: '',
       openerId,
       pendingHistory: null,
       pinnedUrl: null,
@@ -1652,17 +1660,19 @@ export class TabManager {
     webContents.on('audio-state-changed', () => {
       this.scheduleNotify()
     })
-    // Nouvelle page : l'ancienne icône disparaît en attendant celle du nouveau site.
-    webContents.on('did-navigate', () => {
+    // Nouvelle page : l'icône reste sur le même site ; sur un autre, l'ancienne
+    // disparaît en attendant celle du nouveau site.
+    webContents.on('did-navigate', (_event, url) => {
       tab.hasShownPage = true
-      tab.favicon = null
+      tab.favicon = faviconAfterNavigation(tab.favicon, tab.faviconPageUrl, url)
+      tab.faviconPageUrl = url
       onChange()
     })
     // Navigation sans rechargement (sites qui changent d'adresse en JavaScript).
     webContents.on('did-navigate-in-page', onChange)
     webContents.on('page-title-updated', onChange)
     webContents.on('page-favicon-updated', (_event, favicons) => {
-      tab.favicon = favicons.find(isFaviconUrl) ?? null
+      tab.favicon = faviconAfterUpdate(tab.favicon, favicons)
       onChange()
     })
 
@@ -1944,7 +1954,9 @@ function isPageVisible(tab: Tab): boolean {
 }
 
 // Historique : chaque page visitée, puis son titre et son icône une fois
-// connus (l'icône sert aussi aux favoris). Recharger la page ou passer d'une
+// connus (l'icône sert aussi aux favoris). L'icône suit la même règle que
+// celle de l'onglet (src/shared/favicon.ts) : une nouvelle page du même site,
+// rechargée ou non, reçoit celle de la page précédente. Recharger la page ou passer d'une
 // ancre à l'autre (#section) n'est pas une nouvelle visite, ni un échec :
 // Chromium ne signale pas sa page d'erreur par did-navigate. Appelée une fois
 // par page, hors navigation privée : le suivi continue quand un aperçu
@@ -1952,12 +1964,19 @@ function isPageVisible(tab: Tab): boolean {
 function watchHistory(webContents: Electron.WebContents): void {
   let visitedUrl = ''
   let recordedTitle = ''
+  let favicon: string | null = null
+  let faviconPageUrl = ''
+  const saveFavicon = (url: string): void => {
+    recordFavicon(url, favicon)
+    recordBookmarkFavicon(url, favicon)
+  }
   const visit = (url: string): void => {
     const page = url.split('#')[0] ?? url
     if (page === visitedUrl) return
     visitedUrl = page
     recordedTitle = ''
     recordVisit(url)
+    if (favicon) saveFavicon(url)
   }
   // Le titre est relu à la fin du chargement : une page rouverte depuis la
   // session garde son titre enregistré, et Chromium ne signale alors aucun
@@ -1974,6 +1993,8 @@ function watchHistory(webContents: Electron.WebContents): void {
 
   webContents.on('did-stop-loading', saveTitle)
   webContents.on('did-navigate', (_event, url) => {
+    favicon = faviconAfterNavigation(favicon, faviconPageUrl, url)
+    faviconPageUrl = url
     visit(url)
   })
   webContents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
@@ -1981,9 +2002,8 @@ function watchHistory(webContents: Electron.WebContents): void {
   })
   webContents.on('page-title-updated', saveTitle)
   webContents.on('page-favicon-updated', (_event, favicons) => {
-    const favicon = favicons.find(isFaviconUrl) ?? null
-    recordFavicon(webContents.getURL(), favicon)
-    recordBookmarkFavicon(webContents.getURL(), favicon)
+    favicon = faviconAfterUpdate(favicon, favicons)
+    saveFavicon(webContents.getURL())
   })
 }
 
@@ -2013,6 +2033,11 @@ function alignPin(tab: Tab, pinned: boolean): boolean {
   if (pinned && !isTabUrl(url)) return false
   tab.pinnedUrl = pinned ? url : null
   return true
+}
+
+// Adresse de la page affichée par un historique enregistré, vide s'il n'y en a pas.
+function currentUrl(history: SavedHistory | null): string {
+  return history?.entries[history.index]?.url ?? ''
 }
 
 function getClosedTabState(closed: ClosedTab): ClosedTabState {

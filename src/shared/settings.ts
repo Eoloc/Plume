@@ -2,13 +2,13 @@
 // affichés dans la page des paramètres (Ctrl+,). Chaque réglage se modifie par
 // une commande du registre : depuis la page des paramètres comme depuis la palette.
 
-import { DEFAULT_ADBLOCK_LEVEL, type AdblockLevel } from './adblock'
+import { DEFAULT_ADBLOCK_LEVEL, type AdblockLevel } from './adblock.ts'
 import {
   DEFAULT_DEVTOOLS_DOCK,
   DEFAULT_TAB_POSITION,
   type DevToolsDock,
   type TabPosition
-} from './layout'
+} from './layout.ts'
 
 export type SearchEngineId = 'google' | 'duckduckgo' | 'bing' | 'qwant' | 'ecosia'
 
