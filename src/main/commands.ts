@@ -54,6 +54,7 @@ import {
 } from '../shared/permissions'
 import { SPACE_COLORS, type SpaceColorId } from '../shared/space-colors'
 import { sessionKey, type ProfileId, type SpaceId, type SpaceState } from '../shared/spaces'
+import { muteToggleLabel } from '../shared/tab-audio'
 import { RELEASES_URL } from '../shared/updates'
 import { DEFAULT_ZOOM, nextZoom } from '../shared/zoom'
 import {
@@ -708,11 +709,19 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   'tab.menu': {
     isValidArg: isTabId,
     run: ({ window, tabs }, id) => {
-      if (!tabs.getTabState(id)) return
+      const state = tabs.getTabState(id)
+      if (!state) return
       const entry = (
-        commandId: 'split.swap' | 'split.close' | 'tab.togglePin' | 'tab.close'
+        commandId:
+          | 'split.swap'
+          | 'split.close'
+          | 'tab.togglePin'
+          | 'tab.toggleMute'
+          | 'tab.muteOthers'
+          | 'tab.close',
+        label = COMMANDS[commandId].label
       ): Electron.MenuItemConstructorOptions => ({
-        label: COMMANDS[commandId].label,
+        label,
         click: () => {
           if (!window.isDestroyed()) runCommand(window, commandId, id)
         }
@@ -722,9 +731,18 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       const split: Electron.MenuItemConstructorOptions[] = tabs.isInSplit(id)
         ? [entry('split.swap'), entry('split.close'), { type: 'separator' }]
         : []
+      // Le son : pas pour Plume Mail ; « Couper le son des autres onglets »
+      // seulement si un autre onglet en joue.
+      const audio: Electron.MenuItemConstructorOptions[] = isMailUrl(state.url)
+        ? []
+        : [
+            entry('tab.toggleMute', muteToggleLabel(state.isMuted)),
+            ...(tabs.hasOtherAudibleTabs(id) ? [entry('tab.muteOthers')] : [])
+          ]
       Menu.buildFromTemplate([
         ...split,
         entry('tab.togglePin'),
+        ...audio,
         { type: 'separator' },
         entry('tab.close')
       ]).popup({ window })
@@ -735,6 +753,19 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     run: ({ tabs }, id) => {
       const target = id ?? tabs.getActiveTab()?.id
       if (target !== undefined) tabs.togglePin(target)
+    }
+  },
+  'tab.toggleMute': {
+    isValidArg: optional(isTabId),
+    run: ({ tabs }, id) => {
+      const target = id ?? tabs.getActiveTab()?.id
+      if (target !== undefined) tabs.toggleMute(target)
+    }
+  },
+  'tab.muteOthers': {
+    isValidArg: optional(isTabId),
+    run: ({ tabs }, id) => {
+      tabs.muteOthers(id ?? tabs.getActiveTab()?.id ?? null)
     }
   },
   'archive.list': {

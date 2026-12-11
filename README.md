@@ -231,6 +231,25 @@ fenêtre, Précédent, Suivant, Actualiser et l'**icône Mail** (PLU-69) :
 Dans une barre latérale étroite, les boutons de l'en-tête rétrécissent un peu plutôt que de
 déborder.
 
+### Son des onglets
+
+Un onglet qui joue du son (musique, vidéo, appel) affiche un **haut-parleur** après son titre,
+même en arrière-plan ; un onglet dont le son est coupé affiche un **haut-parleur barré**, même s'il
+ne joue rien (PLU-77). Dans la barre horizontale, un onglet épinglé, réduit à son icône, le porte
+en pastille dans le coin de celle-ci.
+
+- Un clic sur l'icône coupe ou rétablit le son, **sans afficher l'onglet**.
+- **Ctrl+M** (comme Firefox) coupe ou rétablit le son de l'onglet actif. Pas de raccourci sous
+  macOS, où Cmd+M réduit la fenêtre : la commande reste dans la palette.
+- Palette : « Couper / Rétablir le son de l'onglet » et « Couper le son des autres onglets »
+  (ceux de la fenêtre qui jouent du son, tous espaces compris ; les onglets silencieux restent
+  tels quels). Les deux sont aussi dans le menu du clic droit sur un onglet, le second seulement
+  quand un autre onglet joue du son.
+- Le son coupé suit l'onglet tant qu'il est ouvert, navigation et vue partagée comprises, mais
+  n'est pas retenu au redémarrage, comme dans Chrome. Pareil en navigation privée et pour les
+  onglets épinglés.
+- L'onglet Plume Mail n'a pas d'icône : le son des nouveaux mails a son propre réglage.
+
 ## Imprimer et enregistrer en PDF
 
 Comme dans Chrome (PLU-76), sur la page affichée (en vue partagée, celle qui a le clavier) :

@@ -475,8 +475,8 @@ export function setupTabDrag(
 
   list.addEventListener('pointerdown', (event) => {
     if (event.button !== 0 || drag || !(event.target instanceof Element)) return
-    // Le bouton fermer garde son clic.
-    if (event.target.closest('.tab__close')) return
+    // Les boutons fermer et son gardent leur clic : ils n'affichent pas l'onglet.
+    if (event.target.closest('.tab__close, .tab__audio')) return
     // Un onglet seul, un onglet d'une vue partagée, ou le cadre de celle-ci.
     const tab = event.target.closest<HTMLElement>('.tab')
     const group = event.target.closest<HTMLElement>('.tab-group')

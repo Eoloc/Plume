@@ -261,7 +261,7 @@
   opacity: var(--opacity-disabled);
 }
 
-.tab.is-split-target .tab__close,
+.tab.is-split-target :is(.tab__close, .tab__audio),
 :root[data-orientation='horizontal'] .bar__pinned .tab.is-split-target .tab__split-hint {
   display: none;
 }
@@ -309,7 +309,7 @@
   min-width: 0;
 }
 
-.tab-ghost :is(.tab__close, .tab__split-hint) {
+.tab-ghost :is(.tab__close, .tab__split-hint, .tab__audio) {
   display: none;
 }
 
@@ -533,6 +533,76 @@
   background: var(--color-control-pressed);
 }
 
+/* Son de l'onglet (PLU-77) : un haut-parleur après le titre quand la page
+   joue du son, barré quand le son est coupé. Il apparaît en fondu, en
+   grandissant ; le titre ne bouge pas, seule sa fin cède la place. */
+.tab__audio {
+  display: none;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--tab-close-size);
+  height: var(--tab-close-size);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+  transition:
+    background-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+  animation: tab-audio-enter var(--duration-normal) var(--ease-out);
+}
+
+.tab[data-audio] .tab__audio {
+  display: grid;
+}
+
+/* Haut-parleur (Volume) ou haut-parleur barré (Mute) de Segoe Fluent Icons. */
+.tab[data-audio='playing'] .tab__audio::before {
+  content: '\E767';
+}
+
+.tab[data-audio='muted'] .tab__audio::before {
+  content: '\E74F';
+}
+
+.tab__audio:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.tab__audio:active {
+  background: var(--color-control-pressed);
+}
+
+/* Épinglés de la barre horizontale, réduits à leur icône : le haut-parleur
+   devient une pastille dans le coin de l'icône, détachée d'elle par un
+   liseré de la couleur du cadre. */
+:root[data-orientation='horizontal'] .bar__pinned .tab__audio {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--tab-audio-badge-size);
+  height: var(--tab-audio-badge-size);
+  border-radius: 50%;
+  background: var(--color-frame);
+  font-size: var(--font-size-tab-audio-badge);
+}
+
+/* Le fond translucide du survol laisserait voir l'icône du site dessous. */
+:root[data-orientation='horizontal'] .bar__pinned .tab__audio:is(:hover, :active) {
+  background: var(--color-frame);
+}
+
+@keyframes tab-audio-enter {
+  from {
+    opacity: 0;
+    transform: scale(var(--tab-audio-enter-scale));
+  }
+}
+
 @keyframes tab-enter {
   from {
     opacity: 0;
@@ -595,6 +665,7 @@
   }
 
   .tab-group::before,
+  .tab__audio,
   .is-space-entering {
     animation: none;
   }

@@ -56,6 +56,10 @@ export interface CommandArgs {
   'tab.menu': TabId
   // Onglet à épingler, ou à désépingler s'il l'est déjà ; par défaut, l'onglet actif.
   'tab.togglePin': TabId | undefined
+  // Onglet dont couper ou rétablir le son ; par défaut, l'onglet actif.
+  'tab.toggleMute': TabId | undefined
+  // Coupe le son des autres onglets qui en jouent ; par défaut, de tous sauf l'onglet actif.
+  'tab.muteOthers': TabId | undefined
   // Ouvre la palette sur les onglets archivés.
   'archive.list': undefined
   // Onglet archivé à rouvrir, avec son historique.
@@ -660,6 +664,19 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'tab.togglePin': {
     label: "Épingler / Désépingler l'onglet",
     keywords: ['épingle', 'fixer', 'garder', 'retirer', 'tab'],
+    shortcuts: []
+  },
+  // Comme dans Firefox : Ctrl+M. Sous macOS, Cmd+M réduit la fenêtre : pas de
+  // raccourci, la commande reste dans la palette, le menu de l'onglet et la barre.
+  'tab.toggleMute': {
+    label: "Couper / Rétablir le son de l'onglet",
+    keywords: ['son', 'muet', 'silence', 'audio', 'volume', 'bruit', 'haut-parleur', 'tab'],
+    shortcuts: ['CmdOrCtrl+M'],
+    macShortcuts: []
+  },
+  'tab.muteOthers': {
+    label: 'Couper le son des autres onglets',
+    keywords: ['son', 'muet', 'silence', 'audio', 'volume', 'bruit', 'tous', 'tab'],
     shortcuts: []
   },
   // Archivage des onglets, comme dans Arc : la barre reste propre toute seule.

@@ -193,6 +193,11 @@ export interface TabState {
   // change (src/main/permissions.ts) : la barre le signale.
   usesCamera: boolean
   usesMicrophone: boolean
+  // Vrai quand la page joue du son, et quand son son est coupé
+  // (src/shared/tab-audio.ts) : la barre le signale. Toujours faux pour
+  // l'onglet de Plume Mail.
+  isAudible: boolean
+  isMuted: boolean
   // Éléments bloqués sur la page par le bloqueur de publicités, par catégorie,
   // depuis son chargement (src/main/adblock.ts).
   blocked: BlockedCounts
