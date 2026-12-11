@@ -180,6 +180,9 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'tab.menu': '',
   // Punaise.
   'tab.togglePin': '',
+  // Haut-parleur, barré pour couper le son des autres onglets.
+  'tab.toggleMute': '',
+  'tab.muteOthers': '',
   // Archivage : une boîte de rangement, un balai, une horloge pour le délai.
   'archive.list': '',
   'archive.open': '',

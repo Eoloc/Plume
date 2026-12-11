@@ -10,7 +10,9 @@
 // (src/main/bookmarks.ts). Chaque page s'affiche au zoom mémorisé pour son
 // site (src/main/zoom.ts). Les onglets fermés sont gardés, avec leur
 // historique, pour pouvoir les rouvrir (Ctrl+Maj+T). Une page qui a obtenu la
-// caméra ou le micro (src/main/permissions.ts) le signale dans son état.
+// caméra ou le micro (src/main/permissions.ts) le signale dans son état,
+// comme une page qui joue du son ; le son d'un onglet se coupe ou se rétablit
+// (src/shared/tab-audio.ts).
 //
 // Les onglets épinglés restent en tête de la liste, dans leur propre zone de
 // la barre. Ils ne se ferment pas : Ctrl+W les ramène à leur page d'origine.
@@ -99,6 +101,7 @@ import {
   type PageLayout
 } from '../shared/layout'
 import { NO_BLOCKED } from '../shared/adblock'
+import { tabsToMute } from '../shared/tab-audio'
 import { isFaviconUrl, isSameSite, isWebUrl, resolveAddress } from '../shared/address'
 import { isMailUrl, isTabUrl, MAIL_FAVICON, MAIL_URL } from '../shared/mail'
 import {
@@ -1228,6 +1231,39 @@ export class TabManager {
     this.scheduleNotify()
   }
 
+  // Coupe le son d'un onglet, ou le rétablit, quel que soit son espace. Il
+  // reste coupé tant que l'onglet est ouvert, navigation comprise (Chromium
+  // l'attache à la page, pas au site), mais n'est pas enregistré avec la
+  // session, comme dans Chrome. Plume Mail a son propre réglage du son.
+  toggleMute(id: TabId): void {
+    const tab = this.allTabs().find((other) => other.id === id)
+    if (!tab || tab.isMail) return
+    const page = tab.view.webContents
+    page.setAudioMuted(!page.isAudioMuted())
+    this.scheduleNotify()
+  }
+
+  // Coupe le son des onglets de la fenêtre qui en jouent, dans tous les
+  // espaces, sauf celui-ci (null : tous).
+  muteOthers(id: TabId | null): void {
+    const ids = tabsToMute(this.audioStates(), id)
+    for (const tab of this.allTabs()) {
+      if (ids.includes(tab.id)) tab.view.webContents.setAudioMuted(true)
+    }
+    if (ids.length > 0) this.scheduleNotify()
+  }
+
+  // Vrai si un autre onglet de la fenêtre joue du son sans être coupé : le
+  // menu de l'onglet propose alors de le faire taire.
+  hasOtherAudibleTabs(id: TabId): boolean {
+    return tabsToMute(this.audioStates(), id).length > 0
+  }
+
+  // Son de chaque onglet de la fenêtre, tous espaces compris.
+  private audioStates(): (Pick<TabState, 'isAudible' | 'isMuted'> & { id: TabId })[] {
+    return this.allTabs().map((tab) => ({ id: tab.id, ...audioOf(tab) }))
+  }
+
   // Le compteur du bloqueur de publicités d'une page, ou le niveau du
   // bloqueur d'un site, a changé : l'interface met à jour l'adresse.
   refreshAdblock(): void {
@@ -1612,6 +1648,10 @@ export class TabManager {
       !isSameSite(url, webContents.getURL())
 
     webContents.on('did-stop-loading', onChange)
+    // La page commence ou cesse de jouer du son : la barre affiche ou retire le haut-parleur.
+    webContents.on('audio-state-changed', () => {
+      this.scheduleNotify()
+    })
     // Nouvelle page : l'ancienne icône disparaît en attendant celle du nouveau site.
     webContents.on('did-navigate', () => {
       tab.hasShownPage = true
@@ -1784,6 +1824,8 @@ export class TabManager {
       const history = getHistory(tab)
       const old = tab.view
       tab.view = this.createPage(group)
+      // Le son coupé suit l'onglet dans sa nouvelle page.
+      tab.view.webContents.setAudioMuted(old.webContents.isAudioMuted())
       tab.view.setBorderRadius(CONTENT_RADIUS)
       tab.view.setBounds(old.getBounds())
       this.window.contentView.addChildView(tab.view, 0)
@@ -1852,6 +1894,7 @@ function getTabState(tab: Tab): TabState {
       isPinned: isPinned(tab),
       usesCamera: false,
       usesMicrophone: false,
+      ...audioOf(tab),
       blocked: NO_BLOCKED,
       adblockLevel: isReplaced ? null : adblockLevelOf(entry.url),
       adblockPaused: !isReplaced && isAdblockPaused(entry.url),
@@ -1873,10 +1916,24 @@ function getTabState(tab: Tab): TabState {
     isPinned: isPinned(tab),
     usesCamera: tab.usesCamera,
     usesMicrophone: tab.usesMicrophone,
+    ...audioOf(tab),
     blocked: blockedCounts(webContents),
     adblockLevel: isReplaced ? null : adblockLevelOf(url),
     adblockPaused: !isReplaced && isAdblockPaused(url),
     isCrashed: getPageErrors(webContents)?.isCrashed ?? false
+  }
+}
+
+// Son d'un onglet : sa page en joue-t-elle, est-il coupé ? Jamais pour
+// Plume Mail, dont le son des nouveaux mails a son propre réglage.
+// Un onglet rouvert dont la page n'est pas encore chargée est silencieux,
+// mais il a pu être coupé.
+function audioOf(tab: Tab): Pick<TabState, 'isAudible' | 'isMuted'> {
+  const { webContents } = tab.view
+  if (tab.isMail) return { isAudible: false, isMuted: false }
+  return {
+    isAudible: !tab.pendingHistory && webContents.isCurrentlyAudible(),
+    isMuted: webContents.isAudioMuted()
   }
 }
 

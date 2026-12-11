@@ -9,10 +9,13 @@
 // depuis le côté où il se trouve dans la barre. Les deux onglets d'une vue
 // partagée n'occupent qu'une place, côte à côte dans un même cadre, comme dans Arc.
 // Un onglet glissé sur la page affichée forme une vue partagée avec elle.
+// Un onglet qui joue du son affiche un haut-parleur (barré s'il est coupé) :
+// un clic dessus coupe ou rétablit le son, sans afficher l'onglet (PLU-77).
 
 import type { FrameState, TabId, TabState, TabsState } from '../shared/ipc'
 import type { SpaceId } from '../shared/spaces'
-import { labelButton } from './commands'
+import { muteToggleLabel, tabAudio, type TabAudio } from '../shared/tab-audio'
+import { labelButton, withShortcut } from './commands'
 import { mediaUsage } from './navigation'
 import { createPageDropTarget } from './page-drop-target'
 import {
@@ -32,7 +35,9 @@ interface TabItem {
   root: HTMLElement
   favicon: HTMLImageElement
   title: HTMLElement
+  audio: HTMLButtonElement
   faviconUrl: string | null
+  audioState: TabAudio
 }
 
 // Onglet déposé dans l'autre zone, en route vers sa nouvelle place : la copie
@@ -112,14 +117,20 @@ function createTabItem(id: TabId): TabItem {
   splitHint.className = 'tab__split-hint'
   splitHint.setAttribute('aria-hidden', 'true')
 
+  // Haut-parleur, affiché seulement quand l'onglet joue du son ou qu'il est coupé.
+  const audio = document.createElement('button')
+  audio.className = 'tab__audio'
+  audio.type = 'button'
+  audio.tabIndex = -1
+
   const close = document.createElement('button')
   close.className = 'tab__close'
   close.type = 'button'
   close.tabIndex = -1
   labelButton(close, 'tab.close')
 
-  root.append(icon, title, splitHint, close)
-  const item: TabItem = { root, favicon, title, faviconUrl: null }
+  root.append(icon, title, audio, splitHint, close)
+  const item: TabItem = { root, favicon, title, audio, faviconUrl: null, audioState: null }
 
   // L'icône du site n'apparaît qu'une fois chargée : en cas d'erreur, l'icône
   // par défaut reste affichée au lieu d'une image cassée.
@@ -147,6 +158,7 @@ function updateTabItem(item: TabItem, tab: TabState, isActive: boolean): void {
   root.classList.toggle('is-crashed', tab.isCrashed)
   root.setAttribute('aria-selected', String(isActive))
   if (item.title.textContent !== tab.title) item.title.textContent = tab.title
+  updateAudio(item, tabAudio(tab))
   const tooltip = tab.url === '' ? tab.title : `${tab.title}\n${tab.url}`
   const notes = [mediaUsage(tab), tab.isCrashed ? CRASHED_NOTE : null].filter(
     (note): note is string => note !== null
@@ -161,6 +173,21 @@ function updateTabItem(item: TabItem, tab: TabState, isActive: boolean): void {
     // Déjà en cache (en revenant sur un espace) : tout de suite, sans clignotement.
     if (item.favicon.complete && item.favicon.naturalWidth > 0) root.classList.add('has-favicon')
   }
+}
+
+// Le haut-parleur apparaît en fondu (tab-bar.css) ; son infobulle dit ce que
+// fera le clic, avec le raccourci.
+function updateAudio(item: TabItem, audio: TabAudio): void {
+  if (audio === item.audioState) return
+  item.audioState = audio
+  if (audio === null) {
+    delete item.root.dataset['audio']
+    return
+  }
+  item.root.dataset['audio'] = audio
+  const label = muteToggleLabel(audio === 'muted')
+  item.audio.setAttribute('aria-label', label)
+  item.audio.title = withShortcut(label, 'tab.toggleMute')
 }
 
 function isSameOrder(a: readonly string[], b: readonly string[]): boolean {
@@ -534,8 +561,8 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
     return id === undefined ? null : Number(id)
   }
 
-  const isOnCloseButton = (event: MouseEvent): boolean =>
-    event.target instanceof Element && event.target.closest('.tab__close') !== null
+  const isOnButton = (event: MouseEvent, selector: string): boolean =>
+    event.target instanceof Element && event.target.closest(selector) !== null
 
   for (const zone of [pinnedZone, list]) {
     // Le clic gauche, qui affiche l'onglet, est géré avec le glisser-déposer
@@ -549,7 +576,10 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
 
     zone.addEventListener('click', (event) => {
       const id = tabIdFromEvent(event)
-      if (id !== null && isOnCloseButton(event)) commands.run('tab.close', id)
+      if (id === null) return
+      if (isOnButton(event, '.tab__close')) commands.run('tab.close', id)
+      // Le haut-parleur coupe ou rétablit le son, sans afficher l'onglet.
+      else if (isOnButton(event, '.tab__audio')) commands.run('tab.toggleMute', id)
     })
 
     // Clic du milieu sur un onglet : il se ferme (un épinglé revient à sa page d'origine).

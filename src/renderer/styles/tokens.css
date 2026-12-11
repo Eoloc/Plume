@@ -259,6 +259,12 @@
   --spinner-stroke: 2px;
   /* Point « caméra ou micro utilisés » sur l'icône d'un onglet. */
   --media-dot-size: 6px;
+  /* Haut-parleur d'un onglet qui joue du son (PLU-77) : taille de départ de
+     son apparition, et pastille dans le coin de l'icône d'un onglet épinglé
+     de la barre horizontale. */
+  --tab-audio-enter-scale: 0.6;
+  --tab-audio-badge-size: 14px;
+  --font-size-tab-audio-badge: 8px;
 
   /* Favoris : tuiles de la grille de la barre latérale (au moins
      --favorite-min-width de large, soit quatre par ligne avec la largeur par
