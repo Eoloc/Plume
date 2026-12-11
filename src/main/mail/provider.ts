@@ -138,6 +138,10 @@ export interface MailProvider {
   // Nom affiché de l'adresse d'envoi (réglages « Envoyer en tant que » de
   // Gmail) ; vide s'il n'y en a pas.
   senderName: () => Promise<string>
+  // Signature de l'adresse d'envoi, en HTML (Gmail seulement, réglages
+  // « Envoyer en tant que » ; vide s'il n'y en a pas). Absente : le service
+  // ne la donne pas (Microsoft Graph, IMAP).
+  signature?: () => Promise<string>
   // Taille maximale d'un message à envoyer (RFC 2822, pièces jointes comprises).
   maxMessageBytes: number
   // Envoie un message déjà mis en forme (RFC 2822), dans un fil s'il y a lieu.

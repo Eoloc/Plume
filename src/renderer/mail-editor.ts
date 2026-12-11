@@ -143,6 +143,15 @@ export function setEditorText(root: Element, text: string): void {
   root.replaceChildren(...nodes)
 }
 
+// Remplit la zone d’écriture avec un HTML déjà nettoyé par le main (la
+// signature d’un compte, PLU-78). DOMParser le lit dans un document à part,
+// inerte : rien ne s’y exécute ni ne s’y charge.
+export function setEditorHtml(root: Element, html: string): void {
+  const parsed = new DOMParser().parseFromString(html, 'text/html')
+  const doc = root.ownerDocument
+  root.replaceChildren(...[...parsed.body.childNodes].map((node) => doc.importNode(node, true)))
+}
+
 // Ce que fait Entrée dans une zone d'écriture.
 // - Réponse (comme une messagerie) : Entrée envoie, Maj+Entrée va à la
 //   ligne ; dans une liste à puces, Entrée crée une puce (Chromium le fait

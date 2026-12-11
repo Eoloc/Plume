@@ -512,6 +512,14 @@ export function summarize(
 
 // Gmail pour un compte : email sert à reconnaître « moi » parmi les
 // expéditeurs ; priority : qui attend les réponses (src/main/mail/quota.ts).
+// Réglages « Envoyer en tant que » d'une adresse (settings.sendAs).
+interface GmailSendAs {
+  sendAsEmail?: string
+  displayName?: string
+  signature?: string
+  isPrimary?: boolean
+}
+
 export function createGmail(
   accountId: MailAccountId,
   email: string,
@@ -649,6 +657,17 @@ export function createGmail(
     const entry = await loadThread(threadId, null)
     const id = [...entry.members].find(([, ids]) => ids.includes(messageId))?.[0]
     return entry.pieces.find((piece) => piece.id === id) ?? null
+  }
+
+  // Réglages « Envoyer en tant que » de l'adresse du compte (sinon de
+  // l'adresse principale) : nom affiché et signature.
+  const ownSendAs = async (): Promise<GmailSendAs | undefined> => {
+    const result = await call<{ sendAs?: GmailSendAs[] }>('settings.sendAs.list', 'settings/sendAs')
+    const own = email.toLowerCase()
+    return (
+      result?.sendAs?.find((item) => item.sendAsEmail?.toLowerCase() === own) ??
+      result?.sendAs?.find((item) => item.isPrimary === true)
+    )
   }
 
   return {
@@ -830,16 +849,10 @@ export function createGmail(
       return Buffer.from(attachment.data ?? '', 'base64url')
     },
 
-    senderName: async () => {
-      const result = await call<{
-        sendAs?: { sendAsEmail?: string; displayName?: string; isPrimary?: boolean }[]
-      }>('settings.sendAs.list', 'settings/sendAs')
-      const own = email.toLowerCase()
-      const entry =
-        result?.sendAs?.find((item) => item.sendAsEmail?.toLowerCase() === own) ??
-        result?.sendAs?.find((item) => item.isPrimary === true)
-      return entry?.displayName?.trim() ?? ''
-    },
+    senderName: async () => (await ownSendAs())?.displayName?.trim() ?? '',
+
+    // Lue avec l'autorisation gmail.modify, déjà accordée (PLU-78).
+    signature: async () => (await ownSendAs())?.signature ?? '',
 
     // La limite de Gmail : 25 Mo de pièces jointes (MAX_MAIL_ATTACHMENTS_BYTES),
     // un peu plus une fois encodées.

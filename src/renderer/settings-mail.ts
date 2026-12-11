@@ -7,6 +7,9 @@
 // mail.setOutlookClient), qui les enregistre chiffrés : la page ne les reçoit
 // jamais en retour, elle sait seulement qu'ils sont renseignés. Une fenêtre
 // privée n'affiche pas la section.
+//
+// « Signature » déplie, sous la ligne d'un compte, sa signature (PLU-78,
+// settings-mail-signature.ts).
 
 import type { CommandId } from '../shared/commands'
 import {
@@ -19,6 +22,7 @@ import {
 } from '../shared/mail'
 import { isSpaceColorId, SPACE_COLORS, type SpaceColorId } from '../shared/space-colors'
 import { commandTitle } from './commands'
+import { signaturePanel } from './settings-mail-signature'
 
 export interface MailSettings {
   // La page s'ouvre ; showSection : sur la section « Mail ».
@@ -46,11 +50,13 @@ function button(label: string, action: string, id: string, command: CommandId): 
 }
 
 // Ligne d'un compte : sa couleur (un choix parmi celles des espaces), son nom
-// court, modifiable sur place, son adresse et ses boutons.
-function accountRow(account: MailAccount): HTMLElement {
+// court, modifiable sur place, son adresse et ses boutons ; dessous, sa
+// signature si on l'a dépliée (hasSignatureOpen).
+function accountRow(account: MailAccount, hasSignatureOpen: boolean): HTMLElement {
   const row = document.createElement('div')
   row.className = 'mail-account'
   row.setAttribute('role', 'listitem')
+  row.dataset['mailAccountRow'] = account.id
   row.style.setProperty('--mail-account-color', SPACE_COLORS[account.color].swatch)
 
   const colors = document.createElement('div')
@@ -94,11 +100,15 @@ function accountRow(account: MailAccount): HTMLElement {
 
   const actions = document.createElement('div')
   actions.className = 'setting__actions'
+  const signature = button('Signature', 'signature', account.id, 'mail.signature')
+  signature.setAttribute('aria-expanded', String(hasSignatureOpen))
+  actions.append(signature)
   if (account.needsReconnect) {
     actions.append(button('Reconnecter', 'reconnect', account.id, 'mail.reconnect'))
   }
   actions.append(button('Retirer', 'remove', account.id, 'mail.removeAccount'))
   row.append(colors, text, actions)
+  if (hasSignatureOpen) row.append(signaturePanel(account))
   return row
 }
 
@@ -138,6 +148,8 @@ export function setupMailSettings(panel: HTMLElement): MailSettings {
     encryption: true,
     accounts: []
   }
+  // Comptes dont la signature est dépliée.
+  const openSignatures = new Set<string>()
 
   const render = (): void => {
     const count = state.accounts.length
@@ -145,13 +157,18 @@ export function setupMailSettings(panel: HTMLElement): MailSettings {
       count === 0
         ? 'Aucun compte connecté.'
         : `${String(count)} compte${count > 1 ? 's' : ''} connecté${count > 1 ? 's' : ''} : leurs boîtes de réception sont réunies dans Plume Mail.`
-    // Un nom en cours de modification n'est pas remplacé sous les doigts.
+    // Un nom ou une signature en cours de modification n'est pas remplacé
+    // sous les doigts.
     const editing = document.activeElement
-    const editedId =
-      editing instanceof HTMLInputElement && list.contains(editing)
-        ? editing.dataset['mailAccount']
-        : undefined
-    if (editedId === undefined) list.replaceChildren(...state.accounts.map(accountRow))
+    const isEditing =
+      editing instanceof HTMLElement &&
+      list.contains(editing) &&
+      (editing instanceof HTMLInputElement || editing.isContentEditable)
+    if (!isEditing) {
+      list.replaceChildren(
+        ...state.accounts.map((account) => accountRow(account, openSignatures.has(account.id)))
+      )
+    }
     clientStatus.textContent = !state.encryption
       ? 'Le chiffrement du système est indisponible : rien ne peut être enregistré.'
       : state.hasClient
@@ -210,7 +227,14 @@ export function setupMailSettings(panel: HTMLElement): MailSettings {
     const id = target?.dataset['mailAccount']
     if (!target || !isMailAccountId(id)) return
     const { mailAction: action, value } = target.dataset
-    if (action === 'reconnect') commands.run('mail.reconnect', id)
+    if (action === 'signature') {
+      if (!openSignatures.delete(id)) openSignatures.add(id)
+      render()
+      // Dépliée : le clavier va à son éditeur.
+      list
+        .querySelector<HTMLElement>(`[data-mail-account-row="${id}"] .mail-signature__editor`)
+        ?.focus()
+    } else if (action === 'reconnect') commands.run('mail.reconnect', id)
     else if (action === 'remove') commands.run('mail.removeAccount', id)
     else if (action === 'color' && isSpaceColorId(value)) {
       commands.run('mail.colorAccount', { id, color: value })
@@ -230,14 +254,20 @@ export function setupMailSettings(panel: HTMLElement): MailSettings {
     commands.run('mail.renameAccount', { id, name })
   }
   list.addEventListener('focusout', (event) => {
-    if (event.target instanceof HTMLInputElement) {
+    if (event.target instanceof HTMLInputElement && event.target.matches('.mail-account__name')) {
       rename(event.target)
       // Le nom fixé, la liste reprend l'état du main.
       requestAnimationFrame(render)
     }
   })
   list.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.target.blur()
+    if (
+      event.key === 'Enter' &&
+      event.target instanceof HTMLInputElement &&
+      event.target.matches('.mail-account__name')
+    ) {
+      event.target.blur()
+    }
   })
 
   frame.onStateChange(({ isPrivate }) => {

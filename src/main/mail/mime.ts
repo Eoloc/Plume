@@ -11,9 +11,15 @@
 // - Réponse : In-Reply-To et References reprennent le message auquel on
 //   répond, pour que le destinataire voie la réponse dans le même fil.
 // - Aucun retour à la ligne n'entre dans un en-tête (injection d'en-têtes).
+// - Signature (PLU-78) : à la fin du texte, telle qu'elle a été écrite (sans
+//   séparateur ajouté : des tirets, on les met soi-même dans la signature),
+//   avant l'historique cité ou le message transféré, en texte comme en HTML.
+//   En HTML, la classe gmail_signature (invisible) la fait replier par Gmail
+//   et par Plume Mail.
 
 import { randomBytes } from 'node:crypto'
 import type { Recipient } from '../../shared/mail-compose'
+import { signatureBody, signatureText } from '../../shared/mail-signature.ts'
 
 export interface MimeAttachment {
   filename: string
@@ -27,8 +33,13 @@ export interface MimeMessage {
   cc: readonly Recipient[]
   bcc: readonly Recipient[]
   subject: string
+  // Ce qui a été écrit, en texte brut et en HTML.
   text: string
   html: string
+  // Signature du compte, en HTML (nettoyé ici) ; null ou vide : aucune.
+  signature?: string | null
+  // Historique cité (réponse) ou message transféré, ajouté après la signature.
+  quote?: { text: string; html: string } | null
   attachments: readonly MimeAttachment[]
   // Message-ID du message auquel on répond, et References de la réponse.
   inReplyTo: string | null
@@ -167,6 +178,27 @@ function foldHeader(line: string): string {
   return lines.join(`${CRLF} `)
 }
 
+// Corps du message : le texte, la signature puis l'historique cité, en
+// texte brut et en HTML.
+export function messageBody(message: Pick<MimeMessage, 'text' | 'html' | 'signature' | 'quote'>): {
+  text: string
+  html: string
+} {
+  let { text, html } = message
+  const signatureHtml = signatureBody(message.signature ?? '')
+  const signature = signatureText(signatureHtml)
+  if (signature !== '') {
+    text += `${text === '' ? '' : '\n\n'}${signature}`
+    const before = html === '' ? '' : '<br>'
+    html += `${before}<div dir="ltr" class="gmail_signature">${signatureHtml}</div>`
+  }
+  if (message.quote) {
+    text += message.quote.text
+    html += message.quote.html
+  }
+  return { text, html }
+}
+
 // Le message complet, prêt à être confié à Gmail (messages.send, drafts).
 // Cci est gardé dans le message : Gmail s'en sert pour l'envoi, puis le retire.
 export function buildMime(message: MimeMessage): Buffer {
@@ -182,9 +214,10 @@ export function buildMime(message: MimeMessage): Buffer {
     message.references ? foldHeader(`References: ${headerSafe(message.references)}`) : null
   ].filter((line) => line !== null)
 
+  const { text, html } = messageBody(message)
   const alternative = multipart('alternative', [
-    textPart('text/plain', message.text),
-    textPart('text/html', message.html)
+    textPart('text/plain', text),
+    textPart('text/html', html)
   ])
   const body =
     message.attachments.length === 0

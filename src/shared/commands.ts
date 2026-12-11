@@ -493,6 +493,12 @@ export interface CommandArgs {
   // Nom court et couleur d'un compte (paramètres).
   'mail.renameAccount': { id: MailAccountId; name: string }
   'mail.colorAccount': { id: MailAccountId; color: SpaceColorId }
+  // Signature des comptes (PLU-78) : ouvre Paramètres > Mail, où chaque
+  // compte a la sienne ; l'enregistre (HTML nettoyé par le main, et si elle
+  // s'ajoute aux réponses et transferts) ; la reprend de Gmail.
+  'mail.signature': undefined
+  'mail.setSignature': { id: MailAccountId; html: string; withReplies: boolean }
+  'mail.importGmailSignature': MailAccountId
   // Recharge les fils affichés par Plume Mail.
   'mail.refresh': undefined
   // Images distantes des messages (PLU-66) : la palette propose les trois
@@ -2097,6 +2103,23 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'mail.colorAccount': {
     label: 'Plume Mail : couleur du compte',
     keywords: ['mail', 'couleur'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'mail.signature': {
+    label: 'Plume Mail : signature',
+    keywords: ['mail', 'signature', 'compte', 'paramètres', 'réglages', 'gmail', 'outlook'],
+    shortcuts: []
+  },
+  'mail.setSignature': {
+    label: 'Plume Mail : enregistrer la signature',
+    keywords: ['mail', 'signature'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'mail.importGmailSignature': {
+    label: 'Plume Mail : reprendre la signature de Gmail',
+    keywords: ['mail', 'signature', 'gmail', 'importer'],
     shortcuts: [],
     hiddenInPalette: true
   },

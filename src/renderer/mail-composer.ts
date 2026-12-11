@@ -21,6 +21,17 @@
 // correspondants déjà vus dans les mails chargés. Rien de ce qui est collé
 // n'arrive tel quel : seul le texte brut est inséré, et l'envoi ne garde
 // qu'un HTML propre (mail-editor.ts).
+//
+// Signature du compte (PLU-78) :
+// - nouveau message : sous le texte, en gris, telle qu'elle partira (aucun
+//   séparateur n'est ajouté), modifiable pour ce mail seulement ; « Retirer
+//   pour ce mail » la retire (« Ajouter la signature » la remet). Changer de compte d'envoi change la signature.
+// - réponse (et transfert, nouveau sujet, écrits au même endroit) : elle
+//   n'encombre pas le champ ; « + signature », près de l'envoi, dit qu'elle
+//   sera ajoutée à l'envoi, et un clic la retire pour ce mail. Réponses et
+//   transferts ne l'ont que si le compte le demande (« Ajouter aussi aux
+//   réponses et transferts »).
+// Le main la place sous le texte, avant l'historique cité (mime.ts).
 
 import { formatBytes } from '../shared/downloads'
 import { fold } from '../shared/fold'
@@ -31,7 +42,8 @@ import {
   type MailAccount,
   type MailAccountId,
   type MailAttachmentInput,
-  type MailPart
+  type MailPart,
+  type MailSignature
 } from '../shared/mail'
 import {
   parseRecipient,
@@ -40,7 +52,13 @@ import {
   splitRecipientList
 } from '../shared/mail-compose'
 import { escapeHtml, safeHref } from '../shared/mail-text'
-import { editorContent, enterAction, setEditorText, type EditorContent } from './mail-editor'
+import {
+  editorContent,
+  enterAction,
+  setEditorHtml,
+  setEditorText,
+  type EditorContent
+} from './mail-editor'
 import { mailIcon, type MailIcon } from './mail-icons'
 
 export type ReplyMode = 'reply' | 'replyAll' | 'forward' | 'newSubject'
@@ -103,6 +121,9 @@ export interface ComposerValues {
   attachments: MailAttachmentInput[]
   // Pièces jointes du message transféré qu'on garde.
   forwardParts: string[]
+  // Signature à ajouter à l'envoi, en HTML ; null : aucune (retirée, ou le
+  // compte n'en a pas).
+  signature: string | null
 }
 
 // Copie de tout ce qui a été écrit, pour le remettre (envoi annulé).
@@ -116,6 +137,12 @@ export interface ComposerSnapshot {
   attachments: Attachment[]
   forwardParts: MailPart[]
   mode: ReplyMode
+  // Signature telle qu'elle était : son texte (nouveau message), retirée ou non.
+  signature: Node[]
+  signatureAccount: MailAccountId | null
+  signatureSource: string
+  signatureEdited: boolean
+  signatureOff: boolean
 }
 
 export interface Composer {
@@ -127,6 +154,8 @@ export interface Composer {
   setSubject: (subject: string) => void
   setBody: (text: string) => void
   setAccount: (id: MailAccountId) => void
+  // Réponse : la signature du compte de la conversation (null : aucune).
+  setSignature: (signature: MailSignature | null) => void
   // Réponse : le choix affiché ; « Répondre à tous » n'est proposé que s'il
   // change quelque chose, « Nouveau sujet » que « Par personne ».
   setMode: (mode: ReplyMode, canReplyAll: boolean, canNewSubject?: boolean) => void
@@ -208,6 +237,14 @@ export function createComposer(options: ComposerOptions): Composer {
   let formatBarShown = localStorage.getItem(FORMAT_BAR_KEY) === 'true'
   // Message envoyé, en attente pendant le délai d'annulation : figé (PLU-71).
   let isSending = false
+  // Signature (PLU-78). Réponse : celle du compte de la conversation.
+  // Nouveau message : le compte dont elle vient, son HTML d'origine, et si
+  // on l'a modifiée pour ce mail. signatureOff : retirée pour ce mail.
+  let replySignature: MailSignature | null = null
+  let signatureAccount: MailAccountId | null = null
+  let signatureSource = ''
+  let signatureEdited = false
+  let signatureOff = false
 
   const root = document.createElement('form')
   root.className = `mail-composer mail-composer--${options.kind}`
@@ -285,6 +322,36 @@ export function createComposer(options: ComposerOptions): Composer {
   editor.setAttribute('aria-label', 'Message')
   editor.dataset['placeholder'] = isReply ? PLACEHOLDERS.reply : 'Votre message'
 
+  // Signature d’un nouveau message : son texte (modifiable pour ce mail),
+  // « Retirer pour ce mail ».
+  const signatureRow = document.createElement('div')
+  signatureRow.className = 'mail-composer__signature'
+  signatureRow.hidden = true
+  const signatureEditor = document.createElement('div')
+  signatureEditor.className = 'mail-composer__signature-text'
+  signatureEditor.contentEditable = 'true'
+  signatureEditor.spellcheck = true
+  signatureEditor.setAttribute('role', 'textbox')
+  signatureEditor.setAttribute('aria-multiline', 'true')
+  signatureEditor.setAttribute('aria-label', 'Signature de ce mail')
+  const signatureRemove = document.createElement('button')
+  signatureRemove.type = 'button'
+  signatureRemove.className = 'mail-link mail-composer__signature-remove'
+  signatureRemove.textContent = 'Retirer pour ce mail'
+  signatureRow.append(signatureEditor, signatureRemove)
+  // Retirée : de quoi la remettre, dans la barre du bas.
+  const signatureRestore = document.createElement('button')
+  signatureRestore.type = 'button'
+  signatureRestore.className = 'mail-link'
+  signatureRestore.textContent = 'Ajouter la signature'
+  signatureRestore.hidden = true
+  // Réponse : « + signature », près de l’envoi.
+  const signatureToggle = document.createElement('button')
+  signatureToggle.type = 'button'
+  signatureToggle.className = 'mail-link mail-composer__signature-toggle'
+  signatureToggle.textContent = '+ signature'
+  signatureToggle.hidden = true
+
   // Lien : l'adresse se tape dans une petite ligne sous le texte.
   const linkRow = document.createElement('div')
   linkRow.className = 'mail-composer__link'
@@ -356,7 +423,7 @@ export function createComposer(options: ComposerOptions): Composer {
     const line = document.createElement('div')
     line.className = 'mail-composer__line'
     box.append(editor)
-    line.append(plus, box, send, menu)
+    line.append(plus, box, signatureToggle, send, menu)
     tools.hidden = !formatBarShown
     subjectRow.classList.add('mail-composer__subject')
     root.append(
@@ -374,8 +441,8 @@ export function createComposer(options: ComposerOptions): Composer {
     fields.hidden = true
   } else {
     tools.append(attach)
-    bar.append(tools, status, send)
-    box.append(editor, linkRow, bar, sendingSlot)
+    bar.append(tools, signatureRestore, status, send)
+    box.append(editor, signatureRow, linkRow, bar, sendingSlot)
     root.append(fields, attachmentList, box, error, fileInput)
   }
 
@@ -588,24 +655,33 @@ export function createComposer(options: ComposerOptions): Composer {
       event.preventDefault()
     })
   }
+  // Champ où l’on écrit : la signature si elle a la sélection, sinon le texte.
+  function activeField(): HTMLElement {
+    const node = getSelection()?.anchorNode ?? null
+    return node !== null && signatureEditor.contains(node) ? signatureEditor : editor
+  }
+
   bold.addEventListener('click', () => {
-    editor.focus()
+    activeField().focus()
     format('bold')
   })
   italic.addEventListener('click', () => {
-    editor.focus()
+    activeField().focus()
     format('italic')
   })
   list.addEventListener('click', () => {
-    editor.focus()
+    activeField().focus()
     format('insertUnorderedList')
   })
 
   let savedRange: Range | null = null
+  let linkField: HTMLElement = editor
   link.addEventListener('click', () => {
+    linkField = activeField()
     const selection = getSelection()
     const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null
-    savedRange = range && editor.contains(range.commonAncestorContainer) ? range.cloneRange() : null
+    savedRange =
+      range && linkField.contains(range.commonAncestorContainer) ? range.cloneRange() : null
     linkRow.hidden = false
     linkInput.value = ''
     linkInput.focus()
@@ -617,7 +693,7 @@ export function createComposer(options: ComposerOptions): Composer {
         : `https://${linkInput.value.trim()}`
     )
     linkRow.hidden = true
-    editor.focus()
+    linkField.focus()
     const selection = getSelection()
     if (savedRange && selection) {
       selection.removeAllRanges()
@@ -642,24 +718,26 @@ export function createComposer(options: ComposerOptions): Composer {
       event.preventDefault()
       event.stopPropagation()
       linkRow.hidden = true
-      editor.focus()
+      linkField.focus()
     }
   })
 
-  // Coller : le texte brut seulement ; une image collée devient une pièce jointe.
-  editor.addEventListener('paste', (event) => {
-    event.preventDefault()
-    const files = [...(event.clipboardData?.files ?? [])]
-    if (files.length > 0) {
-      void addFiles(files)
-      return
-    }
-    format('insertText', event.clipboardData?.getData('text/plain') ?? '')
-  })
-  // Rien ne se dépose dans le texte lui-même, sinon le HTML du glisser.
-  editor.addEventListener('drop', (event) => {
-    if (!hasFiles(event)) event.preventDefault()
-  })
+  for (const field of [editor, signatureEditor]) {
+    // Coller : le texte brut seulement ; une image collée devient une pièce jointe.
+    field.addEventListener('paste', (event) => {
+      event.preventDefault()
+      const files = [...(event.clipboardData?.files ?? [])]
+      if (files.length > 0) {
+        void addFiles(files)
+        return
+      }
+      format('insertText', event.clipboardData?.getData('text/plain') ?? '')
+    })
+    // Rien ne se dépose dans le texte lui-même, sinon le HTML du glisser.
+    field.addEventListener('drop', (event) => {
+      if (!hasFiles(event)) event.preventDefault()
+    })
+  }
 
   // Le curseur est-il dans une liste à puces du texte ?
   function isInList(): boolean {
@@ -837,7 +915,9 @@ export function createComposer(options: ComposerOptions): Composer {
   function setSending(line: HTMLElement | null): void {
     isSending = line !== null
     root.classList.toggle('is-sending', isSending)
-    for (const part of [fields, attachmentList, editor, linkRow, recipients]) part.inert = isSending
+    for (const part of [fields, attachmentList, editor, signatureRow, linkRow, recipients]) {
+      part.inert = isSending
+    }
     bar.hidden = isSending
     sendingSlot.hidden = !isSending
     sendingSlot.replaceChildren(...(line ? [line] : []))
@@ -879,6 +959,83 @@ export function createComposer(options: ComposerOptions): Composer {
     options.onChange()
   })
   accountSelect.addEventListener('change', () => {
+    syncSignature()
+    options.onChange()
+  })
+
+  // ----- Signature -----
+
+  const accountSignature = (id: MailAccountId | null): MailSignature | null =>
+    options.accounts().find((account) => account.id === id)?.signature ?? null
+
+  // Nouveau message : la signature du compte d’envoi quand il change, ou
+  // quand elle a changé dans les paramètres sans avoir été modifiée ici.
+  function syncSignature(): void {
+    if (isReply) return
+    const id = accountSelect.value || null
+    const html = accountSignature(id)?.html ?? ''
+    if (id === signatureAccount && (signatureEdited || html === signatureSource)) return
+    signatureAccount = id
+    signatureSource = html
+    signatureEdited = false
+    setEditorHtml(signatureEditor, html)
+    renderSignature()
+  }
+
+  // Réponse : « + signature » si le compte en a une et l’ajoute à ce genre
+  // de mail (un nouveau sujet est un nouveau mail : toujours).
+  const replyHasSignature = (): boolean =>
+    replySignature !== null &&
+    replySignature.html !== '' &&
+    (mode === 'newSubject' || replySignature.withReplies)
+
+  function renderSignature(): void {
+    if (isReply) {
+      signatureToggle.hidden = !replyHasSignature()
+      signatureToggle.classList.toggle('is-off', signatureOff)
+      signatureToggle.setAttribute('aria-pressed', String(!signatureOff))
+      signatureToggle.title = signatureOff
+        ? 'Sans signature pour ce mail : cliquer pour l’ajouter'
+        : 'La signature du compte sera ajoutée à l’envoi : cliquer pour la retirer de ce mail'
+      return
+    }
+    const hasSignature = signatureSource !== ''
+    signatureRow.hidden = !hasSignature || signatureOff
+    signatureRestore.hidden = !hasSignature || !signatureOff
+    box.classList.toggle('has-signature', !signatureRow.hidden)
+  }
+
+  // Signature à envoyer, en HTML ; null : aucune.
+  function signatureValue(): string | null {
+    if (signatureOff) return null
+    if (isReply) return replyHasSignature() ? (replySignature?.html ?? null) : null
+    if (signatureSource === '') return null
+    const content = editorContent(signatureEditor)
+    return content.isEmpty ? null : content.html
+  }
+
+  signatureEditor.addEventListener('input', () => {
+    signatureEdited = true
+  })
+  signatureRemove.addEventListener('click', () => {
+    signatureOff = true
+    renderSignature()
+    editor.focus()
+    options.onChange()
+  })
+  signatureRestore.addEventListener('click', () => {
+    signatureOff = false
+    renderSignature()
+    signatureEditor.focus()
+    options.onChange()
+  })
+  // Réponse : le clavier reste dans le champ.
+  signatureToggle.addEventListener('mousedown', (event) => {
+    event.preventDefault()
+  })
+  signatureToggle.addEventListener('click', () => {
+    signatureOff = !signatureOff
+    renderSignature()
     options.onChange()
   })
 
@@ -901,6 +1058,7 @@ export function createComposer(options: ComposerOptions): Composer {
       })
     )
     if (options.accounts().some(({ id }) => id === current)) accountSelect.value = current
+    syncSignature()
   }
 
   function setRecipients(toValue: string, ccValue: string, bccValue = ''): void {
@@ -922,6 +1080,7 @@ export function createComposer(options: ComposerOptions): Composer {
     fieldsOpen = next === 'forward'
     if (isReply) subjectRow.hidden = next !== 'newSubject'
     renderRecipients()
+    renderSignature()
   }
 
   function clear(): void {
@@ -937,6 +1096,12 @@ export function createComposer(options: ComposerOptions): Composer {
     showCopies.hidden = false
     linkRow.hidden = true
     status.textContent = ''
+    signatureEditor.replaceChildren()
+    signatureAccount = null
+    signatureSource = ''
+    signatureEdited = false
+    signatureOff = false
+    renderSignature()
     setError(null)
     renderAttachments()
     closeMenu(false)
@@ -975,7 +1140,8 @@ export function createComposer(options: ComposerOptions): Composer {
       subject: subject.value,
       content: editorContent(editor),
       attachments: attachments.map(({ name, mimeType, data }) => ({ name, mimeType, data })),
-      forwardParts: forwardParts.map(({ partId }) => partId)
+      forwardParts: forwardParts.map(({ partId }) => partId),
+      signature: signatureValue()
     }),
     setRecipients,
     setSubject: (value) => {
@@ -988,6 +1154,11 @@ export function createComposer(options: ComposerOptions): Composer {
     setAccount: (id) => {
       refreshAccounts()
       accountSelect.value = id
+      syncSignature()
+    },
+    setSignature: (signature) => {
+      replySignature = signature
+      renderSignature()
     },
     setMode: (next, replyAllUseful, newSubjectAllowed = false) => {
       canReplyAll = replyAllUseful
@@ -1014,7 +1185,12 @@ export function createComposer(options: ComposerOptions): Composer {
       body: [...editor.childNodes].map((node) => node.cloneNode(true)),
       attachments: [...attachments],
       forwardParts: [...forwardParts],
-      mode
+      mode,
+      signature: [...signatureEditor.childNodes].map((node) => node.cloneNode(true)),
+      signatureAccount,
+      signatureSource,
+      signatureEdited,
+      signatureOff
     }),
     restore: (saved) => {
       if (saved.accountId !== null) accountSelect.value = saved.accountId
@@ -1025,6 +1201,13 @@ export function createComposer(options: ComposerOptions): Composer {
       editor.replaceChildren(...saved.body)
       attachments = [...saved.attachments]
       forwardParts = [...saved.forwardParts]
+      // La signature revient telle qu’elle était, retirée ou non (PLU-78).
+      signatureEditor.replaceChildren(...saved.signature)
+      signatureAccount = saved.signatureAccount
+      signatureSource = saved.signatureSource
+      signatureEdited = saved.signatureEdited
+      signatureOff = saved.signatureOff
+      renderSignature()
       const hasCopies = saved.cc.trim() !== '' || saved.bcc.trim() !== ''
       ccRow.hidden = !hasCopies
       bccRow.hidden = !hasCopies

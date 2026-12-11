@@ -858,6 +858,7 @@ kbd {
 
 .mail-account {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
@@ -926,6 +927,75 @@ kbd {
 .mail-account__name:hover,
 .mail-account__name:focus {
   background: var(--color-field-bg-hover);
+}
+
+/* Signature d'un compte (PLU-78), dépliée sous sa ligne : la mise en
+   forme, l'éditeur, puis les réponses et « Reprendre la signature de Gmail ». */
+.mail-signature {
+  display: flex;
+  flex-basis: 100%;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.mail-signature__tools,
+.mail-signature__link,
+.mail-signature__footer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mail-signature__link[hidden],
+.mail-signature__error[hidden] {
+  display: none;
+}
+
+.mail-signature__bold {
+  font-weight: var(--font-weight-medium);
+}
+
+.mail-signature__italic {
+  font-style: italic;
+}
+
+.mail-signature__editor {
+  min-height: calc(3lh + 2 * var(--space-2));
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--color-field-bg-hover);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.mail-signature__editor:focus {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+.mail-signature__editor:empty::before {
+  color: var(--color-text-muted);
+  content: attr(data-placeholder);
+  pointer-events: none;
+}
+
+.mail-signature__editor ul,
+.mail-signature__editor ol {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.mail-signature__link-input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* « Reprendre la signature de Gmail » : à droite. */
+.mail-signature__gmail {
+  margin-left: auto;
 }
 
 .mail-client {

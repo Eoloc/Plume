@@ -17,6 +17,7 @@ import {
   type MailOAuthService
 } from './mail-accounts'
 import type { MailProviderId } from './mail-providers'
+import { isSignatureInput } from './mail-signature'
 
 // Adresse de Plume Mail. Le protocole plume: est servi par le main
 // (src/main/mail/session.ts), seulement dans la session de Plume Mail.
@@ -67,6 +68,8 @@ export function isTabUrl(address: string): boolean {
 // Comptes, services et réglages des serveurs IMAP : src/shared/mail-accounts.ts
 // (sans dépendance, pour les tests), repris ici.
 export * from './mail-accounts'
+// Signature d'un compte (PLU-78) : src/shared/mail-signature.ts
+export * from './mail-signature'
 
 // Comptes et réglages de Plume Mail, pour les interfaces (paramètres,
 // palette). hasClient : l'ID client et le code secret de Google sont
@@ -611,6 +614,10 @@ export interface MailOutgoing {
   context: MailReplyContext | null
   // Brouillon enregistré chez Gmail pour ce message (null : aucun).
   draftId: string | null
+  // Signature ajoutée sous le texte (PLU-78), en HTML : celle du compte, ou
+  // modifiée pour ce mail ; null : retirée, ou le compte n'en a pas. Le main
+  // la nettoie et la place avant l'historique cité.
+  signature: string | null
 }
 
 // Identifiant d'un brouillon chez Gmail (« r-123… ») ou Outlook (base64).
@@ -683,7 +690,8 @@ export function isMailOutgoing(value: unknown): value is MailOutgoing {
     attachments.reduce((sum: number, { data }: MailAttachmentInput) => sum + data.byteLength, 0) <=
       MAX_MAIL_ATTACHMENTS_BYTES &&
     (item['context'] === null || isReplyContext(item['context'])) &&
-    (item['draftId'] === null || isMailDraftId(item['draftId']))
+    (item['draftId'] === null || isMailDraftId(item['draftId'])) &&
+    (item['signature'] === null || isSignatureInput(item['signature']))
   )
 }
 

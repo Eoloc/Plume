@@ -467,6 +467,8 @@ export function setupConversation(host: ConversationHost): ConversationView {
     const target = replyTarget()
     const account = conversation ? host.account(conversation.accountId) : undefined
     if (!target || !account) return
+    // Signature du compte (PLU-78) : « + signature » près de l’envoi.
+    composer.setSignature(account.signature)
     composer.setMode(mode, hasOtherRecipients(target, account.email), byPeople)
     if (mode === 'newSubject') {
       composer.setRecipients(peopleRecipients(account), '')
@@ -604,7 +606,8 @@ export function setupConversation(host: ConversationHost): ConversationView {
               messageId: target.id,
               forwardParts: values.forwardParts
             },
-      draftId: null
+      draftId: null,
+      signature: values.signature
     }
     const snapshot = composer.snapshot()
     composer.clear()
