@@ -94,6 +94,37 @@ describe('mail-accounts.json', () => {
     assert.equal(written['refreshToken'], undefined)
   })
 
+  test('signature (PLU-78) : facultative, nettoyée à la lecture, gardée à l’écriture', () => {
+    const account = {
+      id: '0123456789abcdef',
+      email: 'alex@gmail.com',
+      name: 'Perso',
+      color: 'green',
+      refreshToken: secret('jeton')
+    }
+    const file = parseAccountsFile({
+      version: 2,
+      accounts: [
+        account,
+        {
+          ...account,
+          id: 'fedcba9876543210',
+          email: 'pro@gmail.com',
+          signature: { html: '<b onclick="x()">Alex</b><script>x()</script>', withReplies: false }
+        }
+      ]
+    })
+    const [without, withSignature] = file.accounts
+    assert.ok(without && withSignature)
+    // Un fichier d'avant la signature : aucune, ajoutée aux réponses par défaut.
+    assert.deepEqual(without.signature, { html: '', withReplies: true })
+    assert.deepEqual(withSignature.signature, { html: '<b>Alex</b>', withReplies: false })
+    const written = accountsFileData(file)
+    const [, second] = written['accounts'] as Record<string, unknown>[]
+    assert.deepEqual(second?.['signature'], { html: '<b>Alex</b>', withReplies: false })
+    assert.deepEqual(parseAccountsFile(written), file)
+  })
+
   test('une version inconnue n’est pas lue', () => {
     assert.deepEqual(parseAccountsFile({ version: 3, accounts: [] }).accounts, [])
   })

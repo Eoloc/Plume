@@ -556,6 +556,25 @@ pas en navigation privée.
   dernière frappe (`drafts.create` puis `drafts.update`) : fermer l'onglet ne perd rien. Fermer
   le panneau affiche 5 s, à côté du bouton « Nouveau message », « Brouillon enregistré ·
   Rouvrir » (rouvre ce brouillon) ; « Supprimer le brouillon », « Brouillon supprimé ».
+- **Signature** (PLU-78) : une par compte, dans Paramètres > Mail (bouton « Signature » du
+  compte, ou « Plume Mail : signature » dans la palette). Un petit éditeur avec la même mise en
+  forme que les mails (gras, italique, lien), vide par défaut, enregistré quand on le quitte ;
+  « Ajouter aussi aux réponses et transferts » (activé par défaut). Un compte Gmail a en plus
+  « Reprendre la signature de Gmail » : Plume Mail la lit avec l'autorisation déjà accordée
+  (`gmail.modify` suffit pour `users.settings.sendAs`), sans en demander de nouvelle ; Microsoft
+  Graph ne donne pas la signature d'Outlook, d'où pas de bouton pour Outlook (ni pour IMAP).
+  Nouveau message : la signature s'affiche sous le texte, en gris, après « -- », modifiable
+  pour ce mail seulement ; « Retirer pour ce mail » la retire (« Ajouter la signature » la
+  remet), et changer de compte d'envoi change la signature. Réponse, transfert et nouveau sujet
+  (écrits en bas de la conversation) : elle n'encombre pas le champ ; « + signature », près de
+  l'envoi, dit qu'elle sera ajoutée, et un clic la retire pour ce mail (barrée). À l'envoi, le
+  main la place sous le texte, avant l'historique cité, après le séparateur standard `-- `
+  (tiret, tiret, espace), en texte comme en HTML (`buildMime`, `src/main/mail/mime.ts`) ; Plume
+  Mail la replie dans les bulles, comme Gmail. Elle est gardée en clair avec le compte
+  (`mail-accounts.json`, champ `signature` facultatif : un fichier plus ancien se relit tel
+  quel), 8 Ko au plus, son HTML nettoyé par le main (`src/shared/mail-signature.ts` : seuls
+  gras, italique, souligné, liens http / https / mailto, listes et retours à la ligne restent ;
+  pas d'images). « Annuler » l'envoi et les brouillons la gardent telle qu'elle était.
 - **Envoi** : le message part au bout de 5 s. La bulle envoyée apparaît tout de suite à
   droite, grisée, avec juste dessous « Envoi dans 5 s · Annuler » (le décompte descend chaque
   seconde), puis « Envoyé » un instant (PLU-71). « Annuler » le retient : la bulle s'en va et le

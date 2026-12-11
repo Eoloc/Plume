@@ -4,6 +4,7 @@
 // par src/shared/mail.ts.
 
 import { isMailHost, type MailProviderId } from './mail-providers.ts'
+import type { MailSignature } from './mail-signature.ts'
 import { isSpaceColorId, type SpaceColorId } from './space-colors.ts'
 
 export { isMailHost }
@@ -174,6 +175,8 @@ export interface MailAccount {
   // Vrai quand Google ou Microsoft a refusé le jeton (expiré, révoqué) : le
   // compte affiche « Reconnecter ».
   needsReconnect: boolean
+  // Signature ajoutée aux mails envoyés (PLU-78) ; HTML vide : aucune.
+  signature: MailSignature
 }
 
 // Couleur proposée pour un nouveau compte : la première que les autres

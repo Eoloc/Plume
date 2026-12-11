@@ -121,8 +121,10 @@ import {
   isMailOutgoing,
   isMailPartRef,
   isMailThreadActionRequest,
+  isSignatureEmpty,
   MAIL_UNDO_DELAY_MS,
   MAX_MAIL_ATTACHMENTS_BYTES,
+  sanitizeSignatureHtml,
   type MailAccount,
   type MailAccountId,
   type MailDiscovery,
@@ -236,6 +238,7 @@ import {
   removeMailAccount,
   saveImapAccount,
   saveMailAccount,
+  setMailSignature,
   setNeedsReconnect,
   updateRefreshToken
 } from './accounts'
@@ -1957,7 +1960,7 @@ function recipientsOf(text: string, lenient: boolean): Recipient[] | null {
   })
 }
 
-// Construit le message : destinataires vérifiés, historique cité (réponse)
+// Construit le message : destinataires vérifiés, signature, historique cité (réponse)
 // ou message transféré et ses pièces jointes (transfert), en-têtes du fil.
 // Ne lève jamais d'erreur : elle est renvoyée.
 async function prepareMessage(
@@ -1974,7 +1977,8 @@ async function prepareMessage(
   if (!lenient && to.length + cc.length + bcc.length === 0) {
     return { ok: false, error: 'invalidRecipients' }
   }
-  let { text, html } = outgoing
+  const { text, html } = outgoing
+  let quote: { text: string; html: string } | null = null
   let inReplyTo: string | null = null
   let references: string | null = null
   let threadId: string | null = null
@@ -2000,12 +2004,10 @@ async function prepareMessage(
     inReplyTo = headers?.messageId || null
     references = replyReferences(headers?.references ?? '', headers?.messageId ?? '')
     threadId = context.threadId
-    const quote =
+    quote =
       context.kind === 'reply'
         ? quoteReply(original, quoteDate(original.date))
         : quoteForward(original, quoteDate(original.date))
-    text += quote.text
-    html += quote.html
     if (context.kind === 'forward') {
       try {
         for (const partId of context.forwardParts) {
@@ -2032,6 +2034,9 @@ async function prepareMessage(
     subject: outgoing.subject,
     text,
     html,
+    // Signature (PLU-78) : sous le texte, avant l'historique cité.
+    signature: outgoing.signature,
+    quote,
     attachments,
     inReplyTo,
     references,
@@ -2410,6 +2415,40 @@ async function connectImapFor(
   watches.delete(account.id)
   if (!window.isDestroyed()) getTabManager(window)?.openMail()
   return { ok: true, value: null }
+}
+
+// « Reprendre la signature de Gmail » (PLU-78) : la signature de l'adresse
+// dans Gmail remplace celle du compte, nettoyée. Gmail seulement : Microsoft
+// Graph ne la donne pas. Sans signature dans Gmail, trop longue ou Gmail
+// injoignable, une fenêtre le dit et rien ne change.
+export async function importGmailSignature(
+  window: Electron.BrowserWindow,
+  id: MailAccountId
+): Promise<void> {
+  const account = getMailAccount(id)
+  if (!account || account.service !== 'gmail') return
+  const read = providerFor(account).signature
+  if (!read) return
+  let problem: string | null
+  try {
+    const html = await read()
+    problem = isSignatureEmpty(sanitizeSignatureHtml(html))
+      ? 'Ce compte n’a pas de signature dans Gmail.'
+      : setMailSignature(id, { html, withReplies: account.signature.withReplies })
+        ? null
+        : 'La signature de Gmail est trop longue pour Plume Mail.'
+  } catch {
+    // L'échec de l'appel est déjà dans le journal de Plume Mail.
+    problem = 'Gmail n’a pas répondu. Réessayez dans un moment.'
+  }
+  if (problem === null || window.isDestroyed()) return
+  await dialog.showMessageBox(window, {
+    type: 'info',
+    message: 'Signature de Gmail',
+    detail: problem,
+    buttons: ['OK'],
+    noLink: true
+  })
 }
 
 // Retire un compte après confirmation : son jeton est révoqué chez Google

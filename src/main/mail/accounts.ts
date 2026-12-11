@@ -19,6 +19,7 @@
 //   { "version": 2, "client": "<chiffré, base64>", "outlookClient": "<chiffré, base64>",
 //     "accounts": [{ "id": "…", "email": "alex@gmail.com", "name": "Perso",
 //       "color": "blue", "service": "gmail", "needsReconnect": false,
+//       "signature": { "html": "<b>Alex</b>", "withReplies": true },
 //       "refreshToken": "<chiffré, base64>" },
 //       { "id": "…", "email": "alex@asousa.eu", "service": "imap", …,
 //         "server": { "imap": { "host": "ssl0.ovh.net", "port": 993, "security": "tls" },
@@ -37,6 +38,11 @@ import {
   type MailService
 } from '../../shared/mail'
 import { addressDomain } from '../../shared/mail-providers'
+import {
+  cleanSignatureHtml,
+  EMPTY_MAIL_SIGNATURE,
+  type MailSignature
+} from '../../shared/mail-signature'
 import {
   accountsFileData,
   MAX_DOMAINS,
@@ -94,13 +100,14 @@ export function onMailAccountsChange(listener: () => void): void {
 
 // Comptes tels que les interfaces et la page les voient : sans jeton.
 export function getMailAccounts(): MailAccount[] {
-  return accounts.map(({ id, email, name, color, service, needsReconnect }) => ({
+  return accounts.map(({ id, email, name, color, service, needsReconnect, signature }) => ({
     id,
     email,
     name,
     color,
     service,
-    needsReconnect
+    needsReconnect,
+    signature
   }))
 }
 
@@ -301,6 +308,7 @@ function storeAccount(
       color: nextAccountColor(accounts.map(({ color }) => color)),
       service,
       needsReconnect: false,
+      signature: EMPTY_MAIL_SIGNATURE,
       secret: encrypted,
       server
     })
@@ -333,6 +341,19 @@ export function updateMailAccount(
   if (changes.color !== undefined) account.color = changes.color
   save()
   notify()
+}
+
+// Signature d'un compte (PLU-78) : son HTML, nettoyé ici (il vient de la page
+// des paramètres ou de Gmail), et si elle s'ajoute aux réponses. Faux si elle
+// est trop longue : rien n'est alors changé.
+export function setMailSignature(id: MailAccountId, signature: MailSignature): boolean {
+  const account = accounts.find((other) => other.id === id)
+  const html = cleanSignatureHtml(signature.html)
+  if (!account || html === null) return false
+  account.signature = { html, withReplies: signature.withReplies }
+  save()
+  notify()
+  return true
 }
 
 // Retire un compte (et son mot de passe, pour un compte IMAP) ; renvoie son

@@ -6,6 +6,8 @@
 // Version 2 (PLU-73) : comptes IMAP (service imap, réglages des serveurs,
 // mot de passe chiffré) et réglages par domaine. La version 1 se relit telle
 // quelle : un compte sans service est un compte Gmail, et rien n'est perdu.
+// Signature (PLU-78) : champ facultatif de chaque compte, en clair
+// ({ html, withReplies }) ; sans lui, pas de signature.
 
 import {
   isMailAccountColor,
@@ -17,6 +19,7 @@ import {
   type MailServerSettings
 } from '../../shared/mail-accounts.ts'
 import { addressDomain } from '../../shared/mail-providers.ts'
+import { parseSignature } from '../../shared/mail-signature.ts'
 
 export const ACCOUNTS_VERSION = 2
 // Domaines dont on garde les réglages, au plus.
@@ -46,8 +49,18 @@ export function parseAccounts(data: unknown): StoredAccount[] {
   const seen = new Set<string>()
   return data.flatMap((item: unknown): StoredAccount[] => {
     if (typeof item !== 'object' || item === null) return []
-    const { id, email, name, color, service, needsReconnect, refreshToken, password, server } =
-      item as Record<string, unknown>
+    const {
+      id,
+      email,
+      name,
+      color,
+      service,
+      needsReconnect,
+      signature,
+      refreshToken,
+      password,
+      server
+    } = item as Record<string, unknown>
     const accountService = isMailService(service) ? service : 'gmail'
     const isImap = accountService === 'imap'
     const token = fromBase64(isImap ? password : refreshToken)
@@ -66,6 +79,7 @@ export function parseAccounts(data: unknown): StoredAccount[] {
         color: isMailAccountColor(color) ? color : 'blue',
         service: accountService,
         needsReconnect: needsReconnect === true,
+        signature: parseSignature(signature),
         secret: token,
         server: imapServer
       }

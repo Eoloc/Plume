@@ -40,6 +40,7 @@ import {
   isMailAccountName,
   isMailClientValue,
   isMailUrl,
+  isSignatureInput,
   type MailPageCommand
 } from '../shared/mail'
 import { isPassword, isPasswordId, isPasswordPromptAnswer, isUsername } from '../shared/passwords'
@@ -113,6 +114,7 @@ import { windowFromEvent } from './ipc-guard'
 import {
   getMailAccounts,
   setMailClient,
+  setMailSignature,
   setOutlookClient,
   updateMailAccount
 } from './mail/accounts'
@@ -120,6 +122,7 @@ import {
   connectMailAccount,
   forgetMailImageSenders,
   goBackInMail,
+  importGmailSignature,
   openMailCompose,
   openAddAccount,
   removeMailAccountWithConfirm,
@@ -394,6 +397,12 @@ function isMailColor(arg: unknown): arg is CommandArgs['mail.colorAccount'] {
   if (typeof arg !== 'object' || arg === null) return false
   const { id, color } = arg as Record<string, unknown>
   return isMailAccountId(id) && isMailAccountColor(color)
+}
+
+function isMailSignatureArg(arg: unknown): arg is CommandArgs['mail.setSignature'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { id, html, withReplies } = arg as Record<string, unknown>
+  return isMailAccountId(id) && isSignatureInput(html) && typeof withReplies === 'boolean'
 }
 
 function isMailClient(arg: unknown): arg is CommandArgs['mail.setClient'] {
@@ -2285,6 +2294,24 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isMailColor,
     run: ({ window }, { id, color }) => {
       if (!isPrivateWindow(window)) updateMailAccount(id, { color })
+    }
+  },
+  'mail.signature': {
+    isValidArg: isNothing,
+    run: ({ window, panels }) => {
+      if (!isPrivateWindow(window)) panels.open('settings', null, 'mail')
+    }
+  },
+  'mail.setSignature': {
+    isValidArg: isMailSignatureArg,
+    run: ({ window }, { id, html, withReplies }) => {
+      if (!isPrivateWindow(window)) setMailSignature(id, { html, withReplies })
+    }
+  },
+  'mail.importGmailSignature': {
+    isValidArg: isMailAccountId,
+    run: ({ window }, id) => {
+      if (!isPrivateWindow(window)) void importGmailSignature(window, id)
     }
   },
   'mail.refresh': {

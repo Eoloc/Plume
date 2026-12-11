@@ -131,7 +131,9 @@ export function setupNewMessage(host: NewMessageHost): NewMessageView {
       html: values.content.html,
       attachments: values.attachments,
       context: null,
-      draftId: draft?.accountId === values.accountId ? draft.id : null
+      draftId: draft?.accountId === values.accountId ? draft.id : null,
+      // Le brouillon garde la signature, comme l’envoi (PLU-78).
+      signature: values.signature
     }
   }
 

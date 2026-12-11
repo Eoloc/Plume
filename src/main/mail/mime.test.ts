@@ -9,6 +9,7 @@ import {
   buildMime,
   encodeHeaderText,
   formatAddress,
+  messageBody,
   replyReferences,
   uploadBody,
   type MimeMessage
@@ -157,6 +158,64 @@ describe('buildMime', () => {
     for (const line of raw.split('\r\n')) {
       if (!line.includes(':')) assert.ok(line.length <= 76, line)
     }
+  })
+})
+
+describe('signature (PLU-78)', () => {
+  const signature = '<div dir="ltr"><b>Alex</b><br><a href="https://plume.app">plume.app</a></div>'
+
+  test('sous le texte, après « -- » (tiret, tiret, espace), en texte et en HTML', () => {
+    const [plain, html] = partsOf(buildMime(message({ signature })).toString('utf8'))
+    assert.equal(
+      decodedBody(plain ?? ''),
+      'Salut Jean\r\n\r\n-- \r\nAlex\r\nplume.app (https://plume.app/)'
+    )
+    assert.equal(
+      decodedBody(html ?? ''),
+      '<div dir="ltr">Salut <b>Jean</b></div><br>' +
+        '<div class="gmail_signature_prefix">-- </div>' +
+        '<div dir="ltr" class="gmail_signature">' +
+        '<div><b>Alex</b><br><a href="https://plume.app/">plume.app</a></div></div>'
+    )
+  })
+
+  test('avant l’historique cité d’une réponse', () => {
+    const body = messageBody({
+      text: 'Merci',
+      html: '<div>Merci</div>',
+      signature: '<b>Alex</b>',
+      quote: { text: '\n\nLe … a écrit :\n> Bonjour\n', html: '<div class="gmail_quote">…</div>' }
+    })
+    assert.equal(body.text, 'Merci\n\n-- \nAlex\n\nLe … a écrit :\n> Bonjour\n')
+    assert.equal(
+      body.html,
+      '<div>Merci</div><br><div class="gmail_signature_prefix">-- </div>' +
+        '<div dir="ltr" class="gmail_signature"><b>Alex</b></div><div class="gmail_quote">…</div>'
+    )
+  })
+
+  test('transfert sans message : la signature commence le texte', () => {
+    const body = messageBody({ text: '', html: '', signature: 'Alex' })
+    assert.equal(body.text, '-- \nAlex')
+    assert.match(body.html, /^<div class="gmail_signature_prefix">/)
+  })
+
+  test('signature vide ou retirée pour ce mail : rien n’est ajouté', () => {
+    for (const empty of [null, undefined, '', '<div dir="ltr"><br></div>']) {
+      const body = messageBody({ text: 'Salut', html: '<div>Salut</div>', signature: empty })
+      assert.deepEqual(body, { text: 'Salut', html: '<div>Salut</div>' })
+    }
+  })
+
+  test('HTML nettoyé avant l’envoi', () => {
+    const body = messageBody({
+      text: 'Salut',
+      html: '<div>Salut</div>',
+      signature:
+        '<img src="https://pixel.exemple/t.gif"><script>x()</script><span style="x">Alex</span>'
+    })
+    assert.ok(body.html.endsWith('<div dir="ltr" class="gmail_signature">Alex</div>'))
+    assert.equal(body.text, 'Salut\n\n-- \nAlex')
   })
 })
 

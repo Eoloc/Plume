@@ -2164,6 +2164,66 @@ button.mail-origin:focus-visible {
   background: var(--color-field-bg);
 }
 
+/* Signature d'un nouveau message (PLU-78) : sous le texte, en gris, après
+   « -- » ; modifiable pour ce mail, « Retirer pour ce mail » dessous. */
+.mail-composer__signature {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: 0 var(--space-3) var(--space-2);
+  color: var(--color-text-muted);
+  line-height: 1.5;
+}
+
+.mail-composer__signature[hidden] {
+  display: none;
+}
+
+.mail-composer__signature-text {
+  align-self: stretch;
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+.mail-composer__signature-text ul,
+.mail-composer__signature-text ol {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.mail-composer__signature-text a {
+  color: inherit;
+}
+
+/* La signature suit le texte ; la place qui reste est sous elle. */
+.mail-compose__body .mail-composer__box.has-signature .mail-composer__editor {
+  flex: 0 1 auto;
+}
+
+.mail-compose__body .mail-composer__box.has-signature .mail-composer__signature {
+  flex: 1;
+}
+
+.mail-composer.is-sending .mail-composer__signature {
+  opacity: var(--opacity-inactive);
+}
+
+/* Réponse : « + signature », discret, près de l'envoi ; barré quand on
+   l'a retirée pour ce mail. */
+.mail-composer__signature-toggle {
+  flex-shrink: 0;
+  height: var(--mail-reply-line-height);
+  white-space: nowrap;
+}
+
+.mail-composer__signature-toggle.is-off {
+  opacity: var(--opacity-disabled);
+  text-decoration: line-through;
+}
+
 .mail-composer__bar {
   display: flex;
   align-items: center;
