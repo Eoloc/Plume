@@ -568,11 +568,11 @@ pas en navigation privée.
   remet), et changer de compte d'envoi change la signature. Réponse, transfert et nouveau sujet
   (écrits en bas de la conversation) : elle n'encombre pas le champ ; « + signature », près de
   l'envoi, dit qu'elle sera ajoutée, et un clic la retire pour ce mail (barrée). À l'envoi, le
-  main la place sous le texte, avant l'historique cité, après le séparateur standard `-- `
-  (tiret, tiret, espace), en texte comme en HTML (`buildMime`, `src/main/mail/mime.ts`) ; Plume
-  Mail la replie dans les bulles, comme Gmail. Ce séparateur n'apparaît qu'à l'envoi, jamais
-  dans l'éditeur ni le compositeur ; des tirets au début d'une signature (« -- », « — »,
-  reprise de Gmail ou tapée à la main) sont retirés pour ne pas le doubler. Elle est gardée en clair avec le compte
+  main l'ajoute à la fin du texte, avant l'historique cité, telle qu'elle a été écrite, en texte
+  comme en HTML (`buildMime`, `src/main/mail/mime.ts`) : aucun séparateur n'est ajouté (des
+  tirets « -- », on les met soi-même dans la signature si on les veut). En HTML, elle est
+  enveloppée dans un bloc `gmail_signature` (invisible) : Gmail et Plume Mail la replient dans
+  les conversations. Elle est gardée en clair avec le compte
   (`mail-accounts.json`, champ `signature` facultatif : un fichier plus ancien se relit tel
   quel), 8 Ko au plus, son HTML nettoyé par le main (`src/shared/mail-signature.ts` : seuls
   gras, italique, souligné, liens http / https / mailto, listes et retours à la ligne restent ;

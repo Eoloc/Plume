@@ -11,10 +11,11 @@
 // - Réponse : In-Reply-To et References reprennent le message auquel on
 //   répond, pour que le destinataire voie la réponse dans le même fil.
 // - Aucun retour à la ligne n'entre dans un en-tête (injection d'en-têtes).
-// - Signature (PLU-78) : sous le texte, avant l'historique cité ou le
-//   message transféré, après le séparateur standard « -- » (tiret, tiret,
-//   espace, retour à la ligne), en texte comme en HTML. Les classes
-//   gmail_signature la font replier par Gmail et par Plume Mail.
+// - Signature (PLU-78) : à la fin du texte, telle qu'elle a été écrite (sans
+//   séparateur ajouté : des tirets, on les met soi-même dans la signature),
+//   avant l'historique cité ou le message transféré, en texte comme en HTML.
+//   En HTML, la classe gmail_signature (invisible) la fait replier par Gmail
+//   et par Plume Mail.
 
 import { randomBytes } from 'node:crypto'
 import type { Recipient } from '../../shared/mail-compose'
@@ -177,9 +178,6 @@ function foldHeader(line: string): string {
   return lines.join(`${CRLF} `)
 }
 
-// Séparateur de la signature : « -- » suivi d'une espace, seul sur sa ligne.
-export const SIGNATURE_SEPARATOR = '-- '
-
 // Corps du message : le texte, la signature puis l'historique cité, en
 // texte brut et en HTML.
 export function messageBody(message: Pick<MimeMessage, 'text' | 'html' | 'signature' | 'quote'>): {
@@ -190,11 +188,9 @@ export function messageBody(message: Pick<MimeMessage, 'text' | 'html' | 'signat
   const signatureHtml = signatureBody(message.signature ?? '')
   const signature = signatureText(signatureHtml)
   if (signature !== '') {
-    const before = text === '' ? '' : '\n\n'
-    text += `${before}${SIGNATURE_SEPARATOR}\n${signature}`
-    html +=
-      `${html === '' ? '' : '<br>'}<div class="gmail_signature_prefix">${SIGNATURE_SEPARATOR}</div>` +
-      `<div dir="ltr" class="gmail_signature">${signatureHtml}</div>`
+    text += `${text === '' ? '' : '\n\n'}${signature}`
+    const before = html === '' ? '' : '<br>'
+    html += `${before}<div dir="ltr" class="gmail_signature">${signatureHtml}</div>`
   }
   if (message.quote) {
     text += message.quote.text

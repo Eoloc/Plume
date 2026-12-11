@@ -23,9 +23,9 @@
 // qu'un HTML propre (mail-editor.ts).
 //
 // Signature du compte (PLU-78) :
-// - nouveau message : sous le texte, en gris (le séparateur « -- » n'est
-//   ajouté qu'à l'envoi), modifiable pour ce mail seulement ; « Retirer pour ce mail » la retire (« Ajouter la
-//   signature » la remet). Changer de compte d'envoi change la signature.
+// - nouveau message : sous le texte, en gris, telle qu'elle partira (aucun
+//   séparateur n'est ajouté), modifiable pour ce mail seulement ; « Retirer
+//   pour ce mail » la retire (« Ajouter la signature » la remet). Changer de compte d'envoi change la signature.
 // - réponse (et transfert, nouveau sujet, écrits au même endroit) : elle
 //   n'encombre pas le champ ; « + signature », près de l'envoi, dit qu'elle
 //   sera ajoutée à l'envoi, et un clic la retire pour ce mail. Réponses et
