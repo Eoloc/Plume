@@ -130,7 +130,9 @@ export const IPC_CHANNELS = {
   mailSend: 'mail:send',
   mailCancelSend: 'mail:cancel-send',
   mailSaveDraft: 'mail:save-draft',
-  mailDeleteDraft: 'mail:delete-draft'
+  mailDeleteDraft: 'mail:delete-draft',
+  // Se désabonner d'une lettre d'information (PLU-79).
+  mailUnsubscribe: 'mail:unsubscribe'
 } as const
 
 // Longueur maximale acceptée pour une adresse à ouvrir (vérifiée côté main).

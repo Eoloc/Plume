@@ -1218,6 +1218,14 @@ function openPending(): void {
 }
 
 async function runPageCommand(command: ThreadPageCommand): Promise<void> {
+  // Se désabonner (PLU-79) : la confirmation sous l'objet de la conversation
+  // ouverte ; sans lettre d'information ouverte, rien n'a de place où s'afficher.
+  if (command === 'unsubscribe') {
+    if (!conversation.unsubscribe()) {
+      showToast({ text: 'Ouvrez une newsletter pour vous en désabonner.' })
+    }
+    return
+  }
   if (command === 'reply' || command === 'replyAll' || command === 'forward') {
     // Un fil de la liste a le clavier sans être ouvert : il s'ouvre d'abord.
     const focused = threadOfRow(document.activeElement?.closest('[data-thread]'))

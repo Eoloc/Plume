@@ -1,5 +1,6 @@
 // Journal de Plume Mail (PLU-70) : une ligne par erreur de Google et par
-// nouvel essai (src/main/mail/quota.ts, logLine), dans plume-mail.log, dans
+// nouvel essai (src/main/mail/quota.ts, logLine), et par désabonnement d'une
+// lettre d'information, réussi ou non (PLU-79), dans plume-mail.log, dans
 // le dossier de données de Plume (%APPDATA%\Plume sous Windows). Au-delà de
 // 1 Mo, il devient plume-mail.1.log (l'ancien est effacé) : deux fichiers au
 // plus. Jamais de jeton, d'adresse, d'objet ni de contenu de mail : le compte
@@ -12,7 +13,7 @@ import { app, shell } from 'electron'
 import { appendFile, rename, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getMailAccount } from './accounts'
-import { logLine, type MailLogEntry } from './quota'
+import { logLine, logTime, type MailLogEntry } from './quota'
 
 const LOG_FILE = 'plume-mail.log'
 const OLD_LOG_FILE = 'plume-mail.1.log'
@@ -44,10 +45,19 @@ function write(line: string): void {
     })
 }
 
+const accountName = (accountId: string): string =>
+  accountId === '' ? 'connexion' : (getMailAccount(accountId)?.name ?? 'compte retiré')
+
 // Note une erreur de Google pour un compte ('' : un compte en cours de connexion).
 export function logMailError(accountId: string, entry: MailLogEntry): void {
-  const name = accountId === '' ? 'connexion' : (getMailAccount(accountId)?.name ?? 'compte retiré')
-  write(logLine(new Date(), name, entry))
+  write(logLine(new Date(), accountName(accountId), entry))
+}
+
+// Note un événement d'un compte, sans adresse ni contenu (PLU-79) :
+//   2026-12-09 14:03:07  Perso  désabonnement  un clic  envoyé (200)
+export function logMailEvent(accountId: string, event: string, ...details: string[]): void {
+  const name = accountName(accountId).replace(/\s+/g, ' ').trim() || '?'
+  write([logTime(new Date()), name, event, ...details].join('  '))
 }
 
 // Ouvre le journal dans l'application du système (créé vide au besoin).

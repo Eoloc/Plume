@@ -598,6 +598,28 @@ pas en navigation privée.
   le remet dans la boîte de réception (PLU-72 : chaque message s'affiche là où l'action a eu
   lieu ; seuls l'avertissement d'un lien trompeur et le refus d'une action sur une boîte qu'on
   a quittée restent en bas de la page).
+- **Se désabonner d'une newsletter** (PLU-79) : sous l'objet d'une lettre d'information, un
+  lien discret « Se désabonner » (ou « Mail : se désabonner de cette newsletter » dans la
+  palette). Un clic le remplace, sur la même ligne, par « Ne plus recevoir les mails de *Nom* ?
+  · Se désabonner · Annuler » (Échap annule) : rien ne part sans ce clic. Plume Mail lit les
+  en-têtes `List-Unsubscribe` et `List-Unsubscribe-Post` (RFC 2369 et 8058) du message ouvert
+  et choisit, dans cet ordre : **un clic** (adresse `https:` et
+  `List-Unsubscribe-Post: List-Unsubscribe=One-Click`) : le main envoie lui-même la requête
+  `POST` (corps `List-Unsubscribe=One-Click`) depuis une session en mémoire, à part : aucun
+  cookie ni identifiant, aucune redirection suivie, 10 s au plus ; **par mail** (`mailto:`) :
+  un court message part du compte qui a reçu la lettre, à l'adresse indiquée (montrée dans la
+  confirmation), objet repris du lien sinon « unsubscribe » ; **lien seul** (`https:` sans
+  `List-Unsubscribe-Post`) : la page du site s'ouvre dans un nouvel onglet, « Confirmez sur la
+  page du site ». Une adresse `http:` n'est jamais utilisée. Après : « Désabonnement envoyé ·
+  Archiver aussi cette conversation ». Plume retient la demande sur cet ordinateur
+  (`%APPDATA%\Plume\mail-unsubscribes.json` : compte, `List-Id` de la lettre sinon adresse de
+  l'expéditeur, date ; oublié quand on retire le compte) : le lien devient « Désabonnement
+  demandé le 9 déc. » (un clic propose de recommencer). Jamais pour un message marqué
+  « Expéditeur non vérifié » (PLU-66) ni dans les spams (courrier indésirable) : s'y
+  désabonner confirmerait son adresse à un expéditeur douteux. Gmail, Outlook (en-têtes
+  Internet du message) et IMAP, lus seulement à l'ouverture de la conversation : aucun appel de
+  plus pour la liste. Logique pure dans `src/shared/mail-unsubscribe.ts` (testée), réseau et
+  fichier dans `src/main/mail/unsubscribe.ts`.
 - **Liens `mailto:`** : cliqués dans une page web ou dans un mail, ils ouvrent un nouveau
   message prérempli (destinataires, objet, texte), si au moins un compte est connecté ; sinon
   le comportement habituel.
@@ -657,7 +679,8 @@ pas en navigation privée.
 - **Journal** : chaque erreur de Google et chaque nouvel essai sont notés dans
   `%APPDATA%\Plume\plume-mail.log` (`Plume-dev` en développement ; 1 Mo au plus, l'ancien devient
   `plume-mail.1.log`) : heure, nom court du compte, appel, code et raison, numéro d'essai, délai,
-  unités dépensées dans la minute. Jamais de jeton, d'adresse, d'objet ni de contenu de mail.
+  unités dépensées dans la minute ; chaque désabonnement aussi (PLU-79 : méthode et issue,
+  « désabonnement  un clic  envoyé (200) »). Jamais de jeton, d'adresse, d'objet ni de contenu de mail.
   « Ouvrir le journal de Plume Mail » (Paramètres > Mail, palette) l'ouvre.
 
 ### N'importe quelle adresse mail (IMAP et SMTP)

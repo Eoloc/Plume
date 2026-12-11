@@ -59,6 +59,14 @@ export const EXTENDED_HEADERS: Readonly<Record<string, string>> = {
   'String 0x1045': 'List-Unsubscribe'
 }
 
+// En-têtes Internet gardés d'un message reçu (internetMessageHeaders).
+const INTERNET_HEADERS = [
+  'Authentication-Results',
+  'List-Unsubscribe',
+  'List-Unsubscribe-Post',
+  'List-Id'
+]
+
 // $expand qui demande ces propriétés.
 export const EXTENDED_EXPAND = `singleValueExtendedProperties($filter=${Object.keys(
   EXTENDED_HEADERS
@@ -133,11 +141,16 @@ function messageHeaders(message: GraphMessage): GmailHeader[] {
     const name = key === undefined ? undefined : EXTENDED_HEADERS[key]
     if (name !== undefined && value) headers.push({ name, value })
   }
-  // Verdict de Microsoft à la réception (PLU-66), pour un message reçu.
+  // En-têtes Internet d'un message reçu (format complet seulement) : le
+  // verdict de Microsoft à la réception (PLU-66), et de quoi se désabonner
+  // d'une lettre d'information (PLU-79) ; List-Unsubscribe seulement s'il
+  // manquait aux propriétés MAPI.
+  const hasListUnsubscribe = headers.some(({ name }) => name === 'List-Unsubscribe')
   for (const { name, value } of message.internetMessageHeaders ?? []) {
-    if (name?.toLowerCase() === 'authentication-results' && value) {
-      headers.push({ name: 'Authentication-Results', value })
-    }
+    const known = INTERNET_HEADERS.find((header) => header.toLowerCase() === name?.toLowerCase())
+    if (known === undefined || !value) continue
+    if (known === 'List-Unsubscribe' && hasListUnsubscribe) continue
+    headers.push({ name: known, value })
   }
   return headers.filter(({ value }) => value !== '')
 }

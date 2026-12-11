@@ -441,12 +441,19 @@ export async function sendWithRetries(
 
 const pad = (value: number): string => String(value).padStart(2, '0')
 
-// Ligne du journal, sans jeton, adresse, objet ni contenu de mail :
-//   2026-12-08 10:15:02  Perso  threads.get  429 rateLimitExceeded  essai 1  nouvel essai dans 1,1 s  1240 unités/min
-export function logLine(at: Date, account: string, entry: MailLogEntry): string {
-  const time =
+// Heure d'une ligne du journal (« 2026-12-09 14:03:07 »).
+export function logTime(at: Date): string {
+  return (
     `${String(at.getFullYear())}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ` +
     `${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`
+  )
+}
+
+// Ligne du journal, sans jeton, adresse, objet ni contenu de mail :
+//   2026-12-08 10:15:02  Perso  threads.get  429 rateLimitExceeded  essai 1  nouvel essai dans 1,1 s  1240 unités/min
+
+export function logLine(at: Date, account: string, entry: MailLogEntry): string {
+  const time = logTime(at)
   const retry =
     entry.delayMs === null
       ? 'pas de nouvel essai'

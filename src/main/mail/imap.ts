@@ -1567,14 +1567,19 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
         const item = byId.get(message.id)
         if (!item) continue
         const isShown = pieceOf.get(message.id) === id
-        replyHeaders.set(message.id, {
-          messageId: item.messageId.trim(),
-          inReplyTo: item.inReplyTo.trim(),
-          references: item.references.trim()
-        })
         // Les messages des autres morceaux ne servent qu'aux liens : leurs
         // en-têtes suffisent.
         const root = isShown ? parseMessage(await rawMessage(item)) : null
+        // Désabonnement (PLU-79) : les en-têtes du message lu en entier.
+        replyHeaders.set(message.id, {
+          messageId: item.messageId.trim(),
+          inReplyTo: item.inReplyTo.trim(),
+          references: item.references.trim(),
+          listUnsubscribe: header(root ?? undefined, 'List-Unsubscribe').trim(),
+          listUnsubscribePost: header(root ?? undefined, 'List-Unsubscribe-Post').trim(),
+          listId: header(root ?? undefined, 'List-Id').trim(),
+          isSpam: item.places.some(({ box }) => box === 'junk')
+        })
         const plainPart = root ? textPart(root, 'text/plain') : null
         const htmlPart = root ? textPart(root, 'text/html') : null
         const plain = plainPart ? partText(plainPart) : item.snippet
@@ -1596,6 +1601,8 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
           html,
           parts: parts.map(({ part }) => part),
           isNewsletter: item.listUnsubscribe,
+          // Calculé par src/main/mail/index.ts (PLU-79).
+          unsubscribe: null,
           // Calculé avec les autres fils de la conversation (src/main/mail/index.ts).
           isReply: false,
           // Verdict du serveur de réception (PLU-66), s'il en donne un.

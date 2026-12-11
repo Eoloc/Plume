@@ -94,6 +94,14 @@
 // s'affiche depuis le cache enregistré (src/main/mail/cache-store.ts), puis
 // Gmail ne relit que les fils qui ont changé.
 //
+// Désabonnement (PLU-79) : le main garde les en-têtes List-Unsubscribe,
+// List-Unsubscribe-Post et List-Id de chaque message ouvert et dit à la page
+// lesquels permettent de se désabonner (jamais un expéditeur non vérifié ni un
+// spam) ; après sa confirmation, il envoie la requête en un clic, le mail de
+// désabonnement depuis le compte, ou ouvre la page du site dans un onglet
+// (src/main/mail/unsubscribe.ts), note l'issue dans le journal et retient la
+// date.
+//
 // Sécurité des messages (PLU-66) : le main dit à la page si le compte a déjà
 // écrit à un expéditeur (ses images s'affichent alors, réglage
 // « Correspondants » : une recherche Gmail par expéditeur, gardée en
@@ -155,7 +163,12 @@ import {
   type MailThread,
   type MailThreadAction,
   type MailThreadActionRequest,
-  type MailThreadRef
+  type MailThreadRef,
+  type MailUnsubscribeResult,
+  type UnsubscribeAction,
+  unsubscribeAction,
+  unsubscribeKey,
+  unsubscribeOffer
 } from '../../shared/mail'
 import {
   parseMailto,
@@ -204,7 +217,7 @@ import {
   type NewMail
 } from '../../shared/mail-live'
 import { hasRiskyEntry, isZipAttachment, zipEntryNames } from '../../shared/mail-safety'
-import { lineText, newText, textLines } from '../../shared/mail-text'
+import { lineText, newText, textLines, textToHtml } from '../../shared/mail-text'
 import {
   isMailGrouping,
   isMailImageSender,
@@ -268,6 +281,7 @@ import {
   type Authorization,
   type OAuthServer
 } from './oauth'
+import { logMailEvent } from './mail-log'
 import { createOutlook, forgetOutlookAccount } from './outlook'
 import { setMailtoHandler } from './mailto'
 import { buildMime, replyReferences, type MimeAttachment } from './mime'
@@ -280,7 +294,13 @@ import {
   type ThreadContent
 } from './provider'
 import type { MailPriority } from './quota'
-import { downloadMailAttachment, openMailLink, setupMailBackground } from './session'
+import { downloadMailAttachment, openMailLink, openMailTab, setupMailBackground } from './session'
+import {
+  forgetUnsubscribes,
+  postOneClick,
+  rememberUnsubscribe,
+  unsubscribedAt
+} from './unsubscribe'
 
 // Fils demandés à chaque compte par page de la liste.
 const PAGE_SIZE = 25
@@ -1333,6 +1353,26 @@ function listedThreads(page: Electron.WebContents, accountId: MailAccountId): Ma
     .flatMap(({ threads }) => threads)
 }
 
+// Désabonnement possible de chaque message (PLU-79), d'après ses en-têtes,
+// avec la date d'un désabonnement déjà demandé de la même lettre.
+function withUnsubscribe(
+  accountId: MailAccountId,
+  messages: readonly MailMessage[],
+  replyHeaders: ReadonlyMap<string, ReplyHeaders>
+): MailMessage[] {
+  return messages.map((message) => {
+    const headers = replyHeaders.get(message.id)
+    if (!headers) return message
+    const action = unsubscribeAction(headers.listUnsubscribe, headers.listUnsubscribePost)
+    const offer = unsubscribeOffer(
+      action,
+      { isOwn: message.isOwn, isUnverified: message.isUnverified, isSpam: headers.isSpam },
+      action ? unsubscribedAt(accountId, unsubscribeKey(headers.listId, message.from)) : null
+    )
+    return offer ? { ...message, unsubscribe: offer } : message
+  })
+}
+
 // Conversation remise à la page : les messages de ses fils lus (mergedMessages),
 // les transferts de ses messages trouvés parmi les fils connus (les autres
 // morceaux de ses fils Gmail, la liste chargée, candidates) et la carte du
@@ -1346,7 +1386,9 @@ function showConversation(
   candidates: readonly MailThread[] = [],
   origin: MailOriginCard | null = null
 ): MailConversation {
-  const { messages, replyHeaders } = mergedMessages(contents)
+  const merged = mergedMessages(contents)
+  const { replyHeaders } = merged
+  const messages = withUnsubscribe(account.id, merged.messages, replyHeaders)
   const shown = new Set(contents.map(({ summary }) => summary.id))
   const conversation: MailConversation = {
     accountId: account.id,
@@ -1686,6 +1728,108 @@ function allowImageSenderOf(page: Electron.WebContents, ref: MailMessageRef): vo
   const message = openMessage(page, ref)
   const address = message ? emailAddress(message.from) : ''
   if (isMailImageSender(address)) allowImageSender(address)
+}
+
+// ----- Se désabonner (PLU-79) -----
+
+// Méthode écrite dans le journal.
+const UNSUBSCRIBE_LOG: Readonly<Record<UnsubscribeAction['method'], string>> = {
+  oneClick: 'un clic',
+  mailto: 'par mail',
+  link: 'lien'
+}
+
+// Mail de désabonnement, envoyé depuis le compte qui a reçu la lettre ; null
+// s'il est parti, sinon l'erreur du service.
+async function sendUnsubscribeMail(
+  account: MailAccount,
+  mail: { to: string; subject: string; body: string }
+): Promise<MailErrorKind | null> {
+  try {
+    const raw = buildMime({
+      from: { name: await senderNameOf(account), email: account.email },
+      to: [{ name: '', email: mail.to }],
+      cc: [],
+      bcc: [],
+      subject: mail.subject,
+      text: mail.body,
+      html: textToHtml(mail.body),
+      attachments: [],
+      inReplyTo: null,
+      references: null,
+      date: new Date()
+    })
+    await providerFor(account).send(raw, null)
+    return null
+  } catch (error) {
+    return failureKind(error)
+  }
+}
+
+// Fait le désabonnement choisi. Le journal note la méthode et l'issue, sans
+// adresse ni site.
+async function runUnsubscribe(
+  page: Electron.WebContents,
+  account: MailAccount,
+  action: UnsubscribeAction
+): Promise<MailUnsubscribeResult> {
+  const log = (outcome: string): void => {
+    logMailEvent(account.id, 'désabonnement', UNSUBSCRIBE_LOG[action.method], outcome)
+  }
+  const done: MailUnsubscribeResult = { ok: true, method: action.method, requestedAt: Date.now() }
+  if (action.method === 'oneClick') {
+    const result = await postOneClick(action.url)
+    const status = result.status === null ? '' : ` (${String(result.status)})`
+    if (!result.ok) {
+      log(`échec : ${result.error}${status}`)
+      return { ok: false, error: result.error }
+    }
+    log(`envoyé${status}`)
+    return done
+  }
+  if (action.method === 'mailto') {
+    const failure = await sendUnsubscribeMail(account, action)
+    if (failure !== null) {
+      log(`échec : ${failure}`)
+      return { ok: false, error: failure }
+    }
+    log('envoyé')
+    return done
+  }
+  if (!openMailTab(page, action.url)) {
+    log('échec : page fermée')
+    return { ok: false, error: 'unavailable' }
+  }
+  log('page ouverte')
+  return done
+}
+
+// Se désabonne de la lettre d'un message du fil ouvert, après la
+// confirmation de la page : seulement d'un message qu'on lui a remis avec
+// une offre de désabonnement (ni à soi, ni d'un expéditeur non vérifié, ni
+// dans les spams). La date est retenue pour cette lettre.
+async function unsubscribeFor(
+  page: Electron.WebContents,
+  ref: MailMessageRef
+): Promise<MailUnsubscribeResult> {
+  const message = openMessage(page, ref)
+  const headers = openThreads.get(page)?.replyHeaders.get(ref.messageId)
+  const account = getMailAccount(ref.accountId)
+  const action = headers
+    ? unsubscribeAction(headers.listUnsubscribe, headers.listUnsubscribePost)
+    : null
+  if (!message?.unsubscribe || !headers || !account || !action) {
+    return { ok: false, error: 'unavailable' }
+  }
+  const result = await runUnsubscribe(page, account, action)
+  if (result.ok) {
+    rememberUnsubscribe(
+      account.id,
+      unsubscribeKey(headers.listId, message.from),
+      result.requestedAt
+    )
+  }
+  return result
 }
 
 // Comptes dont des fils non lus sont en cours de lecture en arrière-plan, et
@@ -2491,6 +2635,8 @@ export async function removeMailAccountWithConfirm(
   // Les résumés de ses fils enregistrés sur le disque (PLU-70), et l'index
   // d'un compte IMAP.
   void forgetMailCache(id)
+  // Ses désabonnements retenus (PLU-79).
+  forgetUnsubscribes(id)
   if (isImap) return
   if (isOutlook) {
     if (window.isDestroyed()) return
@@ -2689,6 +2835,12 @@ export function setupMail(): void {
     checkMailSender(event)
     if (!isMailOutgoing(outgoing)) throw new Error('Brouillon invalide')
     return saveDraftFor(event.sender, outgoing)
+  })
+  // Désabonnement (PLU-79) : seulement d'un message du fil ouvert par cette page.
+  ipcMain.handle(IPC_CHANNELS.mailUnsubscribe, (event, ref: unknown) => {
+    checkMailSender(event)
+    if (!isMailMessageRef(ref)) throw new Error('Demande invalide')
+    return unsubscribeFor(event.sender, ref)
   })
   // Messages sans réponse : ceux d'un autre émetteur sont ignorés.
   // Boutons « Se connecter avec Google / Microsoft » de la fenêtre « Ajouter

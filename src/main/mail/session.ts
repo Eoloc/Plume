@@ -271,6 +271,16 @@ export function openMailLink(page: Electron.WebContents, url: string): boolean {
   return true
 }
 
+// Ouvre une page dans un nouvel onglet normal, à la demande du main lui-même
+// (page de désabonnement d'une lettre d'information, PLU-79) ; faux si la
+// page de Plume Mail n'est plus là.
+export function openMailTab(page: Electron.WebContents, url: string): boolean {
+  const links = pageLinks.get(page)
+  if (!links) return false
+  links.openTab(url)
+  return true
+}
+
 // Prépare la vue d'un onglet Plume Mail : son fond, et sa navigation
 // verrouillée. Un lien vers un site (target=_blank, window.open) passe par
 // la page (requestLink), qui l'ouvre dans un onglet normal (openTab) ; un

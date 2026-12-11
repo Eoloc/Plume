@@ -18,6 +18,7 @@ import {
 } from './mail-accounts'
 import type { MailProviderId } from './mail-providers'
 import { isSignatureInput } from './mail-signature'
+import type { MailUnsubscribeOffer, MailUnsubscribeResult } from './mail-unsubscribe'
 
 // Adresse de Plume Mail. Le protocole plume: est servi par le main
 // (src/main/mail/session.ts), seulement dans la session de Plume Mail.
@@ -70,6 +71,8 @@ export function isTabUrl(address: string): boolean {
 export * from './mail-accounts'
 // Signature d'un compte (PLU-78) : src/shared/mail-signature.ts
 export * from './mail-signature'
+// Se désabonner d'une lettre d'information (PLU-79) : src/shared/mail-unsubscribe.ts
+export * from './mail-unsubscribe'
 
 // Comptes et réglages de Plume Mail, pour les interfaces (paramètres,
 // palette). hasClient : l'ID client et le code secret de Google sont
@@ -404,6 +407,9 @@ export interface MailMessage {
   parts: MailPart[]
   // Vrai : le message porte l'en-tête List-Unsubscribe (lettre d'information).
   isNewsletter: boolean
+  // Désabonnement possible depuis Plume Mail (PLU-79), calculé par le main
+  // (src/main/mail/index.ts) ; null : pas de lettre, ou expéditeur douteux.
+  unsubscribe: MailUnsubscribeOffer | null
   // Vrai : le message répond à un message plus ancien de la conversation
   // (ses en-têtes In-Reply-To ou References en citent un). S'il change
   // d'objet, la conversation l'annonce : « Jean a changé l'objet » (PLU-65).
@@ -723,7 +729,8 @@ export interface MailComposePrefill {
 }
 
 // Ce que la palette demande à la page de Plume Mail affichée : agir sur le
-// fil choisi (comme les touches E, #, Maj+U, S, R, A, F), déplier ou replier
+// fil choisi (comme les touches E, #, Maj+U, S, R, A, F), se désabonner de
+// la lettre d'information ouverte (PLU-79), déplier ou replier
 // la colonne des comptes et des boîtes (Ctrl+Maj+B), ou écrire un nouveau
 // message (C, lien mailto:).
 export type MailPageCommand =
@@ -735,6 +742,7 @@ export type MailPageCommand =
   | 'reply'
   | 'replyAll'
   | 'forward'
+  | 'unsubscribe'
   | 'toggleNav'
 
 // back : Alt+← (Cmd+[ sous macOS) dans la page, après avoir suivi un lien
@@ -831,4 +839,7 @@ export interface MailApi {
   // renvoie son identifiant.
   saveDraft: (outgoing: MailOutgoing) => Promise<MailResult<string>>
   deleteDraft: (ref: MailDraftRef) => void
+  // Se désabonne de la lettre d'information de ce message (PLU-79), après la
+  // confirmation de la page ; le main choisit la méthode d'après ses en-têtes.
+  unsubscribe: (ref: MailMessageRef) => Promise<MailUnsubscribeResult>
 }

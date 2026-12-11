@@ -547,6 +547,8 @@ export interface CommandArgs {
   'mail.reply': undefined
   'mail.replyAll': undefined
   'mail.forward': undefined
+  // Se désabonner de la lettre d'information ouverte (PLU-79), après confirmation.
+  'mail.unsubscribe': undefined
   // Déplie ou replie la colonne des comptes et des boîtes de la page de
   // Plume Mail affichée (rail étroit par défaut, PLU-61), comme Ctrl+Maj+B
   // dans la page.
@@ -2260,6 +2262,20 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'mail.forward': {
     label: 'Mail : transférer',
     keywords: ['mail', 'faire suivre', 'envoyer', 'F'],
+    shortcuts: []
+  },
+  'mail.unsubscribe': {
+    label: 'Mail : se désabonner de cette newsletter',
+    keywords: [
+      'mail',
+      'désabonner',
+      'désinscrire',
+      'newsletter',
+      'lettre',
+      'information',
+      'publicité',
+      'unsubscribe'
+    ],
     shortcuts: []
   },
   // Ctrl+Maj+B ne vaut que dans la page : un raccourci de Plume le
