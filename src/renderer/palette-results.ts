@@ -464,6 +464,8 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'mail.reply': '',
   'mail.replyAll': '',
   'mail.forward': '',
+  // Se désabonner : un contact bloqué.
+  'mail.unsubscribe': '',
   // Colonne des comptes et des boîtes : un panneau latéral.
   'mail.toggleNav': ''
 }
@@ -713,6 +715,7 @@ function isAvailable(
     case 'mail.reply':
     case 'mail.replyAll':
     case 'mail.forward':
+    case 'mail.unsubscribe':
     case 'mail.toggleNav':
       return (
         active !== undefined && isMailUrl(active.url) && (current.mail?.accounts.length ?? 0) > 0

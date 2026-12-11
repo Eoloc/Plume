@@ -48,6 +48,11 @@
 //   « Mail d'origine » (expéditeur, objet, date, début du texte) qui ouvre
 //   la conversation d'origine sur ce message, mis en surbrillance un instant ;
 //   la bulle du transfert ne répète pas le message transféré.
+// - Désabonnement (PLU-79) : sous l'objet d'une lettre d'information, un
+//   lien discret « Se désabonner », puis sur la même ligne la confirmation
+//   (« Ne plus recevoir les mails de Nom ? ») et l'issue, avec « Archiver
+//   aussi cette conversation ». Jamais pour un expéditeur non vérifié ni un
+//   spam (le main n'en propose pas).
 // - Sécurité (PLU-66) : une petite icône d'alerte sur la bulle et un bandeau
 //   en haut du vrai mail pour un expéditeur que Google n'a pas pu vérifier ;
 //   la vraie adresse à côté d'un nom affiché qui en imite une autre ; les
@@ -61,7 +66,9 @@
 import { formatBytes } from '../shared/downloads'
 import { clampSplitRatio } from '../shared/layout'
 import {
+  MAIL_UNSUBSCRIBE_ERROR_MESSAGES,
   mailActionErrorMessage,
+  requestedLabel,
   type MailAccount,
   type MailAccountId,
   type MailConversation,
@@ -71,7 +78,8 @@ import {
   type MailOutgoing,
   type MailPart,
   type MailPartRef,
-  type MailThread
+  type MailThread,
+  type MailUnsubscribeMethod
 } from '../shared/mail'
 import {
   formatRecipient,
@@ -203,6 +211,9 @@ export interface ConversationView {
   // La liste vient d'être relue : le fil ouvert suit, et ses nouveaux
   // messages s'ajoutent en bas de la conversation.
   sync: (threads: readonly MailThread[]) => void
+  // « Se désabonner de cette newsletter » (palette, PLU-79) : la confirmation
+  // sous l'objet ; faux si la conversation ouverte n'en permet pas.
+  unsubscribe: () => boolean
 }
 
 const { plumeMail } = window
@@ -282,6 +293,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
   const peopleTitle = element('[data-conversation-people]')
   const meta = element('[data-conversation-meta]')
   const previousSubject = element('[data-conversation-previous-subject]')
+  const unsubscribeLine = element('[data-conversation-unsubscribe]')
   const messagesBox = element('[data-conversation-messages]')
   const handle = element('[data-split-handle]')
   const viewer = element('[data-viewer]')
@@ -424,6 +436,158 @@ export function setupConversation(host: ConversationHost): ConversationView {
     else host.messageAction(viewed.message, 'trash')
   })
 
+  // ----- Se désabonner (PLU-79) -----
+
+  // Sous l'objet, un lien discret « Se désabonner » pour une lettre
+  // d'information (dernier message qui le permet). Un clic le remplace par la
+  // confirmation, puis par l'issue, sur la même ligne ; rien ne part sans
+  // « Se désabonner » de la confirmation.
+  type UnsubscribeStep =
+    | { kind: 'idle' }
+    | { kind: 'confirm' }
+    | { kind: 'pending' }
+    | { kind: 'done'; method: MailUnsubscribeMethod }
+    | { kind: 'failed'; text: string }
+  let unsubscribeStep: UnsubscribeStep = { kind: 'idle' }
+
+  // Message dont on peut se désabonner : le plus récent qui le permet.
+  const unsubscribeTarget = (): MailMessage | undefined =>
+    conversation?.messages.findLast(({ unsubscribe }) => unsubscribe !== null)
+
+  function linkButton(label: string, run: () => void, title?: string): HTMLButtonElement {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'mail-link'
+    button.textContent = label
+    if (title !== undefined) button.title = title
+    button.addEventListener('click', run)
+    return button
+  }
+
+  const textSpan = (text: string): HTMLSpanElement => {
+    const span = document.createElement('span')
+    span.textContent = text
+    return span
+  }
+
+  function setUnsubscribeStep(step: UnsubscribeStep): void {
+    unsubscribeStep = step
+    renderUnsubscribe()
+  }
+
+  function renderUnsubscribe(): void {
+    const target = unsubscribeTarget()
+    const offer = target?.unsubscribe
+    unsubscribeLine.hidden = !target || !offer
+    if (!target || !offer) {
+      unsubscribeLine.replaceChildren()
+      return
+    }
+    const step = unsubscribeStep
+    unsubscribeLine.classList.toggle('is-asking', step.kind === 'confirm')
+    if (step.kind === 'idle') {
+      const label = offer.requestedAt === null ? 'Se désabonner' : requestedLabel(offer.requestedAt)
+      const title =
+        offer.requestedAt === null
+          ? 'Ne plus recevoir cette newsletter'
+          : 'Se désabonner à nouveau de cette newsletter'
+      unsubscribeLine.replaceChildren(linkButton(label, askUnsubscribe, title))
+      return
+    }
+    if (step.kind === 'confirm') {
+      const question = document.createElement('span')
+      const name = document.createElement('strong')
+      name.textContent = displayName(target.from) || emailAddress(target.from)
+      question.append('Ne plus recevoir les mails de ', name, ' ?')
+      const detail =
+        offer.method === 'mailto'
+          ? textSpan(`Un mail partira à ${offer.target}.`)
+          : offer.method === 'link'
+            ? textSpan(`La page de ${offer.target} s'ouvrira dans un onglet.`)
+            : null
+      detail?.classList.add('mail-unsubscribe__detail')
+      const confirmButton = linkButton('Se désabonner', () => {
+        void unsubscribe(target)
+      })
+      confirmButton.classList.add('mail-unsubscribe__confirm')
+      const cancel = linkButton('Annuler', () => {
+        setUnsubscribeStep({ kind: 'idle' })
+      })
+      unsubscribeLine.replaceChildren(
+        ...[question, detail, confirmButton, cancel].filter((item) => item !== null)
+      )
+      return
+    }
+    if (step.kind === 'pending') {
+      unsubscribeLine.replaceChildren(textSpan('Désabonnement…'))
+      return
+    }
+    if (step.kind === 'failed') {
+      unsubscribeLine.replaceChildren(
+        textSpan(step.text),
+        linkButton('Réessayer', () => {
+          void unsubscribe(target)
+        })
+      )
+      return
+    }
+    const done = textSpan(
+      step.method === 'link' ? 'Confirmez sur la page du site' : 'Désabonnement envoyé'
+    )
+    // Archiver aussi, tant que la conversation est dans la boîte de réception.
+    const canArchive = thread !== null && thread.inInbox && !thread.inTrash
+    unsubscribeLine.replaceChildren(
+      done,
+      ...(canArchive
+        ? [
+            linkButton('Archiver aussi cette conversation', () => {
+              setUnsubscribeStep({ kind: 'idle' })
+              host.threadCommand('archive')
+            })
+          ]
+        : [])
+    )
+  }
+
+  // Lien « Se désabonner », ou commande de la palette : la confirmation.
+  // Faux s'il n'y a pas de quoi se désabonner dans la conversation ouverte.
+  function askUnsubscribe(): boolean {
+    if (!unsubscribeTarget()) return false
+    if (unsubscribeStep.kind === 'pending') return true
+    setUnsubscribeStep({ kind: 'confirm' })
+    unsubscribeLine.querySelector<HTMLElement>('.mail-unsubscribe__confirm')?.focus()
+    return true
+  }
+
+  async function unsubscribe(target: MailMessage): Promise<void> {
+    if (!conversation) return
+    const id = readId
+    setUnsubscribeStep({ kind: 'pending' })
+    const result = await plumeMail.unsubscribe({
+      accountId: conversation.accountId,
+      messageId: target.id
+    })
+    // Une autre conversation s'est ouverte entre-temps : rien à afficher.
+    if (id !== readId) return
+    if (!result.ok) {
+      const { error } = result
+      setUnsubscribeStep({
+        kind: 'failed',
+        text:
+          error === 'timeout' || error === 'siteRefused' || error === 'unavailable'
+            ? MAIL_UNSUBSCRIBE_ERROR_MESSAGES[error]
+            : mailActionErrorMessage(error)
+      })
+      return
+    }
+    // La date reste affichée pour toute la lettre (« Désabonnement demandé le… ») ;
+    // même conversation (readId) : elle est toujours ouverte.
+    for (const message of conversation.messages) {
+      if (message.unsubscribe) message.unsubscribe.requestedAt = result.requestedAt
+    }
+    setUnsubscribeStep({ kind: 'done', method: result.method })
+  }
+
   // ----- Réponse -----
 
   const composer = createComposer({
@@ -522,6 +686,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
         isInline: false
       })),
       isNewsletter: false,
+      unsubscribe: null,
       isReply: outgoing.context?.kind === 'reply'
     }
     const item = bubble(message, summarize(message))
@@ -1207,6 +1372,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
   // objets précédents en infobulle. Par personne, pas d'objet : les lignes
   // « Objet : … » le donnent dans la conversation.
   function renderHeader(current: MailThread, count: number): void {
+    renderUnsubscribe()
     const account = host.account(current.accountId)
     const people = conversationPeople(current, account)
     headerAvatar.replaceChildren(peopleAvatar(people))
@@ -1259,6 +1425,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
     olderFailed = false
     // Les réponses encore en cours d'envoi dans cette conversation reviennent.
     locals = outboundOf(next)
+    unsubscribeStep = { kind: 'idle' }
     pendingReply = replyMode ?? null
     remoteShown.clear()
     composer.clear()
@@ -1794,6 +1961,11 @@ export function setupConversation(host: ConversationHost): ConversationView {
 
   function handleKey(event: KeyboardEvent): boolean {
     if (event.key === 'Escape') {
+      // Échap annule d'abord la confirmation du désabonnement (PLU-79).
+      if (unsubscribeStep.kind === 'confirm') {
+        setUnsubscribeStep({ kind: 'idle' })
+        return true
+      }
       if (!viewer.hidden) {
         closeViewer(true)
         return true
@@ -1837,6 +2009,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
     showMessage,
     dropMessage,
     messageFailure,
-    sync
+    sync,
+    unsubscribe: askUnsubscribe
   }
 }

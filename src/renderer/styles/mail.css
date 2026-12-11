@@ -699,6 +699,40 @@ button {
   white-space: nowrap;
 }
 
+/* « Se désabonner » sous l'objet d'une lettre d'information (PLU-79), puis
+   sa confirmation et son issue sur la même ligne, qui passe à la ligne
+   suivante si la place manque. */
+.mail-unsubscribe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  margin-top: 0;
+}
+
+.mail-unsubscribe strong {
+  color: var(--color-text);
+  font-weight: var(--font-weight-medium);
+}
+
+.mail-unsubscribe.is-asking {
+  color: var(--color-text);
+}
+
+.mail-unsubscribe__detail {
+  color: var(--color-text-muted);
+}
+
+.mail-unsubscribe__confirm {
+  color: var(--color-danger);
+  font-weight: var(--font-weight-medium);
+}
+
+.mail-unsubscribe__confirm:hover,
+.mail-unsubscribe__confirm:focus-visible {
+  color: var(--color-danger);
+}
+
 /* Conversation : des groupes de bulles, à gauche pour les autres (avatar à
    côté de la dernière bulle), à droite pour le compte lui-même ; un
    séparateur entre deux jours. */

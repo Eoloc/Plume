@@ -2439,6 +2439,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   'mail.reply': mailPageCommand('reply'),
   'mail.replyAll': mailPageCommand('replyAll'),
   'mail.forward': mailPageCommand('forward'),
+  'mail.unsubscribe': mailPageCommand('unsubscribe'),
   'mail.toggleNav': mailPageCommand('toggleNav'),
   'profile.settings': {
     isValidArg: isNothing,

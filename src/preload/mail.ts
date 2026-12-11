@@ -15,7 +15,8 @@ import type {
   MailPageAction,
   MailResult,
   MailSendResult,
-  MailState
+  MailState,
+  MailUnsubscribeResult
 } from '../shared/mail'
 
 // Donnée transportée par chaque message envoyé du main vers la page.
@@ -116,7 +117,9 @@ const api: MailApi = {
     ipcRenderer.invoke(IPC_CHANNELS.mailSaveDraft, outgoing) as Promise<MailResult<string>>,
   deleteDraft: (ref) => {
     ipcRenderer.send(IPC_CHANNELS.mailDeleteDraft, ref)
-  }
+  },
+  unsubscribe: (ref) =>
+    ipcRenderer.invoke(IPC_CHANNELS.mailUnsubscribe, ref) as Promise<MailUnsubscribeResult>
 }
 
 contextBridge.exposeInMainWorld('plumeMail', api)

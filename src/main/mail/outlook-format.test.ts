@@ -124,6 +124,32 @@ describe('message présenté comme un message de Gmail', () => {
       'Authentication-Results': 'spf=pass smtp.mailfrom=exemple.fr'
     })
   })
+
+  test('en-têtes de désabonnement des en-têtes Internet (PLU-79)', () => {
+    const gmail = asGmailMessage(
+      {
+        id: ID,
+        conversationId: 'AAQkAD-conv=',
+        parentFolderId: 'F-junk',
+        singleValueExtendedProperties: [{ id: 'String 0x1045', value: '<mailto:stop@exemple.fr>' }],
+        internetMessageHeaders: [
+          { name: 'List-Unsubscribe', value: '<https://autre.exemple.fr/u>' },
+          { name: 'list-unsubscribe-post', value: 'List-Unsubscribe=One-Click' },
+          { name: 'List-Id', value: 'Nouvelles <nouvelles.exemple.fr>' }
+        ]
+      },
+      FOLDERS
+    )
+    const headers = (gmail.payload?.headers ?? []).filter(({ name }) => name.startsWith('List-'))
+    // List-Unsubscribe des propriétés MAPI d'abord, sans doublon.
+    assert.deepEqual(headers, [
+      { name: 'List-Unsubscribe', value: '<mailto:stop@exemple.fr>' },
+      { name: 'List-Unsubscribe-Post', value: 'List-Unsubscribe=One-Click' },
+      { name: 'List-Id', value: 'Nouvelles <nouvelles.exemple.fr>' }
+    ])
+    // Courrier indésirable : jamais de désabonnement.
+    assert.ok(gmail.labelIds?.includes('SPAM'))
+  })
 })
 
 describe('recherche', () => {

@@ -61,12 +61,19 @@ export interface PartSource {
   data: string | null
 }
 
-// En-têtes d'un message nécessaires pour y répondre dans le même fil.
+// En-têtes d'un message gardés par le main : de quoi y répondre dans le même
+// fil et, pour une lettre d'information, s'en désabonner (PLU-79).
 export interface ReplyHeaders {
   // Message-ID (« <…@mail.gmail.com> »), In-Reply-To et References du message.
   messageId: string
   inReplyTo: string
   references: string
+  // List-Unsubscribe, List-Unsubscribe-Post et List-Id (vides s'ils manquent).
+  listUnsubscribe: string
+  listUnsubscribePost: string
+  listId: string
+  // Vrai : le message est dans les spams (libellé SPAM, courrier indésirable).
+  isSpam: boolean
 }
 
 // Fil ouvert (un fil Gmail, ou un transfert découpé dans un fil, PLU-67) :

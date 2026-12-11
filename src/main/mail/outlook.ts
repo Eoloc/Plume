@@ -789,7 +789,11 @@ export function createOutlook(
             replyHeaders.set(message.id, {
               messageId: header(payload, 'Message-ID').trim(),
               inReplyTo: header(payload, 'In-Reply-To').trim(),
-              references: header(payload, 'References').trim()
+              references: header(payload, 'References').trim(),
+              listUnsubscribe: header(payload, 'List-Unsubscribe').trim(),
+              listUnsubscribePost: header(payload, 'List-Unsubscribe-Post').trim(),
+              listId: header(payload, 'List-Id').trim(),
+              isSpam: message.labelIds?.includes('SPAM') ?? false
             })
             const body = graphMessage?.body
             const html = body?.contentType?.toLowerCase() === 'html' ? (body.content ?? '') : ''
@@ -817,6 +821,8 @@ export function createOutlook(
               html,
               parts: parts.map(({ part }) => part),
               isNewsletter: header(payload, 'List-Unsubscribe') !== '',
+              // Calculé par src/main/mail/index.ts (PLU-79).
+              unsubscribe: null,
               // Calculé avec les autres fils de la conversation (src/main/mail/index.ts).
               isReply: false,
               // Verdict de Microsoft à la réception (PLU-66).
