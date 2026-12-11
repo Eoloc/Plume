@@ -89,10 +89,8 @@ function isCount(value: unknown): value is number {
 // téléchargement en cours à la fermeture de Plume a été interrompu.
 function readDownload(item: unknown): Download | null {
   if (typeof item !== 'object' || item === null) return null
-  const { path, url, state, receivedBytes, totalBytes, startTime, endTime } = item as Record<
-    string,
-    unknown
-  >
+  const { path, url, state, receivedBytes, totalBytes, startTime, endTime, isSavedPdf } =
+    item as Record<string, unknown>
   if (
     typeof path !== 'string' ||
     path.length > MAX_FOLDER_PATH_LENGTH ||
@@ -119,7 +117,8 @@ function readDownload(item: unknown): Download | null {
     canResume: false,
     startTime,
     endTime: wasActive ? startTime : endTime,
-    isMissing: state === 'completed' && !existsSync(path)
+    isMissing: state === 'completed' && !existsSync(path),
+    isSavedPdf: isSavedPdf === true
   }
 }
 
@@ -177,16 +176,29 @@ function save(): void {
       version: DOWNLOADS_VERSION,
       downloads: downloads
         .filter(({ id }) => !privateSessions.has(id))
-        .map(({ filename, path, url, state, receivedBytes, totalBytes, startTime, endTime }) => ({
-          filename,
-          path,
-          url,
-          state,
-          receivedBytes,
-          totalBytes,
-          startTime,
-          endTime
-        }))
+        .map(
+          ({
+            filename,
+            path,
+            url,
+            state,
+            receivedBytes,
+            totalBytes,
+            startTime,
+            endTime,
+            isSavedPdf
+          }) => ({
+            filename,
+            path,
+            url,
+            state,
+            receivedBytes,
+            totalBytes,
+            startTime,
+            endTime,
+            isSavedPdf
+          })
+        )
     },
     true
   )
@@ -231,7 +243,7 @@ function commit(): void {
 
 // Dossier où enregistrer les fichiers : celui des paramètres, ou le dossier
 // Téléchargements de Windows (par défaut, ou si celui choisi n'existe plus).
-function downloadFolder(): string {
+export function downloadFolder(): string {
   const chosen = getSettings().downloadFolder
   return chosen !== '' && existsSync(chosen) ? chosen : app.getPath('downloads')
 }
@@ -354,7 +366,8 @@ function onWillDownload(
       canResume: false,
       startTime: Date.now(),
       endTime: null,
-      isMissing: false
+      isMissing: false,
+      isSavedPdf: false
     }
     items.set(download.id, item)
     if (privateSession) privateSessions.set(download.id, privateSession)
@@ -398,6 +411,39 @@ function onWillDownload(
       }
     })
   }
+}
+
+// Page enregistrée en PDF depuis une fenêtre (src/main/print.ts) : elle
+// rejoint la liste comme un téléchargement terminé, que la barre annonce
+// « PDF enregistré » ; la page des téléchargements (Ctrl+J) et la palette
+// l'ouvrent ou l'affichent dans son dossier. Depuis une fenêtre privée, elle
+// ne s'affiche que dans celle-ci et n'est jamais enregistrée (le fichier,
+// lui, reste sur le disque).
+export function addSavedPdf(
+  window: Electron.BrowserWindow,
+  path: string,
+  url: string,
+  size: number
+): void {
+  const now = Date.now()
+  const download: Download = {
+    id: nextDownloadId++,
+    filename: basename(path),
+    path,
+    url: url.slice(0, MAX_ADDRESS_LENGTH),
+    state: 'completed',
+    receivedBytes: size,
+    totalBytes: size,
+    canResume: false,
+    startTime: now,
+    endTime: now,
+    isMissing: false,
+    isSavedPdf: true
+  }
+  const privateSession = getPrivateSession(window)
+  if (privateSession) privateSessions.set(download.id, privateSession)
+  setDownloads(trim([download, ...downloads]))
+  commit()
 }
 
 export function getDownloads(): readonly Download[] {

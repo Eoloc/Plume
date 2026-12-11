@@ -57,6 +57,7 @@ import {
 import { fold } from '../shared/fold'
 import type { HistoryEntry } from '../shared/history'
 import { isMailUrl, type MailAccount, type MailAccountsState } from '../shared/mail'
+import { isPrintableUrl } from '../shared/print'
 import {
   passwordsForUrl,
   usernameLabel,
@@ -217,6 +218,9 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'page.waitUnresponsive': '',
   // Code source, outils de développement : console, pointeur (sélectionner
   // un élément), places des outils (à droite, en bas, dans une fenêtre).
+  // Imprimante ; document PDF.
+  'page.print': '',
+  'page.savePdf': '',
   'page.viewSource': '',
   'page.inspect': '',
   'devtools.console': '',
@@ -614,6 +618,10 @@ function isAvailable(
       return active !== undefined && active.url !== '' && !active.isLoading
     case 'navigation.stop':
       return active?.isLoading ?? false
+    // Imprimer, enregistrer en PDF : une page web, ni onglet vide ni Plume Mail.
+    case 'page.print':
+    case 'page.savePdf':
+      return active !== undefined && isPrintableUrl(active.url)
     case 'find.open':
     case 'page.inspect':
     case 'devtools.console':

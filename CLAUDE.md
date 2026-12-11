@@ -93,6 +93,7 @@ Montée de version :
 - **Navigateur par défaut** (PLU-75) : Plume ouvert, `& .\node_modules\electron\dist\electron.exe . -- https://example.com` ouvre un nouvel onglet au premier plan ; version installée, Paramètres > Général > « Définir par défaut » ouvre la page de Plume dans les Paramètres de Windows, et un lien cliqué dans un mail arrive dans Plume, ouvert ou fermé.
 - **Barre** : les quatre positions, masquée (Ctrl+S), contrôles de la fenêtre, thèmes clair et sombre.
 - **Téléchargements** : un fichier, pause et reprise, annulation, « Afficher dans le dossier ».
+- **Imprimer et PDF** (PLU-76) : Ctrl+P sur une page ouvre la boîte d'impression de Windows (Annuler n'affiche rien) ; « Enregistrer la page en PDF… » (palette, clic droit) propose le titre de la page dans Téléchargements, puis la barre annonce « PDF enregistré » ; rien sur Plume Mail ni sur un onglet vide.
 - **Autorisations** : caméra, micro, position, notifications (demande, choix mémorisé, paramètres).
 - **Navigation privée** : Ctrl+Maj+N, rien d'enregistré après fermeture.
 - **Profils et espaces** : changer d'espace (glissement à deux doigts sur les onglets, pastilles, Ctrl+1…9) et de profil (nom en haut de la barre, ‹ ›, glissement sur le nom), connexions séparées entre profils (deux comptes distincts sur un même site), communes aux espaces d'un profil.

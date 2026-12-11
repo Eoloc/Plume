@@ -21,6 +21,7 @@ type ShortcutKey =
   | 'M'
   | 'N'
   | 'O'
+  | 'P'
   | 'R'
   | 'S'
   | 'T'

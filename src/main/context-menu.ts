@@ -12,6 +12,7 @@ import { clipboard, Menu } from 'electron'
 import { isWebUrl } from '../shared/address'
 import { COMMANDS, type CommandId, type CommandRunArgs } from '../shared/commands'
 import { MAX_ADDRESS_LENGTH } from '../shared/ipc'
+import { isPrintableUrl } from '../shared/print'
 import { SEARCH_ENGINES } from '../shared/settings'
 import { runCommand } from './commands'
 import { extensionMenuItems } from './extensions'
@@ -205,6 +206,17 @@ function buildMenu(
       ]
     : []
 
+  // Imprimer, enregistrer en PDF : seulement sur une page web (ni Plume Mail,
+  // ni code source). Le clic droit a déjà fait de la page l'onglet actif,
+  // sur lequel agissent les commandes.
+  const isPrintable = isPrintableUrl(page.getURL())
+  const print: MenuItem[] = isPlainPage
+    ? [
+        command('page.print', { enabled: isPrintable }),
+        command('page.savePdf', { enabled: isPrintable })
+      ]
+    : []
+
   // Toujours en bas, comme dans Chrome : de quoi regarder sous le capot.
   const developer: MenuItem[] = [
     ...(isPlainPage ? [command('page.viewSource', { enabled: isWebUrl(page.getURL()) })] : []),
@@ -213,7 +225,7 @@ function buildMenu(
 
   const extensions: MenuItem[] = extensionMenuItems(page, params)
 
-  return joinGroups([spelling, link, image, edit, text, navigation, extensions, developer])
+  return joinGroups([spelling, link, image, edit, text, navigation, print, extensions, developer])
 }
 
 // Branche le menu du clic droit sur une page web de la fenêtre.
