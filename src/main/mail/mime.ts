@@ -18,7 +18,7 @@
 
 import { randomBytes } from 'node:crypto'
 import type { Recipient } from '../../shared/mail-compose'
-import { sanitizeSignatureHtml, signatureText } from '../../shared/mail-signature.ts'
+import { signatureBody, signatureText } from '../../shared/mail-signature.ts'
 
 export interface MimeAttachment {
   filename: string
@@ -187,7 +187,7 @@ export function messageBody(message: Pick<MimeMessage, 'text' | 'html' | 'signat
   html: string
 } {
   let { text, html } = message
-  const signatureHtml = sanitizeSignatureHtml(message.signature ?? '')
+  const signatureHtml = signatureBody(message.signature ?? '')
   const signature = signatureText(signatureHtml)
   if (signature !== '') {
     const before = text === '' ? '' : '\n\n'

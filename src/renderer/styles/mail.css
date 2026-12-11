@@ -2164,8 +2164,8 @@ button.mail-origin:focus-visible {
   background: var(--color-field-bg);
 }
 
-/* Signature d'un nouveau message (PLU-78) : sous le texte, en gris, après
-   « -- » ; modifiable pour ce mail, « Retirer pour ce mail » dessous. */
+/* Signature d'un nouveau message (PLU-78) : sous le texte, en gris ;
+   modifiable pour ce mail, « Retirer pour ce mail » dessous. */
 .mail-composer__signature {
   display: flex;
   flex-direction: column;

@@ -563,14 +563,16 @@ pas en navigation privée.
   « Reprendre la signature de Gmail » : Plume Mail la lit avec l'autorisation déjà accordée
   (`gmail.modify` suffit pour `users.settings.sendAs`), sans en demander de nouvelle ; Microsoft
   Graph ne donne pas la signature d'Outlook, d'où pas de bouton pour Outlook (ni pour IMAP).
-  Nouveau message : la signature s'affiche sous le texte, en gris, après « -- », modifiable
-  pour ce mail seulement ; « Retirer pour ce mail » la retire (« Ajouter la signature » la
+  Nouveau message : la signature s'affiche sous le texte, en gris, modifiable pour ce mail
+  seulement ; « Retirer pour ce mail » la retire (« Ajouter la signature » la
   remet), et changer de compte d'envoi change la signature. Réponse, transfert et nouveau sujet
   (écrits en bas de la conversation) : elle n'encombre pas le champ ; « + signature », près de
   l'envoi, dit qu'elle sera ajoutée, et un clic la retire pour ce mail (barrée). À l'envoi, le
   main la place sous le texte, avant l'historique cité, après le séparateur standard `-- `
   (tiret, tiret, espace), en texte comme en HTML (`buildMime`, `src/main/mail/mime.ts`) ; Plume
-  Mail la replie dans les bulles, comme Gmail. Elle est gardée en clair avec le compte
+  Mail la replie dans les bulles, comme Gmail. Ce séparateur n'apparaît qu'à l'envoi, jamais
+  dans l'éditeur ni le compositeur ; des tirets au début d'une signature (« -- », « — »,
+  reprise de Gmail ou tapée à la main) sont retirés pour ne pas le doubler. Elle est gardée en clair avec le compte
   (`mail-accounts.json`, champ `signature` facultatif : un fichier plus ancien se relit tel
   quel), 8 Ko au plus, son HTML nettoyé par le main (`src/shared/mail-signature.ts` : seuls
   gras, italique, souligné, liens http / https / mailto, listes et retours à la ligne restent ;

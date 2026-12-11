@@ -205,10 +205,29 @@ function unwrapDivs(html: string): string {
   return current
 }
 
+// Tirets du début (« -- », « — ») : le séparateur est ajouté à l'envoi
+// (mime.ts), une signature qui l'a déjà (reprise de Gmail, tapée à la main)
+// ne le doublerait pas.
+const LEADING_DASHES = '\\s*(?:-{2,}|—|–)\\s*'
+
+function withoutLeadingDashes(html: string): string {
+  return html
+    .replace(new RegExp(`^${LEADING_DASHES}<br>`), '')
+    .replace(new RegExp(`^<div>${LEADING_DASHES}</div>`), '')
+    .replace(new RegExp(`^<div>${LEADING_DASHES}<br>`), '<div>')
+    .trim()
+}
+
+// HTML de la signature tel qu'on l'enregistre et l'envoie : nettoyé, sans
+// enveloppe inutile ni séparateur au début.
+export function signatureBody(html: string): string {
+  return unwrapDivs(withoutLeadingDashes(unwrapDivs(sanitizeSignatureHtml(html))))
+}
+
 // Signature prête à garder : HTML nettoyé, vide s'il n'a aucun texte ; null
 // si elle est trop longue.
 export function cleanSignatureHtml(html: string): string | null {
-  const clean = unwrapDivs(sanitizeSignatureHtml(html))
+  const clean = signatureBody(html)
   if (clean.length > MAX_MAIL_SIGNATURE_LENGTH) return null
   return isSignatureEmpty(clean) ? '' : clean
 }

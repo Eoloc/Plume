@@ -23,8 +23,8 @@
 // qu'un HTML propre (mail-editor.ts).
 //
 // Signature du compte (PLU-78) :
-// - nouveau message : sous le texte, en gris, après « -- », modifiable pour
-//   ce mail seulement ; « Retirer pour ce mail » la retire (« Ajouter la
+// - nouveau message : sous le texte, en gris (le séparateur « -- » n'est
+//   ajouté qu'à l'envoi), modifiable pour ce mail seulement ; « Retirer pour ce mail » la retire (« Ajouter la
 //   signature » la remet). Changer de compte d'envoi change la signature.
 // - réponse (et transfert, nouveau sujet, écrits au même endroit) : elle
 //   n'encombre pas le champ ; « + signature », près de l'envoi, dit qu'elle
@@ -322,15 +322,11 @@ export function createComposer(options: ComposerOptions): Composer {
   editor.setAttribute('aria-label', 'Message')
   editor.dataset['placeholder'] = isReply ? PLACEHOLDERS.reply : 'Votre message'
 
-  // Signature d’un nouveau message : « -- », son texte (modifiable pour ce
-  // mail), « Retirer pour ce mail ».
+  // Signature d’un nouveau message : son texte (modifiable pour ce mail),
+  // « Retirer pour ce mail ».
   const signatureRow = document.createElement('div')
   signatureRow.className = 'mail-composer__signature'
   signatureRow.hidden = true
-  const signaturePrefix = document.createElement('span')
-  signaturePrefix.className = 'mail-composer__signature-prefix'
-  signaturePrefix.textContent = '--'
-  signaturePrefix.setAttribute('aria-hidden', 'true')
   const signatureEditor = document.createElement('div')
   signatureEditor.className = 'mail-composer__signature-text'
   signatureEditor.contentEditable = 'true'
@@ -342,7 +338,7 @@ export function createComposer(options: ComposerOptions): Composer {
   signatureRemove.type = 'button'
   signatureRemove.className = 'mail-link mail-composer__signature-remove'
   signatureRemove.textContent = 'Retirer pour ce mail'
-  signatureRow.append(signaturePrefix, signatureEditor, signatureRemove)
+  signatureRow.append(signatureEditor, signatureRemove)
   // Retirée : de quoi la remettre, dans la barre du bas.
   const signatureRestore = document.createElement('button')
   signatureRestore.type = 'button'

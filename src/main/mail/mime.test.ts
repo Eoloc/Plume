@@ -175,8 +175,15 @@ describe('signature (PLU-78)', () => {
       '<div dir="ltr">Salut <b>Jean</b></div><br>' +
         '<div class="gmail_signature_prefix">-- </div>' +
         '<div dir="ltr" class="gmail_signature">' +
-        '<div><b>Alex</b><br><a href="https://plume.app/">plume.app</a></div></div>'
+        '<b>Alex</b><br><a href="https://plume.app/">plume.app</a></div>'
     )
+  })
+
+  test('des tirets au début de la signature ne doublent pas le séparateur', () => {
+    for (const dashes of ['-- <br>Alex', '<div>--</div><div>Alex</div>', '<div>— <br>Alex</div>']) {
+      const body = messageBody({ text: 'Salut', html: '<div>Salut</div>', signature: dashes })
+      assert.equal(body.text, 'Salut\n\n-- \nAlex')
+    }
   })
 
   test('avant l’historique cité d’une réponse', () => {

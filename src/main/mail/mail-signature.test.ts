@@ -118,6 +118,13 @@ describe('signature d’un compte', () => {
     assert.equal(isSignatureEmpty('<b>Alex</b>'), false)
   })
 
+  test('tirets du début retirés, ceux du texte gardés', () => {
+    assert.equal(cleanSignatureHtml('-- <br><b>Alex</b>'), '<b>Alex</b>')
+    assert.equal(cleanSignatureHtml('<div dir="ltr">--<br>Alex</div>'), 'Alex')
+    assert.equal(cleanSignatureHtml('<div>—</div><div>Alex</div>'), 'Alex')
+    assert.equal(cleanSignatureHtml('Alex -- Lyon'), 'Alex -- Lyon')
+  })
+
   test('les enveloppes de l’éditeur ne s’empilent pas d’un enregistrement à l’autre', () => {
     assert.equal(
       cleanSignatureHtml('<div dir="ltr"><div><b>Alex</b><br>Lyon</div></div>'),
