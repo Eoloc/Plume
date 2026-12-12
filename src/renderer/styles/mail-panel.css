@@ -1,0 +1,92 @@
+/* Voile du panneau Plume Mail (PLU-82, mail-panel.ts) : une carte qui sort de
+   l'icône Mail et grandit jusqu'à la zone des pages, ou y rentre. Elle est
+   animée par le script (Web Animations), en transform et opacité ; seul le
+   rayon de ses coins suit, pour rester celui d'une icône au départ. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Page transparente : seule la carte est dessinée. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  color: var(--color-text-muted);
+  font-family: var(--font-family);
+  font-size: var(--font-size-base);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.mail-panel {
+  position: fixed;
+  inset: 0;
+}
+
+/* Hors animation : rien n'est dessiné. Le main masque la vue juste après. */
+.mail-panel:not(.is-open) {
+  visibility: hidden;
+}
+
+/* La carte occupe toute la zone des pages, comme la page de Plume Mail qui
+   la remplacera ; le script la ramène sur l'icône par une transformation
+   partant de son coin haut gauche. */
+.mail-panel__card {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--content-radius);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-palette);
+  transform-origin: 0 0;
+  will-change: transform, opacity;
+}
+
+.mail-panel__content {
+  position: absolute;
+  inset: 0;
+}
+
+/* La capture a la taille de la zone des pages ; si la fenêtre a changé de
+   taille depuis, elle la couvre sans se déformer. */
+.mail-panel__image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mail-panel:not(.has-image) .mail-panel__image,
+.mail-panel.has-image .mail-panel__placeholder {
+  display: none;
+}
+
+/* Première ouverture : l'enveloppe et le titre, au centre du fond de Plume Mail. */
+.mail-panel__placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  height: 100%;
+}
+
+/* Enveloppe de Segoe Fluent Icons, comme l'icône Mail de la barre. */
+.mail-panel__icon::before {
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-mail-panel-icon);
+  content: '\E715';
+}
+
+.mail-panel__title {
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
+}

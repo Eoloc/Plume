@@ -217,12 +217,12 @@ La barre se place à gauche (par défaut, barre latérale), à droite, en haut o
 fine) ; Ctrl+S la masque, elle ressort au survol du bord. Son en-tête réunit les contrôles de la
 fenêtre, Précédent, Suivant, Actualiser et l'**icône Mail** (PLU-69) :
 
-- un clic ouvre Plume Mail, ou revient à son onglet s'il est déjà ouvert dans la fenêtre (en
-  changeant d'espace au besoin), sans jamais en ouvrir un deuxième ; sans compte, il affiche
-  « Connecter un compte Gmail » ;
+- un clic (ou Ctrl+Maj+M) fait sortir Plume Mail de l'icône, sans ajouter d'onglet ; un nouveau
+  clic l'y fait rentrer (PLU-82, voir « Plume Mail ») ; sans compte, il affiche « Connecter un
+  compte Gmail ». Tant que Plume Mail est affiché, l'icône est à l'état « sélectionné » ;
 - sa pastille donne le nombre de conversations non lues de la boîte de réception, tous comptes
   réunis (le même que le titre « Mail (3) »), « 99+ » au-delà de 99, rien à zéro. Elle suit la
-  surveillance en arrière-plan de Plume Mail, même onglet fermé, et apparaît avec une courte
+  surveillance en arrière-plan de Plume Mail, même jamais ouvert, et apparaît avec une courte
   animation quand un mail arrive. Un point orange signale un compte Gmail à reconnecter ;
 - « Afficher l'icône Mail dans la barre » (Paramètres > Apparence et Paramètres > Mail, activé
   par défaut) ou « Afficher / masquer l'icône Mail » dans la palette la masque. Jamais en
@@ -248,7 +248,7 @@ en pastille dans le coin de celle-ci.
 - Le son coupé suit l'onglet tant qu'il est ouvert, navigation et vue partagée comprises, mais
   n'est pas retenu au redémarrage, comme dans Chrome. Pareil en navigation privée et pour les
   onglets épinglés.
-- L'onglet Plume Mail n'a pas d'icône : le son des nouveaux mails a son propre réglage.
+- Plume Mail n'est pas un onglet : le son des nouveaux mails a son propre réglage.
 
 ## Imprimer et enregistrer en PDF
 
@@ -294,7 +294,7 @@ dans ses thèmes clair et sombre. L'adresse reste celle demandée (barre, palett
 - Un onglet planté en arrière-plan affiche une icône d'alerte rouge dans la barre ; il se
   recharge tout seul quand on l'affiche, comme dans Chrome.
 - Même comportement dans la vue partagée, les onglets épinglés, l'aperçu d'un lien et les
-  fenêtres privées. Pour l'onglet Plume Mail, seul le plantage est concerné.
+  fenêtres privées. Pour Plume Mail, seul le plantage est concerné.
 
 Code : classement des erreurs et textes dans `src/shared/page-errors.ts` (testés par
 `npm test`), suivi des pages dans `src/main/page-errors.ts`, certificats acceptés dans
@@ -403,12 +403,37 @@ présente donc comme Chrome, dans toutes les sessions (profils, navigation priv�
 
 ## Plume Mail
 
-Plume Mail est une page de Plume qui s'ouvre comme une application dans un onglet
-(`plume://mail`, Ctrl+Maj+M ou « Ouvrir Plume Mail » dans la palette) : on peut l'épingler, la
-mettre en vue partagée, et elle revient au redémarrage. Elle réunit les boîtes de plusieurs
-comptes (Gmail, Outlook, et toute autre adresse : iCloud, Orange, Free, OVH…) dans une seule
-liste. Elle n'existe
-pas en navigation privée.
+Plume Mail est une page de Plume qui réunit les boîtes de plusieurs comptes (Gmail, Outlook, et
+toute autre adresse : iCloud, Orange, Free, OVH…) dans une seule liste. Elle n'existe pas en
+navigation privée.
+
+**Un panneau attaché à son icône, pas un onglet** (PLU-82). Un clic sur l'icône Mail de la barre,
+Ctrl+Maj+M, « Ouvrir Plume Mail » dans la palette, `plume://mail`, un lien `mailto:` ou
+« Plume Mail : nouveau message » font sortir Plume Mail de son icône : une carte grandit depuis
+l'icône jusqu'à la zone des pages, puis la vraie page se pose dessous. Aucune ligne « Mail »
+n'apparaît dans la barre d'onglets : Plume Mail n'appartient à aucun espace, ne s'épingle pas,
+n'entre pas en vue partagée, ni dans « Aller à l'onglet », l'historique, les onglets fermés ou
+archivés.
+
+- Pendant qu'il est affiché, l'icône est à l'état « sélectionné » et aucun onglet n'est actif ;
+  l'adresse montre « Plume Mail », Précédent et Suivant sont désactivés (Alt+← garde son rôle
+  dans un transfert, PLU-67), Actualiser lance « Plume Mail : actualiser ».
+- **Le ranger** : nouveau clic sur l'icône, Ctrl+Maj+M à nouveau, Ctrl+W, clic sur un onglet,
+  nouvel onglet choisi dans la palette (Ctrl+T), lien ouvert depuis un mail (il arrive à la fin de
+  l'espace affiché). La capture de la page rentre dans l'icône pendant que l'onglet d'avant (ou
+  celui choisi) réapparaît dessous. Un clic pendant l'animation l'inverse d'où elle en est.
+- **Gardé en vie** : la page est créée à la première ouverture, puis seulement masquée ; la
+  conversation ouverte et un brouillon en cours sont retrouvés, et la réouverture est immédiate.
+- Changer d'espace ou de profil laisse Plume Mail affiché. Affiché à la fermeture de Plume, il
+  revient affiché au démarrage (sans animation). L'onglet Plume Mail d'une session d'avant
+  PLU-82 n'est pas rouvert.
+- Icône masquée par le réglage : Ctrl+Maj+M et la palette marchent toujours, la carte part de
+  l'endroit où serait l'icône. « Réduire les animations » (Windows) : un simple fondu.
+- Technique : la page est une `WebContentsView` native, que le CSS n'anime pas. Comme l'aperçu
+  d'un lien, un voile transparent (`src/renderer/mail-panel.ts`) dessine la carte animée par-dessus
+  la zone des pages ; `src/main/mail-panel.ts` capture la page (`capturePage()`) et pose ou
+  retire la vraie vue au bon moment (`src/main/tabs.ts`, `placeMailView`). Logique pure testée :
+  `src/shared/mail-panel.ts`.
 
 - **Ajouter un compte** (PLU-73) : « Ajouter un compte » (accueil, rail de Plume Mail,
   Paramètres > Mail) ou « Plume Mail : ajouter un compte » dans la palette ouvre la même fenêtre :
@@ -587,7 +612,7 @@ pas en navigation privée.
   d'erreur, la bulle le dit et propose « Réessayer ». Limite de Gmail : 25 Mo de pièces jointes.
 - **Ranger** : archiver, supprimer (corbeille, jamais de suppression définitive), lu / non lu,
   suivre (étoile). Au survol d'un fil, en haut de la conversation, dans la palette (« Mail :
-  archiver »…, proposées quand l'onglet Plume Mail est affiché) et au clavier. Sur un seul
+  archiver »…, proposées quand Plume Mail est affiché) et au clavier. Sur un seul
   message, depuis l'en-tête du vrai mail : supprimer, marquer non lu. Ctrl+clic et Maj+clic
   choisissent plusieurs fils, à archiver ou supprimer d'un coup. Le fil quitte la liste tout de
   suite, et une ligne fine prend sa place : « Conversation archivée · Annuler » (une seule pour
@@ -632,12 +657,12 @@ pas en navigation privée.
   la zone de réponse, où les lettres s'écrivent ; C nouveau message. Dans la réponse, Entrée
   envoie et Maj+Entrée va à la ligne ; dans le nouveau message, Ctrl+Entrée envoie. Ctrl+Maj+B
   déplie ou replie le rail (dans la page seulement : les pages web gardent ce raccourci).
-- **Fraîcheur** (PLU-68) : Plume surveille lui-même les comptes connectés, que l'onglet Plume
-  Mail soit affiché, caché ou fermé : toutes les 30 s si un onglet Plume Mail est affiché, toutes
+- **Fraîcheur** (PLU-68) : Plume surveille lui-même les comptes connectés, que Plume Mail soit
+  affiché, rangé ou jamais ouvert : toutes les 30 s si Plume Mail est affiché, toutes
   les 60 s sinon, et tout de suite quand Plume reprend le focus ou que le réseau revient. Seuls
   les changements sont demandés à Gmail (`history.list`, une requête par compte). La liste, la
-  conversation ouverte et le titre de l'onglet (« Mail (3) », épinglé compris) suivent, même
-  onglet caché. Hors ligne ou en cas d'erreur, nouvel essai au bout de 1, 2 puis 5 min (jamais en
+  conversation ouverte et le titre (« Mail (3) », celui de la fenêtre quand Plume Mail est
+  affiché) suivent, même Plume Mail rangé. Hors ligne ou en cas d'erreur, nouvel essai au bout de 1, 2 puis 5 min (jamais en
   boucle) ; un compte à reconnecter n'est plus interrogé. Rien en navigation privée. « Plume
   Mail : actualiser » recharge la liste à la demande.
 - **Nouveau mail** : un petit son discret (moins d'une demi-seconde,
@@ -650,13 +675,13 @@ pas en navigation privée.
   (activé), « Son aussi pour les lettres d'information » (désactivé : un message avec
   `List-Unsubscribe`), « Notification Windows à la réception » (désactivée). La notification
   montre l'expéditeur, l'objet, la première ligne et le compte (« 3 nouveaux messages » s'il en
-  arrive plusieurs) ; un clic met Plume au premier plan et ouvre la conversation dans l'onglet
-  Plume Mail. Elle est muette (le son est celui de Plume) et Windows peut la masquer
+  arrive plusieurs) ; un clic met Plume au premier plan et ouvre la conversation dans Plume
+  Mail. Elle est muette (le son est celui de Plume) et Windows peut la masquer
   (Paramètres > Système > Notifications, Assistant de concentration). En développement
   (`npm run dev`), Windows l'attribue à « Electron ».
 - **Icône Mail dans la barre** (PLU-69) : une enveloppe à côté de Précédent / Suivant /
-  Actualiser ouvre Plume Mail (ou y revient) ; sa pastille compte les conversations non lues,
-  même onglet fermé, et un point orange signale un compte à reconnecter. Le main relit ce nombre
+  Actualiser fait sortir Plume Mail de l'icône (ou l'y fait rentrer) ; sa pastille compte les
+  conversations non lues, même Plume Mail jamais ouvert, et un point orange signale un compte à reconnecter. Le main relit ce nombre
   après chaque regard qui trouve du nouveau, après un changement de comptes et peu après une
   conversation lue ou rangée, puis l'envoie à la barre de chaque fenêtre (canal
   `mail-accounts:unread-changed`). Masquable : voir « La barre ».

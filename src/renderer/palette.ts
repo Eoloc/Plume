@@ -37,7 +37,7 @@ import type { ImportSource } from '../shared/browser-import'
 import type { Download } from '../shared/downloads'
 import type { HistoryEntry } from '../shared/history'
 import type { ExtensionsState } from '../shared/extensions'
-import type { MailAccountsState } from '../shared/mail'
+import { MAIL_URL, type MailAccountsState } from '../shared/mail'
 import type { PasswordsState } from '../shared/passwords'
 import type { FrameState, PaletteMode, PaletteRequest, TabsState } from '../shared/ipc'
 import type { Settings } from '../shared/settings'
@@ -221,7 +221,8 @@ function setupPalette(): void {
     activeTabId: null,
     closedTabs: [],
     splits: [],
-    spaceId: null
+    spaceId: null,
+    isMailShown: false
   }
   let frameState: FrameState | null = null
   let settingsState: Settings | null = null
@@ -325,7 +326,9 @@ function setupPalette(): void {
     const profile = frameState?.profiles.find(({ id }) => id === frameState?.activeProfileId)
     input.value =
       mode === 'address'
-        ? (active?.url ?? '')
+        ? tabsState.isMailShown
+          ? MAIL_URL
+          : (active?.url ?? '')
         : mode === 'bookmarkTitle'
           ? edited === null
             ? ''

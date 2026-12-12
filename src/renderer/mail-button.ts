@@ -1,9 +1,16 @@
 // Icône Mail de la barre (PLU-69), à côté de Précédent / Suivant / Actualiser,
-// comme les messageries de la barre latérale d'Opera ou d'Edge. Un clic lance
-// la commande mail.open : Plume revient à l'onglet Plume Mail de la fenêtre
-// (en changeant d'espace au besoin) ou en ouvre un ; sans compte, il affiche
-// « Connecter un compte Gmail ». Le clic du milieu fait de même, sans ouvrir
-// de deuxième onglet.
+// comme les messageries de la barre latérale d'Opera ou d'Edge. Plume Mail
+// n'est pas un onglet (PLU-82) : c'est un panneau attaché à cette icône. Un
+// clic (ou un clic du milieu) lance la commande mail.open, qui le fait sortir
+// de l'icône jusqu'à la zone des pages, ou l'y fait rentrer s'il est déjà
+// affiché (src/main/mail-panel.ts) ; sans compte, il affiche « Connecter un
+// compte Gmail ». Tant que Plume Mail est affiché, l'icône est à l'état
+// « sélectionné », comme un onglet actif ; à chaque sortie et retour, elle
+// prend une petite inspiration.
+//
+// L'icône donne au main son emplacement (en coordonnées de la barre), d'où
+// part l'animation, à chaque changement de disposition de la barre. Masquée
+// par le réglage, elle donne l'endroit où elle serait, juste après Actualiser.
 //
 // Sa pastille donne le nombre de conversations non lues de la boîte de
 // réception, tous comptes réunis (le même que le titre « Mail (3) ») : le
@@ -17,6 +24,7 @@
 // (mail-button.css, d'après data-private), où Plume Mail n'existe pas.
 
 import { mailButtonLabel, mailButtonTitle, unreadBadgeText } from '../shared/mail-badge'
+import type { TabsState } from '../shared/ipc'
 import type { MailAccountsState } from '../shared/mail'
 import type { Settings } from '../shared/settings'
 import { withShortcut } from './commands'
@@ -25,11 +33,42 @@ import { withShortcut } from './commands'
 const MIDDLE_BUTTON = 1
 
 export function setupMailButton(container: HTMLElement): void {
-  const { commands, settings, mailAccounts } = window.plume
+  const { commands, settings, mailAccounts, tabs, frame } = window.plume
 
   const button = container.querySelector<HTMLButtonElement>('.mail-button')
   const badge = container.querySelector<HTMLElement>('.mail-button__badge')
-  if (!button || !badge) throw new Error('Icône Mail introuvable')
+  const reload = container.querySelector<HTMLElement>('[data-navigation="reload"]')
+  if (!button || !badge || !reload) throw new Error('Icône Mail introuvable')
+
+  // null avant le premier état reçu : Plume Mail rouvert affiché au
+  // démarrage ne fait pas respirer l'icône.
+  let isSelected: boolean | null = null
+
+  // Emplacement de l'icône, envoyé au main ; masquée, celui qu'elle aurait,
+  // juste après Actualiser (écart des boutons de la navigation compris).
+  const sendIcon = (): void => {
+    let rect = button.getBoundingClientRect()
+    if (button.hidden) {
+      const before = reload.getBoundingClientRect()
+      const gap = Number.parseFloat(getComputedStyle(reload.parentElement ?? reload).columnGap) || 0
+      rect = new DOMRect(before.right + gap, before.y, before.width, before.height)
+    }
+    frame.setMailIcon({ x: rect.x, y: rect.y, width: rect.width, height: rect.height })
+  }
+  // Après un changement de disposition, une fois la mise en page faite.
+  const scheduleSendIcon = (): void => {
+    requestAnimationFrame(sendIcon)
+  }
+
+  // Petite inspiration de l'icône quand Plume Mail en sort ou y rentre.
+  const breathe = (): void => {
+    button.classList.remove('is-breathing')
+    button.getBoundingClientRect()
+    button.classList.add('is-breathing')
+  }
+  button.addEventListener('animationend', (event) => {
+    if (event.target === button) button.classList.remove('is-breathing')
+  })
 
   // null tant que le main n'a pas encore lu le nombre de non lus.
   let unread: number | null = null
@@ -78,14 +117,40 @@ export function setupMailButton(container: HTMLElement): void {
 
   const onSettings = ({ mailBarIcon }: Settings): void => {
     button.hidden = !mailBarIcon
+    scheduleSendIcon()
   }
 
+  // Plume Mail affiché ou rangé : l'état « sélectionné » suit, et l'icône
+  // prend son inspiration au moment où la carte en part ou y revient.
+  const onTabs = ({ isMailShown }: TabsState): void => {
+    if (isMailShown === isSelected) return
+    const isFirst = isSelected === null
+    isSelected = isMailShown
+    button.classList.toggle('is-selected', isMailShown)
+    button.setAttribute('aria-pressed', String(isMailShown))
+    if (!isFirst) breathe()
+  }
+
+  // L'emplacement est renvoyé juste avant la commande : l'animation part de
+  // là où est l'icône à l'instant du clic (barre qui ressort, par exemple).
   button.addEventListener('click', () => {
+    sendIcon()
     commands.run('mail.open')
   })
   button.addEventListener('auxclick', (event) => {
-    if (event.button === MIDDLE_BUTTON) commands.run('mail.open')
+    if (event.button !== MIDDLE_BUTTON) return
+    sendIcon()
+    commands.run('mail.open')
   })
+
+  // Disposition de la barre : fenêtre redimensionnée, barre déplacée ou
+  // élargie, en-tête qui change.
+  const observer = new ResizeObserver(scheduleSendIcon)
+  observer.observe(document.documentElement)
+  if (button.parentElement) observer.observe(button.parentElement)
+  frame.onStateChange(scheduleSendIcon)
+  tabs.onStateChange(onTabs)
+  void tabs.getState().then(onTabs)
 
   render()
   settings.onStateChange(onSettings)

@@ -28,6 +28,7 @@ import { getSettings, setupSettings } from './settings'
 import { setupHistory } from './history'
 import { attachPageDrop, registerPageDrop } from './page-drop'
 import { setupMail } from './mail'
+import { attachMailPanel, registerMailPanel } from './mail-panel'
 import { registerMailScheme } from './mail/session'
 import { attachPanels, getPanels, registerPanels } from './panels'
 import { setupPasswords, watchPasswords } from './passwords'
@@ -219,6 +220,10 @@ function createWindow(isPrivate = false): BrowserWindow {
   // interfaces, qui concernent la page de l'onglet, mais sous la barre.
   const preview = attachPreview(window, tabs)
   watchShortcuts(window, preview.webContents)
+  // Le voile qui fait sortir Plume Mail de son icône (PLU-82) : au-dessus des
+  // pages, de Plume Mail et de l'aperçu, sous la barre.
+  const mailPanel = attachMailPanel(window, tabs)
+  watchShortcuts(window, mailPanel.webContents)
   // Le voile qui montre où ira un onglet glissé de la barre sur la page :
   // au-dessus des pages et de l'aperçu, sous la barre. Il ne prend jamais le
   // clavier.
@@ -256,8 +261,8 @@ function createWindow(isPrivate = false): BrowserWindow {
   }
   updateWindowBackground(window)
   // Sans onglet à rouvrir (ou si l'onglet actif est vide), la palette attend
-  // la première adresse.
-  if (!tabs.getActiveTab()?.hasPage) palette.open('search')
+  // la première adresse ; pas si Plume Mail se rouvre affiché.
+  if (!tabs.isShowingPage()) palette.open('search')
 
   // On n'affiche la fenêtre qu'une fois le cadre et la barre dessinés, la barre
   // dans sa disposition enregistrée : ni écran blanc, ni barre qui change de place.
@@ -277,6 +282,7 @@ function createWindow(isPrivate = false): BrowserWindow {
     watchDevToolsKey(permissionPrompt.webContents)
     watchDevToolsKey(autofill.webContents)
     watchDevToolsKey(preview.webContents)
+    watchDevToolsKey(mailPanel.webContents)
     watchDevToolsKey(pageDrop.webContents)
     watchDevToolsKey(palette.webContents)
     for (const webContents of panels.webContents) watchDevToolsKey(webContents)
@@ -364,6 +370,7 @@ void app.whenReady().then(async () => {
   registerPermissionPrompt()
   registerAutofill()
   registerPreview()
+  registerMailPanel()
   registerPageDrop()
   registerCommands(() => {
     createWindow(true)

@@ -392,6 +392,15 @@
   --font-size-mail-badge: 9px;
   --mail-badge-enter-scale: 0.4;
 
+  /* Panneau Plume Mail (PLU-82) : la carte qui sort de l'icône Mail a les
+     coins très arrondis d'une icône, puis ceux des pages (--content-radius) ;
+     l'icône prend une petite inspiration (taille de départ) à chaque sortie
+     et retour de Plume Mail. Icône et titre de la carte à la première
+     ouverture, avant toute capture de la page. */
+  --mail-panel-icon-radius: 12px;
+  --mail-button-enter-scale: 0.82;
+  --font-size-mail-panel-icon: 32px;
+
   /* Extensions : icône d'un bouton (barre, menu), son badge, menu des
      extensions accroché au coin de la page (même écart que le bloqueur,
      EXTENSION_POPUP_GAP dans src/shared/layout.ts) et icône des paramètres. */
@@ -677,5 +686,6 @@
     --preview-enter-offset: 0px;
     --preview-enter-scale: 1;
     --mail-badge-enter-scale: 1;
+    --mail-button-enter-scale: 1;
   }
 }

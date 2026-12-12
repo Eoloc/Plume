@@ -36,6 +36,7 @@ export const IPC_CHANNELS = {
   frameStateChanged: 'frame:state-changed',
   frameApplied: 'frame:applied',
   framePageLayout: 'frame:page-layout',
+  frameMailIcon: 'frame:mail-icon',
   settingsGetState: 'settings:get-state',
   settingsStateChanged: 'settings:state-changed',
   panelRequest: 'panel:request',
@@ -58,6 +59,9 @@ export const IPC_CHANNELS = {
   previewRequest: 'preview:request',
   previewRevealed: 'preview:revealed',
   previewHidden: 'preview:hidden',
+  mailPanelRequest: 'mail-panel:request',
+  mailPanelCovered: 'mail-panel:covered',
+  mailPanelHidden: 'mail-panel:hidden',
   pageDropZones: 'page-drop:zones',
   pageDropHover: 'page-drop:hover',
   pageDropRequest: 'page-drop:request',
@@ -230,7 +234,8 @@ export interface ClosedTabState {
 export interface TabsState {
   // Onglets dans l'ordre d'affichage : les épinglés d'abord, puis les autres.
   tabs: TabState[]
-  // Onglet affiché, null quand aucun onglet n'est ouvert.
+  // Onglet affiché, null quand aucun onglet n'est ouvert, ou quand Plume Mail
+  // est affiché à la place des onglets.
   activeTabId: TabId | null
   // Onglets fermés qu'on peut rouvrir, du plus récemment fermé au plus ancien.
   closedTabs: ClosedTabState[]
@@ -240,6 +245,9 @@ export interface TabsState {
   // Espace dont ce sont les onglets (src/shared/spaces.ts) ; null dans une
   // fenêtre privée, qui n'a pas d'espaces.
   spaceId: SpaceId | null
+  // Plume Mail est affiché dans la zone des pages (PLU-82) : ce n'est pas un
+  // onglet, son icône de la barre est à l'état « sélectionné ».
+  isMailShown: boolean
 }
 
 // Deux onglets affichés côte à côte (vue partagée), de gauche à droite. Ils
@@ -364,6 +372,10 @@ export interface FrameApi {
   // Emplacement des pages web, envoyé à l'interface de la fenêtre pour
   // qu'elle dessine leur carte dessous (y compris pendant les animations).
   onPageLayout: (listener: (layout: PageLayout) => void) => () => void
+  // La barre donne l'emplacement de son icône Mail (en coordonnées de la
+  // barre), ou de l'endroit où elle serait si elle est masquée : Plume Mail
+  // en sort et y rentre (PLU-82).
+  setMailIcon: (bounds: Bounds) => void
 }
 
 // Réglages, exposés par le preload. Pour les modifier, l'interface passe par
@@ -589,6 +601,38 @@ export interface PreviewApi {
   hidden: (openId: number) => void
 }
 
+// Demande du main au voile du panneau Plume Mail (PLU-82, src/main/mail-panel.ts),
+// numérotée : le voile rappelle le numéro de l'animation dont il parle.
+// - open : la carte sort de l'icône (icon, en coordonnées du voile, posé sur
+//   la zone des pages) et grandit jusqu'à couvrir le voile ; ou, si une carte
+//   est déjà là (fermeture en cours), elle y repart depuis où elle en est.
+//   image : capture JPEG de la page de Plume Mail à montrer sur la carte ;
+//   null pour garder celle de la carte, ou montrer le fond et le titre de
+//   Plume Mail s'il n'y en a pas encore (première ouverture).
+// - reveal : la page de Plume Mail est posée sous la carte, qui s'efface.
+// - close : la carte (image, capture de la page) part de tout le voile et
+//   rentre dans l'icône ; ou, si elle est en train de sortir, y retourne
+//   depuis où elle en est (image null).
+// - cancel : tout s'efface d'un coup (Plume Mail posé ou retiré sans animation).
+// Avec « Réduire les animations » (Windows), le voile n'anime que l'opacité.
+export type MailPanelRequest =
+  | { type: 'open'; id: number; icon: Bounds; image: Uint8Array | null }
+  | { type: 'reveal'; id: number }
+  | { type: 'close'; id: number; icon: Bounds; image: Uint8Array | null }
+  | { type: 'cancel'; id: number }
+
+// Voile du panneau Plume Mail, exposé par le preload. Il ne fait que
+// dessiner la carte ; la vue de Plume Mail est posée et retirée par le main.
+export interface MailPanelApi {
+  // Renvoie une fonction qui annule l'abonnement.
+  onRequest: (listener: (request: MailPanelRequest) => void) => () => void
+  // La carte couvre tout le voile (fin d'ouverture, début de fermeture) :
+  // le main peut poser ou retirer la vue de Plume Mail dessous.
+  covered: (id: number) => void
+  // La carte s'est effacée (ou est rentrée dans l'icône) : le main masque le voile.
+  hidden: (id: number) => void
+}
+
 // Zone de la page affichée où lâcher un onglet glissé depuis la barre : la
 // vue partagée se forme avec l'onglet visé (target), l'onglet glissé du côté
 // `side` (0 : à gauche, 1 : à droite) ; en vue partagée, il remplace l'onglet
@@ -721,6 +765,7 @@ export interface PlumeApi {
   permissions: PermissionsApi
   permissionPrompt: PermissionPromptApi
   preview: PreviewApi
+  mailPanel: MailPanelApi
   pageDrop: PageDropApi
   errorPage: ErrorPageApi
   browserImport: BrowserImportApi

@@ -15,6 +15,7 @@ export type InterfacePage =
   | 'permission.html'
   | 'autofill.html'
   | 'preview.html'
+  | 'mail-panel.html'
   | 'page-drop.html'
   | 'error.html'
   | 'settings.html'

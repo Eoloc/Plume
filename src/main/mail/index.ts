@@ -21,12 +21,12 @@
 //
 // Fraîcheur (PLU-68) : le main regarde lui-même les changements de chaque
 // compte, tant que Plume a une fenêtre (hors navigation privée) : toutes les
-// 30 s si un onglet Plume Mail est affiché, toutes les 60 s sinon, et tout de
+// 30 s si Plume Mail est affiché, toutes les 60 s sinon, et tout de
 // suite quand Plume reprend le focus ou que le réseau revient. Seul
 // history.list de Gmail est appelé, depuis le dernier historyId du compte ;
 // la liste de chaque page n'est relue que si quelque chose a changé, ou si
 // Google ne garde plus cet historyId, puis lui est envoyée
-// (mailListChanged), même onglet caché : le titre « Mail (3) » suit. Après
+// (mailListChanged), même Plume Mail rangé : le titre « Mail (3) » suit. Après
 // une erreur, nouvel essai au bout de 1, 2 puis 5 min ; un compte à
 // reconnecter n'est plus interrogé. Parmi les messages ajoutés, les vrais
 // nouveaux mails (src/shared/mail-live.ts) font jouer un petit son au cadre
@@ -35,7 +35,7 @@
 // Pastille de l'icône Mail (PLU-69) : le main garde le nombre de conversations
 // non lues de la boîte de réception, tous comptes réunis (le même que le
 // titre « Mail (3) »), et l'envoie à l'interface de chaque fenêtre quand il
-// change, même sans onglet Plume Mail. Il le relit après un regard qui a
+// change, même Plume Mail jamais ouvert. Il le relit après un regard qui a
 // trouvé du nouveau, après un changement de comptes, et peu après une
 // modification faite depuis Plume Mail (conversation lue, archivée…).
 //
@@ -784,9 +784,8 @@ function watchingWindows(): Electron.BrowserWindow[] {
   )
 }
 
-// Pages de Plume Mail affichées : l'onglet actif (ou un côté de la vue
-// partagée) d'une fenêtre visible, pas réduite ; focused : seulement dans la
-// fenêtre au premier plan.
+// Pages de Plume Mail affichées (posées dans la zone des pages) d'une fenêtre
+// visible, pas réduite ; focused : seulement dans la fenêtre au premier plan.
 function shownMailPages(focused: boolean): Electron.WebContents[] {
   return watchingWindows()
     .filter((window) => window.isVisible() && !window.isMinimized())
@@ -1013,7 +1012,7 @@ function showMailNotification(mails: readonly NewMail[]): void {
 }
 
 // Clic sur la notification : la fenêtre qui a déjà Plume Mail (ou une autre)
-// passe au premier plan, sur l'onglet Plume Mail, ouvert au besoin, et la
+// passe au premier plan, Plume Mail affiché (il sort de son icône), et la
 // page ouvre la conversation du mail.
 function openNewMail(mail: NewMail | null): void {
   const windows = watchingWindows()
@@ -1022,7 +1021,7 @@ function openNewMail(mail: NewMail | null): void {
   if (window.isMinimized()) window.restore()
   window.show()
   window.focus()
-  const page = getTabManager(window)?.openMail() ?? null
+  const page = getTabManager(window)?.showMail() ?? null
   if (page && mail) {
     deliverAction(page, { type: 'openThread', accountId: mail.accountId, threadId: mail.threadId })
   }
@@ -2334,7 +2333,7 @@ export function openMailCompose(
   prefill: MailComposePrefill | null
 ): boolean {
   if (isPrivateWindow(window) || getMailAccounts().length === 0) return false
-  const page = getTabManager(window)?.openMail() ?? null
+  const page = getTabManager(window)?.showMail() ?? null
   if (!page) return false
   deliverAction(page, { type: 'compose', prefill })
   return true
@@ -2443,7 +2442,7 @@ export async function connectMailAccount(
     current.page = null
     setTimeout(() => {
       closeConsentPage(window, shownPage)
-      if (!window.isDestroyed()) getTabManager(window)?.openMail()
+      if (!window.isDestroyed()) getTabManager(window)?.showMail()
     }, CONSENT_CLOSE_DELAY_MS)
   } catch (error) {
     if (authorization === current || !(error instanceof AuthorizationCancelled)) {
@@ -2468,7 +2467,7 @@ export function openAddAccount(
   reconnectId: MailAccountId | null = null
 ): void {
   if (isPrivateWindow(window)) return
-  const page = getTabManager(window)?.openMail() ?? null
+  const page = getTabManager(window)?.showMail() ?? null
   if (page) deliverAction(page, { type: 'addAccount', reconnectId })
 }
 
@@ -2557,7 +2556,7 @@ async function connectImapFor(
   // regardé tout de suite.
   closeImapConnection(account.id)
   watches.delete(account.id)
-  if (!window.isDestroyed()) getTabManager(window)?.openMail()
+  if (!window.isDestroyed()) getTabManager(window)?.showMail()
   return { ok: true, value: null }
 }
 

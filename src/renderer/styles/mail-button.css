@@ -1,6 +1,7 @@
 /* Icône Mail de la barre (PLU-69, mail-button.ts) : une enveloppe dans les
    boutons de la navigation, avec, dans son coin, la pastille des conversations
-   non lues ou le point orange d'un compte à reconnecter. */
+   non lues ou le point orange d'un compte à reconnecter. Plume Mail sort de
+   cette icône et y rentre (PLU-82). */
 
 .mail-button {
   position: relative;
@@ -14,6 +15,26 @@
    existe pas, l'icône non plus. */
 :root[data-private] .mail-button {
   display: none;
+}
+
+/* Plume Mail affiché (PLU-82) : l'icône est à l'état « sélectionné », du
+   même fond léger que l'onglet actif, survolée ou non. */
+.mail-button.is-selected,
+.mail-button.is-selected:hover:not(:disabled) {
+  background: var(--color-accent-soft);
+}
+
+/* Plume Mail sort de l'icône ou y rentre : elle prend une petite
+   inspiration (de --mail-button-enter-scale à sa taille, avec un léger
+   rebond). En mouvements réduits, sa taille ne change pas. */
+.mail-button.is-breathing {
+  animation: mail-button-breath var(--duree-moyen) var(--ease-ressort);
+}
+
+@keyframes mail-button-breath {
+  from {
+    transform: scale(var(--mail-button-enter-scale));
+  }
 }
 
 /* Enveloppe de Segoe Fluent Icons, comme dans la palette. */

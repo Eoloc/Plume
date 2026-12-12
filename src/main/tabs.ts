@@ -63,13 +63,20 @@
 // (chrome.tabs). Une extension peut à son tour ouvrir, afficher ou fermer un
 // onglet ; il s'ouvre dans l'espace affiché du profil de l'extension.
 //
-// Plume Mail (src/main/mail/) : l'onglet plume://mail est un onglet comme les
-// autres (dans un espace, épinglable, en vue partagée, rouvert au démarrage),
-// mais sa vue est celle d'une page de Plume, pas d'un site : sa propre
-// session, son propre preload (src/main/mail/session.ts). Elle ne charge
-// jamais d'autre adresse : un site demandé dans cet onglet s'ouvre dans un
-// nouvel onglet. Une fenêtre n'en a qu'un, jamais en navigation privée ; il
-// n'entre ni dans l'historique, ni dans les onglets fermés ou archivés.
+// Plume Mail (src/main/mail/, PLU-82) : ce n'est pas un onglet, mais un
+// panneau de la fenêtre attaché à l'icône Mail de la barre. Sa vue est celle
+// d'une page de Plume, pas d'un site : sa propre session, son propre preload
+// (src/main/mail/session.ts). Affichée, elle occupe la zone des pages à la
+// place des onglets, sans ligne dans la barre d'onglets : elle n'appartient à
+// aucun espace, ne s'épingle pas, n'entre ni en vue partagée, ni dans
+// l'historique, ni dans les onglets fermés ou archivés. Pendant ce temps,
+// aucun onglet n'est actif pour l'interface ; chaque espace garde son onglet
+// actif, qui revient quand Mail se range (nouveau clic sur l'icône, onglet
+// choisi, lien ouvert depuis Mail…). Une fenêtre n'a qu'une vue Plume Mail,
+// créée à la première ouverture puis gardée en vie (conversation et brouillon
+// retrouvés), jamais en navigation privée. Elle sort de son icône et y
+// rentre en s'animant (src/main/mail-panel.ts) ; affichée à la fermeture de
+// Plume, elle se rouvre affichée au démarrage.
 //
 // Pages d'erreur (src/main/page-errors.ts) : une page qui ne se charge pas,
 // qui plante ou ne répond plus affiche la page d'erreur de Plume, posée sur
@@ -104,7 +111,7 @@ import { NO_BLOCKED } from '../shared/adblock'
 import { tabsToMute } from '../shared/tab-audio'
 import { isSameSite, isWebUrl, resolveAddress } from '../shared/address'
 import { faviconAfterNavigation, faviconAfterUpdate } from '../shared/favicon'
-import { isMailUrl, isTabUrl, MAIL_FAVICON, MAIL_URL } from '../shared/mail'
+import { isMailUrl, isTabUrl, MAIL_TITLE, MAIL_URL } from '../shared/mail'
 import {
   sessionKey,
   type ProfileId,
@@ -190,9 +197,14 @@ interface Tab {
   lastActiveAt: number
   // Outils de développement de la page, null s'ils sont fermés.
   devtools: DevTools | null
-  // Vrai pour l'onglet de Plume Mail (plume://mail) : sa vue n'est pas celle
-  // d'une page web.
-  isMail: boolean
+}
+
+// Animation du panneau Plume Mail (src/main/mail-panel.ts) : la carte sort de
+// l'icône ou y rentre (animate, sinon d'un coup), et le panneau appelle
+// placeMailView() au moment de poser ou de retirer la vue de Plume Mail.
+export interface MailAnimator {
+  open: (page: Electron.WebContents, animate: boolean) => void
+  close: (page: Electron.WebContents, animate: boolean) => void
 }
 
 // Onglet fermé, de quoi le rouvrir tel qu'il était.
@@ -284,6 +296,14 @@ export class TabManager {
   // Aperçu d'un lien ouvert au-dessus des pages, et de quoi en ouvrir un.
   private preview: PagePreview | null = null
   private previewOpener: ((url: string) => void) | null = null
+  // Vue de Plume Mail, créée à sa première ouverture puis gardée en vie.
+  private mailView: WebContentsView | null = null
+  // Plume Mail est affiché : c'est l'état de référence, que l'interface
+  // reçoit aussitôt. La vue elle-même n'est posée (isMailViewPlaced) qu'une
+  // fois la carte de l'animation arrivée sur la zone des pages.
+  private isMailShown = false
+  private isMailViewPlaced = false
+  private mailAnimator: MailAnimator | null = null
 
   constructor(window: BrowserWindow, onWebContents: WebContentsListener) {
     this.window = window
@@ -331,6 +351,7 @@ export class TabManager {
         }
         group.tabs.length = 0
       }
+      this.mailView?.webContents.close()
     })
   }
 
@@ -405,6 +426,7 @@ export class TabManager {
     for (const tab of this.tabs) {
       if (isFinal || shown.includes(tab)) this.placeTab(tab)
     }
+    if (isFinal || this.isMailViewPlaced) this.layoutMailView()
     this.notifyLayout()
   }
 
@@ -419,13 +441,15 @@ export class TabManager {
     this.pageFocusTarget = target
   }
 
+  // Plume Mail affiché : aucun onglet n'est actif pour l'interface.
   getState(): TabsState {
     return {
       tabs: this.tabs.map(getTabState),
-      activeTabId: this.activeTabId,
+      activeTabId: this.isMailShown ? null : this.activeTabId,
       closedTabs: this.closedTabs.map(getClosedTabState).reverse(),
       splits: this.splits.map(({ tabIds: [left, right] }) => [left, right]),
-      spaceId: this.current.spaceId
+      spaceId: this.current.spaceId,
+      isMailShown: this.isMailShown
     }
   }
 
@@ -460,10 +484,11 @@ export class TabManager {
   }
 
   // Onglets de chaque espace, à enregistrer pour les rouvrir au prochain
-  // démarrage, et l'espace affiché. Les onglets affichés le sont encore à
+  // démarrage, l'espace affiché et Plume Mail s'il l'est. Les onglets
+  // affichés (ou sur lesquels Plume Mail reviendra) le sont encore à
   // l'instant de l'enregistrement.
   getSession(): SavedSession {
-    const shown = this.shownTabs()
+    const shown = this.selectedTabs()
     const now = Date.now()
     return {
       spaces: this.groups.flatMap(({ spaceId, tabs, activeTabId, splits }) => {
@@ -491,7 +516,8 @@ export class TabManager {
       activeSpaceByProfile: [...this.activeSpaceByProfile].map(([profileId, spaceId]) => ({
         profileId,
         spaceId
-      }))
+      })),
+      isMailShown: this.isMailShown
     }
   }
 
@@ -522,23 +548,21 @@ export class TabManager {
     const active = this.activeTabId
     this.activeTabId = null
     if (active !== null) this.activate(active)
+    // Plume Mail était affiché : il revient affiché, sans animation.
+    if (session.isMailShown) this.showMail(false)
     this.archiveInactive()
     this.scheduleNotify()
     if (isSpaceChanged) for (const listener of this.spaceListeners) listener()
   }
 
-  // Rouvre les onglets d'un espace, sans les afficher. L'onglet de Plume
-  // Mail retrouve sa propre vue.
+  // Rouvre les onglets d'un espace, sans les afficher.
   private restoreTabs(group: SpaceTabs, saved: SavedTabs): void {
     const restored = saved.tabs.map((savedTab) => {
       const history = savedTab.history
-      const isMail = isMailUrl(currentUrl(history))
-      const tab = isMail
-        ? this.addTab(this.createMailPage(), null, group, true)
-        : this.addTab(this.createPage(group), null, group)
+      const tab = this.addTab(this.createPage(group), null, group)
       tab.hasPage = savedTab.history !== null
       tab.pendingHistory = savedTab.history
-      tab.favicon = isMail ? MAIL_FAVICON : savedTab.favicon
+      tab.favicon = savedTab.favicon
       tab.faviconPageUrl = currentUrl(history)
       tab.pinnedUrl = savedTab.pinnedUrl
       tab.lastActiveAt = savedTab.lastActiveAt
@@ -564,14 +588,27 @@ export class TabManager {
   }
 
   // État d'un onglet (adresse, titre, icône) ; par défaut, de l'onglet actif.
-  // null si l'onglet n'existe pas.
-  getTabState(id = this.activeTabId): TabState | null {
+  // null si l'onglet n'existe pas (ou, par défaut, si Plume Mail est affiché).
+  getTabState(id = this.getActiveTab()?.id): TabState | null {
     const tab = this.tabs.find((other) => other.id === id)
     return tab ? getTabState(tab) : null
   }
 
+  // Onglet actif ; null si Plume Mail est affiché à la place des onglets.
   getActiveTab(): Tab | null {
+    return this.isMailShown ? null : this.selectedTab()
+  }
+
+  // Onglet actif de l'espace affiché, même caché par Plume Mail : celui qui
+  // reviendra quand Plume Mail se rangera.
+  private selectedTab(): Tab | null {
     return this.tabs.find((tab) => tab.id === this.activeTabId) ?? null
+  }
+
+  // Vrai si une page est affichée : celle de l'onglet actif, ou Plume Mail.
+  // Sinon (onglet vide, espace sans onglet), la palette attend une adresse.
+  isShowingPage(): boolean {
+    return this.isMailShown || (this.getActiveTab()?.hasPage ?? false)
   }
 
   // Page de l'onglet actif, sur laquelle agit la navigation.
@@ -629,57 +666,146 @@ export class TabManager {
     })
   }
 
-  // Crée la vue de l'onglet de Plume Mail : une page de Plume, avec sa
-  // session et son preload (src/main/mail/session.ts), et pas les scripts,
-  // l'historique, les extensions ni le menu du clic droit des pages web. Un
-  // lien vers un site s'ouvre dans un onglet normal, juste après le sien.
-  private createMailPage(): WebContentsView {
+  // Vue de Plume Mail de la fenêtre, créée à la première demande : une page
+  // de Plume, avec sa session et son preload (src/main/mail/session.ts), et
+  // pas les scripts, l'historique, les extensions ni le menu du clic droit
+  // des pages web. Elle passe sous les autres vues, comme les pages, et se
+  // charge aussitôt, masquée : la page est prête quand la carte de
+  // l'animation arrive. Un lien vers un site s'ouvre dans un onglet normal.
+  private ensureMailView(): WebContentsView {
+    if (this.mailView) return this.mailView
     const view = new WebContentsView({ webPreferences: mailPreferences() })
+    this.mailView = view
     view.setVisible(false)
+    view.setBorderRadius(CONTENT_RADIUS)
+    view.setBounds(this.pageBounds)
+    this.window.contentView.addChildView(view, 0)
     const { webContents } = view
     this.onWebContents(webContents, 'mail')
     this.watchErrors(view, true)
     registerMailPage(this.window, webContents)
     watchMailView(
       view,
-      (url) => {
-        const mail = this.allTabs().find((tab) => tab.view.webContents === webContents)
-        this.create({ url, activate: true, openerId: mail?.id ?? null })
-      },
+      (url) => this.openFromMail(url),
       (url) => openMailto(this.window, url)
     )
+    // Page d'erreur de Plume Mail (plantage) : elle masque la page tant
+    // qu'elle la couvre ; « Fermer » range Plume Mail (tab.close).
+    getPageErrors(webContents)?.setHost({
+      onChange: () => {
+        if (this.isMailViewPlaced) view.setVisible(!hasPageError(webContents))
+      },
+      onActivate: () => undefined,
+      leave: 'tab.close',
+      radius: CONTENT_RADIUS
+    })
+    // Son titre (« Mail (3) ») devient celui de la fenêtre quand il est affiché.
+    webContents.on('page-title-updated', () => {
+      if (this.isMailShown) this.updateWindowTitle()
+    })
+    webContents.loadURL(MAIL_URL).catch(() => undefined)
     return view
   }
 
-  // Onglet de Plume Mail de la fenêtre, quel que soit son espace.
-  private mailTab(): Tab | undefined {
-    return this.allTabs().find((tab) => tab.isMail)
+  // Fournie par le panneau Plume Mail (src/main/mail-panel.ts) : anime la
+  // sortie et le retour de Mail dans son icône.
+  setMailAnimator(animator: MailAnimator): void {
+    this.mailAnimator = animator
   }
 
-  // Ouvre Plume Mail dans un nouvel onglet de l'espace affiché ou, si la
-  // fenêtre en a déjà un, l'affiche (au besoin avec son espace). Jamais dans
-  // une fenêtre privée.
-  // Renvoie sa page (null dans une fenêtre privée).
-  openMail(): Electron.WebContents | null {
+  // Vrai si Plume Mail est affiché à la place des onglets (même pendant
+  // qu'il sort de son icône).
+  isMailOpen(): boolean {
+    return this.isMailShown
+  }
+
+  // Affiche Plume Mail à la place des onglets, en le faisant sortir de son
+  // icône (animate), ou d'un coup (au démarrage). Jamais dans une fenêtre
+  // privée. Renvoie sa page (null dans une fenêtre privée).
+  showMail(animate = true): Electron.WebContents | null {
     if (this.isPrivate) return null
-    const existing = this.mailTab()
-    if (existing) {
-      this.activatePage(existing.view.webContents)
-      return existing.view.webContents
-    }
-    const tab = this.addTab(this.createMailPage(), null, this.current, true)
-    tab.favicon = MAIL_FAVICON
-    this.load(tab, MAIL_URL)
-    this.activate(tab.id)
-    return tab.view.webContents
+    const page = this.ensureMailView().webContents
+    if (this.isMailShown) return page
+    this.isMailShown = true
+    if (this.mailAnimator) this.mailAnimator.open(page, animate)
+    else this.placeMailView(true)
+    this.focusActive()
+    this.updateWindowTitle()
+    this.scheduleNotify()
+    return page
   }
 
-  // Ouvre une page web pour Plume Mail (la page de connexion de Google) dans
-  // un nouvel onglet actif de l'espace affiché (donc dans son profil), juste
-  // après celui de Plume Mail s'il en fait partie. Renvoie sa page.
+  // Range Plume Mail dans son icône : l'onglet actif de l'espace affiché
+  // revient (celui qui l'était avant, ou celui qu'on vient de choisir).
+  hideMail(animate = true): void {
+    const page = this.mailView?.webContents
+    if (!this.isMailShown || !page) return
+    this.isMailShown = false
+    if (this.mailAnimator) this.mailAnimator.close(page, animate)
+    else this.placeMailView(false)
+    this.focusActive()
+    this.updateWindowTitle()
+    this.scheduleNotify()
+  }
+
+  // Icône Mail, Ctrl+Maj+M : affiche Plume Mail, ou le range s'il l'est.
+  toggleMail(): void {
+    if (this.isMailShown) this.hideMail()
+    else this.showMail()
+  }
+
+  // Appelée par le panneau quand la carte couvre la zone des pages : pose la
+  // vue de Plume Mail (placed) et masque les pages des onglets, ou l'inverse.
+  // Sans effet si la demande a changé entre-temps (Mail rouvert pendant sa
+  // fermeture, par exemple).
+  placeMailView(placed: boolean): void {
+    const view = this.mailView
+    if (!view || placed !== this.isMailShown) return
+    if (placed && this.isMailViewPlaced) return
+    this.isMailViewPlaced = placed
+    if (placed) {
+      this.layoutMailView()
+      view.setVisible(!hasPageError(view.webContents))
+      getPageErrors(view.webContents)?.setShown(true)
+      // Toutes les pages des onglets se cachent, celles qui viennent d'être
+      // affichées comme celles d'un espace quitté pendant l'animation.
+      const now = Date.now()
+      for (const tab of this.allTabs()) {
+        const { webContents } = tab.view
+        const isShown =
+          tab.view.getVisible() ||
+          hasPageError(webContents) ||
+          (tab.devtools?.view.getVisible() ?? false)
+        if (!isShown) continue
+        tab.lastActiveAt = now
+        tab.view.setVisible(false)
+        getPageErrors(webContents)?.setShown(false)
+        if (tab.devtools?.isDocked) tab.devtools.view.setVisible(false)
+      }
+      this.notifyLayout()
+    } else {
+      view.setVisible(false)
+      getPageErrors(view.webContents)?.setShown(false)
+      // Les onglets affichés reviennent ; une page restée visible (espace
+      // quitté pendant l'ouverture) se cache.
+      const shown = this.shownTabs()
+      this.show(this.allTabs().filter((tab) => tab.view.getVisible() && !shown.includes(tab)))
+    }
+  }
+
+  // Plume Mail prend toute la zone des pages ; sa page d'erreur aussi.
+  private layoutMailView(): void {
+    if (!this.mailView) return
+    this.mailView.setBounds(this.pageBounds)
+    getPageErrors(this.mailView.webContents)?.place(this.pageBounds)
+  }
+
+  // Ouvre une page pour Plume Mail (un lien d'un mail, la page de connexion
+  // de Google) dans un nouvel onglet de l'espace affiché (donc dans son
+  // profil), à la fin, et l'affiche : Plume Mail se range dans son icône.
+  // Renvoie sa page.
   openFromMail(url: string): Electron.WebContents {
-    const mail = this.tabs.find((tab) => tab.isMail)
-    return this.create({ url, activate: true, openerId: mail?.id ?? null }).view.webContents
+    return this.create({ url, activate: true, openerId: null }).view.webContents
   }
 
   // Un onglet ouvert par une page rejoint l'espace de celle-ci, même s'il
@@ -731,8 +857,13 @@ export class TabManager {
     return tab.view.webContents
   }
 
-  // Affiche l'onglet d'une page, au besoin dans son espace (chrome.tabs.update).
+  // Affiche l'onglet d'une page, au besoin dans son espace (chrome.tabs.update),
+  // ou Plume Mail pour sa page.
   activatePage(webContents: Electron.WebContents): void {
+    if (webContents === this.mailView?.webContents) {
+      this.showMail()
+      return
+    }
     const group = this.groups.find(({ tabs }) =>
       tabs.some((tab) => tab.view.webContents === webContents)
     )
@@ -759,11 +890,13 @@ export class TabManager {
     this.preview = preview
   }
 
-  // Page que l'on regarde : celle de l'aperçu s'il est ouvert, sinon celle de
-  // l'onglet actif ; null pour un onglet vide. La navigation, le zoom et les
-  // outils de développement agissent sur elle.
+  // Page que l'on regarde : celle de l'aperçu s'il est ouvert, sinon Plume
+  // Mail s'il est affiché, sinon celle de l'onglet actif ; null pour un
+  // onglet vide. La navigation, le zoom et les outils de développement
+  // agissent sur elle.
   getShownPage(): Electron.WebContents | null {
     if (this.preview) return this.preview.page
+    if (this.isMailShown) return this.mailView?.webContents ?? null
     const tab = this.getActiveTab()
     return tab?.hasPage ? tab.view.webContents : null
   }
@@ -776,10 +909,11 @@ export class TabManager {
 
   // Outils de développement de la page affichée (F12) : ouvre ceux de
   // l'onglet actif, à la place choisie dans les paramètres, ou les ferme.
-  // Ceux d'un aperçu s'ouvrent dans une fenêtre à part.
+  // Ceux d'un aperçu ou de Plume Mail s'ouvrent dans une fenêtre à part.
   toggleDevTools(): void {
-    if (this.preview) {
-      toggleWindowDevTools(this.preview.page)
+    const floating = this.floatingPage()
+    if (floating) {
+      toggleWindowDevTools(floating)
       return
     }
     const tab = this.getActiveTab()
@@ -800,9 +934,10 @@ export class TabManager {
   // point de la page affichée. L'élément est désigné avant que la page ne
   // rétrécisse pour faire de la place aux outils.
   inspectElement(x: number, y: number): void {
-    if (this.preview) {
-      openWindowDevTools(this.preview.page)
-      this.preview.page.inspectElement(x, y)
+    const floating = this.floatingPage()
+    if (floating) {
+      openWindowDevTools(floating)
+      floating.inspectElement(x, y)
       return
     }
     const tab = this.getActiveTab()
@@ -820,14 +955,22 @@ export class TabManager {
   // Ouvre les outils de la page affichée (s'ils ne le sont pas) sur la
   // console, ou part à la sélection d'un élément de la page.
   showDevTools(panel: DevToolsPanel): void {
-    if (this.preview) {
-      openWindowDevTools(this.preview.page, panel)
+    const floating = this.floatingPage()
+    if (floating) {
+      openWindowDevTools(floating, panel)
       return
     }
     const tab = this.getActiveTab()
     if (!tab?.hasPage) return
     if (!tab.devtools) this.openDevTools(tab)
     tab.devtools?.show(panel)
+  }
+
+  // Page affichée qui n'est pas celle d'un onglet : l'aperçu, ou Plume Mail.
+  // Ses outils de développement s'ouvrent dans une fenêtre à part.
+  private floatingPage(): Electron.WebContents | null {
+    if (this.preview) return this.preview.page
+    return this.isMailShown ? (this.mailView?.webContents ?? null) : null
   }
 
   // Raccourci des outils de développement pressé dans les outils eux-mêmes
@@ -886,8 +1029,12 @@ export class TabManager {
   }
 
   // Emplacement dans la fenêtre d'une page affichée (celle de l'onglet actif,
-  // ou l'autre page de sa vue partagée), null pour une page qui ne l'est pas.
+  // l'autre page de sa vue partagée, ou Plume Mail une fois posé), null pour
+  // une page qui ne l'est pas.
   getShownPageBounds(webContents: Electron.WebContents): Bounds | null {
+    if (webContents === this.mailView?.webContents) {
+      return this.isMailViewPlaced ? this.pageBounds : null
+    }
     const tab = this.shownTabs().find((other) => other.view.webContents === webContents)
     return tab?.hasPage ? this.boundsOf(tab) : null
   }
@@ -904,15 +1051,16 @@ export class TabManager {
     const tab = tabs[index]
     if (!tab) return
     if (tab.pinnedUrl !== null) {
-      // Plume Mail épinglé ne change jamais de page : rien à faire.
-      if (!tab.isMail && getTabState(tab).url !== tab.pinnedUrl) this.load(tab, tab.pinnedUrl)
+      if (getTabState(tab).url !== tab.pinnedUrl) this.load(tab, tab.pinnedUrl)
       return
     }
     if (remember) this.rememberClosed(group, tab, index - this.pinnedCount(group))
     tab.devtools?.close()
 
-    // Un onglet fermé quitte sa vue partagée : l'autre onglet reprend toute la place.
-    const isShown = group === this.current
+    // Un onglet fermé quitte sa vue partagée : l'autre onglet reprend toute la
+    // place. Derrière Plume Mail, rien ne s'affiche : l'onglet qui prend sa
+    // place reviendra quand Mail se rangera.
+    const isShown = group === this.current && !this.isMailShown
     const shownBefore = this.shownTabs()
     const split = splits.find(({ tabIds }) => tabIds.includes(tab.id))
     if (split) splits.splice(splits.indexOf(split), 1)
@@ -922,7 +1070,7 @@ export class TabManager {
       // On revient à l'autre onglet de la vue partagée, sinon à l'onglet
       // d'origine s'il existe encore, sinon à l'onglet qui prend la place de
       // celui qu'on ferme, sinon au précédent. Dans un espace qui n'est pas
-      // affiché, il devient seulement son onglet actif.
+      // affiché (ou derrière Plume Mail), il devient seulement son onglet actif.
       const next =
         tabs.find((other) => other.id === partnerId) ??
         tabs.find((other) => other.id === tab.openerId) ??
@@ -975,6 +1123,8 @@ export class TabManager {
     const tab = this.tabs.find((other) => other.id === id)
     const target = this.tabs.find((other) => other.id === targetId)
     if (!tab || !target || !canMerge(tab, target) || !alignPin(tab, isPinned(target))) return
+    // La vue partagée s'affiche à la place de Plume Mail.
+    this.hideMail()
     const shownBefore = this.shownTabs()
     const previous = this.splitOf(tab.id)
     if (previous) this.splits.splice(this.splits.indexOf(previous), 1)
@@ -1121,11 +1271,11 @@ export class TabManager {
 
   // « Nettoyer les onglets » : archive tout de suite les onglets non
   // épinglés, sauf ceux affichés (l'onglet actif et l'autre onglet de sa vue
-  // partagée). En navigation privée, rien n'est archivé.
+  // partagée, même cachés par Plume Mail). En navigation privée, rien n'est archivé.
   archiveAll(): void {
     if (this.isPrivate) return
-    const shown = this.shownTabs()
-    this.archive(this.tabs.filter((tab) => !isPinned(tab) && !tab.isMail && !shown.includes(tab)))
+    const shown = this.selectedTabs()
+    this.archive(this.tabs.filter((tab) => !isPinned(tab) && !shown.includes(tab)))
   }
 
   setCover(cover: Electron.WebContents): void {
@@ -1141,7 +1291,8 @@ export class TabManager {
   // Donne le clavier à la page de l'onglet actif (ou à sa barre de recherche,
   // si c'est là qu'il était) ; pour un onglet vide ou sans onglet, à
   // l'interface de la fenêtre. Si une interface recouvre les pages, c'est
-  // elle qui le reçoit ; sinon, si un aperçu est ouvert, c'est lui.
+  // elle qui le reçoit ; sinon, si un aperçu est ouvert, c'est lui ; sinon,
+  // si Plume Mail est affiché, sa page (même pendant son animation).
   focusActive(): void {
     if (this.cover) {
       this.cover.focus()
@@ -1149,6 +1300,11 @@ export class TabManager {
     }
     if (this.preview) {
       this.preview.focus()
+      return
+    }
+    const mail = this.isMailShown ? this.mailView?.webContents : undefined
+    if (mail) {
+      if (!getPageErrors(mail)?.focus()) mail.focus()
       return
     }
     const tab = this.getActiveTab()
@@ -1240,10 +1396,10 @@ export class TabManager {
   // Coupe le son d'un onglet, ou le rétablit, quel que soit son espace. Il
   // reste coupé tant que l'onglet est ouvert, navigation comprise (Chromium
   // l'attache à la page, pas au site), mais n'est pas enregistré avec la
-  // session, comme dans Chrome. Plume Mail a son propre réglage du son.
+  // session, comme dans Chrome.
   toggleMute(id: TabId): void {
     const tab = this.allTabs().find((other) => other.id === id)
-    if (!tab || tab.isMail) return
+    if (!tab) return
     const page = tab.view.webContents
     page.setAudioMuted(!page.isAudioMuted())
     this.scheduleNotify()
@@ -1277,18 +1433,18 @@ export class TabManager {
   }
 
   // Ouvre le texte saisi dans l'onglet actif, ou dans un nouvel onglet s'il
-  // n'y en a pas (ou si l'onglet actif est celui de Plume Mail, qui n'affiche
-  // jamais de site). plume://mail ouvre Plume Mail.
+  // n'y en a pas (ou si Plume Mail est affiché : l'onglet arrive à la fin de
+  // l'espace, et Mail se range). plume://mail ouvre Plume Mail.
   go(input: string): void {
     if (isMailUrl(input.trim())) {
-      this.openMail()
+      this.showMail()
       return
     }
     const url = resolveAddress(input, getSettings().searchEngine)
     if (!url) return
     const tab = this.getActiveTab()
-    if (tab && !tab.isMail) this.load(tab, url)
-    else this.create({ url, activate: true, openerId: tab?.id ?? null })
+    if (tab) this.load(tab, url)
+    else this.create({ url, activate: true, openerId: null })
     // Le clavier passe à la page, comme dans tout navigateur.
     this.getActiveTab()?.view.webContents.focus()
   }
@@ -1301,12 +1457,11 @@ export class TabManager {
     const delay = archiveDelayMs()
     if (this.isPrivate || delay === null) return
     const limit = Date.now() - delay
-    const shown = this.shownTabs()
+    const shown = this.selectedTabs()
     this.archive(
       this.allTabs().filter(
         (tab) =>
           !isPinned(tab) &&
-          !tab.isMail &&
           !shown.includes(tab) &&
           tab.lastActiveAt < limit &&
           !tab.usesCamera &&
@@ -1341,14 +1496,8 @@ export class TabManager {
     return tab
   }
 
-  // Ajoute un onglet à un espace, pour une page créée par createPage() (ou
-  // createMailPage() : isMail).
-  private addTab(
-    view: WebContentsView,
-    openerId: TabId | null,
-    group: SpaceTabs,
-    isMail = false
-  ): Tab {
+  // Ajoute un onglet à un espace, pour une page créée par createPage().
+  private addTab(view: WebContentsView, openerId: TabId | null, group: SpaceTabs): Tab {
     view.setBorderRadius(CONTENT_RADIUS)
     view.setVisible(false)
     view.setBounds(this.pageBounds)
@@ -1369,8 +1518,7 @@ export class TabManager {
       usesCamera: false,
       usesMicrophone: false,
       lastActiveAt: Date.now(),
-      devtools: null,
-      isMail
+      devtools: null
     }
     // Un onglet ouvert par un lien se place juste après celui qui l'a ouvert,
     // ou en tête des onglets non épinglés s'il vient d'un onglet épinglé ;
@@ -1388,10 +1536,16 @@ export class TabManager {
   }
 
   // Rend un onglet actif. focus : faux quand sa page vient de prendre le
-  // clavier elle-même (clic dans l'autre page d'une vue partagée).
+  // clavier elle-même (clic dans l'autre page d'une vue partagée). Plume
+  // Mail, s'il est affiché, se range dans son icône et laisse place à l'onglet.
   private select(id: TabId, focus: boolean): void {
     const tab = this.tabs.find((other) => other.id === id)
     if (!tab) return
+    if (this.isMailShown) {
+      this.activeTabId = tab.id
+      this.hideMail()
+      return
+    }
     const shownBefore = this.shownTabs()
     this.activeTabId = tab.id
     this.show(shownBefore)
@@ -1431,9 +1585,15 @@ export class TabManager {
   }
 
   // Onglets affichés : l'onglet actif et, s'il fait partie d'une vue
-  // partagée, l'autre onglet de celle-ci, de gauche à droite.
+  // partagée, l'autre onglet de celle-ci, de gauche à droite. Aucun quand
+  // Plume Mail est affiché.
   private shownTabs(): Tab[] {
-    const active = this.getActiveTab()
+    return this.isMailShown ? [] : this.selectedTabs()
+  }
+
+  // Les mêmes, même cachés par Plume Mail : ceux qui reviendront.
+  private selectedTabs(): Tab[] {
+    const active = this.selectedTab()
     if (!active) return []
     const split = this.splitOf(active.id)
     if (!split) return [active]
@@ -1564,13 +1724,10 @@ export class TabManager {
     this.window.webContents.send(IPC_CHANNELS.framePageLayout, this.getPageLayout())
   }
 
-  // L'onglet de Plume Mail ne charge que plume://mail : un site demandé
-  // s'ouvre dans un nouvel onglet, juste après lui ; plume://mail demandé
-  // ailleurs affiche Plume Mail.
+  // plume://mail demandé dans un onglet affiche Plume Mail, qui n'est pas un onglet.
   private load(tab: Tab, url: string): void {
-    if (tab.isMail !== isMailUrl(url)) {
-      if (tab.isMail) this.create({ url, activate: true, openerId: tab.id })
-      else this.openMail()
+    if (isMailUrl(url)) {
+      this.showMail()
       return
     }
     tab.hasPage = true
@@ -1592,9 +1749,7 @@ export class TabManager {
     tab.view.webContents.navigationHistory.restore(history).catch(() => undefined)
   }
 
-  // Suit les événements de la page qui modifient l'état de l'onglet. Celle
-  // de Plume Mail garde son icône, et sa navigation est déjà verrouillée
-  // (src/main/mail/session.ts) : ni aperçu, ni extension, ni nouvel onglet ici.
+  // Suit les événements de la page qui modifient l'état de l'onglet.
   private watch(tab: Tab): void {
     const { webContents } = tab.view
     // Page d'erreur de l'onglet : elle masque sa page tant qu'elle la couvre.
@@ -1611,25 +1766,12 @@ export class TabManager {
       leave: 'tab.close',
       radius: CONTENT_RADIUS
     })
-    if (!this.isPrivate && !tab.isMail) trackExtensionTab(this.window, webContents)
+    if (!this.isPrivate) trackExtensionTab(this.window, webContents)
     const onChange = (): void => {
       if (tab.id === this.activeTabId) this.updateWindowTitle()
       this.scheduleNotify()
     }
     webContents.on('did-start-loading', onChange)
-    if (tab.isMail) {
-      webContents.on('did-stop-loading', onChange)
-      webContents.on('page-title-updated', onChange)
-      webContents.on('did-navigate', () => {
-        tab.hasShownPage = true
-        onChange()
-      })
-      webContents.on('before-mouse-event', (_event, mouse) => {
-        if (mouse.type !== 'mouseDown' || tab.id === this.activeTabId) return
-        if (this.shownTabs().includes(tab)) this.select(tab.id, false)
-      })
-      return
-    }
 
     // Un clic dans l'autre page d'une vue partagée lui donne le clavier : son
     // onglet devient l'onglet actif, sans lui reprendre le clavier. On suit le
@@ -1716,20 +1858,26 @@ export class TabManager {
     })
   }
 
-  // Le titre de l'onglet actif devient celui de la fenêtre (barre des tâches,
-  // Alt+Tab), qui se dit privée s'il y a lieu.
+  // Le titre de l'onglet actif (ou de Plume Mail, « Mail (3) ») devient
+  // celui de la fenêtre (barre des tâches, Alt+Tab), qui se dit privée s'il y a lieu.
   private updateWindowTitle(): void {
     if (this.window.isDestroyed()) return
     const tab = this.getActiveTab()
     const name = windowName(this.isPrivate)
-    this.window.setTitle(tab?.hasPage ? `${getTabState(tab).title} — ${name}` : name)
+    const title =
+      this.isMailShown && this.mailView
+        ? this.mailView.webContents.getTitle() || MAIL_TITLE
+        : tab?.hasPage
+          ? getTabState(tab).title
+          : null
+    this.window.setTitle(title === null ? name : `${title} — ${name}`)
   }
 
   // Garde un onglet qu'on ferme pour pouvoir le rouvrir. Un onglet vide (ou
   // qui n'affichait pas une page web) n'a rien à rouvrir. En navigation
   // privée, rien n'est gardé.
   private rememberClosed(group: SpaceTabs, tab: Tab, index: number): void {
-    if (this.isPrivate || tab.isMail) return
+    if (this.isPrivate) return
     const history = getHistory(tab)
     if (!history) return
     group.closedTabs.push({ id: tab.id, index, history, favicon: tab.favicon })
@@ -1808,7 +1956,7 @@ export class TabManager {
     }
     archiveTabs(
       group.tabs.flatMap((tab) => {
-        const history = tab.isMail ? null : getHistory(tab)
+        const history = getHistory(tab)
         return history ? [{ history, favicon: tab.favicon }] : []
       })
     )
@@ -1827,8 +1975,6 @@ export class TabManager {
     group.webSession = profileSession(session)
     const isShown = group === this.current
     for (const tab of group.tabs) {
-      // Plume Mail ne dépend d'aucun profil : sa page reste telle quelle.
-      if (tab.isMail) continue
       // Les outils de développement de l'ancienne page se ferment avec elle.
       tab.devtools?.close()
       const history = getHistory(tab)
@@ -1934,13 +2080,11 @@ function getTabState(tab: Tab): TabState {
   }
 }
 
-// Son d'un onglet : sa page en joue-t-elle, est-il coupé ? Jamais pour
-// Plume Mail, dont le son des nouveaux mails a son propre réglage.
-// Un onglet rouvert dont la page n'est pas encore chargée est silencieux,
-// mais il a pu être coupé.
+// Son d'un onglet : sa page en joue-t-elle, est-il coupé ? Un onglet
+// rouvert dont la page n'est pas encore chargée est silencieux, mais il a pu
+// être coupé.
 function audioOf(tab: Tab): Pick<TabState, 'isAudible' | 'isMuted'> {
   const { webContents } = tab.view
-  if (tab.isMail) return { isAudible: false, isMuted: false }
   return {
     isAudible: !tab.pendingHistory && webContents.isCurrentlyAudible(),
     isMuted: webContents.isAudioMuted()
@@ -2026,7 +2170,7 @@ function canMerge(tab: Tab, target: Tab): boolean {
 
 // Épingle ou désépingle un onglet, sans le déplacer. Épingler retient sa page
 // comme page d'origine ; renvoie faux pour une page qui ne s'épingle pas
-// (seules une page web et Plume Mail s'épinglent).
+// (seule une page web s'épingle).
 function alignPin(tab: Tab, pinned: boolean): boolean {
   if (isPinned(tab) === pinned) return true
   const { url } = getTabState(tab)

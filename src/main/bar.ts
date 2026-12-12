@@ -113,6 +113,9 @@ export class Bar {
   private appliedRevision = 0
   private applyWaiters: { revision: number; resolve: () => void }[] = []
   private saveTimer: NodeJS.Timeout | null = null
+  // Emplacement de l'icône Mail dans la barre (en coordonnées de la barre),
+  // envoyé par la barre : Plume Mail en sort et y rentre (src/main/mail-panel.ts).
+  private mailIcon: Bounds | null = null
 
   constructor(window: BrowserWindow, tabs: TabManager) {
     this.window = window
@@ -160,6 +163,19 @@ export class Bar {
   // Emplacement de la vue de la barre dans la fenêtre.
   get bounds(): Electron.Rectangle {
     return this.view.getBounds()
+  }
+
+  setMailIcon({ x, y, width, height }: Bounds): void {
+    this.mailIcon = { x, y, width, height }
+  }
+
+  // Emplacement de l'icône Mail dans la fenêtre, là où est la barre en ce
+  // moment (hors de la fenêtre si elle est masquée) ; null si la barre ne
+  // l'a pas encore donné.
+  getMailIcon(): Bounds | null {
+    if (!this.mailIcon) return null
+    const { x, y } = this.view.getBounds()
+    return { ...this.mailIcon, x: x + this.mailIcon.x, y: y + this.mailIcon.y }
   }
 
   getState(): FrameState {
@@ -365,6 +381,19 @@ export class Bar {
   }
 }
 
+// Un rectangle aux coordonnées finies, de taille positive (limitée à celle
+// d'un écran : c'est une icône).
+const MAX_ICON_SIZE = 10000
+
+function isBounds(data: unknown): data is Bounds {
+  if (typeof data !== 'object' || data === null) return false
+  const { x, y, width, height } = data as Record<string, unknown>
+  const isCoordinate = (value: unknown): boolean =>
+    typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= MAX_ICON_SIZE
+  const isSize = (value: unknown): boolean => isCoordinate(value) && (value as number) >= 0
+  return isCoordinate(x) && isCoordinate(y) && isSize(width) && isSize(height)
+}
+
 const bars = new WeakMap<Electron.BrowserWindow, Bar>()
 
 // Barre d'une fenêtre, null si la fenêtre n'en a pas.
@@ -379,6 +408,13 @@ export function registerBar(): void {
     const bar = window ? getBar(window) : null
     if (!bar) throw new Error('Émetteur IPC non autorisé')
     return bar.getState()
+  })
+
+  // Seule la barre elle-même donne l'emplacement de son icône Mail.
+  ipcMain.on(IPC_CHANNELS.frameMailIcon, (event, bounds: unknown) => {
+    const window = windowFromEvent(event)
+    const bar = window ? getBar(window) : null
+    if (bar && event.sender === bar.webContents && isBounds(bounds)) bar.setMailIcon(bounds)
   })
 
   // Seule la barre elle-même peut dire qu'elle a appliqué un état.

@@ -52,6 +52,7 @@ export default defineConfig({
           permission: resolve(__dirname, 'src/renderer/permission.html'),
           autofill: resolve(__dirname, 'src/renderer/autofill.html'),
           preview: resolve(__dirname, 'src/renderer/preview.html'),
+          'mail-panel': resolve(__dirname, 'src/renderer/mail-panel.html'),
           'page-drop': resolve(__dirname, 'src/renderer/page-drop.html'),
           error: resolve(__dirname, 'src/renderer/error.html'),
           settings: resolve(__dirname, 'src/renderer/settings.html'),

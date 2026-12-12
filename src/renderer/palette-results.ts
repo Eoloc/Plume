@@ -700,13 +700,16 @@ function isAvailable(
       return bookmarks.entries.some(({ isPinned }) => isPinned)
     case 'download.clearList':
       return downloads.some((download) => !isActiveDownload(download))
+    // Plume Mail déjà affiché : « Ouvrir Plume Mail » le rangerait (PLU-82).
+    case 'mail.open':
+      return !state.isMailShown
     // Plume Mail : retirer ou actualiser demande un compte connecté.
     case 'mail.removeAccount':
     case 'mail.refresh':
     case 'mail.compose':
       return (current.mail?.accounts.length ?? 0) > 0
-    // Ranger, répondre : seulement quand l'onglet Plume Mail est affiché,
-    // avec un compte (la page applique la commande au fil choisi).
+    // Ranger, répondre : seulement quand Plume Mail est affiché, avec un
+    // compte (la page applique la commande au fil choisi).
     case 'mail.archive':
     case 'mail.trash':
     case 'mail.restore':
@@ -717,9 +720,7 @@ function isAvailable(
     case 'mail.forward':
     case 'mail.unsubscribe':
     case 'mail.toggleNav':
-      return (
-        active !== undefined && isMailUrl(active.url) && (current.mail?.accounts.length ?? 0) > 0
-      )
+      return state.isMailShown && (current.mail?.accounts.length ?? 0) > 0
     default:
       return true
   }
