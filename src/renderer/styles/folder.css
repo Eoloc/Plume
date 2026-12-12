@@ -8,7 +8,7 @@
 }
 
 /* Fermé : rien n'est dessiné. Le main masque la vue juste après. */
-.folder-panel:not(.is-open) {
+.folder-panel:not(.is-open, .is-closing) {
   visibility: hidden;
 }
 
@@ -29,7 +29,7 @@
   font-family: var(--font-family);
   font-size: var(--font-size-address);
   transform-origin: top left;
-  transition: box-shadow var(--duration-fast) var(--ease-standard);
+  transition: box-shadow var(--duree-instant) var(--ease-pose);
 }
 
 .folder-panel__card.is-above {
@@ -38,7 +38,17 @@
 
 /* Apparition : seules l'opacité et la transformation changent. */
 .folder-panel.is-open .folder-panel__card {
-  animation: folder-panel-enter var(--duration-normal) var(--ease-out);
+  animation: folder-panel-enter var(--duree-moyen) var(--ease-pose);
+}
+
+/* Sortie (panel-exit.ts) : ce qui part s'envole, vers l'endroit d'où le
+   panneau est venu. Le panneau ne réagit plus pendant ce temps. */
+.folder-panel.is-closing {
+  pointer-events: none;
+}
+
+.folder-panel.is-closing .folder-panel__card {
+  animation: folder-panel-exit var(--duree-moyen-sortie) var(--ease-envol) forwards;
 }
 
 .folder-panel__header {
@@ -208,9 +218,9 @@
   }
 }
 
-/* Mouvements réduits demandés par le système : pas d'animation. */
-@media (prefers-reduced-motion: reduce) {
-  .folder-panel.is-open .folder-panel__card {
-    animation: none;
+@keyframes folder-panel-exit {
+  to {
+    opacity: 0;
+    transform: scale(var(--palette-enter-scale));
   }
 }

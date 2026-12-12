@@ -4,7 +4,7 @@
   display: flex;
   flex-shrink: 0;
   gap: var(--tab-gap);
-  transition: opacity var(--duration-fast) var(--ease-standard);
+  transition: opacity var(--duree-instant) var(--ease-pose);
 }
 
 /* Icônes Segoe Fluent Icons, comme les boutons de la fenêtre. */
@@ -40,7 +40,7 @@
   font-size: var(--font-size-address);
   font-weight: var(--font-weight-medium);
   -webkit-app-region: no-drag;
-  transition: background-color var(--duration-fast) var(--ease-standard);
+  transition: background-color var(--duree-instant) var(--ease-pose);
 }
 
 :root[data-orientation='horizontal'] .address {
@@ -128,8 +128,8 @@
   color: var(--color-media-indicator);
   font-family: var(--font-family-icons);
   font-size: var(--font-size-icon-navigation);
-  animation: zoom-badge-enter var(--duration-normal) var(--ease-out);
-  transition: background-color var(--duration-fast) var(--ease-standard);
+  animation: zoom-badge-enter var(--duree-court) var(--ease-ressort);
+  transition: background-color var(--duree-instant) var(--ease-pose);
 }
 
 .address__media[hidden] {
@@ -173,10 +173,10 @@
   color: var(--color-text-muted);
   font-family: var(--font-family-icons);
   font-size: var(--font-size-icon-navigation);
-  animation: zoom-badge-enter var(--duration-normal) var(--ease-out);
+  animation: zoom-badge-enter var(--duree-court) var(--ease-ressort);
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose);
 }
 
 .address__passwords[hidden] {
@@ -219,10 +219,10 @@
   font-size: var(--font-size-small);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  animation: zoom-badge-enter var(--duration-normal) var(--ease-out);
+  animation: zoom-badge-enter var(--duree-court) var(--ease-ressort);
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose);
 }
 
 .address__adblock[hidden] {
@@ -282,10 +282,10 @@
   font-size: var(--font-size-small);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  animation: zoom-badge-enter var(--duration-normal) var(--ease-out);
+  animation: zoom-badge-enter var(--duree-court) var(--ease-ressort);
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose);
 }
 
 .address__zoom[hidden] {
@@ -329,6 +329,8 @@
   content: '\ED1A';
 }
 
+/* Mouvements réduits demandés par le système : la taille de départ
+   devient neutre (tokens.css), il ne reste qu'un fondu. */
 @keyframes zoom-badge-enter {
   from {
     opacity: 0;

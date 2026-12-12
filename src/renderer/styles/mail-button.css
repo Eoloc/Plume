@@ -62,18 +62,12 @@
 /* Nouveau mail : la pastille arrive en grandissant, une seule fois (pas de
    clignotement continu). */
 .mail-button__badge.is-new {
-  animation: mail-badge-enter var(--duration-mail-badge) var(--ease-out);
+  animation: mail-badge-enter var(--duree-moyen) var(--ease-ressort);
 }
 
 @keyframes mail-badge-enter {
   from {
     opacity: 0;
     transform: scale(var(--mail-badge-enter-scale));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .mail-button__badge.is-new {
-    animation: none;
   }
 }

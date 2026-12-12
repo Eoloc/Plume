@@ -11,7 +11,7 @@
 }
 
 /* Fermée : rien n'est dessiné. Le main masque la vue juste après. */
-.downloads:not(.is-open) {
+.downloads:not(.is-open, .is-closing) {
   visibility: hidden;
 }
 
@@ -24,11 +24,25 @@
 
 /* Animation d'ouverture : seules l'opacité et la transformation changent. */
 .downloads.is-open::before {
-  animation: downloads-fade-in var(--duration-normal) var(--ease-out);
+  animation: downloads-fade-in var(--duree-moyen) var(--ease-pose);
 }
 
 .downloads.is-open .downloads__panel {
-  animation: downloads-panel-enter var(--duration-normal) var(--ease-out);
+  animation: downloads-panel-enter var(--duree-moyen) var(--ease-pose);
+}
+
+/* Sortie (panel-exit.ts) : ce qui part s'envole, vers l'endroit d'où le
+   panneau est venu. Le panneau ne réagit plus pendant ce temps. */
+.downloads.is-closing {
+  pointer-events: none;
+}
+
+.downloads.is-closing::before {
+  animation: downloads-fade-out var(--duree-moyen-sortie) var(--ease-envol) forwards;
+}
+
+.downloads.is-closing .downloads__panel {
+  animation: downloads-exit var(--duree-moyen-sortie) var(--ease-envol) forwards;
 }
 
 .downloads__panel {
@@ -75,9 +89,9 @@
   font-family: var(--font-family);
   font-size: var(--font-size-address);
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard),
-    opacity var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose),
+    opacity var(--duree-instant) var(--ease-pose);
 }
 
 .downloads__button:hover:not(:disabled) {
@@ -182,7 +196,7 @@
   background: var(--color-progress);
   transform: scaleX(var(--download-progress, 0));
   transform-origin: left;
-  transition: transform var(--duration-normal) var(--ease-standard);
+  transition: transform var(--duree-court) var(--ease-pose);
 }
 
 .download-row[data-state='paused'] .download-row__progress {
@@ -193,7 +207,7 @@
 .download-row.is-indeterminate .download-row__progress {
   width: var(--progress-indeterminate-width);
   transform: none;
-  animation: download-row-slide var(--duration-indeterminate) var(--ease-standard) infinite;
+  animation: download-row-slide var(--duree-defilement) var(--ease-continu) infinite;
 }
 
 /* Boutons d'une ligne : visibles seulement sur le fichier survolé ou choisi. */
@@ -202,7 +216,7 @@
   flex-shrink: 0;
   gap: var(--space-1);
   opacity: 0;
-  transition: opacity var(--duration-fast) var(--ease-standard);
+  transition: opacity var(--duree-instant) var(--ease-pose);
 }
 
 .download-row.is-selected .download-row__actions {
@@ -223,8 +237,8 @@
   font-family: var(--font-family-icons);
   font-size: var(--font-size-icon-navigation);
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose);
 }
 
 .download-row__action:hover {
@@ -274,6 +288,19 @@ kbd {
   }
 }
 
+@keyframes downloads-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes downloads-exit {
+  to {
+    opacity: 0;
+    transform: scale(var(--palette-enter-scale));
+  }
+}
+
 @keyframes download-row-slide {
   from {
     transform: translateX(-100%);
@@ -284,13 +311,10 @@ kbd {
   }
 }
 
-/* Mouvements réduits demandés par le système : ni animation, ni défilement. */
+/* Mouvements réduits demandés par le système : ni progression animée, ni
+   défilement.
+   L'entrée et la sortie, elles, deviennent des fondus (tokens.css). */
 @media (prefers-reduced-motion: reduce) {
-  .downloads.is-open::before,
-  .downloads.is-open .downloads__panel {
-    animation: none;
-  }
-
   .download-row__progress,
   .download-row__actions {
     transition: none;

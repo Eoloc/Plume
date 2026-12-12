@@ -17,7 +17,6 @@
 import { ipcMain, systemPreferences, WebContentsView, type BrowserWindow } from 'electron'
 import { IPC_CHANNELS, type FrameState } from '../shared/ipc'
 import {
-  BAR_ANIMATION_MS,
   BAR_SHADOW_SIZE,
   CONTENT_INSET,
   isVertical,
@@ -28,6 +27,7 @@ import {
   type Bounds,
   type TabPosition
 } from '../shared/layout'
+import { DUREE_MOYEN, easePose } from '../shared/motion'
 import { interfacePreferences, loadInterfacePage } from './interface-page'
 import { registerInterface, sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { getPrivateSession, isPrivateWindow } from './private-window'
@@ -91,11 +91,6 @@ function loadBarSettings(): BarSettings {
         : SIDEBAR_DEFAULT_WIDTH,
     isDocked: typeof isDocked === 'boolean' ? isDocked : true
   }
-}
-
-// Départ rapide, arrivée en douceur.
-function easeOut(progress: number): number {
-  return 1 - (1 - progress) ** 3
 }
 
 function interpolate(from: number, to: number, progress: number): number {
@@ -256,17 +251,18 @@ export class Bar {
   private animate(target: Reveal): Promise<boolean> {
     this.animation?.finish(false)
     const from = { ...this.reveal }
-    // Mouvements réduits demandés par Windows : la barre change d'un coup.
-    const duration = systemPreferences.getAnimationSettings().prefersReducedMotion
-      ? 0
-      : BAR_ANIMATION_MS
+    // Apparition, disparition et changement de position de la barre (Ctrl+S,
+    // survol du bord) : durée d'un panneau, courbe des arrivées (docs/DA.md).
+    // Mouvements réduits demandés par Windows : la barre change d'un coup (une
+    // vue native ne peut pas apparaître en fondu).
+    const duration = systemPreferences.getAnimationSettings().prefersReducedMotion ? 0 : DUREE_MOYEN
     const start = performance.now()
 
     return new Promise((resolve) => {
       const step = (): void => {
         const elapsed = performance.now() - start
         const progress = duration === 0 ? 1 : Math.min(1, elapsed / duration)
-        const eased = easeOut(progress)
+        const eased = easePose(progress)
         this.reveal = {
           bar: interpolate(from.bar, target.bar, eased),
           page: interpolate(from.page, target.page, eased)

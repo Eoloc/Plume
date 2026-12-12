@@ -11,7 +11,7 @@
 }
 
 /* Fermée : rien n'est dessiné. Le main masque la vue juste après. */
-.history:not(.is-open) {
+.history:not(.is-open, .is-closing) {
   visibility: hidden;
 }
 
@@ -24,11 +24,25 @@
 
 /* Animation d'ouverture : seules l'opacité et la transformation changent. */
 .history.is-open::before {
-  animation: history-fade-in var(--duration-normal) var(--ease-out);
+  animation: history-fade-in var(--duree-moyen) var(--ease-pose);
 }
 
 .history.is-open .history__panel {
-  animation: history-panel-enter var(--duration-normal) var(--ease-out);
+  animation: history-panel-enter var(--duree-moyen) var(--ease-pose);
+}
+
+/* Sortie (panel-exit.ts) : ce qui part s'envole, vers l'endroit d'où le
+   panneau est venu. Le panneau ne réagit plus pendant ce temps. */
+.history.is-closing {
+  pointer-events: none;
+}
+
+.history.is-closing::before {
+  animation: history-fade-out var(--duree-moyen-sortie) var(--ease-envol) forwards;
+}
+
+.history.is-closing .history__panel {
+  animation: history-exit var(--duree-moyen-sortie) var(--ease-envol) forwards;
 }
 
 /* Hauteur fixe : le panneau ne change pas de taille pendant qu'on filtre. */
@@ -93,8 +107,8 @@
   font-family: var(--font-family);
   font-size: var(--font-size-address);
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose);
 }
 
 .history__clear:hover {
@@ -215,8 +229,8 @@
   font-size: var(--font-size-icon);
   opacity: 0;
   transition:
-    opacity var(--duration-fast) var(--ease-standard),
-    background-color var(--duration-fast) var(--ease-standard);
+    opacity var(--duree-instant) var(--ease-pose),
+    background-color var(--duree-instant) var(--ease-pose);
 }
 
 .history-row.is-selected .history-row__delete {
@@ -266,13 +280,22 @@ kbd {
   }
 }
 
-/* Mouvements réduits demandés par le système : ni animation, ni fondu. */
-@media (prefers-reduced-motion: reduce) {
-  .history.is-open::before,
-  .history.is-open .history__panel {
-    animation: none;
+@keyframes history-fade-out {
+  to {
+    opacity: 0;
   }
+}
 
+@keyframes history-exit {
+  to {
+    opacity: 0;
+    transform: scale(var(--palette-enter-scale));
+  }
+}
+
+/* Mouvements réduits demandés par le système : le bouton apparaît d'un coup.
+   L'entrée et la sortie, elles, deviennent des fondus (tokens.css). */
+@media (prefers-reduced-motion: reduce) {
   .history-row__delete {
     transition: none;
   }

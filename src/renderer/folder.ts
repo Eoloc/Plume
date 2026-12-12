@@ -26,6 +26,7 @@ import {
   type BookmarksState
 } from '../shared/bookmarks'
 import type { FolderPanelRequest, PanelRequest } from '../shared/ipc'
+import { cancelExit, playExit } from './panel-exit'
 
 const ICON_GLOBE = ''
 const ICON_FOLDER = ''
@@ -207,30 +208,34 @@ function setupFolderPanel(): void {
     selected = 0
     render()
     // L'animation d'ouverture repart du début, même si le panneau était déjà ouvert.
+    cancelExit(root)
     root.classList.remove('is-open')
     root.getBoundingClientRect()
     root.classList.add('is-open')
     card.focus()
   }
 
-  // Comme les autres panneaux : il s'efface tout de suite, et le main n'est
-  // prévenu (et ne le masque) qu'après deux images.
+  // Comme les autres panneaux : il remonte vers sa tuile en s'envolant, son
+  // contenu est vidé une fois effacé, puis le main le masque (panel-exit.ts).
   const close = (): void => {
     if (!isOpen) return
     cancelDrag()
     isOpen = false
     root.classList.remove('is-open')
-    list.replaceChildren()
     rows = []
     nodes = []
     trail = []
     const closingId = openId
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        // Rouvert entre-temps : on ne le ferme pas.
-        if (!isOpen) folderPanel.close(closingId)
-      })
-    })
+    playExit(
+      root,
+      () => !isOpen,
+      () => {
+        folderPanel.close(closingId)
+      },
+      () => {
+        list.replaceChildren()
+      }
+    )
   }
 
   const rowIndex = (target: EventTarget | null): number | null => {

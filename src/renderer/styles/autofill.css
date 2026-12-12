@@ -30,7 +30,7 @@ body {
 }
 
 /* Fermée : rien n'est dessiné. Le main masque la vue juste après. */
-.autofill:not(.is-open) {
+.autofill:not(.is-open, .is-closing) {
   visibility: hidden;
 }
 
@@ -49,7 +49,17 @@ body {
 
 /* Apparition : seules l'opacité et la transformation changent. */
 .autofill.is-open .autofill__card {
-  animation: autofill-enter var(--duration-fast) var(--ease-out);
+  animation: autofill-enter var(--duree-court) var(--ease-pose);
+}
+
+/* Sortie (panel-exit.ts) : ce qui part s'envole, vers l'endroit d'où le
+   panneau est venu. Le panneau ne réagit plus pendant ce temps. */
+.autofill.is-closing {
+  pointer-events: none;
+}
+
+.autofill.is-closing .autofill__card {
+  animation: autofill-exit var(--duree-court-sortie) var(--ease-envol) forwards;
 }
 
 /* Les comptes défilent au-delà de --autofill-max-accounts lignes. */
@@ -130,13 +140,13 @@ body {
 @keyframes autofill-enter {
   from {
     opacity: 0;
-    transform: translateY(calc(-1 * var(--space-1)));
+    transform: translateY(calc(-1 * var(--glisse-court)));
   }
 }
 
-/* Mouvements réduits demandés par le système : la liste apparaît sans animation. */
-@media (prefers-reduced-motion: reduce) {
-  .autofill.is-open .autofill__card {
-    animation: none;
+@keyframes autofill-exit {
+  to {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--glisse-court)));
   }
 }

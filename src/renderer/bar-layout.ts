@@ -6,12 +6,8 @@
 // pour qu'elle se range.
 
 import type { FrameState } from '../shared/ipc'
-import {
-  BAR_ANIMATION_MS,
-  BAR_PEEK_HIDE_DELAY_MS,
-  isVertical,
-  SIDEBAR_DEFAULT_WIDTH
-} from '../shared/layout'
+import { BAR_PEEK_HIDE_DELAY_MS, isVertical, SIDEBAR_DEFAULT_WIDTH } from '../shared/layout'
+import { DUREE_MOYEN } from '../shared/motion'
 import { PRIVATE_FRAME_COLOR, SPACE_COLORS } from '../shared/space-colors'
 
 interface Resize {
@@ -53,7 +49,7 @@ export function setupBarLayout(bar: HTMLElement): void {
 
   const startPeek = (): void => {
     isPointerInside = false
-    scheduleHide(BAR_ANIMATION_MS + BAR_PEEK_HIDE_DELAY_MS)
+    scheduleHide(DUREE_MOYEN + BAR_PEEK_HIDE_DELAY_MS)
   }
 
   const onPointerInside = (): void => {

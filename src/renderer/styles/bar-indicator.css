@@ -23,9 +23,9 @@
   text-align: left;
   -webkit-app-region: no-drag;
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
-  animation: bar-indicator-enter var(--duration-normal) var(--ease-out);
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose);
+  animation: bar-indicator-enter var(--duree-moyen) var(--ease-pose);
 }
 
 .bar-indicator[hidden] {
@@ -33,7 +33,7 @@
 }
 
 .bar-indicator.is-leaving {
-  animation: bar-indicator-leave var(--duration-normal) var(--ease-standard) forwards;
+  animation: bar-indicator-leave var(--duree-court-sortie) var(--ease-envol) forwards;
 }
 
 .bar-indicator:hover {
@@ -126,7 +126,7 @@
   background: var(--color-progress);
   transform: scaleX(var(--indicator-progress, 0));
   transform-origin: left;
-  transition: transform var(--duration-normal) var(--ease-standard);
+  transition: transform var(--duree-court) var(--ease-pose);
 }
 
 .bar-indicator.is-paused .bar-indicator__progress {
@@ -137,7 +137,7 @@
 .bar-indicator.is-indeterminate .bar-indicator__progress {
   width: var(--progress-indeterminate-width);
   transform: none;
-  animation: bar-indicator-slide var(--duration-indeterminate) var(--ease-standard) infinite;
+  animation: bar-indicator-slide var(--duree-defilement) var(--ease-continu) infinite;
 }
 
 /* Barre horizontale : l'icône seule, de la taille des autres boutons, avec la
@@ -162,7 +162,7 @@
 @keyframes bar-indicator-enter {
   from {
     opacity: 0;
-    transform: translateY(var(--space-1));
+    transform: translateY(var(--glisse-court));
   }
 }
 
@@ -182,12 +182,9 @@
   }
 }
 
-/* Mouvements réduits demandés par le système : ni glissement, ni défilement. */
+/* Mouvements réduits demandés par le système : ni glissement, ni défilement
+   (l'apparition devient un fondu, tokens.css). */
 @media (prefers-reduced-motion: reduce) {
-  .bar-indicator {
-    animation: none;
-  }
-
   .bar-indicator__progress {
     transition: none;
   }

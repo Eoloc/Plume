@@ -52,11 +52,11 @@ body {
 
 /* Apparition et disparition : seules l'opacité et la transformation changent. */
 .permission.is-entering .permission__card {
-  animation: permission-enter var(--duration-normal) var(--ease-out);
+  animation: permission-enter var(--duree-moyen) var(--ease-pose);
 }
 
 .permission.is-closing .permission__card {
-  animation: permission-exit var(--duration-fast) var(--ease-standard) forwards;
+  animation: permission-exit var(--duree-moyen-sortie) var(--ease-envol) forwards;
 }
 
 .permission__icon {
@@ -121,7 +121,7 @@ body {
   font-family: var(--font-family);
   font-size: var(--font-size-address);
   white-space: nowrap;
-  transition: background-color var(--duration-fast) var(--ease-standard);
+  transition: background-color var(--duree-instant) var(--ease-pose);
 }
 
 .permission__button:hover {
@@ -174,8 +174,8 @@ body {
   font-family: var(--font-family-icons);
   font-size: var(--font-size-icon);
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose);
 }
 
 .permission__dismiss::before {
@@ -195,22 +195,13 @@ body {
 @keyframes permission-enter {
   from {
     opacity: 0;
-    transform: translateY(calc(-1 * var(--space-2))) scale(var(--find-enter-scale));
+    transform: translateY(calc(-1 * var(--glisse-moyen))) scale(var(--find-enter-scale));
   }
 }
 
 @keyframes permission-exit {
   to {
     opacity: 0;
-    transform: translateY(calc(-1 * var(--space-1))) scale(var(--find-enter-scale));
-  }
-}
-
-/* Mouvements réduits demandés par le système : la demande apparaît et
-   disparaît sans animation. */
-@media (prefers-reduced-motion: reduce) {
-  .permission.is-entering .permission__card,
-  .permission.is-closing .permission__card {
-    animation: none;
+    transform: translateY(calc(-1 * var(--glisse-court))) scale(var(--find-enter-scale));
   }
 }

@@ -82,11 +82,11 @@ body {
    par seconde sans recalculer la mise en page. */
 .preview.is-entering::before,
 .preview.is-entering .preview__actions {
-  animation: preview-fade-in var(--duration-preview) var(--ease-out);
+  animation: preview-fade-in var(--duree-moyen) var(--ease-pose);
 }
 
 .preview.is-entering .preview__card {
-  animation: preview-card-enter var(--duration-preview) var(--ease-out);
+  animation: preview-card-enter var(--duree-moyen) var(--ease-pose);
 }
 
 /* Disparition : la page a déjà quitté la carte, qu'on ne montre plus ; le
@@ -97,7 +97,7 @@ body {
 
 .preview.is-closing::before,
 .preview.is-closing .preview__actions {
-  animation: preview-fade-out var(--duration-fast) var(--ease-standard) forwards;
+  animation: preview-fade-out var(--duree-moyen-sortie) var(--ease-envol) forwards;
 }
 
 /* Boutons à icône, comme ceux de la barre de recherche. */
@@ -112,7 +112,7 @@ body {
   color: var(--color-text);
   font-family: var(--font-family-icons);
   font-size: var(--font-size-icon-navigation);
-  transition: background-color var(--duration-fast) var(--ease-standard);
+  transition: background-color var(--duree-instant) var(--ease-pose);
 }
 
 .preview__button:hover {
@@ -144,7 +144,7 @@ body {
   border: var(--spinner-stroke) solid var(--color-text-muted);
   border-right-color: transparent;
   border-radius: 50%;
-  animation: preview-spin var(--duration-spin) linear infinite;
+  animation: preview-spin var(--duree-tour) var(--ease-continu) infinite;
 }
 
 .preview__domain {
@@ -176,17 +176,5 @@ body {
 @keyframes preview-spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-/* Mouvements réduits demandés par le système : l'aperçu apparaît et
-   disparaît sans animation. */
-@media (prefers-reduced-motion: reduce) {
-  .preview.is-entering::before,
-  .preview.is-entering .preview__actions,
-  .preview.is-entering .preview__card,
-  .preview.is-closing::before,
-  .preview.is-closing .preview__actions {
-    animation: none;
   }
 }

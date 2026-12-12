@@ -1,0 +1,123 @@
+# Direction artistique de Plume : « Légère comme une plume »
+
+Ce guide s'applique à **toute nouvelle interface** de Plume et à toute animation, qu'elle soit
+dessinée en CSS (renderer) ou image par image (main). Il complète les principes de `CLAUDE.md` :
+la fluidité passe avant les fonctionnalités, et rien n'est écrit en dur.
+
+Validée par Alexandre le 11/12/2026 (PLU-81). Les jetons vivent dans
+`src/renderer/styles/tokens.css` ; leurs équivalents côté main dans `src/shared/motion.ts`.
+`src/shared/motion.test.ts` vérifie que les deux restent égaux et qu'aucune feuille de style
+n'écrit une durée ou une courbe en dur.
+
+## Le mouvement : ça flotte, puis ça se pose
+
+### Les 5 règles
+
+1. **Tout naît de ce qui l'a déclenché et y retourne.** Une icône, un bouton, un onglet, un lien :
+   l'élément qui apparaît part de là (`transform-origin`, ou position de départ calculée depuis
+   l'élément déclencheur) et y revient en partant. Un panneau accroché à un coin de la page part de
+   ce coin ; un panneau ouvert au clavier, du centre ou du bord de la barre.
+2. **Ce qui arrive se pose, ce qui part s'envole.** Chaque apparition a sa disparition. Une sortie
+   dure environ les **deux tiers** de l'entrée (`--duree-*-sortie`).
+3. **Seulement `transform` et `opacity`** (plus `clip-path` si besoin). Jamais `width`, `height`,
+   `top`… animés sur des listes longues : 60 images/s même avec 40 onglets. Exception tolérée :
+   la hauteur d'une ligne qui se replie, si c'est fluide.
+4. **Jamais d'attente.** Une animation ne bloque aucun clic ni raccourci ; une action pendant une
+   animation la remplace proprement (un panneau rouvert pendant sa sortie reprend sa place
+   aussitôt). L'état du main reste la référence.
+5. **« Réduire les animations »** (`prefers-reduced-motion: reduce`, réglage Windows « Effets
+   d'animation ») : plus aucun déplacement ni changement d'échelle, seulement des fondus de
+   100 ms.
+
+### Les jetons
+
+| Jeton                                 | Valeur                           | Pour                                                                                                                                           |
+| ------------------------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--ease-pose`                         | `cubic-bezier(0.22, 1, 0.36, 1)` | Arrivées : départ vif, arrivée tout en douceur. Courbe par défaut des changements d'état.                                                      |
+| `--ease-envol`                        | `cubic-bezier(0.4, 0, 1, 1)`     | Sorties : départ lent, puis ça file.                                                                                                           |
+| `--ease-ressort`                      | `linear(0, 0.2 7%, …, 1)`        | Petits éléments (pastilles, icônes, interrupteurs, trait de l'onglet actif) : dépasse d'environ 4 % puis revient. Jamais sur un grand panneau. |
+| `--ease-continu`                      | `linear`                         | Mouvements continus : indicateurs de chargement, barre « en cours ».                                                                           |
+| `--duree-instant`                     | 90 ms                            | Survol, appui, changement de couleur.                                                                                                          |
+| `--duree-court`                       | 160 ms                           | Menus, pastilles, chevrons, interrupteurs, éléments qui s'écartent pendant un glisser-déposer.                                                 |
+| `--duree-moyen`                       | 260 ms                           | Palette, panneaux, onglets, barre masquée qui ressort (main).                                                                                  |
+| `--duree-long`                        | 420 ms                           | Plume Mail, changement d'espace ou de profil, vue partagée.                                                                                    |
+| `--duree-court-sortie`                | 110 ms                           | Sortie d'un élément entré en `--duree-court`.                                                                                                  |
+| `--duree-moyen-sortie`                | 170 ms                           | Sortie d'un élément entré en `--duree-moyen`.                                                                                                  |
+| `--duree-long-sortie`                 | 280 ms                           | Sortie d'un élément entré en `--duree-long`.                                                                                                   |
+| `--cascade`                           | 18 ms                            | Décalage entre deux éléments d'une liste qui arrivent l'un après l'autre : 8 éléments au plus, les suivants arrivent avec le 8e.               |
+| `--glisse-court` / `-moyen` / `-long` | 4 / 8 / 16 px                    | Distance parcourue par un élément qui arrive ou repart en glissant.                                                                            |
+
+Durées propres à un élément : `--duree-tour` (un tour d'indicateur de chargement),
+`--duree-defilement` (barre « en cours sans taille connue »), `--duree-surbrillance` (message
+d'origine d'un transfert dans Plume Mail).
+
+Côté main : `DUREE_*`, `CASCADE`, `easePose()` et `easeEnvol()` dans `src/shared/motion.ts`
+(exemple : `src/main/bar.ts`). Côté script du renderer, lire le jeton plutôt que recopier sa
+valeur : `getComputedStyle(document.documentElement).getPropertyValue('--duree-moyen')`
+(exemples : `favorites.ts`, `tab-drag.ts`).
+
+### Quelle courbe, quelle durée ?
+
+- Un élément **apparaît** : `--ease-pose`, durée selon sa taille (pastille `--duree-court`,
+  panneau `--duree-moyen`, écran entier `--duree-long`). Petit élément qui « éclot » :
+  `--ease-ressort`.
+- Un élément **disparaît** : `--ease-envol`, la durée de sortie correspondante, `forwards`.
+- Un élément **change d'état** (survol, couleur, sélection) : `--duree-instant` et `--ease-pose`.
+- Un élément **change de place** (réordonnancement, FLIP) : `--ease-pose`, `--duree-court`
+  pendant un geste, `--duree-moyen` sinon.
+- Un élément **en boucle** : `--ease-continu`.
+
+### Écrire une animation
+
+- Les images clés utilisent des jetons d'amplitude, jamais des espacements :
+  `translateY(var(--glisse-moyen))`, `scale(var(--palette-enter-scale))`. Une taille de départ ou
+  un décalage propre à un composant se range dans `tokens.css` sous le nom `--<composant>-enter-scale`
+  ou `--<composant>-enter-offset`, **et** se neutralise (1 ou 0px) dans le bloc
+  `prefers-reduced-motion` en bas de `tokens.css`.
+- Ainsi, en mouvements réduits, les entrées et sorties deviennent d'elles-mêmes des fondus de
+  100 ms : ne pas les couper avec `animation: none`. Seules les **transitions** de `transform` qui
+  déplacent un élément d'un état à l'autre (interrupteur, chevron, glisser-déposer, onglets qui
+  s'écartent) se coupent dans un bloc `@media (prefers-reduced-motion: reduce)` de la feuille du
+  composant ; les boucles (indicateurs de chargement) aussi.
+- Un panneau de l'interface (vue `WebContentsView` posée au-dessus des pages) a une entrée sur
+  `.is-open` et une sortie sur `.is-closing` ; `src/renderer/panel-exit.ts` (`playExit`,
+  `cancelExit`) attend la fin de la sortie avant de prévenir le main, qui masque la vue.
+  Pendant la sortie (170 ms au plus), la vue transparente couvre encore la fenêtre : un clic sur
+  la page à ce moment-là est perdu. C'est la seule attente tolérée ; elle reste plus courte qu'un
+  double-clic.
+
+### Les vues natives : la technique du voile
+
+Les pages web sont des `WebContentsView` natives : le CSS ne peut ni les déplacer ni les estomper,
+et les redimensionner image par image (`setBounds`) est coûteux. Pour animer une page :
+
+1. poser une vue d'interface **transparente** (le voile) par-dessus ;
+2. y animer une **carte** (une capture de la page, ou une carte vide aux mêmes coins arrondis) de sa
+   position de départ à sa position d'arrivée, en `transform` ;
+3. une fois la carte en place, poser la vraie vue exactement dessous, puis effacer le voile.
+
+Modèle à suivre : l'aperçu d'un lien (`src/main/preview.ts`, `src/renderer/preview.ts`). Seule
+exception : la barre masquée qui ressort, déplacée image par image par le main (`src/main/bar.ts`),
+parce que seule la page affichée est redimensionnée pendant l'animation.
+
+## La couleur
+
+- **Accent** (`--color-accent`), tiré de l'icône (`build/icon.svg`) : lavande **#B9A8FF** en thème
+  sombre, violet **#6B52D1** en thème clair. Texte posé sur l'accent : `--color-on-accent`
+  (contraste 8,2:1 en sombre, 5,6:1 en clair). Texte écrit avec l'accent : au moins 4,5:1 sur son
+  fond, à vérifier pour chaque nouveau fond. `--color-accent-strong` : survol d'un bouton
+  principal.
+- **Accent doux** (`--color-accent-soft`, l'accent à 16 %) : fonds teintés.
+- **Joie** (`--color-joy`, rose aube **#F0B7D6**) : rare, réservé aux petits moments de joie (une
+  boîte de réception vide, une action réussie). Jamais pour un état permanent.
+- L'accent est posé sur : l'anneau de focus (`--color-focus-ring`), le fond léger et le trait de
+  l'onglet actif (`--color-tab-active`, `.tab::before`), les boutons principaux
+  (`--color-button-primary-*`), les interrupteurs actifs (`--color-switch-on`) et les barres de
+  progression (`--color-progress`). Ailleurs, rester neutre : l'accent signale, il ne décore pas.
+- La **couleur d'un espace** reste prioritaire là où elle s'applique déjà (cadre de la fenêtre,
+  pastilles, nom du profil).
+
+## Le ton des textes
+
+Le ton des textes (tutoiement, phrases courtes et chaleureuses, sans jargon) est défini par
+PLU-87 ; cette section sera complétée à sa livraison. D'ici là, suivre le ton des textes existants.

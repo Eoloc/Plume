@@ -11,7 +11,7 @@
 }
 
 /* Fermée : rien n'est dessiné. Le main masque la vue juste après. */
-.settings:not(.is-open) {
+.settings:not(.is-open, .is-closing) {
   visibility: hidden;
 }
 
@@ -24,11 +24,25 @@
 
 /* Animation d'ouverture : seules l'opacité et la transformation changent. */
 .settings.is-open::before {
-  animation: settings-fade-in var(--duration-normal) var(--ease-out);
+  animation: settings-fade-in var(--duree-moyen) var(--ease-pose);
 }
 
 .settings.is-open .settings__panel {
-  animation: settings-panel-enter var(--duration-normal) var(--ease-out);
+  animation: settings-panel-enter var(--duree-moyen) var(--ease-pose);
+}
+
+/* Sortie (panel-exit.ts) : ce qui part s'envole, vers l'endroit d'où le
+   panneau est venu. Le panneau ne réagit plus pendant ce temps. */
+.settings.is-closing {
+  pointer-events: none;
+}
+
+.settings.is-closing::before {
+  animation: settings-fade-out var(--duree-moyen-sortie) var(--ease-envol) forwards;
+}
+
+.settings.is-closing .settings__panel {
+  animation: settings-exit var(--duree-moyen-sortie) var(--ease-envol) forwards;
 }
 
 .settings__panel {
@@ -139,8 +153,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose);
 }
 
 .segmented__option:hover {
@@ -172,7 +186,7 @@
   font-family: var(--font-family);
   font-size: var(--font-size-address);
   white-space: nowrap;
-  transition: background-color var(--duration-fast) var(--ease-standard);
+  transition: background-color var(--duree-instant) var(--ease-pose);
 }
 
 .button:hover {
@@ -207,7 +221,7 @@
   border-radius: calc(var(--switch-height) / 2);
   outline: none;
   background: var(--color-switch-off);
-  transition: background-color var(--duration-fast) var(--ease-standard);
+  transition: background-color var(--duree-instant) var(--ease-pose);
 }
 
 .switch::after {
@@ -220,8 +234,8 @@
   background: var(--color-switch-knob-off);
   content: '';
   transition:
-    transform var(--duration-normal) var(--ease-out),
-    background-color var(--duration-fast) var(--ease-standard);
+    transform var(--duree-court) var(--ease-ressort),
+    background-color var(--duree-instant) var(--ease-pose);
 }
 
 .switch[aria-checked='true'] {
@@ -312,7 +326,7 @@
   font-family: var(--font-family-icons);
   font-size: var(--font-size-icon);
   content: '\E76C';
-  transition: transform var(--duration-fast) var(--ease-standard);
+  transition: transform var(--duree-court) var(--ease-pose);
 }
 
 .adblock-lists[open] .adblock-lists__summary::after {
@@ -413,7 +427,7 @@
   font-family: var(--font-family);
   font-size: var(--font-size-address);
   text-align: left;
-  transition: background-color var(--duration-fast) var(--ease-standard);
+  transition: background-color var(--duree-instant) var(--ease-pose);
 }
 
 .profile-row--space {
@@ -720,7 +734,7 @@
   align-items: center;
   gap: var(--tab-gap);
   opacity: 0;
-  transition: opacity var(--duration-fast) var(--ease-standard);
+  transition: opacity var(--duree-instant) var(--ease-pose);
 }
 
 .password-entry:hover .password-entry__actions,
@@ -743,8 +757,8 @@
   font-family: var(--font-family-icons);
   font-size: var(--font-size-icon-navigation);
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose);
 }
 
 .icon-action:hover {
@@ -832,13 +846,22 @@ kbd {
   }
 }
 
-/* Mouvements réduits demandés par le système : ni animation, ni glissement. */
-@media (prefers-reduced-motion: reduce) {
-  .settings.is-open::before,
-  .settings.is-open .settings__panel {
-    animation: none;
+@keyframes settings-fade-out {
+  to {
+    opacity: 0;
   }
+}
 
+@keyframes settings-exit {
+  to {
+    opacity: 0;
+    transform: scale(var(--palette-enter-scale));
+  }
+}
+
+/* Mouvements réduits demandés par le système : ni glissement, ni rotation.
+   L'entrée et la sortie, elles, deviennent des fondus (tokens.css). */
+@media (prefers-reduced-motion: reduce) {
   .switch::after,
   .adblock-lists__summary::after,
   .password-entry__actions {
@@ -884,8 +907,8 @@ kbd {
   background: var(--swatch);
   opacity: var(--opacity-space-inactive);
   transition:
-    opacity var(--duration-fast) var(--ease-standard),
-    transform var(--duration-fast) var(--ease-standard);
+    opacity var(--duree-instant) var(--ease-pose),
+    transform var(--duree-court) var(--ease-pose);
 }
 
 .mail-account__color:hover,

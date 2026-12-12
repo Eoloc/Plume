@@ -71,7 +71,7 @@ button {
   padding: var(--space-4) 0;
   border-right: var(--border-width) solid var(--color-separator);
   user-select: none;
-  animation: mail-rail-in var(--duration-normal) var(--ease-out);
+  animation: mail-rail-in var(--duree-moyen) var(--ease-pose);
 }
 
 .mail-nav__item {
@@ -151,7 +151,7 @@ button {
 @keyframes mail-rail-in {
   from {
     opacity: 0;
-    transform: translateX(calc(-1 * var(--space-2)));
+    transform: translateX(calc(-1 * var(--glisse-moyen)));
   }
 }
 
@@ -172,7 +172,7 @@ button {
   outline: none;
   background: transparent;
   text-align: left;
-  transition: background-color var(--duration-fast) var(--ease-standard);
+  transition: background-color var(--duree-instant) var(--ease-pose);
 }
 
 .mail-nav__item:hover {
@@ -239,7 +239,7 @@ button {
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
   cursor: pointer;
-  transition: color var(--duration-fast) var(--ease-standard);
+  transition: color var(--duree-instant) var(--ease-pose);
 }
 
 .mail-link:hover,
@@ -274,7 +274,7 @@ button {
   color: var(--color-text);
   font-family: var(--font-family);
   font-size: var(--font-size-base);
-  transition: background-color var(--duration-fast) var(--ease-standard);
+  transition: background-color var(--duree-instant) var(--ease-pose);
 }
 
 .mail-search:hover {
@@ -307,8 +307,8 @@ button {
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose);
 }
 
 .mail-filter:hover {
@@ -351,8 +351,8 @@ button {
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose);
 }
 
 .mail-grouping__option:hover {
@@ -430,9 +430,9 @@ button {
   cursor: default;
   user-select: none;
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    opacity var(--duration-normal) var(--ease-out),
-    transform var(--duration-normal) var(--ease-out);
+    background-color var(--duree-instant) var(--ease-pose),
+    opacity var(--duree-moyen) var(--ease-pose),
+    transform var(--duree-moyen) var(--ease-pose);
 }
 
 .mail-thread:hover {
@@ -602,7 +602,7 @@ button {
   flex: 1;
   flex-direction: column;
   min-width: 0;
-  animation: mail-pane-in var(--duration-normal) var(--ease-out);
+  animation: mail-pane-in var(--duree-moyen) var(--ease-pose);
 }
 
 .mail-conversation {
@@ -623,7 +623,7 @@ button {
 @keyframes mail-pane-in {
   from {
     opacity: 0;
-    transform: translateX(var(--space-4));
+    transform: translateX(var(--glisse-long));
   }
 }
 
@@ -795,7 +795,7 @@ button {
   color: inherit;
   font: inherit;
   cursor: pointer;
-  transition: color var(--duration-fast) var(--ease-standard);
+  transition: color var(--duree-instant) var(--ease-pose);
 }
 
 .mail-forward-line__text {
@@ -805,7 +805,7 @@ button {
 }
 
 .mail-forward-line__arrow {
-  transition: transform var(--duration-fast) var(--ease-standard);
+  transition: transform var(--duree-court) var(--ease-pose);
 }
 
 .mail-forward-line__link:hover,
@@ -841,7 +841,7 @@ button {
   color: var(--color-text);
   font: inherit;
   text-align: left;
-  transition: box-shadow var(--duration-fast) var(--ease-standard);
+  transition: box-shadow var(--duree-instant) var(--ease-pose);
 }
 
 button.mail-origin {
@@ -917,7 +917,7 @@ button.mail-origin:focus-visible {
   background: var(--color-mail-flash);
   pointer-events: none;
   content: '';
-  animation: mail-highlight var(--duration-mail-flash) var(--ease-standard) forwards;
+  animation: mail-highlight var(--duree-surbrillance) var(--ease-pose) forwards;
 }
 
 @keyframes mail-highlight {
@@ -1026,13 +1026,13 @@ button.mail-origin:focus-visible {
 
 /* Bulle neuve (nouveau message, réponse envoyée) : elle apparaît en glissant. */
 .mail-bubble.is-new {
-  animation: mail-bubble-in var(--duration-normal) var(--ease-out);
+  animation: mail-bubble-in var(--duree-moyen) var(--ease-pose);
 }
 
 @keyframes mail-bubble-in {
   from {
     opacity: 0;
-    transform: translateY(var(--space-2));
+    transform: translateY(var(--glisse-moyen));
   }
 }
 
@@ -1048,7 +1048,7 @@ button.mail-origin:focus-visible {
   overflow-wrap: anywhere;
   cursor: pointer;
   user-select: text;
-  transition: box-shadow var(--duration-fast) var(--ease-standard);
+  transition: box-shadow var(--duree-instant) var(--ease-pose);
 }
 
 /* Deux bulles d'un groupe qui se touchent : coins resserrés de ce côté,
@@ -1172,8 +1172,8 @@ button.mail-origin:focus-visible {
   font-size: var(--font-size-small);
   cursor: pointer;
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose);
 }
 
 .mail-chip:hover {
@@ -1195,7 +1195,7 @@ button.mail-origin:focus-visible {
   color: var(--color-mail-bubble-muted);
   font-size: var(--font-size-small);
   opacity: 0;
-  transition: opacity var(--duration-fast) var(--ease-standard);
+  transition: opacity var(--duree-instant) var(--ease-pose);
 }
 
 .mail-bubble.has-chips .mail-bubble__body:hover .mail-bubble__hint {
@@ -1234,7 +1234,7 @@ button.mail-origin:focus-visible {
   opacity: 0;
   content: '';
   transform: translateY(-50%);
-  transition: opacity var(--duration-fast) var(--ease-standard);
+  transition: opacity var(--duree-instant) var(--ease-pose);
 }
 
 .mail-split-handle:hover::after,
@@ -1449,7 +1449,7 @@ button.mail-origin:focus-visible {
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--duration-fast) var(--ease-standard);
+  transition: opacity var(--duree-instant) var(--ease-pose);
 }
 
 .mail-link-status.is-visible {
@@ -1554,7 +1554,7 @@ button.mail-origin:focus-visible {
   outline: none;
   background: transparent;
   color: var(--color-text-muted);
-  transition: background-color var(--duration-fast) var(--ease-standard);
+  transition: background-color var(--duree-instant) var(--ease-pose);
 }
 
 .mail-icon-button:hover {
@@ -1576,13 +1576,13 @@ button.mail-origin:focus-visible {
   height: 100%;
   padding: var(--space-4);
   text-align: center;
-  animation: mail-welcome-in var(--duration-preview) var(--ease-out);
+  animation: mail-welcome-in var(--duree-moyen) var(--ease-pose);
 }
 
 @keyframes mail-welcome-in {
   from {
     opacity: 0;
-    transform: translateY(var(--space-2));
+    transform: translateY(var(--glisse-moyen));
   }
 }
 
@@ -1619,7 +1619,7 @@ button.mail-origin:focus-visible {
   outline: none;
   background: var(--color-field-bg);
   font-weight: var(--font-weight-medium);
-  transition: background-color var(--duration-fast) var(--ease-standard);
+  transition: background-color var(--duree-instant) var(--ease-pose);
 }
 
 .mail-button--primary {
@@ -1653,7 +1653,7 @@ button.mail-origin:focus-visible {
   padding: 0 var(--space-1) 0 var(--space-3);
   border-radius: var(--radius-control);
   background: var(--color-field-bg);
-  animation: mail-fade-in var(--duration-fast) var(--ease-out);
+  animation: mail-fade-in var(--duree-court) var(--ease-pose);
 }
 
 .mail-selection__count {
@@ -1685,18 +1685,21 @@ button.mail-origin:focus-visible {
    leur nouvelle place (mail.ts) ; un fil revenu (Annuler) entre en fondu. */
 .mail-thread.is-leaving {
   opacity: 0;
-  transform: translateX(calc(-1 * var(--space-4)));
+  transform: translateX(calc(-1 * var(--glisse-long)));
   pointer-events: none;
+  transition:
+    opacity var(--duree-moyen-sortie) var(--ease-envol),
+    transform var(--duree-moyen-sortie) var(--ease-envol);
 }
 
 .mail-thread.is-entering {
-  animation: mail-thread-in var(--duration-normal) var(--ease-out);
+  animation: mail-thread-in var(--duree-moyen) var(--ease-pose);
 }
 
 @keyframes mail-thread-in {
   from {
     opacity: 0;
-    transform: translateX(calc(-1 * var(--space-4)));
+    transform: translateX(calc(-1 * var(--glisse-long)));
   }
 }
 
@@ -1723,8 +1726,8 @@ button.mail-origin:focus-visible {
   pointer-events: none;
   transform: translateY(calc(-1 * var(--tab-gap)));
   transition:
-    opacity var(--duration-fast) var(--ease-standard),
-    transform var(--duration-fast) var(--ease-standard);
+    opacity var(--duree-instant) var(--ease-pose),
+    transform var(--duree-court) var(--ease-pose);
 }
 
 .mail-thread:hover .mail-thread__actions,
@@ -1767,7 +1770,7 @@ button.mail-origin:focus-visible {
 
 .mail-bubble__failure {
   display: flex;
-  animation: mail-fade-in var(--duration-normal) var(--ease-out);
+  animation: mail-fade-in var(--duree-moyen) var(--ease-pose);
   flex-wrap: wrap;
   gap: var(--space-2);
   margin: var(--space-1) 0 0;
@@ -1789,21 +1792,21 @@ button.mail-origin:focus-visible {
   align-items: baseline;
   gap: var(--space-1);
   margin: var(--space-1) 0 0;
-  animation: mail-fade-in var(--duration-normal) var(--ease-out);
+  animation: mail-fade-in var(--duree-moyen) var(--ease-pose);
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
   font-variant-numeric: tabular-nums;
   transition:
-    opacity var(--duration-normal) var(--ease-standard),
-    visibility 0s linear;
+    opacity var(--duree-court) var(--ease-pose),
+    visibility 0s;
 }
 
 .mail-send-status.is-done {
   visibility: hidden;
   opacity: 0;
   transition:
-    opacity var(--duration-normal) var(--ease-standard),
-    visibility 0s linear var(--duration-normal);
+    opacity var(--duree-court-sortie) var(--ease-envol),
+    visibility 0s var(--duree-court-sortie);
 }
 
 .mail-send-status__cancel.mail-link {
@@ -1823,11 +1826,11 @@ button.mail-origin:focus-visible {
   gap: var(--space-1);
   min-width: 0;
   margin: 0;
-  animation: mail-fade-in var(--duration-normal) var(--ease-out);
+  animation: mail-fade-in var(--duree-moyen) var(--ease-pose);
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
   white-space: nowrap;
-  transition: opacity var(--duration-normal) var(--ease-standard);
+  transition: opacity var(--duree-court) var(--ease-pose);
 }
 
 /* Remise à sa place à chaque rendu de la liste : le fondu ne se rejoue pas. */
@@ -1837,6 +1840,7 @@ button.mail-origin:focus-visible {
 
 .mail-note.is-leaving {
   opacity: 0;
+  transition: opacity var(--duree-court-sortie) var(--ease-envol);
   pointer-events: none;
 }
 
@@ -1932,9 +1936,9 @@ button.mail-origin:focus-visible {
   border-radius: 50%;
   outline: none;
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    opacity var(--duration-fast) var(--ease-standard),
-    transform var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    opacity var(--duree-instant) var(--ease-pose),
+    transform var(--duree-court) var(--ease-pose);
 }
 
 .mail-composer__plus {
@@ -1949,7 +1953,7 @@ button.mail-origin:focus-visible {
 }
 
 .mail-composer__plus .mail-icon {
-  transition: transform var(--duration-fast) var(--ease-standard);
+  transition: transform var(--duree-court) var(--ease-pose);
 }
 
 .mail-composer__plus.is-active .mail-icon {
@@ -1992,8 +1996,8 @@ button.mail-origin:focus-visible {
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose);
 }
 
 .mail-composer__recipients:hover,
@@ -2025,7 +2029,7 @@ button.mail-origin:focus-visible {
 .mail-composer--reply > .mail-composer__subject,
 .mail-composer--reply > .mail-composer__tools,
 .mail-composer--reply > .mail-composer__recipients {
-  animation: mail-fade-in var(--duration-fast) var(--ease-out);
+  animation: mail-fade-in var(--duree-court) var(--ease-pose);
 }
 
 /* Menu « + » : au-dessus du bouton. */
@@ -2040,7 +2044,7 @@ button.mail-origin:focus-visible {
   border-radius: var(--radius-control);
   background: var(--color-palette-bg);
   box-shadow: var(--shadow-autofill);
-  animation: mail-fade-in var(--duration-fast) var(--ease-out);
+  animation: mail-fade-in var(--duree-court) var(--ease-pose);
 }
 
 .mail-composer__menu-item {
@@ -2142,8 +2146,8 @@ button.mail-origin:focus-visible {
   border-radius: var(--mail-bubble-radius);
   background: var(--color-field-bg);
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    box-shadow var(--duree-instant) var(--ease-pose);
 }
 
 .mail-composer__box:focus-within {
@@ -2389,7 +2393,7 @@ button.mail-origin:focus-visible {
   background: var(--color-palette-bg);
   box-shadow: var(--shadow-autofill);
   list-style: none;
-  animation: mail-fade-in var(--duration-fast) var(--ease-out);
+  animation: mail-fade-in var(--duree-court) var(--ease-pose);
 }
 
 .mail-suggest__item {
@@ -2414,7 +2418,7 @@ button.mail-origin:focus-visible {
   flex-direction: column;
   min-width: 0;
   border-left: var(--border-width) solid var(--color-separator);
-  animation: mail-pane-in var(--duration-normal) var(--ease-out);
+  animation: mail-pane-in var(--duree-moyen) var(--ease-pose);
 }
 
 .mail-compose__body {
@@ -2476,15 +2480,18 @@ button.mail-origin:focus-visible {
   white-space: nowrap;
   opacity: 0;
   pointer-events: auto;
-  transform: translateY(var(--space-2));
+  transform: translateY(var(--glisse-moyen));
   transition:
-    opacity var(--duration-normal) var(--ease-out),
-    transform var(--duration-normal) var(--ease-out);
+    opacity var(--duree-moyen-sortie) var(--ease-envol),
+    transform var(--duree-moyen-sortie) var(--ease-envol);
 }
 
 .mail-toast.is-visible {
   opacity: 1;
   transform: none;
+  transition:
+    opacity var(--duree-moyen) var(--ease-pose),
+    transform var(--duree-moyen) var(--ease-pose);
 }
 
 /* Deux notifications le temps d'un fondu : l'ancienne passe dessous. */
@@ -2534,7 +2541,7 @@ button.mail-origin:focus-visible {
 }
 
 .mail-add[open] {
-  animation: mail-add-in var(--duration-normal) var(--ease-out);
+  animation: mail-add-in var(--duree-moyen) var(--ease-pose);
 }
 
 .mail-add::backdrop {
@@ -2544,7 +2551,7 @@ button.mail-origin:focus-visible {
 @keyframes mail-add-in {
   from {
     opacity: 0;
-    transform: translateY(var(--space-2));
+    transform: translateY(var(--glisse-moyen));
   }
 }
 
@@ -2639,7 +2646,7 @@ button.mail-origin:focus-visible {
   color: var(--color-text);
   font-family: var(--font-family);
   font-size: var(--font-size-base);
-  transition: background-color var(--duration-fast) var(--ease-standard);
+  transition: background-color var(--duree-instant) var(--ease-pose);
 }
 
 .mail-add__input:hover {
@@ -2753,4 +2760,30 @@ button.mail-origin:focus-visible {
 .mail-add select:disabled {
   opacity: var(--mail-add-disabled-opacity);
   cursor: default;
+}
+
+/* Mouvements réduits demandés par le système : les conversations changent de
+   place sans glisser, les boutons ne tournent ni ne rétrécissent. Les
+   apparitions et les sorties deviennent des fondus (tokens.css). */
+@media (prefers-reduced-motion: reduce) {
+  .mail-thread {
+    transition:
+      background-color var(--duree-instant) var(--ease-pose),
+      opacity var(--duree-moyen) var(--ease-pose);
+  }
+
+  .mail-forward-line__arrow,
+  .mail-composer__plus .mail-icon {
+    transition: none;
+  }
+
+  .mail-thread__actions,
+  .mail-composer__send-round {
+    transition: opacity var(--duree-instant) var(--ease-pose);
+  }
+
+  .mail-forward-line__link:hover .mail-forward-line__arrow,
+  .mail-composer__send-round:not(:disabled):active {
+    transform: none;
+  }
 }

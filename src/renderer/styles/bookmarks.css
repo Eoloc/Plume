@@ -11,7 +11,7 @@
 }
 
 /* Fermé : rien n'est dessiné. Le main masque la vue juste après. */
-.bookmarks:not(.is-open) {
+.bookmarks:not(.is-open, .is-closing) {
   visibility: hidden;
 }
 
@@ -24,11 +24,25 @@
 
 /* Animation d'ouverture : seules l'opacité et la transformation changent. */
 .bookmarks.is-open::before {
-  animation: bookmarks-fade-in var(--duration-normal) var(--ease-out);
+  animation: bookmarks-fade-in var(--duree-moyen) var(--ease-pose);
 }
 
 .bookmarks.is-open .bookmarks__panel {
-  animation: bookmarks-panel-enter var(--duration-normal) var(--ease-out);
+  animation: bookmarks-panel-enter var(--duree-moyen) var(--ease-pose);
+}
+
+/* Sortie (panel-exit.ts) : ce qui part s'envole, vers l'endroit d'où le
+   panneau est venu. Le panneau ne réagit plus pendant ce temps. */
+.bookmarks.is-closing {
+  pointer-events: none;
+}
+
+.bookmarks.is-closing::before {
+  animation: bookmarks-fade-out var(--duree-moyen-sortie) var(--ease-envol) forwards;
+}
+
+.bookmarks.is-closing .bookmarks__panel {
+  animation: bookmarks-exit var(--duree-moyen-sortie) var(--ease-envol) forwards;
 }
 
 /* Hauteur fixe : le panneau ne change pas de taille quand on déplie un dossier. */
@@ -93,8 +107,8 @@
   font-family: var(--font-family);
   font-size: var(--font-size-address);
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose);
 }
 
 .bookmarks__new-folder:hover {
@@ -148,7 +162,7 @@
   color: var(--color-text-muted);
   font-family: var(--font-family-icons);
   font-size: var(--font-size-small);
-  transition: transform var(--duration-fast) var(--ease-standard);
+  transition: transform var(--duree-court) var(--ease-pose);
 }
 
 .bookmark-row.is-expanded .bookmark-row__chevron {
@@ -232,8 +246,8 @@
   font-size: var(--font-size-icon);
   opacity: 0;
   transition:
-    opacity var(--duration-fast) var(--ease-standard),
-    background-color var(--duration-fast) var(--ease-standard);
+    opacity var(--duree-instant) var(--ease-pose),
+    background-color var(--duree-instant) var(--ease-pose);
 }
 
 .bookmark-row.is-selected .bookmark-row__action {
@@ -323,13 +337,22 @@ kbd {
   }
 }
 
-/* Mouvements réduits demandés par le système : ni animation, ni fondu. */
-@media (prefers-reduced-motion: reduce) {
-  .bookmarks.is-open::before,
-  .bookmarks.is-open .bookmarks__panel {
-    animation: none;
+@keyframes bookmarks-fade-out {
+  to {
+    opacity: 0;
   }
+}
 
+@keyframes bookmarks-exit {
+  to {
+    opacity: 0;
+    transform: scale(var(--palette-enter-scale));
+  }
+}
+
+/* Mouvements réduits demandés par le système : ni rotation, ni glissement.
+   L'entrée et la sortie, elles, deviennent des fondus (tokens.css). */
+@media (prefers-reduced-motion: reduce) {
   .bookmark-row__chevron,
   .bookmark-row__action {
     transition: none;
