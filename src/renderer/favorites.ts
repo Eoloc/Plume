@@ -258,8 +258,8 @@ function motion(): KeyframeAnimationOptions | null {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return null
   const style = getComputedStyle(document.documentElement)
   return {
-    duration: parseFloat(style.getPropertyValue('--duration-normal')),
-    easing: style.getPropertyValue('--ease-out').trim()
+    duration: parseFloat(style.getPropertyValue('--duree-moyen')),
+    easing: style.getPropertyValue('--ease-pose').trim()
   }
 }
 

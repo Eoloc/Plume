@@ -22,6 +22,7 @@ import {
 } from '../shared/downloads'
 import type { PanelRequest } from '../shared/ipc'
 import { commandTitle } from './commands'
+import { cancelExit, playExit } from './panel-exit'
 
 // Boutons d'une ligne : chacun lance la commande du même nom sur son fichier.
 type RowCommand =
@@ -278,26 +279,26 @@ function setupDownloads(): void {
     select(state[0]?.id ?? null)
     // L'animation d'ouverture repart du début, même si la page était déjà ouverte.
     // (Lire la taille force le navigateur à prendre en compte le retrait de la classe.)
+    cancelExit(root)
     root.classList.remove('is-open')
     root.getBoundingClientRect()
     root.classList.add('is-open')
     list.focus()
   }
 
-  // Comme la palette : la page s'efface tout de suite, et le main n'est
-  // prévenu (et ne la masque) qu'après deux images, pour que la vue masquée
-  // ne garde pas d'image du panneau.
+  // La page repart en s'envolant, puis le main la masque (panel-exit.ts).
   const close = (): void => {
     if (!isOpen) return
     isOpen = false
     root.classList.remove('is-open')
     const closingId = openId
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        // Rouverte entre-temps : on ne la ferme pas.
-        if (!isOpen) downloadsPanel.close(closingId)
-      })
-    })
+    playExit(
+      root,
+      () => !isOpen,
+      () => {
+        downloadsPanel.close(closingId)
+      }
+    )
   }
 
   // Ouvrir le fichier ferme la page : il s'ouvre dans son application.

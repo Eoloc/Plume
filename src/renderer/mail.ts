@@ -613,7 +613,7 @@ function renderThreads(): void {
   renderSelection()
 }
 
-// Durée d'une animation, lue dans les design tokens (« 180ms »).
+// Durée d'une animation, lue dans les design tokens (« 170ms »).
 function tokenMs(name: string): number {
   return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0
 }
@@ -647,7 +647,7 @@ function renderThreadsAnimated(leaving: readonly MailThread[]): void {
     return
   }
   for (const row of leavingRows) row.classList.add('is-leaving')
-  window.setTimeout(slide, tokenMs('--duration-normal'))
+  window.setTimeout(slide, tokenMs('--duree-moyen-sortie'))
 }
 
 function render(): void {

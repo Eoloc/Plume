@@ -30,7 +30,7 @@
   gap: var(--space-1);
   height: var(--extension-row-height);
   border-radius: var(--radius-control);
-  transition: background-color var(--duration-fast) var(--ease-standard);
+  transition: background-color var(--duree-instant) var(--ease-pose);
 }
 
 .extensions__row:hover,
@@ -84,9 +84,9 @@
   font-size: var(--font-size-icon-navigation);
   opacity: 0;
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard),
-    opacity var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose),
+    opacity var(--duree-instant) var(--ease-pose);
 }
 
 .extensions__pin::before {

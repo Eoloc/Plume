@@ -15,6 +15,7 @@ import { COMMANDS } from '../shared/commands'
 import type { HistoryEntry, HistoryList } from '../shared/history'
 import type { PanelRequest } from '../shared/ipc'
 import { commandTitle } from './commands'
+import { cancelExit, playExit } from './panel-exit'
 
 const ICON_GLOBE = ''
 const ICON_DELETE = ''
@@ -236,32 +237,35 @@ function setupHistory(): void {
     reload()
     // L'animation d'ouverture repart du début, même si la page était déjà ouverte.
     // (Lire la taille force le navigateur à prendre en compte le retrait de la classe.)
+    cancelExit(root)
     root.classList.remove('is-open')
     root.getBoundingClientRect()
     root.classList.add('is-open')
     input.focus()
   }
 
-  // Comme la palette : la page s'efface tout de suite, son contenu est vidé,
-  // et le main n'est prévenu (et ne la masque) qu'après deux images, pour que
-  // la vue masquée ne garde pas d'image du panneau.
+  // La page repart en s'envolant, son contenu est vidé une fois effacée,
+  // puis le main la masque (panel-exit.ts).
   const close = (): void => {
     if (!isOpen) return
     isOpen = false
     root.classList.remove('is-open')
     listId += 1
-    input.value = ''
     entries = []
     rows = []
-    list.replaceChildren()
-    empty.hidden = true
     const closingId = openId
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        // Rouverte entre-temps : on ne la ferme pas.
-        if (!isOpen) historyPanel.close(closingId)
-      })
-    })
+    playExit(
+      root,
+      () => !isOpen,
+      () => {
+        historyPanel.close(closingId)
+      },
+      () => {
+        input.value = ''
+        list.replaceChildren()
+        empty.hidden = true
+      }
+    )
   }
 
   // La page se ferme d'abord, puis la commande part : la page web s'ouvre

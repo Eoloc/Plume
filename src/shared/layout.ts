@@ -109,10 +109,6 @@ export function dockDevTools(
 // son ombre (--shadow-bar-floating) ne soit pas coupée.
 export const BAR_SHADOW_SIZE = 24
 
-// Durée de l'apparition et de la disparition de la barre (Ctrl+S, survol du
-// bord, changement de position). Le main anime lui-même la barre et la page.
-export const BAR_ANIMATION_MS = 220
-
 // Barre ressortie au survol du bord : délai avant qu'elle ne se range quand la
 // souris la quitte (un écart d'un instant ne la fait pas disparaître).
 export const BAR_PEEK_HIDE_DELAY_MS = 350

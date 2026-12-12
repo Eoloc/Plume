@@ -23,6 +23,7 @@ import type { PanelRequest, TabState, TabsState } from '../shared/ipc'
 import type { Bounds } from '../shared/layout'
 import type { Settings } from '../shared/settings'
 import { commandTitle } from './commands'
+import { cancelExit, playExit } from './panel-exit'
 
 const LEVELS: readonly AdblockLevel[] = ['off', 'standard', 'strict']
 
@@ -165,6 +166,7 @@ function setupAdblockPanel(): void {
     place(request.page)
     render()
     // L'animation d'ouverture repart du début, même si le panneau était déjà ouvert.
+    cancelExit(root)
     root.classList.remove('is-open')
     root.getBoundingClientRect()
     root.classList.add('is-open')
@@ -173,18 +175,20 @@ function setupAdblockPanel(): void {
     ;(checked ?? panel).focus()
   }
 
-  // Comme les paramètres : le panneau s'efface tout de suite, et le main
-  // n'est prévenu (et ne le masque) qu'après deux images.
+  // Comme les paramètres : le panneau repart vers son coin en s'envolant,
+  // puis le main le masque (panel-exit.ts).
   const close = (): void => {
     if (!isOpen) return
     isOpen = false
     root.classList.remove('is-open')
     const closingId = openId
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        if (!isOpen) adblockPanel.close(closingId)
-      })
-    })
+    playExit(
+      root,
+      () => !isOpen,
+      () => {
+        adblockPanel.close(closingId)
+      }
+    )
   }
 
   // Choisir le niveau qu'aurait le site sans réglage particulier revient à

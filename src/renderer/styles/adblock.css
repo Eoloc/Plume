@@ -8,7 +8,7 @@
 }
 
 /* Fermé : rien n'est dessiné. Le main masque la vue juste après. */
-.adblock:not(.is-open) {
+.adblock:not(.is-open, .is-closing) {
   visibility: hidden;
 }
 
@@ -49,7 +49,17 @@
 
 /* Apparition : seules l'opacité et la transformation changent. */
 .adblock.is-open .adblock__panel {
-  animation: adblock-panel-enter var(--duration-normal) var(--ease-out);
+  animation: adblock-panel-enter var(--duree-moyen) var(--ease-pose);
+}
+
+/* Sortie (panel-exit.ts) : ce qui part s'envole, vers l'endroit d'où le
+   panneau est venu. Le panneau ne réagit plus pendant ce temps. */
+.adblock.is-closing {
+  pointer-events: none;
+}
+
+.adblock.is-closing .adblock__panel {
+  animation: adblock-exit var(--duree-moyen-sortie) var(--ease-envol) forwards;
 }
 
 .adblock__header {
@@ -185,9 +195,9 @@
   }
 }
 
-/* Mouvements réduits demandés par le système : pas d'animation. */
-@media (prefers-reduced-motion: reduce) {
-  .adblock.is-open .adblock__panel {
-    animation: none;
+@keyframes adblock-exit {
+  to {
+    opacity: 0;
+    transform: scale(var(--palette-enter-scale));
   }
 }

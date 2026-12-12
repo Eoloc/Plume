@@ -55,11 +55,11 @@ body {
 /* Apparition et disparition : seules l'opacité et la transformation changent,
    ce que le GPU anime à 60 images par seconde sans recalculer la mise en page. */
 .find.is-entering .find__bar {
-  animation: find-enter var(--duration-normal) var(--ease-out);
+  animation: find-enter var(--duree-moyen) var(--ease-pose);
 }
 
 .find.is-closing .find__bar {
-  animation: find-exit var(--duration-fast) var(--ease-standard) forwards;
+  animation: find-exit var(--duree-moyen-sortie) var(--ease-envol) forwards;
 }
 
 .find__icon::before {
@@ -127,8 +127,8 @@ body {
   font-family: var(--font-family-icons);
   font-size: var(--font-size-icon-navigation);
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    opacity var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    opacity var(--duree-instant) var(--ease-pose);
 }
 
 .find__button:hover:not(:disabled) {
@@ -163,22 +163,13 @@ body {
 @keyframes find-enter {
   from {
     opacity: 0;
-    transform: translateY(calc(-1 * var(--space-2))) scale(var(--find-enter-scale));
+    transform: translateY(calc(-1 * var(--glisse-moyen))) scale(var(--find-enter-scale));
   }
 }
 
 @keyframes find-exit {
   to {
     opacity: 0;
-    transform: translateY(calc(-1 * var(--space-1))) scale(var(--find-enter-scale));
-  }
-}
-
-/* Mouvements réduits demandés par le système : la barre apparaît et disparaît
-   sans animation. */
-@media (prefers-reduced-motion: reduce) {
-  .find.is-entering .find__bar,
-  .find.is-closing .find__bar {
-    animation: none;
+    transform: translateY(calc(-1 * var(--glisse-court))) scale(var(--find-enter-scale));
   }
 }

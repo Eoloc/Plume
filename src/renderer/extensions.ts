@@ -14,6 +14,7 @@ import type { Bounds } from '../shared/layout'
 import type { Settings } from '../shared/settings'
 import { commandTitle } from './commands'
 import { actionExtensions, renderExtensionIcon } from './extension-buttons'
+import { cancelExit, playExit } from './panel-exit'
 
 function setupExtensionsMenu(): void {
   const { commands, settings, extensions, panel: menuPanel } = window.plume
@@ -116,6 +117,7 @@ function setupExtensionsMenu(): void {
     openId = request.openId
     place(request.page)
     render()
+    cancelExit(root)
     root.classList.remove('is-open')
     root.getBoundingClientRect()
     root.classList.add('is-open')
@@ -123,18 +125,20 @@ function setupExtensionsMenu(): void {
     ;(list.querySelector<HTMLElement>('.extensions__open') ?? panel).focus()
   }
 
-  // Comme le panneau du bloqueur : le menu s'efface tout de suite, et le main
-  // n'est prévenu (et ne le masque) qu'après deux images.
+  // Comme le panneau du bloqueur : le menu repart vers son coin en
+  // s'envolant, puis le main le masque (panel-exit.ts).
   const close = (): void => {
     if (!isOpen) return
     isOpen = false
     root.classList.remove('is-open')
     const closingId = openId
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        if (!isOpen) menuPanel.close(closingId)
-      })
-    })
+    playExit(
+      root,
+      () => !isOpen,
+      () => {
+        menuPanel.close(closingId)
+      }
+    )
   }
 
   panel.addEventListener('click', (event) => {

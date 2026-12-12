@@ -15,6 +15,18 @@
   color-scheme: light dark;
 
   /* Couleurs — thème sombre */
+  /* Couleur signature de Plume, tirée de son icône (build/icon.svg ; DA,
+     docs/DA.md) : anneau de focus, trait et fond léger de l'onglet actif,
+     boutons principaux, interrupteurs actifs, barres de progression. La
+     couleur d'un espace reste prioritaire là où elle s'applique. Texte posé
+     sur l'accent (--color-on-accent) ou écrit avec : contraste d'au moins
+     4,5:1 dans chaque thème. --color-accent-soft : fonds teintés.
+     --color-joy (rose aube) : rare, réservé aux petits moments de joie. */
+  --color-accent: #b9a8ff;
+  --color-accent-strong: #cbbdff;
+  --color-accent-soft: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  --color-on-accent: #1c1c21;
+  --color-joy: #f0b7d6;
   --color-text: #e8e8ec;
   --color-text-muted: #8b8b94;
   --color-control-hover: rgb(255 255 255 / 8%);
@@ -27,7 +39,7 @@
   /* Adresse de la page, dans la barre */
   --color-field-bg: rgb(255 255 255 / 6%);
   --color-field-bg-hover: rgb(255 255 255 / 9%);
-  --color-focus-ring: rgb(255 255 255 / 22%);
+  --color-focus-ring: color-mix(in srgb, var(--color-accent) 70%, transparent);
   /* Séparateur de la barre et poignée de redimensionnement. */
   --color-separator: rgb(255 255 255 / 8%);
   --color-resize-handle: rgb(255 255 255 / 18%);
@@ -46,8 +58,9 @@
   --color-window-control-inactive: rgb(255 255 255 / 16%);
   /* Linux (GNOME) : fond gris des boutons ronds au repos. */
   --color-window-control-linux-bg: rgb(255 255 255 / 10%);
-  /* Onglet actif de la barre */
-  --color-tab-active: rgb(255 255 255 / 10%);
+  /* Onglet actif de la barre (et choix actif d'une liste) : fond léger
+     teinté de l'accent. */
+  --color-tab-active: color-mix(in srgb, var(--color-accent) 14%, rgb(255 255 255 / 7%));
   /* Cadre des deux onglets d'une vue partagée dans la barre. */
   --color-tab-group: rgb(255 255 255 / 5%);
   --shadow-tab-active: none;
@@ -86,20 +99,20 @@
   --shadow-permission-prompt: 0 6px 16px rgb(0 0 0 / 45%);
   --shadow-autofill: 0 4px 12px rgb(0 0 0 / 45%);
   /* Bouton principal (« Toujours autoriser »). */
-  --color-button-primary-bg: #e8e8ec;
-  --color-button-primary-bg-hover: #ffffff;
-  --color-button-primary-text: #222228;
+  --color-button-primary-bg: var(--color-accent);
+  --color-button-primary-bg-hover: var(--color-accent-strong);
+  --color-button-primary-text: var(--color-on-accent);
   /* Caméra ou micro utilisés par une page : adresse et onglet. */
   --color-media-indicator: #ff8a80;
   /* Paramètres : choix coché d'une liste, interrupteur. */
   --color-segment-selected: rgb(255 255 255 / 12%);
   --shadow-segment-selected: none;
   --color-switch-off: rgb(255 255 255 / 14%);
-  --color-switch-on: #e8e8ec;
+  --color-switch-on: var(--color-accent);
   --color-switch-knob-off: #e8e8ec;
-  --color-switch-knob-on: #222228;
+  --color-switch-knob-on: var(--color-on-accent);
   /* Barres de progression des téléchargements (barre, page des téléchargements). */
-  --color-progress: #e8e8ec;
+  --color-progress: var(--color-accent);
   --color-progress-paused: #8b8b94;
   --color-progress-track: rgb(255 255 255 / 10%);
   /* Téléchargement en échec ; page non chiffrée (liste des comptes). */
@@ -252,6 +265,11 @@
   /* Marge entre le cadre d'une vue partagée et ses deux onglets : de quoi le saisir. */
   --tab-group-inset: 3px;
   --tab-icon-size: 16px;
+  /* Trait d'accent de l'onglet actif : épaisseur, écart avec le bord de
+     l'onglet et taille de départ quand il apparaît (il grandit jusqu'à 1). */
+  --tab-accent-width: 3px;
+  --tab-accent-inset: 3px;
+  --tab-accent-enter-scale: 0.4;
   --tab-close-size: 20px;
   /* Onglets de la barre horizontale. */
   --tab-min-width: 96px;
@@ -489,35 +507,55 @@
   --progress-height: 2px;
   /* Barre « en cours sans taille connue » : morceau qui défile. */
   --progress-indeterminate-width: 40%;
-  --duration-indeterminate: 1200ms;
 
   /* Zone de page : doivent rester égales à CONTENT_INSET et CONTENT_RADIUS (src/shared/layout.ts). */
   --content-inset: 8px;
   --content-radius: 8px;
 
-  /* Durées. L'apparition et la disparition de la barre sont animées par le
-     main (BAR_ANIMATION_MS, src/shared/layout.ts). */
-  --duration-fast: 120ms;
-  --duration-normal: 180ms;
-  /* Passage d'un espace à l'autre : onglets qui glissent, teinte du cadre en fondu. */
-  --duration-space: 240ms;
-  /* Apparition de l'aperçu d'un lien, un peu plus ample que celle de la palette. */
-  --duration-preview: 240ms;
-  /* Un tour de l'indicateur de chargement. */
-  --duration-spin: 800ms;
-  /* Apparition de la pastille de l'icône Mail quand un mail arrive. */
-  --duration-mail-badge: 320ms;
-  /* Surbrillance du message d'origine d'un transfert, le temps de le repérer. */
-  --duration-mail-flash: 1600ms;
-  /* Courbe des changements d'état (survol, apparition d'un bouton…). */
-  --ease-standard: ease-out;
-  /* Courbe des apparitions : départ rapide, arrivée tout en douceur. */
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Mouvement : DA « Légère comme une plume » (docs/DA.md). Ça flotte, puis
+     ça se pose. Les mêmes valeurs existent côté main pour ce qu'il anime
+     lui-même (src/shared/motion.ts) : les garder égales.
+     Courbes : arrivées (se pose), sorties (s'envole), petits éléments
+     (pastilles, icônes, interrupteurs : dépasse d'environ 4 % puis revient),
+     mouvement continu (indicateurs de chargement). */
+  --ease-pose: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-envol: cubic-bezier(0.4, 0, 1, 1);
+  --ease-ressort: linear(0, 0.2 7%, 0.58 17%, 0.88 29%, 1.035 42%, 1.045 52%, 1.01 68%, 1);
+  --ease-continu: linear;
+  /* Durées : survol et appui ; menus et pastilles ; palette, panneaux et
+     onglets ; Plume Mail, espaces et vue partagée. Une sortie dure environ
+     les deux tiers de l'entrée correspondante (--duree-*-sortie). */
+  --duree-instant: 90ms;
+  --duree-court: 160ms;
+  --duree-moyen: 260ms;
+  --duree-long: 420ms;
+  --duree-court-sortie: 110ms;
+  --duree-moyen-sortie: 170ms;
+  --duree-long-sortie: 280ms;
+  /* Cascade : décalage entre deux éléments d'une liste qui arrivent l'un
+     après l'autre (8 éléments au plus, les suivants arrivent avec le 8e). */
+  --cascade: 18ms;
+  /* Amplitudes : distance parcourue par un élément qui arrive ou repart en
+     glissant. Les tailles de départ (--*-enter-scale) et les décalages
+     (--*-enter-offset) sont rangés avec leur composant, plus haut. */
+  --glisse-court: 4px;
+  --glisse-moyen: 8px;
+  --glisse-long: 16px;
+  /* Durées propres à un élément : un tour de l'indicateur de chargement,
+     barre « en cours sans taille connue » (un passage du morceau qui
+     défile), surbrillance du message d'origine d'un transfert (le temps de
+     le repérer). */
+  --duree-tour: 800ms;
+  --duree-defilement: 1200ms;
+  --duree-surbrillance: 1600ms;
 }
 
 /* Couleurs — thème clair */
 @media (prefers-color-scheme: light) {
   :root {
+    --color-accent: #6b52d1;
+    --color-accent-strong: #5a41c0;
+    --color-on-accent: #ffffff;
     --color-text: #1c1c21;
     --color-text-muted: #6f6f78;
     --color-control-hover: rgb(0 0 0 / 6%);
@@ -527,7 +565,6 @@
     --color-split-focus: rgb(0 0 0 / 28%);
     --color-field-bg: rgb(0 0 0 / 5%);
     --color-field-bg-hover: rgb(0 0 0 / 7%);
-    --color-focus-ring: rgb(0 0 0 / 18%);
     --color-separator: rgb(0 0 0 / 8%);
     --color-resize-handle: rgb(0 0 0 / 16%);
     --color-window-close: #f4978e;
@@ -539,7 +576,7 @@
     --color-window-control-icon: rgb(0 0 0 / 55%);
     --color-window-control-inactive: rgb(0 0 0 / 13%);
     --color-window-control-linux-bg: rgb(0 0 0 / 7%);
-    --color-tab-active: #ffffff;
+    --color-tab-active: color-mix(in srgb, var(--color-accent) 7%, #ffffff);
     --color-tab-group: rgb(255 255 255 / 55%);
     --shadow-tab-active: 0 1px 2px rgb(0 0 0 / 8%);
     --shadow-tab-dragging: 0 2px 8px rgb(0 0 0 / 14%);
@@ -561,17 +598,11 @@
     --shadow-find-bar: 0 2px 8px rgb(0 0 0 / 12%);
     --shadow-permission-prompt: 0 6px 16px rgb(0 0 0 / 16%);
     --shadow-autofill: 0 4px 12px rgb(0 0 0 / 14%);
-    --color-button-primary-bg: #1c1c21;
-    --color-button-primary-bg-hover: #36363d;
-    --color-button-primary-text: #ffffff;
     --color-media-indicator: #c42b1c;
     --color-segment-selected: #ffffff;
     --shadow-segment-selected: 0 1px 2px rgb(0 0 0 / 12%);
     --color-switch-off: rgb(0 0 0 / 14%);
-    --color-switch-on: #1c1c21;
     --color-switch-knob-off: #ffffff;
-    --color-switch-knob-on: #ffffff;
-    --color-progress: #1c1c21;
     --color-progress-paused: #6f6f78;
     --color-progress-track: rgb(0 0 0 / 8%);
     --color-danger: #c42b1c;
@@ -609,5 +640,42 @@
     --color-mail-badge: #1f57d1;
     --color-mail-badge-text: #ffffff;
     --color-mail-badge-reconnect: #d97706;
+  }
+}
+
+/* « Réduire les animations » (prefers-reduced-motion: reduce, réglage
+   Windows « Effets d'animation ») : plus aucun déplacement ni changement
+   d'échelle, seulement des fondus de 100 ms (docs/DA.md, règle 5). Les
+   entrées et sorties gardent leurs images clés : leurs amplitudes et tailles
+   de départ deviennent neutres, il ne reste que l'opacité. Chaque feuille de
+   style coupe en plus les transitions de transform qui déplacent un élément
+   d'un état à l'autre (interrupteur, chevron, glisser-déposer). */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ease-pose: ease-out;
+    --ease-envol: ease-in;
+    --ease-ressort: ease-out;
+    --duree-instant: 100ms;
+    --duree-court: 100ms;
+    --duree-moyen: 100ms;
+    --duree-long: 100ms;
+    --duree-court-sortie: 100ms;
+    --duree-moyen-sortie: 100ms;
+    --duree-long-sortie: 100ms;
+    --cascade: 0ms;
+    --glisse-court: 0px;
+    --glisse-moyen: 0px;
+    --glisse-long: 0px;
+    --zoom-badge-enter-scale: 1;
+    --tab-accent-enter-scale: 1;
+    --tab-audio-enter-scale: 1;
+    --favorite-enter-scale: 1;
+    --space-enter-offset: 0px;
+    --profile-enter-offset: 0px;
+    --palette-enter-scale: 1;
+    --find-enter-scale: 1;
+    --preview-enter-offset: 0px;
+    --preview-enter-scale: 1;
+    --mail-badge-enter-scale: 1;
   }
 }

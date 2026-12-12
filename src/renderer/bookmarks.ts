@@ -36,6 +36,7 @@ import { COMMANDS } from '../shared/commands'
 import type { PanelRequest } from '../shared/ipc'
 import { commandShortcutText, commandTitle } from './commands'
 import { fuzzyMatch } from './fuzzy'
+import { cancelExit, playExit } from './panel-exit'
 import { fold } from '../shared/fold'
 
 const ICON_GLOBE = ''
@@ -495,14 +496,15 @@ function setupBookmarks(): void {
     select(0)
     // L'animation d'ouverture repart du début, même si le panneau était déjà ouvert.
     // (Lire la taille force le navigateur à prendre en compte le retrait de la classe.)
+    cancelExit(root)
     root.classList.remove('is-open')
     root.getBoundingClientRect()
     root.classList.add('is-open')
     input.focus()
   }
 
-  // Comme l'historique : le panneau s'efface tout de suite, son contenu est
-  // vidé, et le main n'est prévenu (et ne le masque) qu'après deux images.
+  // Comme l'historique : le panneau repart en s'envolant, son contenu est
+  // vidé une fois effacé, puis le main le masque (panel-exit.ts).
   const close = (): void => {
     if (!isOpen) return
     cancelDrag()
@@ -510,18 +512,21 @@ function setupBookmarks(): void {
     isOpen = false
     awaitedFolderAfter = null
     root.classList.remove('is-open')
-    input.value = ''
     rows = []
     elements = []
-    tree.replaceChildren()
-    empty.hidden = true
     const closingId = openId
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        // Rouvert entre-temps : on ne le ferme pas.
-        if (!isOpen) bookmarksPanel.close(closingId)
-      })
-    })
+    playExit(
+      root,
+      () => !isOpen,
+      () => {
+        bookmarksPanel.close(closingId)
+      },
+      () => {
+        input.value = ''
+        tree.replaceChildren()
+        empty.hidden = true
+      }
+    )
   }
 
   // Glisser-déposer : où irait l'élément glissé, d'après la ligne sous la

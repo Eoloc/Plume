@@ -50,13 +50,13 @@ body {
     calc(var(--indicator-x) + var(--page-drop-inset)),
     calc(var(--indicator-y) + var(--page-drop-inset))
   );
-  transition: opacity var(--duration-fast) var(--ease-standard);
+  transition: opacity var(--duree-instant) var(--ease-pose);
 }
 
 .page-drop.is-sliding .page-drop__indicator {
   transition:
-    opacity var(--duration-fast) var(--ease-standard),
-    transform var(--duration-normal) var(--ease-out);
+    opacity var(--duree-instant) var(--ease-pose),
+    transform var(--duree-moyen) var(--ease-pose);
 }
 
 /* Copie de l'onglet glissé, centrée sous la souris, qu'elle suit sans délai. */
@@ -79,7 +79,7 @@ body {
     calc(var(--pointer-x) - var(--tab-max-width) / 2),
     calc(var(--pointer-y) - var(--tab-height) / 2)
   );
-  transition: opacity var(--duration-fast) var(--ease-standard);
+  transition: opacity var(--duree-instant) var(--ease-pose);
 }
 
 .page-drop.is-shown :is(.page-drop__indicator, .page-drop__ghost) {
@@ -123,4 +123,12 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Mouvements réduits demandés par le système : le voile change de moitié
+   sans glisser ; il apparaît et s'efface en fondu (tokens.css). */
+@media (prefers-reduced-motion: reduce) {
+  .page-drop.is-sliding .page-drop__indicator {
+    transition: opacity var(--duree-instant) var(--ease-pose);
+  }
 }

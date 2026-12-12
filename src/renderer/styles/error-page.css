@@ -52,7 +52,7 @@ body[data-mode='error'] {
 
 /* Apparition : seules l'opacité et la transformation changent. */
 .error.is-entering .error__content {
-  animation: error-enter var(--duration-normal) var(--ease-out);
+  animation: error-enter var(--duree-moyen) var(--ease-pose);
 }
 
 .error__icon {
@@ -136,7 +136,7 @@ body[data-mode='error'] {
   font-family: var(--font-family);
   font-size: var(--font-size-address);
   white-space: nowrap;
-  transition: background-color var(--duration-fast) var(--ease-standard);
+  transition: background-color var(--duree-instant) var(--ease-pose);
 }
 
 .error__button[hidden],
@@ -245,7 +245,7 @@ body[data-mode='error'] {
 }
 
 .banner.is-entering .banner__bar {
-  animation: banner-enter var(--duration-normal) var(--ease-out);
+  animation: banner-enter var(--duree-moyen) var(--ease-pose);
 }
 
 .banner__icon::before {
@@ -272,21 +272,13 @@ body[data-mode='error'] {
 @keyframes error-enter {
   from {
     opacity: 0;
-    transform: translateY(var(--space-2));
+    transform: translateY(var(--glisse-moyen));
   }
 }
 
 @keyframes banner-enter {
   from {
     opacity: 0;
-    transform: translateY(calc(-1 * var(--space-2))) scale(var(--find-enter-scale));
-  }
-}
-
-/* Mouvements réduits demandés par le système : sans animation. */
-@media (prefers-reduced-motion: reduce) {
-  .error.is-entering .error__content,
-  .banner.is-entering .banner__bar {
-    animation: none;
+    transform: translateY(calc(-1 * var(--glisse-moyen))) scale(var(--find-enter-scale));
   }
 }

@@ -48,11 +48,11 @@ body {
 /* Animation d'ouverture : seules l'opacité et la transformation changent, ce
    que le GPU anime à 60 images par seconde sans recalculer la mise en page. */
 .palette.is-open::before {
-  animation: palette-fade-in var(--duration-normal) var(--ease-out);
+  animation: palette-fade-in var(--duree-moyen) var(--ease-pose);
 }
 
 .palette.is-open .palette__panel {
-  animation: palette-panel-enter var(--duration-normal) var(--ease-out);
+  animation: palette-panel-enter var(--duree-moyen) var(--ease-pose);
 }
 
 .palette__panel {
@@ -227,14 +227,6 @@ kbd {
 @keyframes palette-panel-enter {
   from {
     opacity: 0;
-    transform: translateY(calc(-1 * var(--space-2))) scale(var(--palette-enter-scale));
-  }
-}
-
-/* Mouvements réduits demandés par le système : la palette apparaît sans animation. */
-@media (prefers-reduced-motion: reduce) {
-  .palette.is-open::before,
-  .palette.is-open .palette__panel {
-    animation: none;
+    transform: translateY(calc(-1 * var(--glisse-moyen))) scale(var(--palette-enter-scale));
   }
 }

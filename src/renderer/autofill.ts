@@ -10,6 +10,7 @@
 
 import type { AutofillRequest } from '../shared/ipc'
 import { usernameLabel, type AutofillState, type PasswordId } from '../shared/passwords'
+import { cancelExit, playExit } from './panel-exit'
 
 const ICON_KEY = ''
 const ICON_STRONG = ''
@@ -151,27 +152,32 @@ function setupAutofill(): void {
     if (request.focus) select(0)
     // L'animation d'apparition repart du début. (Lire la taille force le
     // navigateur à prendre en compte le retrait de la classe.)
+    cancelExit(root)
     root.classList.remove('is-open')
     root.getBoundingClientRect()
     root.classList.add('is-open')
   }
 
-  // La liste s'efface tout de suite, puis le main est prévenu (et masque la
-  // vue) après deux images : la vue masquée ne garde pas d'image de la liste.
+  // La liste remonte vers son champ en s'envolant, son contenu est vidé une
+  // fois effacée, puis le main masque la vue (panel-exit.ts).
   const close = (): void => {
     if (!isOpen) return
     isOpen = false
     state = null
     root.classList.remove('is-open')
-    card.replaceChildren()
     rows = []
     choices = []
     const closingId = openId
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        if (!isOpen) autofill.hidden(closingId)
-      })
-    })
+    playExit(
+      root,
+      () => !isOpen,
+      () => {
+        autofill.hidden(closingId)
+      },
+      () => {
+        card.replaceChildren()
+      }
+    )
   }
 
   const rowIndex = (target: EventTarget | null): number | null => {

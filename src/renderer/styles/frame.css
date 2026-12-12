@@ -29,20 +29,12 @@ html:root {
 }
 
 .frame__tint.is-fading {
-  animation: tint-fade var(--duration-space) var(--ease-standard) forwards;
+  animation: tint-fade var(--duree-long) var(--ease-pose) forwards;
 }
 
 @keyframes tint-fade {
   to {
     opacity: 0;
-  }
-}
-
-/* Mouvements réduits : la teinte change d'un coup (l'animation, quasi
-   instantanée, prévient quand même de sa fin). */
-@media (prefers-reduced-motion: reduce) {
-  .frame__tint.is-fading {
-    animation-duration: 1ms;
   }
 }
 
@@ -71,7 +63,7 @@ html:root {
   border-radius: calc(var(--content-radius) + var(--split-focus-width));
   opacity: 0;
   content: '';
-  transition: opacity var(--duration-fast) var(--ease-standard);
+  transition: opacity var(--duree-instant) var(--ease-pose);
 }
 
 .page.is-active::after {
@@ -97,7 +89,7 @@ html:root {
   opacity: 0;
   content: '';
   transform: translateY(-50%);
-  transition: opacity var(--duration-fast) var(--ease-standard);
+  transition: opacity var(--duree-instant) var(--ease-pose);
 }
 
 /* Écart entre une page et ses outils de développement ancrés en bas : la

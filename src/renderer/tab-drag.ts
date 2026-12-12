@@ -212,10 +212,14 @@ function createGhost(item: HTMLElement, container: HTMLElement, className: strin
 
 // La copie s'efface à l'endroit du dépôt, où le favori apparaît.
 function fadeOut(ghost: HTMLElement): void {
-  const duration = parseFloat(
-    getComputedStyle(document.documentElement).getPropertyValue('--duration-fast')
-  )
-  const animation = ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration, fill: 'forwards' })
+  const style = getComputedStyle(document.documentElement)
+  const duration = parseFloat(style.getPropertyValue('--duree-court-sortie'))
+  const easing = style.getPropertyValue('--ease-envol').trim()
+  const animation = ghost.animate([{ opacity: 1 }, { opacity: 0 }], {
+    duration,
+    easing,
+    fill: 'forwards'
+  })
   animation.onfinish = () => {
     ghost.remove()
   }

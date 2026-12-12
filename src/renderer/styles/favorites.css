@@ -18,10 +18,10 @@
   cursor: default;
   -webkit-app-region: no-drag;
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard),
-    transform var(--duration-normal) var(--ease-out);
-  animation: favorite-enter var(--duration-normal) var(--ease-out);
+    background-color var(--duree-instant) var(--ease-pose),
+    box-shadow var(--duree-instant) var(--ease-pose),
+    transform var(--duree-court) var(--ease-pose);
+  animation: favorite-enter var(--duree-court) var(--ease-ressort);
 }
 
 /* Barre horizontale : de simples icônes, sans fond, comme les boutons. */
@@ -47,7 +47,7 @@
   z-index: 1;
   background: var(--color-tab-active);
   box-shadow: var(--shadow-tab-dragging);
-  transition: box-shadow var(--duration-fast) var(--ease-standard);
+  transition: box-shadow var(--duree-instant) var(--ease-pose);
 }
 
 .bar__favorites.is-dragging .favorite:not(.is-active, .is-dragging):hover {
@@ -99,7 +99,7 @@
   background: var(--color-drop-indicator);
   opacity: 0;
   content: '';
-  transition: opacity var(--duration-fast) var(--ease-standard);
+  transition: opacity var(--duree-instant) var(--ease-pose);
 }
 
 .favorite.is-drop-after::after {
@@ -194,7 +194,7 @@
   border-radius: var(--radius-control);
   background: var(--color-favorite-folder-bg);
   -webkit-app-region: no-drag;
-  transition: transform var(--duration-normal) var(--ease-out);
+  transition: transform var(--duree-moyen) var(--ease-pose);
 }
 
 .favorite-folder__header {
@@ -289,11 +289,16 @@
   }
 }
 
+/* Mouvements réduits demandés par le système : les favoris changent de
+   place sans glisser ; l'apparition devient un fondu (tokens.css). */
 @media (prefers-reduced-motion: reduce) {
+  .favorite-folder {
+    transition: none;
+  }
+
   .favorite {
     transition:
-      background-color var(--duration-fast) var(--ease-standard),
-      box-shadow var(--duration-fast) var(--ease-standard);
-    animation: none;
+      background-color var(--duree-instant) var(--ease-pose),
+      box-shadow var(--duree-instant) var(--ease-pose);
   }
 }

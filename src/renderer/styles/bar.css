@@ -61,7 +61,7 @@
   box-shadow: var(--shadow-bar-floating);
   opacity: 0;
   content: '';
-  transition: opacity var(--duration-fast) var(--ease-standard);
+  transition: opacity var(--duree-instant) var(--ease-pose);
 }
 
 :root[data-floating] .bar::before {
@@ -135,24 +135,18 @@
   text-align: left;
   -webkit-app-region: no-drag;
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    transform var(--duration-fast) var(--ease-out);
+    background-color var(--duree-instant) var(--ease-pose),
+    transform var(--duree-instant) var(--ease-pose);
 }
 
 .profile__name.is-entering {
-  animation: profile-enter var(--duration-space) var(--ease-out);
+  animation: profile-enter var(--duree-long) var(--ease-pose);
 }
 
 @keyframes profile-enter {
   from {
     opacity: 0;
     transform: translateX(calc(var(--profile-enter-direction, 1) * var(--profile-enter-offset)));
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .profile__name.is-entering {
-    animation: none;
   }
 }
 
@@ -200,9 +194,9 @@
   opacity: 0;
   -webkit-app-region: no-drag;
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard),
-    opacity var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose),
+    opacity var(--duree-instant) var(--ease-pose);
 }
 
 .profile.has-several .profile__step {
@@ -293,8 +287,8 @@
   flex-shrink: 0;
   background: var(--color-separator);
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    transform var(--duration-normal) var(--ease-out);
+    background-color var(--duree-instant) var(--ease-pose),
+    transform var(--duree-moyen) var(--ease-pose);
 }
 
 .bar__separator.is-drop-target {
@@ -334,7 +328,7 @@
   border: none;
   border-radius: var(--radius-control);
   background: transparent;
-  transition: background-color var(--duration-fast) var(--ease-standard);
+  transition: background-color var(--duree-instant) var(--ease-pose);
 }
 
 .space-dot::before {
@@ -346,8 +340,8 @@
   content: '';
   transform: scale(var(--space-dot-inactive-scale));
   transition:
-    opacity var(--duration-fast) var(--ease-standard),
-    transform var(--duration-normal) var(--ease-out);
+    opacity var(--duree-instant) var(--ease-pose),
+    transform var(--duree-moyen) var(--ease-pose);
 }
 
 .space-dot:hover {
@@ -389,9 +383,9 @@
   font-size: var(--font-size-icon-navigation);
   -webkit-app-region: no-drag;
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard),
-    opacity var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose),
+    opacity var(--duree-instant) var(--ease-pose);
 }
 
 .icon-button:hover:not(:disabled) {
@@ -453,8 +447,8 @@
   font-family: var(--font-family-icons);
   -webkit-app-region: no-drag;
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    color var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose);
 }
 
 .window-controls__button:focus-visible {
@@ -535,14 +529,14 @@
   background: var(--window-control-dot);
   content: '';
   transition:
-    background-color var(--duration-fast) var(--ease-standard),
-    transform var(--duration-fast) var(--ease-standard);
+    background-color var(--duree-instant) var(--ease-pose),
+    transform var(--duree-court) var(--ease-pose);
 }
 
 :root[data-platform='macos'] .window-controls__button::after {
   color: var(--color-window-control-icon);
   opacity: 0;
-  transition: opacity var(--duration-fast) var(--ease-standard);
+  transition: opacity var(--duree-instant) var(--ease-pose);
 }
 
 :root[data-platform='macos'] .window-controls__button:hover {
@@ -631,7 +625,7 @@
   background: var(--color-resize-handle);
   opacity: 0;
   content: '';
-  transition: opacity var(--duration-fast) var(--ease-standard);
+  transition: opacity var(--duree-instant) var(--ease-pose);
 }
 
 .bar__resize:hover::after,
@@ -643,4 +637,15 @@
 .is-resizing,
 .is-resizing * {
   cursor: col-resize;
+}
+
+/* Mouvements réduits demandés par le système : ni glissement, ni changement
+   d'échelle (le nom d'un autre profil arrive en fondu, tokens.css). */
+@media (prefers-reduced-motion: reduce) {
+  .profile__name,
+  .bar__separator,
+  .space-dot::before,
+  :root[data-platform='macos'] .window-controls__button::before {
+    transition: none;
+  }
 }
