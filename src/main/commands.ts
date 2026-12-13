@@ -530,7 +530,7 @@ function showSpace({ tabs, palette, preview }: CommandContext, id: SpaceId): voi
   if (!current || current.id === id || !getSpace(id)) return
   preview.close()
   tabs.switchSpace(id)
-  if (!tabs.getActiveTab()?.hasPage) palette.open('search')
+  if (!tabs.isShowingPage()) palette.open('search')
 }
 
 // Affiche un autre profil, sur le dernier espace qu'on y a affiché.
@@ -541,7 +541,7 @@ function showProfile(context: CommandContext, id: ProfileId): void {
   if (!space) return
   context.preview.close()
   context.tabs.switchProfile(id)
-  if (!context.tabs.getActiveTab()?.hasPage) context.palette.open('search')
+  if (!context.tabs.isShowingPage()) context.palette.open('search')
 }
 
 // Espaces du profil affiché, dans l'ordre de la barre.
@@ -599,7 +599,7 @@ function colorSpace({ tabs, palette }: CommandContext, color: SpaceColorId): voi
   const space = tabs.getSpace()
   if (!space) return
   updateSpace(space.id, { color })
-  if (!tabs.getActiveTab()?.hasPage) palette.open('search')
+  if (!tabs.isShowingPage()) palette.open('search')
 }
 
 // Nouvelle couleur du profil affiché (sa pastille), de même.
@@ -607,7 +607,7 @@ function colorProfile({ tabs, palette }: CommandContext, color: SpaceColorId): v
   const profile = tabs.getProfile()
   if (!profile) return
   updateProfile(profile.id, { color })
-  if (!tabs.getActiveTab()?.hasPage) palette.open('search')
+  if (!tabs.isShowingPage()) palette.open('search')
 }
 
 // Supprime le profil affiché, après confirmation (boîte de dialogue native) :
@@ -660,9 +660,9 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   'tab.new': {
     isValidArg: optional(isAddress),
     run: ({ tabs, palette }, address) => {
-      // plume://mail ouvre (ou affiche) Plume Mail.
+      // plume://mail affiche Plume Mail.
       if (address !== undefined && isMailUrl(address.trim())) {
-        tabs.openMail()
+        tabs.showMail()
         return
       }
       // Sans adresse, pas d'onglet vide : la palette s'ouvre, et l'onglet n'est
@@ -672,12 +672,17 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       else tabs.create({ url, activate: true, openerId: null })
     }
   },
-  // Sans onglet précisé (Ctrl+W), un aperçu ouvert se ferme avant l'onglet.
+  // Sans onglet précisé (Ctrl+W), un aperçu ouvert se ferme avant l'onglet,
+  // et Plume Mail affiché se range dans son icône (ce n'est pas un onglet).
   'tab.close': {
     isValidArg: optional(isTabId),
     run: ({ tabs, preview }, id) => {
       if (id === undefined && preview.isOpen) {
         preview.close()
+        return
+      }
+      if (id === undefined && tabs.isMailOpen()) {
+        tabs.hideMail()
         return
       }
       const target = id ?? tabs.getActiveTab()?.id
@@ -740,14 +745,11 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       const split: Electron.MenuItemConstructorOptions[] = tabs.isInSplit(id)
         ? [entry('split.swap'), entry('split.close'), { type: 'separator' }]
         : []
-      // Le son : pas pour Plume Mail ; « Couper le son des autres onglets »
-      // seulement si un autre onglet en joue.
-      const audio: Electron.MenuItemConstructorOptions[] = isMailUrl(state.url)
-        ? []
-        : [
-            entry('tab.toggleMute', muteToggleLabel(state.isMuted)),
-            ...(tabs.hasOtherAudibleTabs(id) ? [entry('tab.muteOthers')] : [])
-          ]
+      // « Couper le son des autres onglets » seulement si un autre onglet en joue.
+      const audio: Electron.MenuItemConstructorOptions[] = [
+        entry('tab.toggleMute', muteToggleLabel(state.isMuted)),
+        ...(tabs.hasOtherAudibleTabs(id) ? [entry('tab.muteOthers')] : [])
+      ]
       Menu.buildFromTemplate([
         ...split,
         entry('tab.togglePin'),
@@ -935,9 +937,14 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     }
   },
   // Une page qui ne répond plus est d'abord arrêtée (src/main/page-errors.ts).
+  // Plume Mail affiché : « Plume Mail : actualiser » (la page reste en place).
   'navigation.reload': {
     isValidArg: isNothing,
-    run: ({ tabs }) => {
+    run: ({ window, tabs, preview }) => {
+      if (!preview.isOpen && tabs.isMailOpen()) {
+        requestMailRefresh(window)
+        return
+      }
       const page = tabs.getShownPage()
       if (page) reloadPage(page)
     }
@@ -2021,7 +2028,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       const space = tabs.getSpace()
       if (!space) return
       updateSpace(space.id, { name: name.trim() })
-      if (!tabs.getActiveTab()?.hasPage) palette.open('search')
+      if (!tabs.isShowingPage()) palette.open('search')
     }
   },
   // Il faut un autre profil, et que l'espace ne soit pas le dernier du sien.
@@ -2187,7 +2194,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       const profile = tabs.getProfile()
       if (!profile) return
       updateProfile(profile.id, { name: name.trim() })
-      if (!tabs.getActiveTab()?.hasPage) palette.open('search')
+      if (!tabs.isShowingPage()) palette.open('search')
     }
   },
   'profile.color': {
@@ -2240,12 +2247,14 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     }
   },
   // Plume Mail n'existe pas dans une fenêtre privée : ses commandes n'y font rien.
+  // L'icône Mail et Ctrl+Maj+M affichent Plume Mail, ou le rangent dans
+  // son icône s'il est déjà affiché (PLU-82).
   'mail.open': {
     isValidArg: isNothing,
     run: ({ window, tabs, preview }) => {
       if (isPrivateWindow(window)) return
       preview.close()
-      tabs.openMail()
+      tabs.toggleMail()
     }
   },
   'mail.connect': {
@@ -2428,7 +2437,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     run: ({ window, tabs, preview }) => {
       if (isPrivateWindow(window)) return
       preview.close()
-      if (!openMailCompose(window, null)) tabs.openMail()
+      if (!openMailCompose(window, null)) tabs.showMail()
     }
   },
   'mail.archive': mailPageCommand('archive'),

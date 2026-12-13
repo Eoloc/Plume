@@ -1,7 +1,7 @@
 // Restauration de session : les onglets ouverts de chaque espace (avec leur
-// historique de navigation), leur ordre, l'onglet actif, les vues partagées
-// l'espace affiché et le dernier espace affiché de chaque profil sont
-// enregistrés dans le fichier
+// historique de navigation), leur ordre, l'onglet actif, les vues partagées,
+// l'espace affiché, le dernier espace affiché de chaque profil et Plume Mail
+// (s'il est affiché) sont enregistrés dans le fichier
 // session.json du dossier de données de Plume (%APPDATA%\Plume sous Windows),
 // puis rouverts au démarrage suivant, si le réglage « Restaurer la session »
 // est activé (src/main/index.ts). Les onglets épinglés, eux, sont toujours
@@ -16,7 +16,8 @@ import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isFaviconUrl } from '../shared/address'
 import { clampSplitRatio } from '../shared/layout'
-import { isTabUrl } from '../shared/mail'
+import { isMailUrl, isTabUrl } from '../shared/mail'
+import { withoutMailTabs } from '../shared/mail-panel'
 import type { ProfileId, SpaceId } from '../shared/spaces'
 import { getSpace, getSpaces, isProfileId, isSpaceId } from './spaces'
 import type { TabManager } from './tabs'
@@ -84,6 +85,9 @@ export interface SavedSession {
   // Dernier espace affiché de chaque profil : revenir au profil le rouvre.
   // Absent des sessions enregistrées avant les profils (PLU-45).
   activeSpaceByProfile: { profileId: ProfileId; spaceId: SpaceId }[]
+  // Plume Mail était affiché (PLU-82) : il se rouvre affiché. Absent des
+  // sessions enregistrées avant.
+  isMailShown: boolean
 }
 
 function sessionPath(): string {
@@ -101,7 +105,7 @@ export function loadSession(): SavedSession | null {
 
 // Ne garde d'une session que les onglets épinglés de chaque espace, chacun
 // sur sa page d'origine (titre et icône enregistrés en attendant qu'elle se
-// charge), sans vue partagée. L'espace affiché reste le même.
+// charge), sans vue partagée ni Plume Mail. L'espace affiché reste le même.
 export function pinnedTabsOnly(session: SavedSession): SavedSession {
   const spaces = session.spaces.flatMap(({ spaceId, tabs }) => {
     const pinned = tabs.flatMap(({ history, favicon, pinnedUrl, lastActiveAt }) => {
@@ -112,7 +116,7 @@ export function pinnedTabsOnly(session: SavedSession): SavedSession {
     })
     return pinned.length > 0 ? [{ spaceId, tabs: pinned, activeIndex: 0, splits: [] }] : []
   })
-  return { ...session, spaces }
+  return { ...session, spaces, isMailShown: false }
 }
 
 // Enregistre la session des onglets d'une fenêtre à chaque changement.
@@ -167,7 +171,8 @@ function parseSession(data: unknown): SavedSession | null {
     return {
       spaces: tabs ? [{ spaceId: firstSpaceId, ...tabs }] : [],
       activeSpaceId: firstSpaceId,
-      activeSpaceByProfile: []
+      activeSpaceByProfile: [],
+      isMailShown: false
     }
   }
   if (data['version'] !== SESSION_VERSION || !Array.isArray(data['spaces'])) return null
@@ -186,7 +191,8 @@ function parseSession(data: unknown): SavedSession | null {
     spaces,
     activeSpaceId:
       isSpaceId(activeSpaceId) && getSpace(activeSpaceId) ? activeSpaceId : firstSpaceId,
-    activeSpaceByProfile: parseActiveSpaces(data['activeSpaceByProfile'])
+    activeSpaceByProfile: parseActiveSpaces(data['activeSpaceByProfile']),
+    isMailShown: data['isMailShown'] === true
   }
 }
 
@@ -203,8 +209,14 @@ function parseActiveSpaces(data: unknown): SavedSession['activeSpaceByProfile'] 
 }
 
 // Onglets d'un espace ; null s'il n'a aucun onglet valide. Un onglet invalide
-// est ignoré, les autres sont rouverts.
+// est ignoré, les autres sont rouverts. L'onglet Plume Mail des sessions
+// d'avant PLU-82 aussi : Plume Mail n'est plus un onglet.
 function parseTabs(data: Record<string, unknown>): SavedTabs | null {
+  const tabs = parseAllTabs(data)
+  return tabs && withoutMailTabs(tabs, isMailUrl)
+}
+
+function parseAllTabs(data: Record<string, unknown>): SavedTabs | null {
   const { tabs, activeIndex } = data
   if (!Array.isArray(tabs) || !isIndex(activeIndex)) return null
   const parsedTabs = tabs.map(parseTab)

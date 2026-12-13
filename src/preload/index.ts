@@ -1,7 +1,7 @@
 // Preload : seul pont entre le renderer (le cadre de la fenêtre, la barre, la
 // palette, la recherche dans la page, les demandes d'autorisation, la liste
 // des comptes sous un champ de connexion, le voile de l'aperçu d'un lien, le
-// voile de dépôt d'un onglet sur la page, les pages d'erreur et les panneaux : paramètres, historique, favoris, téléchargements, bloqueur
+// voile du panneau Plume Mail, le voile de dépôt d'un onglet sur la page, les pages d'erreur et les panneaux : paramètres, historique, favoris, téléchargements, bloqueur
 // de publicités, menu des extensions) et le main. Il s'exécute isolé (contextIsolation) et
 // sandboxé, et n'expose via contextBridge que le strict nécessaire : jamais
 // ipcRenderer lui-même. Il n'est chargé que dans ces interfaces : les pages
@@ -16,6 +16,7 @@ import {
   type ErrorPageRequest,
   type FindRequest,
   type FrameState,
+  type MailPanelRequest,
   type PageDropRequest,
   type PageDropZone,
   type PaletteRequest,
@@ -57,6 +58,7 @@ interface MainEvents {
   [IPC_CHANNELS.permissionsStateChanged]: SitePermissions[]
   [IPC_CHANNELS.permissionPromptRequest]: PermissionPromptRequest
   [IPC_CHANNELS.previewRequest]: PreviewRequest
+  [IPC_CHANNELS.mailPanelRequest]: MailPanelRequest
   [IPC_CHANNELS.pageDropRequest]: PageDropRequest
   [IPC_CHANNELS.errorPageRequest]: ErrorPageRequest
   [IPC_CHANNELS.passwordsStateChanged]: PasswordsState
@@ -125,7 +127,11 @@ const api: PlumeApi = {
     applied: (revision) => {
       ipcRenderer.send(IPC_CHANNELS.frameApplied, revision)
     },
-    onPageLayout: (listener) => subscribe(IPC_CHANNELS.framePageLayout, listener)
+    onPageLayout: (listener) => subscribe(IPC_CHANNELS.framePageLayout, listener),
+    // L'emplacement est vérifié par le main, qui ne l'accepte que de la barre.
+    setMailIcon: (bounds) => {
+      ipcRenderer.send(IPC_CHANNELS.frameMailIcon, bounds)
+    }
   },
   settings: {
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.settingsGetState) as Promise<Settings>,
@@ -179,6 +185,15 @@ const api: PlumeApi = {
     },
     hidden: (openId) => {
       ipcRenderer.send(IPC_CHANNELS.previewHidden, openId)
+    }
+  },
+  mailPanel: {
+    onRequest: (listener) => subscribe(IPC_CHANNELS.mailPanelRequest, listener),
+    covered: (id) => {
+      ipcRenderer.send(IPC_CHANNELS.mailPanelCovered, id)
+    },
+    hidden: (id) => {
+      ipcRenderer.send(IPC_CHANNELS.mailPanelHidden, id)
     }
   },
   pageDrop: {

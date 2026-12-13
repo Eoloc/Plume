@@ -10,6 +10,8 @@
 // Un bouclier donne le nombre d'éléments bloqués sur la page par le bloqueur
 // de publicités (barré si le bloqueur est désactivé pour ce site) ; un clic
 // ouvre son panneau.
+// Plume Mail affiché (PLU-82) : l'adresse montre « Plume Mail », Précédent et
+// Suivant sont désactivés, Actualiser lance « Plume Mail : actualiser ».
 
 import { blockedTotal } from '../shared/adblock'
 import { formatDomain } from '../shared/address'
@@ -19,6 +21,7 @@ import { DEFAULT_ZOOM, formatZoom } from '../shared/zoom'
 import { commandTitle, labelButton } from './commands'
 
 const EMPTY_ADDRESS = 'Rechercher ou saisir une adresse'
+const MAIL_ADDRESS = 'Plume Mail'
 // Au-delà, le compteur du bloqueur affiche « 99+ » (le nombre exact reste dans l'infobulle).
 const MAX_SHOWN_BLOCKED = 99
 
@@ -73,8 +76,14 @@ export function setupNavigation(container: HTMLElement): void {
   labelButton(passwordsButton, 'passwords.site')
 
   let isLoading = false
+  let isMail = false
   let tabsState: TabsState | null = null
   let passwordsState: PasswordsState | null = null
+
+  // Commande du bouton Actualiser : arrêter pendant un chargement, et
+  // actualiser Plume Mail quand il est affiché.
+  const reloadCommand = (): 'mail.refresh' | 'navigation.stop' | 'navigation.reload' =>
+    isMail ? 'mail.refresh' : isLoading ? 'navigation.stop' : 'navigation.reload'
 
   // La clé n'apparaît que si des comptes sont enregistrés pour le site affiché.
   const renderPasswords = (): void => {
@@ -87,9 +96,10 @@ export function setupNavigation(container: HTMLElement): void {
     renderPasswords()
     const tab = state.tabs.find(({ id }) => id === state.activeTabId)
     const url = tab?.url ?? ''
+    isMail = state.isMailShown
 
-    addressText.textContent = url === '' ? EMPTY_ADDRESS : formatDomain(url)
-    address.classList.toggle('is-empty', url === '')
+    addressText.textContent = isMail ? MAIL_ADDRESS : url === '' ? EMPTY_ADDRESS : formatDomain(url)
+    address.classList.toggle('is-empty', url === '' && !isMail)
     // Page non chiffrée : un cadenas ouvert le signale à côté du domaine.
     address.classList.toggle('is-insecure', url.startsWith('http:'))
     // L'infobulle donne l'adresse complète, puis l'action du clic.
@@ -128,10 +138,10 @@ export function setupNavigation(container: HTMLElement): void {
     isLoading = tab?.isLoading ?? false
     backButton.disabled = !tab?.canGoBack
     forwardButton.disabled = !tab?.canGoForward
-    reloadButton.disabled = url === ''
+    reloadButton.disabled = url === '' && !isMail
     // Pendant le chargement, recharger devient arrêter (le CSS change l'icône).
     reloadButton.classList.toggle('is-loading', isLoading)
-    labelButton(reloadButton, isLoading ? 'navigation.stop' : 'navigation.reload')
+    labelButton(reloadButton, reloadCommand())
   }
 
   backButton.addEventListener('click', () => {
@@ -141,7 +151,7 @@ export function setupNavigation(container: HTMLElement): void {
     commands.run('navigation.forward')
   })
   reloadButton.addEventListener('click', () => {
-    commands.run(isLoading ? 'navigation.stop' : 'navigation.reload')
+    commands.run(reloadCommand())
   })
   addressButton.addEventListener('click', () => {
     commands.run('palette.openAddress')
