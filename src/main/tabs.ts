@@ -158,6 +158,9 @@ const NEW_TAB_TITLE = 'Nouvel onglet'
 // Nombre d'onglets fermés qu'on peut rouvrir, comme dans Chrome. Ils ne sont
 // gardés qu'en mémoire, le temps que la fenêtre reste ouverte.
 const MAX_CLOSED_TABS = 25
+// Onglets archivés dont l'espace garde l'identifiant (TabsState.archivedTabIds) :
+// de quoi couvrir un « Nettoyer les onglets » d'un coup.
+const MAX_ARCHIVED_IDS = 100
 // Onglet épinglé : un lien vers un autre site ne s'ouvre en aperçu que si la
 // navigation suit de près un clic ou une touche (Entrée, Espace) dans la
 // page. Une redirection automatique (connexion à un compte, par exemple)
@@ -237,6 +240,8 @@ interface SpaceTabs {
   activeTabId: TabId | null
   // Onglets fermés, du plus ancien au plus récent.
   closedTabs: ClosedTab[]
+  // Derniers onglets archivés, du plus ancien au plus récent (TabsState).
+  archivedTabIds: TabId[]
   splits: Split[]
 }
 
@@ -447,6 +452,7 @@ export class TabManager {
       tabs: this.tabs.map(getTabState),
       activeTabId: this.isMailShown ? null : this.activeTabId,
       closedTabs: this.closedTabs.map(getClosedTabState).reverse(),
+      archivedTabIds: [...this.current.archivedTabIds],
       splits: this.splits.map(({ tabIds: [left, right] }) => [left, right]),
       spaceId: this.current.spaceId,
       isMailShown: this.isMailShown
@@ -1482,7 +1488,14 @@ export class TabManager {
         return history ? [{ history, favicon: tab.favicon }] : []
       })
     )
-    for (const tab of tabs) this.close(tab.id, false)
+    for (const tab of tabs) {
+      const group = this.groupOfTab(tab.id)
+      if (group) {
+        group.archivedTabIds.push(tab.id)
+        group.archivedTabIds.splice(0, group.archivedTabIds.length - MAX_ARCHIVED_IDS)
+      }
+      this.close(tab.id, false)
+    }
   }
 
   // Nouvel onglet, pas encore actif, qui rouvre un historique enregistré : la
@@ -2025,7 +2038,16 @@ function createGroup(
   session: string | null,
   webSession: Electron.Session
 ): SpaceTabs {
-  return { spaceId, session, webSession, tabs: [], activeTabId: null, closedTabs: [], splits: [] }
+  return {
+    spaceId,
+    session,
+    webSession,
+    tabs: [],
+    activeTabId: null,
+    closedTabs: [],
+    archivedTabIds: [],
+    splits: []
+  }
 }
 
 function getTabState(tab: Tab): TabState {
@@ -2054,7 +2076,8 @@ function getTabState(tab: Tab): TabState {
       blocked: NO_BLOCKED,
       adblockLevel: isReplaced ? null : adblockLevelOf(entry.url),
       adblockPaused: !isReplaced && isAdblockPaused(entry.url),
-      isCrashed: false
+      isCrashed: false,
+      openerId: tab.openerId
     }
   }
 
@@ -2076,7 +2099,8 @@ function getTabState(tab: Tab): TabState {
     blocked: blockedCounts(webContents),
     adblockLevel: isReplaced ? null : adblockLevelOf(url),
     adblockPaused: !isReplaced && isAdblockPaused(url),
-    isCrashed: getPageErrors(webContents)?.isCrashed ?? false
+    isCrashed: getPageErrors(webContents)?.isCrashed ?? false,
+    openerId: tab.openerId
   }
 }
 

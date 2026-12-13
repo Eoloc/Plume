@@ -217,6 +217,9 @@ export interface TabState {
   // Vrai quand la page a planté et n'a pas encore été rechargée
   // (src/main/page-errors.ts) : la barre le signale, même en arrière-plan.
   isCrashed: boolean
+  // Onglet dont un lien a ouvert celui-ci, null sinon : le nouvel onglet sort
+  // de lui dans la barre (PLU-83).
+  openerId: TabId | null
 }
 
 // Onglet fermé que la commande « Rouvrir l'onglet fermé » peut rouvrir.
@@ -239,6 +242,10 @@ export interface TabsState {
   activeTabId: TabId | null
   // Onglets fermés qu'on peut rouvrir, du plus récemment fermé au plus ancien.
   closedTabs: ClosedTabState[]
+  // Derniers onglets archivés de l'espace (« Nettoyer les onglets »,
+  // archivage automatique), du plus ancien au plus récent : la barre les
+  // fait s'envoler au lieu de les fermer (PLU-83).
+  archivedTabIds: TabId[]
   // Vues partagées : chacune affiche deux onglets côte à côte, celui de gauche
   // puis celui de droite. Un onglet fait partie d'une seule vue partagée au plus.
   splits: SplitState[]

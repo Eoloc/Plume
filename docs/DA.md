@@ -54,7 +54,9 @@ d'origine d'un transfert dans Plume Mail).
 Côté main : `DUREE_*`, `CASCADE`, `easePose()` et `easeEnvol()` dans `src/shared/motion.ts`
 (exemple : `src/main/bar.ts`). Côté script du renderer, lire le jeton plutôt que recopier sa
 valeur : `getComputedStyle(document.documentElement).getPropertyValue('--duree-moyen')`
-(exemples : `favorites.ts`, `tab-drag.ts`).
+(exemples : `favorites.ts`, `tab-drag.ts`). Pour un élément qui arrive, part ou change de
+place depuis un script, l'API Web Animations (`element.animate`) : modèle à suivre dans
+`src/renderer/tab-motion.ts` (FLIP, fond qui glisse, entrée depuis le déclencheur, cascade).
 
 ### Quelle courbe, quelle durée ?
 
@@ -111,7 +113,7 @@ parce que seule la page affichée est redimensionnée pendant l'animation.
 - **Joie** (`--color-joy`, rose aube **#F0B7D6**) : rare, réservé aux petits moments de joie (une
   boîte de réception vide, une action réussie). Jamais pour un état permanent.
 - L'accent est posé sur : l'anneau de focus (`--color-focus-ring`), le fond léger et le trait de
-  l'onglet actif (`--color-tab-active`, `.tab::before`), les boutons principaux
+  l'onglet actif (`--color-tab-active`, `.tab__highlight`), les boutons principaux
   (`--color-button-primary-*`), les interrupteurs actifs (`--color-switch-on`) et les barres de
   progression (`--color-progress`). Ailleurs, rester neutre : l'accent signale, il ne décore pas.
 - La **couleur d'un espace** reste prioritaire là où elle s'applique déjà (cadre de la fenêtre,

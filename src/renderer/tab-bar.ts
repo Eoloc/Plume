@@ -11,6 +11,10 @@
 // Un onglet glissé sur la page affichée forme une vue partagée avec elle.
 // Un onglet qui joue du son affiche un haut-parleur (barré s'il est coupé) :
 // un clic dessus coupe ou rétablit le son, sans afficher l'onglet (PLU-77).
+// Tout ce qui change dans la barre est animé (PLU-83, tab-motion.ts) : le
+// fond de l'onglet actif glisse d'un onglet à l'autre, un nouvel onglet sort
+// du bouton « + » ou de l'onglet qui l'a ouvert, un onglet fermé s'efface et
+// les autres remontent, un onglet épinglé vole jusqu'à sa nouvelle place.
 
 import type { FrameState, TabId, TabState, TabsState } from '../shared/ipc'
 import type { SpaceId } from '../shared/spaces'
@@ -18,8 +22,24 @@ import { muteToggleLabel, tabAudio, type TabAudio } from '../shared/tab-audio'
 import { labelButton, withShortcut } from './commands'
 import { mediaUsage } from './navigation'
 import { createPageDropTarget } from './page-drop-target'
+import { tabChanges } from './tab-changes'
+import {
+  archiveDuration,
+  barEdge,
+  cascadeDelay,
+  centerOf,
+  enter,
+  fadeHighlight,
+  fly,
+  leave,
+  readMotion,
+  slideFrom,
+  slideHighlight,
+  type Point
+} from './tab-motion'
 import {
   canSplitWith,
+  createGhost,
   isOverMiddle,
   listAxis,
   listSlots,
@@ -33,6 +53,8 @@ import {
 // qui change, sans recréer le DOM (pas de clignotement des icônes).
 interface TabItem {
   root: HTMLElement
+  // Fond de l'onglet quand il est actif (tab-motion.ts, slideHighlight).
+  highlight: HTMLElement
   favicon: HTMLImageElement
   title: HTMLElement
   audio: HTMLButtonElement
@@ -80,12 +102,25 @@ function groupKey(slot: Slot): string {
     .join('+')
 }
 
-// Cadre d'une vue partagée : ses deux onglets côte à côte.
+// Fond d'un onglet, ou du cadre d'une vue partagée, quand il est actif.
+function createHighlight(): HTMLElement {
+  const highlight = document.createElement('span')
+  highlight.className = 'tab__highlight'
+  highlight.setAttribute('aria-hidden', 'true')
+  return highlight
+}
+
+function highlightOf(slot: HTMLElement): HTMLElement | null {
+  return slot.querySelector<HTMLElement>(':scope > .tab__highlight')
+}
+
+// Cadre d'une vue partagée : son fond, puis ses deux onglets côte à côte.
 function createGroup(): HTMLElement {
   const group = document.createElement('div')
   group.className = 'tab-group'
   group.setAttribute('role', 'group')
   group.setAttribute('aria-label', 'Vue partagée')
+  group.append(createHighlight())
   return group
 }
 
@@ -129,18 +164,22 @@ function createTabItem(id: TabId): TabItem {
   close.tabIndex = -1
   labelButton(close, 'tab.close')
 
-  root.append(icon, title, audio, splitHint, close)
-  const item: TabItem = { root, favicon, title, audio, faviconUrl: null, audioState: null }
+  const highlight = createHighlight()
+  root.append(highlight, icon, title, audio, splitHint, close)
+  const item: TabItem = {
+    root,
+    highlight,
+    favicon,
+    title,
+    audio,
+    faviconUrl: null,
+    audioState: null
+  }
 
   // L'icône du site n'apparaît qu'une fois chargée : en cas d'erreur, l'icône
   // par défaut reste affichée au lieu d'une image cassée.
   favicon.addEventListener('load', () => {
     root.classList.add('has-favicon')
-  })
-  // L'animation d'apparition ne joue qu'une fois : un onglet déplacé dans le
-  // DOM (d'une zone à l'autre, par exemple) ne la rejoue pas.
-  root.addEventListener('animationend', (event) => {
-    if (event.animationName === 'tab-enter') root.classList.add('is-entered')
   })
   return item
 }
@@ -208,10 +247,10 @@ function middle(element: Element, axis: Axis): number {
 // jusqu'à la liste des onglets. Sans onglet épinglé, il se réduit à la bande
 // du séparateur. Ce qui le précède revient aux favoris (favorites.ts).
 export function pinnedZoneStart(bar: HTMLElement): number {
-  const pinned = bar.querySelector('.bar__pinned')
+  const pinned = bar.querySelector<HTMLElement>('.bar__pinned')
   const separator = bar.querySelector('.bar__separator')
   const list = bar.querySelector<HTMLElement>('.tab-list')
-  const zone = pinned?.childElementCount ? pinned : separator
+  const zone = pinned && listSlots(pinned).length > 0 ? pinned : separator
   if (!zone || !list) return 0
   const rect = zone.getBoundingClientRect()
   const gap = parseFloat(getComputedStyle(bar).rowGap) || 0
@@ -222,13 +261,16 @@ export function pinnedZoneStart(bar: HTMLElement): number {
 export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
   const { commands, frame, tabs } = window.plume
 
+  const spaceName = bar.querySelector<HTMLElement>('.bar__space-name')
   const pinnedZone = bar.querySelector<HTMLElement>('.bar__pinned')
   const separator = bar.querySelector<HTMLElement>('.bar__separator')
   const list = bar.querySelector<HTMLElement>('.tab-list')
   const newTabButton = bar.querySelector<HTMLButtonElement>('[data-tab-action="new"]')
-  if (!pinnedZone || !separator || !list || !newTabButton) {
+  if (!spaceName || !pinnedZone || !separator || !list || !newTabButton) {
     throw new Error("Éléments de la barre d'onglets introuvables")
   }
+  // Où poser les copies flottantes des onglets, comme tab-drag.ts.
+  const ghostLayer = list.parentElement ?? list
   labelButton(newTabButton, 'tab.new')
 
   const items = new Map<TabId, TabItem>()
@@ -242,22 +284,31 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
   // et ordre des espaces dans la barre.
   let spaceId: SpaceId | null | undefined
   let spaceOrder: SpaceId[] = []
+  // État précédent de l'espace affiché, pour savoir ce qui a changé.
+  let previous: TabsState | null = null
+  // Fond visible de l'onglet actif : celui de son onglet, ou du cadre de sa vue partagée.
+  let highlight: HTMLElement | null = null
+  // Onglets en vol d'une zone à l'autre : de quoi les poser tout de suite.
+  let flights: (() => void)[] = []
 
-  // Les onglets d'un autre espace arrivent du côté de celui-ci : de la droite
-  // s'il est après l'espace quitté dans la barre, de la gauche sinon.
+  // Les onglets d'un autre espace (et son nom) arrivent du côté de celui-ci :
+  // de la droite s'il est après l'espace quitté dans la barre, de la gauche
+  // sinon. Après un glissement à deux doigts (.is-swiped, space-swipe.ts),
+  // ils partent de là où les doigts ont laissé les précédents.
+  const spaceZones = [spaceName, pinnedZone, list]
   const enterSpace = (from: SpaceId | null, to: SpaceId | null): void => {
     const isBefore = spaceOrder.indexOf(to ?? 0) < spaceOrder.indexOf(from ?? 0)
-    for (const zone of [pinnedZone, list]) {
+    for (const zone of spaceZones) {
       zone.style.setProperty('--space-enter-direction', isBefore ? '-1' : '1')
       zone.classList.remove('is-space-entering')
     }
     // Lire une dimension relance l'animation, même déjà en cours.
     bar.getBoundingClientRect()
-    for (const zone of [pinnedZone, list]) zone.classList.add('is-space-entering')
+    for (const zone of spaceZones) zone.classList.add('is-space-entering')
   }
-  for (const zone of [pinnedZone, list]) {
+  for (const zone of spaceZones) {
     zone.addEventListener('animationend', (event) => {
-      if (event.target === zone) zone.classList.remove('is-space-entering')
+      if (event.target === zone) zone.classList.remove('is-space-entering', 'is-swiped')
     })
   }
 
@@ -410,50 +461,36 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
       )
     )
 
-  // Les éléments qui ont changé de place glissent de leur ancienne position à
-  // la nouvelle (technique FLIP) : chacun est d'abord décalé pour paraître ne
-  // pas avoir bougé, puis le décalage est retiré avec une transition. Les
-  // deux onglets d'une vue partagée qui se forme glissent ainsi l'un vers
-  // l'autre ; ceux d'une vue partagée déplacée suivent simplement son cadre.
-  const slideFrom = (before: Map<HTMLElement, DOMRect>): void => {
-    for (const element of before.keys()) {
-      element.style.transition = 'none'
-      element.style.transform = ''
-    }
-    // Toutes les mesures d'abord, puis toutes les écritures : une seule mise en page.
-    const offsets = new Map(
-      Array.from(before, ([element, rect]) => {
-        const after = element.getBoundingClientRect()
-        return [element, { x: rect.left - after.left, y: rect.top - after.top }]
-      })
-    )
-    for (const [element, offset] of offsets) {
-      // Un onglet d'une vue partagée glisse déjà avec son cadre.
-      const parent = element.parentElement ? offsets.get(element.parentElement) : undefined
-      const x = offset.x - (parent?.x ?? 0)
-      const y = offset.y - (parent?.y ?? 0)
-      if (element.isConnected && (Math.abs(x) >= 0.5 || Math.abs(y) >= 0.5)) {
-        element.style.transform = `translate(${String(x)}px, ${String(y)}px)`
-      }
-    }
-    // Le navigateur enregistre ce point de départ avant que la transition ne démarre.
-    bar.getBoundingClientRect()
-    for (const element of before.keys()) {
-      element.style.transition = ''
-      element.style.transform = ''
-    }
+  // Zone d'un onglet seul ou d'une vue partagée ; null pour un onglet d'une vue partagée.
+  const zoneOf = (element: HTMLElement): HTMLElement | null =>
+    element.parentElement === pinnedZone || element.parentElement === list
+      ? element.parentElement
+      : null
+
+  // D'où sort un nouvel onglet : du bord de la barre s'il est rouvert, de
+  // l'onglet qui l'a ouvert (un lien), sinon du bouton « + ».
+  const enterFrom = (tab: TabState, root: HTMLElement, isReopen: boolean): Point | null => {
+    if (isReopen) return barEdge(bar, root.getBoundingClientRect())
+    const opener = tab.openerId === null ? undefined : items.get(tab.openerId)?.root
+    const rect = (opener ?? newTabButton).getBoundingClientRect()
+    return rect.width > 0 && rect.height > 0 ? centerOf(rect) : null
   }
 
   const render = (state: TabsState): void => {
+    const motion = readMotion()
     const slots = slotsOf(state)
     const nextLayout = slots.map(
       (slot) => `${slot[0].isPinned ? 'pinned' : 'tab'}:${slotKey(slot)}`
     )
     const isReordered = !isSameOrder(layout, nextLayout)
-    // Autre espace : ses onglets arrivent ensemble, sans glisser chacun à sa place.
+    // Autre espace : ses onglets arrivent ensemble, sans glisser chacun à sa
+    // place. Au premier rendu, rien ne bouge.
     const previousSpaceId = spaceId
-    const isSpaceSwitch = previousSpaceId !== undefined && state.spaceId !== previousSpaceId
+    const isFirst = previousSpaceId === undefined
+    const isSpaceSwitch = !isFirst && state.spaceId !== previousSpaceId
     spaceId = state.spaceId
+    const changes = previous && !isSpaceSwitch ? tabChanges(previous, state) : null
+    previous = state
     // Un onglet ouvert, fermé ou déplacé pendant un glissement l'interrompt :
     // les positions calculées au départ ne correspondent plus. Un dépôt que
     // le main a refusé laisse tout en place : les onglets décalés y reviennent.
@@ -464,28 +501,54 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
       pinnedDrag.settle()
       listDrag.settle()
     }
+    // Les onglets encore en vol se posent : leurs places vont être mesurées.
+    for (const land of flights) land()
+    flights = []
     const before = isReordered && !isSpaceSwitch ? measure() : null
+    // Zone de chaque onglet avant le changement : celui qui en change vole.
+    const zonesBefore = new Map(
+      before ? Array.from(items.values(), ({ root }) => [root, zoneOf(root)] as const) : []
+    )
+    // Fond de l'onglet actif, là où on le voit (même en train de glisser).
+    const highlightFrom =
+      highlight?.isConnected && !isSpaceSwitch ? highlight.getBoundingClientRect() : null
     layout = nextLayout
+    const ids = new Set(state.tabs.map(({ id }) => id))
 
-    // Onglet déposé dans l'autre zone : il part de l'endroit où la copie
-    // flottante a été lâchée, et la copie disparaît.
+    // Onglet déposé dans l'autre zone, ou hors de sa vue partagée : la copie
+    // flottante vole de l'endroit où elle a été lâchée jusqu'à lui.
+    let landed: { root: HTMLElement; ghost: HTMLElement; from: DOMRect } | null = null
     if (landing) {
       const root = items.get(landing.id)?.root
-      if (root) {
-        root.classList.remove('is-over-target')
-        before?.set(root, landing.ghost.getBoundingClientRect())
+      root?.classList.remove('is-over-target')
+      if (root && ids.has(landing.id)) {
+        landed = { root, ghost: landing.ghost, from: landing.ghost.getBoundingClientRect() }
+        before?.delete(root)
+      } else {
+        landing.ghost.remove()
       }
-      landing.ghost.remove()
       landing = null
     }
 
-    // Les onglets fermés disparaissent d'abord : les autres n'ont ensuite
-    // à bouger que si leur ordre a changé.
-    const ids = new Set(state.tabs.map(({ id }) => id))
+    // Les onglets fermés quittent d'abord le flux : les autres glissent à
+    // leur place. Archivés, ils s'envolent vers le bas dans l'ordre de la
+    // barre, et la liste ne se resserre qu'ensuite.
+    const archived = [...(changes?.archived ?? [])]
     for (const [id, item] of items) {
       if (ids.has(id)) continue
-      item.root.remove()
       items.delete(id)
+      const { root } = item
+      const rect = before?.get(root)
+      before?.delete(root)
+      // Dans une vue partagée, l'onglet part avec son cadre (plus bas).
+      const zone = zoneOf(root)
+      if (!zone) {
+        root.classList.add('is-leaving')
+        continue
+      }
+      const archiveIndex = archived.indexOf(id)
+      if (rect) leave(root, rect, zone, motion, archiveIndex === -1 ? null : archiveIndex)
+      else root.remove()
     }
 
     // Le main envoie les épinglés en tête : ils vont dans leur zone, les
@@ -495,14 +558,15 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
       [list, 0]
     ])
     const shownGroups = new Set<string>()
+    // Nouveaux onglets, dans l'ordre de la barre, avec leur état.
+    const entering: [TabState, HTMLElement][] = []
     for (const slot of slots) {
       const roots = slot.map((tab) => {
         let item = items.get(tab.id)
         if (!item) {
           item = createTabItem(tab.id)
-          // Ceux d'un autre espace n'ont pas leur propre animation d'apparition.
-          if (isSpaceSwitch) item.root.classList.add('is-entered')
           items.set(tab.id, item)
+          entering.push([tab, item.root])
         }
         updateTabItem(item, tab, tab.id === state.activeTabId)
         return item.root
@@ -513,8 +577,9 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
         const group = groups.get(key) ?? createGroup()
         groups.set(key, group)
         shownGroups.add(key)
-        if (group.children[0] !== roots[0] || group.children[1] !== roots[1]) {
-          group.replaceChildren(...roots)
+        const [left, right] = slotTabs(group)
+        if (left !== roots[0] || right !== roots[1]) {
+          group.replaceChildren(highlightOf(group) ?? createHighlight(), ...roots)
         }
         // La vue partagée affichée est mise en évidence comme un onglet actif.
         const active = slot.find(({ id }) => id === state.activeTabId)
@@ -531,17 +596,75 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
       const current = zone.children[index] ?? null
       if (current !== element) zone.insertBefore(element, current)
     }
-    // Les vues partagées défaites ou fermées : leurs onglets ont déjà trouvé leur place.
+    // Les vues partagées défaites ou fermées : leurs onglets restants ont
+    // déjà trouvé leur place ; celle dont un onglet a été fermé s'efface avec lui.
     for (const [key, group] of groups) {
       if (shownGroups.has(key)) continue
-      group.remove()
       groups.delete(key)
+      const rect = before?.get(group)
+      const zone = zoneOf(group)
+      before?.delete(group)
+      if (rect && zone && group.querySelector(':scope > .tab.is-leaving')) {
+        leave(group, rect, zone, motion, null)
+      } else {
+        group.remove()
+      }
     }
-    if (before) slideFrom(before)
+
+    // Un onglet seul qui change de zone (épinglé, désépinglé) vole jusqu'à
+    // sa nouvelle place ; les autres y glissent.
+    const crossing: [HTMLElement, DOMRect][] = []
+    for (const [root, zone] of zonesBefore) {
+      const from = before?.get(root)
+      const after = zoneOf(root)
+      if (!from || !zone || !after || after === zone) continue
+      before?.delete(root)
+      crossing.push([root, from])
+    }
+    if (before) slideFrom(before, motion, archiveDuration(archived.length, motion))
+    for (const [root, from] of crossing) {
+      const shape = zoneOf(root) === pinnedZone ? 'tab-ghost--pinned' : 'tab-ghost--tab'
+      flights.push(fly(root, createGhost(root, ghostLayer, shape), from, motion, false))
+    }
+    if (landed) flights.push(fly(landed.root, landed.ghost, landed.from, motion, true))
+
+    // Les nouveaux onglets sortent de ce qui les a ouverts, en cascade.
+    if (changes) {
+      entering.forEach(([tab, root], index) => {
+        enter(root, enterFrom(tab, root, changes.isReopen), motion, cascadeDelay(index, motion))
+      })
+    }
+
     if (isSpaceSwitch) {
       list.scrollTop = 0
       list.scrollLeft = 0
       enterSpace(previousSpaceId, state.spaceId)
+    }
+
+    // Le fond de l'onglet actif glisse de l'ancien au nouveau. Un onglet qui
+    // arrive (ou vole) apporte le sien ; sans onglet actif avant ou après
+    // (Plume Mail affiché), il apparaît ou s'efface sur place.
+    const activeRoot = state.activeTabId === null ? undefined : items.get(state.activeTabId)?.root
+    const activeSlot = activeRoot && !zoneOf(activeRoot) ? activeRoot.parentElement : activeRoot
+    const nextHighlight = activeSlot ? highlightOf(activeSlot) : null
+    if (nextHighlight !== highlight) {
+      const isArriving =
+        activeRoot !== undefined &&
+        (entering.some(([, root]) => root === activeRoot) ||
+          activeRoot.classList.contains('is-landing'))
+      if (!isFirst && !isSpaceSwitch) {
+        if (nextHighlight && highlightFrom && !isArriving) {
+          // L'ancien fond disparaît à l'instant où le nouveau part de sa place.
+          highlight?.getAnimations().forEach((animation) => {
+            animation.cancel()
+          })
+          slideHighlight(nextHighlight, highlightFrom, motion)
+        } else {
+          if (highlight?.isConnected) fadeHighlight(highlight, false, motion)
+          if (nextHighlight && !isArriving) fadeHighlight(nextHighlight, true, motion)
+        }
+      }
+      highlight = nextHighlight
     }
 
     // Avec beaucoup d'onglets, l'onglet qui devient actif (Ctrl+Tab…) reste visible.

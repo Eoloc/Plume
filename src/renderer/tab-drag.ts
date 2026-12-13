@@ -27,8 +27,13 @@
 //
 // Saisir un onglet pour le déplacer ne l'affiche pas : seul un clic (relâché
 // sans avoir glissé) l'active. Un onglet pas encore chargé le reste.
+//
+// L'onglet saisi se soulève légèrement (tab-bar.css) ; lâché, il se pose avec
+// un léger rebond (.is-dropped, tab-motion.ts), à sa nouvelle place ou à
+// l'ancienne.
 
 import type { TabId } from '../shared/ipc'
+import { finishSlides } from './tab-motion'
 
 // Direction de la liste : x pour une ligne d'onglets, y pour une colonne.
 export type Axis = 'x' | 'y'
@@ -159,9 +164,12 @@ export function listAxis(list: HTMLElement): Axis {
   return getComputedStyle(list).flexDirection.startsWith('row') ? 'x' : 'y'
 }
 
-// Places d'une zone d'onglets : onglets seuls et vues partagées.
+// Places d'une zone d'onglets : onglets seuls et vues partagées, sans ceux
+// qui s'effacent (fermés, tab-motion.ts).
 export function listSlots(zone: HTMLElement): HTMLElement[] {
-  return Array.from(zone.querySelectorAll<HTMLElement>(':scope > .tab, :scope > .tab-group'))
+  return Array.from(
+    zone.querySelectorAll<HTMLElement>(':scope > :is(.tab, .tab-group):not(.is-leaving)')
+  )
 }
 
 // Onglets d'une place : l'onglet lui-même, ou les deux d'une vue partagée.
@@ -199,8 +207,13 @@ function scrollOf(list: HTMLElement, axis: Axis): number {
 
 // Copie flottante d'un onglet, posée sur la barre, dans la forme que lui
 // donne la cible (une tuile de favori, un onglet épinglé…) : on voit ce
-// qu'il va devenir.
-function createGhost(item: HTMLElement, container: HTMLElement, className: string): HTMLElement {
+// qu'il va devenir. tab-bar.ts s'en sert aussi pour faire voler un onglet
+// d'une zone à l'autre.
+export function createGhost(
+  item: HTMLElement,
+  container: HTMLElement,
+  className: string
+): HTMLElement {
   const ghost = item.cloneNode(true) as HTMLElement
   ghost.classList.add('tab-ghost', className)
   ghost.removeAttribute('role')
@@ -411,6 +424,8 @@ export function setupTabDrag(
 
   const start = (current: Drag): void => {
     current.isStarted = true
+    // Le rebond du dépôt précédent ne s'applique plus aux onglets qui s'écartent.
+    for (const item of current.items) item.classList.remove('is-dropped')
     // La souris reste « attachée » à l'onglet même quand elle sort de la barre.
     current.item.setPointerCapture(current.pointerId)
     list.classList.add('is-dragging')
@@ -430,6 +445,17 @@ export function setupTabDrag(
   const resetItems = (items: readonly HTMLElement[], axis: Axis): void => {
     for (const item of items) translate(item, 0, axis)
   }
+
+  // L'élément lâché se pose avec un rebond : en revenant à sa place, ou en
+  // glissant à la nouvelle quand le main l'y range (tab-motion.ts).
+  const drop = (current: Drag): void => {
+    current.item.classList.add('is-dropped')
+  }
+  list.addEventListener('transitionend', (event) => {
+    if (event.propertyName === 'transform' && event.target instanceof Element) {
+      event.target.classList.remove('is-dropped')
+    }
+  })
 
   // Termine le glissement. Déposé à une autre place, l'élément y reste
   // décalé jusqu'au nouvel état du main ; sinon tout revient en place en douceur.
@@ -460,6 +486,7 @@ export function setupTabDrag(
     } else if (swap) {
       // Lâché dans son cadre, passé de l'autre côté : les deux onglets
       // restent décalés jusqu'au nouvel état du main.
+      drop(current)
       if (isDropped && swap.isSwapped) {
         dropped = [current.item, swap.other]
         actions.swap(current.id)
@@ -467,12 +494,15 @@ export function setupTabDrag(
         leaveSwap(current, swap)
       }
     } else if (isDropped && splitWith) {
+      drop(current)
       dropped = current.items
       actions.split(current.id, Number(splitWith.dataset['tabId']))
     } else if (isDropped && current.to !== current.from) {
+      drop(current)
       dropped = current.items
       actions.move(current.id, dropIndex(current))
     } else {
+      drop(current)
       resetItems(current.items, current.axis)
     }
   }
@@ -493,6 +523,8 @@ export function setupTabDrag(
     if (!item || from === -1) return
 
     const axis = listAxis(list)
+    // Un réordonnancement qui glisse encore : les places sont mesurées une fois atteintes.
+    finishSlides([...items, ...items.flatMap(slotTabs)])
     const rects = items.map((element) => element.getBoundingClientRect())
     const starts = rects.map((rect) => (axis === 'x' ? rect.left : rect.top))
     const sizes = rects.map((rect) => (axis === 'x' ? rect.width : rect.height))

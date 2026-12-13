@@ -265,12 +265,17 @@
   /* Marge entre le cadre d'une vue partagée et ses deux onglets : de quoi le saisir. */
   --tab-group-inset: 3px;
   --tab-icon-size: 16px;
-  /* Trait d'accent de l'onglet actif : épaisseur, écart avec le bord de
-     l'onglet et taille de départ quand il apparaît (il grandit jusqu'à 1). */
+  /* Trait d'accent de l'onglet actif : épaisseur et écart avec le bord de
+     l'onglet. Il glisse avec le fond de l'onglet actif (PLU-83). */
   --tab-accent-width: 3px;
   --tab-accent-inset: 3px;
-  --tab-accent-enter-scale: 0.4;
   --tab-close-size: 20px;
+  /* Mouvement des onglets (PLU-83, tab-motion.ts) : taille de départ d'un
+     onglet qui arrive, d'arrivée d'un onglet fermé qui se replie, et onglet
+     soulevé pendant un glisser-déposer. */
+  --tab-enter-scale: 0.92;
+  --tab-exit-scale: 0.94;
+  --tab-drag-scale: 1.02;
   /* Onglets de la barre horizontale. */
   --tab-min-width: 96px;
   --tab-max-width: 200px;
@@ -676,7 +681,9 @@
     --glisse-moyen: 0px;
     --glisse-long: 0px;
     --zoom-badge-enter-scale: 1;
-    --tab-accent-enter-scale: 1;
+    --tab-enter-scale: 1;
+    --tab-exit-scale: 1;
+    --tab-drag-scale: 1;
     --tab-audio-enter-scale: 1;
     --favorite-enter-scale: 1;
     --space-enter-offset: 0px;
