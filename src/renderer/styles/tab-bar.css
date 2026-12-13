@@ -66,7 +66,16 @@
   display: none;
 }
 
-/* Liste des onglets : elle défile quand ils ne tiennent plus en hauteur. */
+/* Liste des onglets : elle défile quand ils ne tiennent plus en hauteur.
+   Comme la zone des épinglés, elle porte les onglets qui s'effacent
+   (position: absolute, tab-motion.ts) et isole le fond de l'onglet actif,
+   dessiné sous les onglets (z-index négatif). */
+.tab-list,
+.bar__pinned {
+  position: relative;
+  isolation: isolate;
+}
+
 .tab-list {
   display: flex;
   flex: 1;
@@ -95,17 +104,14 @@
   position: relative;
   cursor: default;
   -webkit-app-region: no-drag;
-  /* Les déplacements (glisser-déposer, réordonnancement) passent par transform. */
+  /* Les onglets qui s'écartent pendant un glisser-déposer passent par
+     transform ; les autres mouvements (arrivée, départ, réordonnancement)
+     sont joués par tab-motion.ts. */
   transition:
     background-color var(--duree-instant) var(--ease-pose),
     box-shadow var(--duree-instant) var(--ease-pose),
-    transform var(--duree-court) var(--ease-pose);
-  animation: tab-enter var(--duree-moyen) var(--ease-pose);
-}
-
-/* L'animation d'apparition ne joue qu'une fois (tab-bar.ts). */
-.tab.is-entered {
-  animation: none;
+    transform var(--duree-court) var(--ease-pose),
+    scale var(--duree-court) var(--ease-pose);
 }
 
 :root[data-orientation='horizontal'] .tab {
@@ -154,15 +160,34 @@
   background: var(--color-control-hover);
 }
 
+/* L'onglet actif est marqué par son fond (.tab__highlight), pas par le sien. */
 .tab.is-active {
-  background: var(--color-tab-active);
-  box-shadow: var(--shadow-tab-active);
+  background: transparent;
 }
 
-/* Trait d'accent de l'onglet actif (DA, docs/DA.md) : sur le bord de
-   l'onglet tourné vers la page (gauche ou droite dans la barre latérale,
-   bas ou haut dans la barre horizontale). Il grandit en apparaissant. */
-.tab::before {
+/* Fond de l'onglet actif (ou du cadre de la vue partagée affichée) : chaque
+   onglet a le sien, un seul est visible. Quand l'onglet actif change, il
+   glisse de l'ancien au nouveau (tab-motion.ts), sous les onglets. */
+.tab__highlight {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--color-tab-active);
+  box-shadow: var(--shadow-tab-active);
+  opacity: 0;
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+
+:is(.tab, .tab-group).is-active > .tab__highlight {
+  opacity: 1;
+}
+
+/* Trait d'accent de l'onglet actif (DA, docs/DA.md), qui glisse avec son
+   fond : sur le bord tourné vers la page (gauche ou droite dans la barre
+   latérale, bas ou haut dans la barre horizontale). */
+.tab__highlight::before {
   position: absolute;
   top: 30%;
   bottom: 30%;
@@ -170,26 +195,15 @@
   width: var(--tab-accent-width);
   border-radius: var(--tab-accent-width);
   background: var(--color-accent);
-  opacity: 0;
   content: '';
-  pointer-events: none;
-  transform: scale(var(--tab-accent-enter-scale));
-  transition:
-    opacity var(--duree-court) var(--ease-pose),
-    transform var(--duree-court) var(--ease-ressort);
 }
 
-.tab.is-active::before {
-  opacity: 1;
-  transform: none;
-}
-
-:root[data-position='right'] .tab::before {
+:root[data-position='right'] .tab__highlight::before {
   right: var(--tab-accent-inset);
   left: auto;
 }
 
-:root[data-orientation='horizontal'] .tab::before {
+:root[data-orientation='horizontal'] .tab__highlight::before {
   top: auto;
   right: 30%;
   bottom: var(--tab-accent-inset);
@@ -198,13 +212,13 @@
   height: var(--tab-accent-width);
 }
 
-:root[data-position='bottom'] .tab::before {
+:root[data-position='bottom'] .tab__highlight::before {
   top: var(--tab-accent-inset);
   bottom: auto;
 }
 
-/* Dans une vue partagée, c'est le cadre qui porte l'état actif. */
-.tab-group > .tab::before {
+/* Dans une vue partagée, c'est le cadre qui porte le fond de l'onglet actif. */
+.tab-group > .tab > .tab__highlight {
   display: none;
 }
 
@@ -223,7 +237,9 @@
   border-radius: var(--radius-control);
   cursor: default;
   -webkit-app-region: no-drag;
-  transition: transform var(--duree-court) var(--ease-pose);
+  transition:
+    transform var(--duree-court) var(--ease-pose),
+    scale var(--duree-court) var(--ease-pose);
 }
 
 .tab-group::before {
@@ -238,9 +254,9 @@
   animation: tab-group-enter var(--duree-moyen) var(--ease-pose);
 }
 
+/* Affichée, la vue partagée a le fond de l'onglet actif (.tab__highlight). */
 .tab-group.is-active::before {
-  background: var(--color-tab-active);
-  box-shadow: var(--shadow-tab-active);
+  background: transparent;
 }
 
 .tab-group > .tab {
@@ -316,18 +332,49 @@
 }
 
 /* Glisser-déposer : l'onglet saisi suit la souris sans délai, au-dessus des
-   autres, légèrement soulevé. Son fond opaque cache l'onglet qu'il survole
-   (au milieu duquel il formerait une vue partagée). */
+   autres, soulevé (un peu plus grand, une ombre). Son fond opaque cache
+   l'onglet qu'il survole (au milieu duquel il formerait une vue partagée). */
 .tab.is-dragging {
   z-index: 1;
   background: var(--color-ghost-bg);
   box-shadow: var(--shadow-tab-dragging);
-  transition: box-shadow var(--duree-instant) var(--ease-pose);
+  scale: var(--tab-drag-scale);
+  transition:
+    box-shadow var(--duree-instant) var(--ease-pose),
+    scale var(--duree-court) var(--ease-ressort);
 }
 
 .tab-group.is-dragging {
   z-index: 1;
+  scale: var(--tab-drag-scale);
+  transition: scale var(--duree-court) var(--ease-ressort);
+}
+
+/* Lâché, il se pose avec un léger rebond (tab-drag.ts). */
+:is(.tab, .tab-group).is-dropped {
+  transition:
+    background-color var(--duree-instant) var(--ease-pose),
+    box-shadow var(--duree-instant) var(--ease-pose),
+    transform var(--duree-moyen) var(--ease-ressort),
+    scale var(--duree-moyen) var(--ease-ressort);
+}
+
+/* Onglet fermé ou archivé qui s'efface (tab-motion.ts) : posé par-dessus
+   la liste, il ne réagit plus. */
+:is(.tab, .tab-group).is-leaving {
+  margin: 0;
+  pointer-events: none;
   transition: none;
+}
+
+/* Onglet qui vole d'une zone à l'autre : sa copie (.tab-ghost--flying) le
+   montre, il attend caché à sa nouvelle place (tab-motion.ts). */
+.tab.is-landing {
+  visibility: hidden;
+}
+
+.tab.tab-ghost--flying {
+  animation: none;
 }
 
 .tab-group.is-dragging::before {
@@ -652,13 +699,6 @@
   }
 }
 
-@keyframes tab-enter {
-  from {
-    opacity: 0;
-    transform: translateY(calc(-1 * var(--glisse-court)));
-  }
-}
-
 @keyframes tab-group-enter {
   from {
     opacity: 0;
@@ -673,9 +713,15 @@
 }
 
 /* Changement d'espace (tab-bar.ts) : les onglets du nouvel espace arrivent
-   en glissant depuis le côté de son espace dans la barre (gauche ou droite). */
+   en glissant depuis le côté de son espace dans la barre (gauche ou droite).
+   Après un glissement à deux doigts (space-swipe.ts), ils partent de là où
+   les doigts ont laissé les précédents et se posent avec un léger rebond. */
 .is-space-entering {
   animation: space-enter var(--duree-long) var(--ease-pose);
+}
+
+.is-space-entering.is-swiped {
+  animation: space-swipe-enter var(--duree-long) var(--ease-ressort);
 }
 
 /* Glissement à deux doigts abandonné (space-swipe.ts) : les onglets, qui
@@ -693,6 +739,13 @@
   }
 }
 
+@keyframes space-swipe-enter {
+  from {
+    opacity: var(--space-swipe-opacity, 0);
+    transform: translateX(calc(var(--space-enter-direction, 1) * var(--space-swipe-offset, 0px)));
+  }
+}
+
 @keyframes tab-spin {
   to {
     transform: rotate(360deg);
@@ -700,20 +753,27 @@
 }
 
 /* Mouvements réduits demandés par le système : les onglets changent de place
-   sans glisser.
+   sans glisser (tab-motion.ts n'anime plus que des fondus).
    L'entrée et la sortie, elles, deviennent des fondus (tokens.css). */
 @media (prefers-reduced-motion: reduce) {
-  .tab {
+  .tab,
+  .tab.is-dropped {
     transition:
       background-color var(--duree-instant) var(--ease-pose),
       box-shadow var(--duree-instant) var(--ease-pose);
   }
 
-  .tab-group {
+  .tab-group,
+  .tab-group.is-dropped,
+  :is(.tab, .tab-group).is-dragging {
     transition: none;
   }
 
   .is-swipe-returning {
     transition: none;
+  }
+
+  .is-space-entering.is-swiped {
+    animation-name: space-enter;
   }
 }

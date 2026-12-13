@@ -220,6 +220,7 @@ function setupPalette(): void {
     tabs: [],
     activeTabId: null,
     closedTabs: [],
+    archivedTabIds: [],
     splits: [],
     spaceId: null,
     isMailShown: false

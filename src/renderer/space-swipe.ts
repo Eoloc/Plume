@@ -5,7 +5,8 @@
 // envoie des événements wheel horizontaux (deltaX) ; le nom de l'espace et
 // les onglets (épinglés compris) suivent les doigts, puis, passé un seuil,
 // ceux de l'espace voisin arrivent du côté d'où on les a tirés (animation de
-// tab-bar.ts). En deçà, ils reviennent en place.
+// tab-bar.ts) : ils partent de là où les doigts ont laissé les précédents et
+// se posent avec un léger rebond (.is-swiped). En deçà, ils reviennent en place.
 //
 // Dans la barre horizontale, le défilement horizontal reste aux onglets
 // (tab-bar.ts). Le geste précédent / suivant des pages (src/main/tabs.ts) ne
@@ -48,6 +49,8 @@ export function setupSpaceSwipe(bar: HTMLElement): void {
   let gesture: Gesture = { type: 'idle' }
   let endTimer: number | null = null
   let frameRequest: number | null = null
+  // Dernier décalage et opacité peints : d'où partent les onglets du nouvel espace.
+  let painted = { offset: 0, opacity: 1 }
 
   const neighbor = (step: 1 | -1): SpaceId | undefined =>
     activeSpaceId === null ? undefined : spaces[spaces.indexOf(activeSpaceId) + step]
@@ -64,9 +67,10 @@ export function setupSpaceSwipe(bar: HTMLElement): void {
     if (gesture.type !== 'tracking') return
     const offset = offsetOf(gesture.distance)
     const progress = Math.min(1, Math.abs(offset) / (bar.clientWidth * COMMIT_RATIO))
+    painted = { offset, opacity: 1 - progress * FADE_AT_COMMIT }
     for (const zone of zones) {
       zone.style.transform = `translateX(${String(offset)}px)`
-      zone.style.opacity = String(1 - progress * FADE_AT_COMMIT)
+      zone.style.opacity = String(painted.opacity)
     }
   }
 
@@ -75,6 +79,7 @@ export function setupSpaceSwipe(bar: HTMLElement): void {
   const release = (animate: boolean): void => {
     for (const zone of zones) {
       zone.classList.toggle('is-swipe-returning', animate)
+      if (animate) zone.classList.remove('is-swiped')
       zone.style.transform = ''
       zone.style.opacity = ''
     }
@@ -115,6 +120,7 @@ export function setupSpaceSwipe(bar: HTMLElement): void {
           return
         }
         gesture = { type: 'tracking', distance: 0 }
+        painted = { offset: 0, opacity: 1 }
       }
       event.preventDefault()
       if (endTimer !== null) window.clearTimeout(endTimer)
@@ -132,6 +138,11 @@ export function setupSpaceSwipe(bar: HTMLElement): void {
         // Les onglets restent où les doigts les ont menés jusqu'à l'arrivée
         // de ceux du nouvel espace (tabs.onStateChange, plus bas).
         gesture = { type: 'done' }
+        for (const zone of zones) {
+          zone.style.setProperty('--space-swipe-offset', `${String(Math.abs(painted.offset))}px`)
+          zone.style.setProperty('--space-swipe-opacity', String(painted.opacity))
+          zone.classList.add('is-swiped')
+        }
         commands.run(step === 1 ? 'space.next' : 'space.previous')
         return
       }
