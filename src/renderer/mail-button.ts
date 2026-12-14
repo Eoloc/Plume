@@ -16,8 +16,9 @@
 // réception, tous comptes réunis (le même que le titre « Mail (3) ») : le
 // main le relit en arrière-plan (PLU-68) et l'envoie à la barre de chaque
 // fenêtre, même onglet Plume Mail fermé. Un compte à reconnecter remplace la
-// pastille par un point orange. Quand le nombre augmente, la pastille
-// apparaît avec une courte animation (transform et opacity seulement).
+// pastille par un point orange. Quand le nombre augmente (nouveau mail,
+// PLU-85), la pastille rebondit en couleur de joie et l'enveloppe frémit,
+// une fois toutes les 10 s au plus, même si plusieurs mails arrivent.
 //
 // Présente par défaut ; le réglage « Afficher l'icône Mail dans la barre »
 // (commande mail.toggleBarIcon) la masque. Jamais dans une fenêtre privée
@@ -31,6 +32,8 @@ import { withShortcut } from './commands'
 
 // Bouton du milieu de la souris (MouseEvent.button).
 const MIDDLE_BUTTON = 1
+// Nouveau mail : pas plus d'une petite fête toutes les 10 s.
+const NEW_MAIL_INTERVAL_MS = 10 * 1000
 
 export function setupMailButton(container: HTMLElement): void {
   const { commands, settings, mailAccounts, tabs, frame } = window.plume
@@ -60,30 +63,48 @@ export function setupMailButton(container: HTMLElement): void {
     requestAnimationFrame(sendIcon)
   }
 
-  // Petite inspiration de l'icône quand Plume Mail en sort ou y rentre.
+  // Rejoue l'animation que porte une classe (mail-button.css).
+  const replay = (target: HTMLElement, name: string): void => {
+    target.classList.remove(name)
+    // Lire une dimension applique le retrait de la classe : l'animation
+    // repart du début quand elle revient.
+    target.getBoundingClientRect()
+    target.classList.add(name)
+  }
+
+  // Petite inspiration de l'icône quand Plume Mail en sort ou y rentre ;
+  // l'enveloppe (::before) frémit à l'arrivée d'un mail.
   const breathe = (): void => {
-    button.classList.remove('is-breathing')
-    button.getBoundingClientRect()
-    button.classList.add('is-breathing')
+    replay(button, 'is-breathing')
   }
   button.addEventListener('animationend', (event) => {
-    if (event.target === button) button.classList.remove('is-breathing')
+    if (event.animationName === 'mail-button-breath') button.classList.remove('is-breathing')
+    if (event.animationName === 'mail-button-shiver') button.classList.remove('is-shivering')
   })
 
   // null tant que le main n'a pas encore lu le nombre de non lus.
   let unread: number | null = null
   let needsReconnect = false
+  // Moment de la dernière petite fête (performance.now()).
+  let celebratedAt = -Infinity
 
   // Rejoue l'animation d'apparition de la pastille.
   const animateBadge = (): void => {
-    badge.classList.remove('is-new')
-    // Lire une dimension applique le retrait de la classe : l'animation
-    // repart du début quand elle revient.
-    badge.getBoundingClientRect()
-    badge.classList.add('is-new')
+    replay(badge, 'is-new')
   }
-  badge.addEventListener('animationend', () => {
+  // Nouveau mail : la pastille rebondit en couleur de joie, l'enveloppe
+  // frémit. Les mails suivants, dans les 10 s, ne font que changer le nombre.
+  const celebrate = (): void => {
+    const now = performance.now()
+    if (now - celebratedAt < NEW_MAIL_INTERVAL_MS) return
+    celebratedAt = now
     badge.classList.remove('is-new')
+    replay(badge, 'is-joyful')
+    replay(button, 'is-shivering')
+  }
+  badge.addEventListener('animationend', (event) => {
+    if (event.animationName === 'mail-badge-enter') badge.classList.remove('is-new')
+    if (event.animationName === 'mail-badge-joy') badge.classList.remove('is-joyful')
   })
 
   const render = (): void => {
@@ -103,7 +124,7 @@ export function setupMailButton(container: HTMLElement): void {
     // Nouveau mail : le nombre augmente (le tout premier nombre reçu, au
     // démarrage, apparaît sans animation).
     if (previous !== null && count !== null && count > previous && !needsReconnect) {
-      animateBadge()
+      celebrate()
     }
   }
 

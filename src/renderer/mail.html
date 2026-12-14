@@ -88,6 +88,23 @@
         <div class="mail-banners" data-banners></div>
         <div class="mail-threads" role="list" aria-label="Conversations" data-threads></div>
         <p class="mail-list__status" data-status></p>
+        <!-- Boîte de réception vide (PLU-85) : la plume de l'icône de Plume
+             (build/icon.svg) tombe et se pose au-dessus du texte. -->
+        <div class="mail-empty" data-empty hidden>
+          <svg class="mail-empty__feather" viewBox="128 112 256 280" aria-hidden="true">
+            <path
+              class="mail-empty__vane"
+              d="M372 120 C 288 132 196 186 172 300 L 164 352 C 196 348 226 338 254 322 L 228 312 L 276 306 C 300 288 320 264 336 236 L 300 232 L 348 212 C 362 186 370 156 372 120 Z"
+            />
+            <path
+              class="mail-empty__rachis"
+              stroke-width="7"
+              d="M352 148 C 300 210 240 270 176 336"
+            />
+            <path class="mail-empty__quill" stroke-width="12" d="M176 336 L 136 384" />
+          </svg>
+          <p class="mail-empty__text">Plus rien. Respire.</p>
+        </div>
       </main>
 
       <!-- Zone de lecture, à droite de la liste : la conversation, puis le

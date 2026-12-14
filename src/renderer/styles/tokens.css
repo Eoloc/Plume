@@ -21,12 +21,14 @@
      couleur d'un espace reste prioritaire là où elle s'applique. Texte posé
      sur l'accent (--color-on-accent) ou écrit avec : contraste d'au moins
      4,5:1 dans chaque thème. --color-accent-soft : fonds teintés.
-     --color-joy (rose aube) : rare, réservé aux petits moments de joie. */
+     --color-joy (rose aube) : rare, réservé aux petits moments de joie ;
+     texte posé dessus : --color-on-joy (contraste 9:1). */
   --color-accent: #b9a8ff;
   --color-accent-strong: #cbbdff;
   --color-accent-soft: color-mix(in srgb, var(--color-accent) 16%, transparent);
   --color-on-accent: #1c1c21;
   --color-joy: #f0b7d6;
+  --color-on-joy: #3a1a2e;
   --color-text: #e8e8ec;
   --color-text-muted: #8b8b94;
   --color-control-hover: rgb(255 255 255 / 8%);
@@ -397,7 +399,8 @@
   /* Icône Mail de la barre (PLU-69) : pastille des non lus, son décalage
      vers le coin du bouton, son liseré de la couleur du cadre (qui la
      détache de l'enveloppe), point d'un compte à reconnecter et taille de
-     départ de la pastille quand elle apparaît. */
+     départ de la pastille quand elle apparaît. Nouveau mail (PLU-85) :
+     l'enveloppe frémit d'un petit angle, une fois. */
   --mail-badge-height: 14px;
   --mail-badge-padding: 3px;
   --mail-badge-offset: 1px;
@@ -405,6 +408,7 @@
   --mail-reconnect-dot-size: 8px;
   --font-size-mail-badge: 9px;
   --mail-badge-enter-scale: 0.4;
+  --mail-button-shiver-angle: 8deg;
 
   /* Panneau Plume Mail (PLU-82) : la carte qui sort de l'icône Mail a les
      coins très arrondis d'une icône, puis ceux des pages (--content-radius) ;
@@ -446,6 +450,10 @@
   --mail-sidebar-width: 220px;
   --mail-list-width: 340px;
   --mail-thread-height: 64px;
+  /* Conversation archivée ou supprimée (PLU-85) : elle glisse hors de la
+     liste vers la gauche, de cette part de sa largeur, et en revient
+     (Annuler). */
+  --mail-thread-exit-offset: 40%;
   /* Ligne fine qui remplace une conversation rangée (PLU-72) : une
      demi-conversation. */
   --mail-note-height: calc(var(--mail-thread-height) / 2);
@@ -476,6 +484,15 @@
   --mail-conversation-min-width: 280px;
   --mail-conversation-narrow-min-width: 200px;
   --mail-viewer-min-width: 360px;
+  /* Vrai mail (PLU-85) : il grandit depuis la bulle cliquée, de cette
+     taille de départ, et y retourne. */
+  --mail-viewer-enter-scale: 0.94;
+  /* Boîte de réception vide (PLU-85) : une plume tombe de cette hauteur en
+     se balançant (écart et angle de chaque balancement), puis se pose. */
+  --mail-feather-size: 44px;
+  --mail-feather-enter-offset: 64px;
+  --mail-feather-sway: 14px;
+  --mail-feather-sway-angle: 18deg;
   /* Conversation : largeur des bulles (une ligne de lecture confortable,
      même sur un grand écran), rayon (et rayon réduit du côté où deux bulles
      d'un groupe se touchent), écart entre elles, lignes montrées avant
@@ -567,10 +584,13 @@
   /* Durées propres à un élément : un tour de l'indicateur de chargement,
      barre « en cours sans taille connue » (un passage du morceau qui
      défile), surbrillance du message d'origine d'un transfert (le temps de
-     le repérer). */
+     le repérer), couleur de joie de la pastille Mail à l'arrivée d'un mail,
+     chute de la plume dans une boîte de réception vide (PLU-85). */
   --duree-tour: 800ms;
   --duree-defilement: 1200ms;
   --duree-surbrillance: 1600ms;
+  --duree-joie: 1200ms;
+  --duree-chute-plume: 1800ms;
 }
 
 /* Couleurs — thème clair */
@@ -705,5 +725,12 @@
     --preview-link-enter-scale: 1;
     --mail-badge-enter-scale: 1;
     --mail-button-enter-scale: 1;
+    --mail-button-shiver-angle: 0deg;
+    --mail-thread-exit-offset: 0px;
+    --mail-viewer-enter-scale: 1;
+    --mail-feather-enter-offset: 0px;
+    --mail-feather-sway: 0px;
+    --mail-feather-sway-angle: 0deg;
+    --duree-chute-plume: 100ms;
   }
 }

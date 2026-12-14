@@ -117,6 +117,7 @@ import { mailIcon, type MailIcon } from './mail-icons'
 import { conversationPeople, peopleAvatar, peopleText } from './mail-people'
 import type { Note } from './mail-note'
 import { newSendId, sendErrorText, sendWithUndo } from './mail-send'
+import { readMotion } from './tab-motion'
 
 // Part de la conversation quand le vrai mail est ouvert, mémorisée par la page.
 const SPLIT_RATIO_KEY = 'plume-mail:conversation-ratio'
@@ -362,6 +363,13 @@ export function setupConversation(host: ConversationHost): ConversationView {
   const hidden = new Map<string, { message: MailMessage; note: Note }>()
   // Numéro de la dernière relecture d'un fil déjà ouvert (sync).
   let syncId = 0
+  // Mouvement (PLU-85) : bulle du vrai mail affiché (d'où il sort, où il
+  // retourne), sa sortie en cours, calque de l'ancienne conversation pendant
+  // le fondu croisé, et fondus d'apparition de la nouvelle.
+  let viewerBubble: string | null = null
+  let viewerExit: Animation | null = null
+  let ghost: HTMLElement | null = null
+  const fadeIns = new Map<HTMLElement, Animation>()
   // Conversation « Par personne » : d'autres messages restent à charger, et
   // un chargement est en cours (en haut de la conversation).
   let byPeople = false
@@ -696,7 +704,6 @@ export function setupConversation(host: ConversationHost): ConversationView {
       chipButton.removeAttribute('data-open-message')
     }
     item.querySelector('.mail-bubble__hint')?.remove()
-    item.classList.add('is-new')
     const entry: Outbound = {
       message,
       item,
@@ -713,8 +720,25 @@ export function setupConversation(host: ConversationHost): ConversationView {
     layout(true, true)
     requestAnimationFrame(() => {
       foldLongTexts([item])
+      riseFromComposer(item)
     })
     return entry
+  }
+
+  // Réponse envoyée (PLU-85) : sa bulle part de la zone de saisie, qui vient
+  // de se vider, et monte jusqu'à sa place (la ligne « Envoi dans 5 s ·
+  // Annuler » la suit, dessous). Mesurée une fois la conversation descendue
+  // sur elle. L'envoi n'attend pas l'animation.
+  function riseFromComposer(item: HTMLElement): void {
+    const motion = readMotion()
+    if (motion.still || !item.isConnected) return
+    const distance = replyBox.getBoundingClientRect().top - item.getBoundingClientRect().top
+    item.animate(
+      motion.reduced || distance <= 0
+        ? [{ opacity: 0 }, { opacity: 1 }]
+        : [{ transform: `translateY(${String(distance)}px)` }, { transform: 'none' }],
+      { duration: motion.long, easing: motion.pose }
+    )
   }
 
   // Réponses en cours d'envoi (ou refusées) écrites dans cette conversation.
@@ -1412,7 +1436,83 @@ export function setupConversation(host: ConversationHost): ConversationView {
       .join('\n')
   }
 
+  // Changement de conversation (PLU-85) : fondu croisé court, sans
+  // glissement. L'en-tête (copié) et les bulles (déplacées, pas copiées,
+  // même pour 200 messages) de l'ancienne conversation passent dans un
+  // calque posé au même endroit, qui s'efface pendant que la nouvelle
+  // apparaît.
+  function crossFade(): void {
+    removeGhost()
+    const motion = readMotion()
+    const header = pane.querySelector<HTMLElement>(':scope > .mail-pane-header')
+    if (motion.still || !header) return
+    const origin = pane.getBoundingClientRect()
+    const place = (target: HTMLElement, rect: DOMRect): void => {
+      target.style.left = `${String(rect.left - origin.left)}px`
+      target.style.top = `${String(rect.top - origin.top)}px`
+      target.style.width = `${String(rect.width)}px`
+      target.style.height = `${String(rect.height)}px`
+    }
+    const layer = document.createElement('div')
+    layer.className = 'mail-conversation__ghost'
+    layer.setAttribute('aria-hidden', 'true')
+    layer.inert = true
+    const headerCopy = header.cloneNode(true) as HTMLElement
+    // La copie ne doit pas répondre aux recherches de la page.
+    for (const node of [headerCopy, ...headerCopy.querySelectorAll<HTMLElement>('*')]) {
+      for (const name of node.getAttributeNames()) {
+        if (name.startsWith('data-') || name === 'id') node.removeAttribute(name)
+      }
+    }
+    place(headerCopy, header.getBoundingClientRect())
+    // Les bulles gardent leur place à l'écran : la boîte qui les contient,
+    // de la taille de ce qui défilait, remonte de ce qu'on avait fait défiler.
+    const messages = document.createElement('div')
+    messages.className = 'mail-conversation__ghost-messages'
+    place(messages, messagesBox.getBoundingClientRect())
+    const content = document.createElement('div')
+    content.className = messagesBox.className
+    content.style.width = `${String(messagesBox.clientWidth)}px`
+    content.style.height = `${String(messagesBox.scrollHeight)}px`
+    content.style.transform = `translateY(${String(-messagesBox.scrollTop)}px)`
+    content.append(...[...messagesBox.children].filter((child) => child !== olderLine))
+    messages.append(content)
+    layer.append(headerCopy, messages)
+    pane.append(layer)
+    ghost = layer
+    const exit = layer.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: motion.courtSortie,
+      easing: motion.envol,
+      fill: 'forwards'
+    })
+    exit.onfinish = removeGhost
+    fadeIn(header)
+    fadeIn(messagesBox)
+  }
+
+  function removeGhost(): void {
+    ghost?.remove()
+    ghost = null
+  }
+
+  // Apparition en fondu (fondu croisé), sauf si elle est déjà en cours.
+  function fadeIn(target: HTMLElement): void {
+    if (fadeIns.get(target)?.playState === 'running') return
+    const motion = readMotion()
+    if (motion.still) return
+    fadeIns.set(
+      target,
+      target.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: motion.court,
+        easing: motion.pose
+      })
+    )
+  }
+
   function open(next: MailThread, replyMode?: ReplyMode, options: OpenOptions = {}): void {
+    // D'une conversation affichée à une autre : fondu croisé.
+    const isSwitching = thread !== null && !pane.hidden
+    if (isSwitching) crossFade()
     // Un vrai mail ouvert se referme tout de suite : la liste et la
     // conversation reprennent leur largeur pendant la lecture du fil.
     closeViewer(false)
@@ -1457,6 +1557,9 @@ export function setupConversation(host: ConversationHost): ConversationView {
       refreshActions()
       renderHeader(next, result.value.messages.length)
       renderConversation(options.focusMessage ?? null)
+      // Les bulles arrivées après la fin du fondu croisé apparaissent aussi
+      // en fondu, plutôt que d'un coup après « Chargement… ».
+      if (isSwitching) fadeIn(messagesBox)
       if (next.unread) host.onRead(next)
     })
   }
@@ -1522,11 +1625,14 @@ export function setupConversation(host: ConversationHost): ConversationView {
       refreshActions()
       renderHeader(fresh, result.value.messages.length)
       layout(true, false)
-      // « Envoyé », s'il est encore affiché, passe sous la vraie bulle.
+      // La vraie bulle prend la place de la bulle provisoire sans
+      // réapparaître ; « Envoyé », s'il est encore affiché, passe dessous.
       replaced.forEach(({ item }, index) => {
-        const line = item.querySelector('.mail-send-status:not(.is-done)')
         const real = articles.get(ownAdded[index]?.id ?? '')
-        if (line && real) real.append(line)
+        if (!real) return
+        real.classList.remove('is-new')
+        const line = item.querySelector('.mail-send-status:not(.is-done)')
+        if (line) real.append(line)
       })
       if (fresh.unread) host.onRead(fresh)
     })
@@ -1545,6 +1651,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
     pendingReply = null
     app.classList.remove('is-reading')
     pane.hidden = true
+    removeGhost()
     articles.clear()
     messagesBox.replaceChildren()
     composer.clear()
@@ -1837,12 +1944,94 @@ export function setupConversation(host: ConversationHost): ConversationView {
     return images
   }
 
-  async function openViewer(message: MailMessage): Promise<void> {
-    const id = ++viewId
-    viewed = null
+  // Point d'où sort le vrai mail, et où il retourne (PLU-85) : le centre de
+  // la bulle de son message, dans les coordonnées de la colonne du vrai mail
+  // (transform-origin) ; à défaut (fenêtre étroite : la conversation est
+  // cachée sous le vrai mail), son bord gauche, côté conversation.
+  function viewerOrigin(): string {
+    const bubble = articles
+      .get(viewerBubble ?? '')
+      ?.querySelector('.mail-bubble__body')
+      ?.getBoundingClientRect()
+    if (!bubble || bubble.width === 0) return 'left center'
+    const rect = viewer.getBoundingClientRect()
+    const x = bubble.left + bubble.width / 2 - rect.left
+    const y = bubble.top + bubble.height / 2 - rect.top
+    return `${String(x)}px ${String(y)}px`
+  }
+
+  // Taille de départ du vrai mail (1 en mouvements réduits : un fondu).
+  function viewerScale(): string {
+    const style = getComputedStyle(document.documentElement)
+    return style.getPropertyValue('--mail-viewer-enter-scale').trim() || '1'
+  }
+
+  // Le vrai mail grandit depuis la bulle cliquée (ouvert depuis une autre
+  // bulle, il reste en place). Rouvert pendant sa sortie, il reprend sa
+  // place aussitôt.
+  function showViewer(): void {
+    const isClosing = viewerExit !== null
+    viewerExit?.cancel()
+    viewerExit = null
+    const wasHidden = viewer.hidden
+    viewer.inert = false
     app.classList.add('is-viewing')
     viewer.hidden = false
     handle.hidden = false
+    const motion = readMotion()
+    if (!wasHidden || isClosing || motion.still) return
+    viewer.style.transformOrigin = viewerOrigin()
+    viewer.animate(
+      [
+        { opacity: 0, transform: `scale(${viewerScale()})` },
+        { opacity: 1, transform: 'none' }
+      ],
+      { duration: motion.moyen, easing: motion.pose }
+    )
+  }
+
+  // Le vrai mail retourne dans sa bulle, puis la conversation reprend sa
+  // largeur. Le reste (clavier, état) n'attend pas la fin de l'animation.
+  function hideViewer(animate: boolean): void {
+    const hide = (): void => {
+      viewerExit = null
+      viewer.inert = false
+      app.classList.remove('is-viewing')
+      viewer.hidden = true
+      handle.hidden = true
+      replaceFrame(null)
+    }
+    if (viewerExit !== null) {
+      if (animate) return
+      viewerExit.cancel()
+    }
+    const motion = readMotion()
+    if (!animate || viewer.hidden || motion.still) {
+      hide()
+      return
+    }
+    viewer.style.transformOrigin = viewerOrigin()
+    const exit = viewer.animate(
+      [
+        { opacity: 1, transform: 'none' },
+        { opacity: 0, transform: `scale(${viewerScale()})` }
+      ],
+      { duration: motion.moyenSortie, easing: motion.envol, fill: 'forwards' }
+    )
+    viewerExit = exit
+    // Pendant sa sortie, il ne capte plus ni souris ni clavier.
+    viewer.inert = true
+    exit.onfinish = () => {
+      hide()
+      exit.cancel()
+    }
+  }
+
+  async function openViewer(message: MailMessage): Promise<void> {
+    const id = ++viewId
+    viewed = null
+    viewerBubble = message.id
+    showViewer()
     for (const item of bubbles()) {
       item.classList.toggle('is-viewed', item.dataset['message'] === message.id)
     }
@@ -1862,14 +2051,13 @@ export function setupConversation(host: ConversationHost): ConversationView {
     renderFrame()
   }
 
-  function closeViewer(focusBubble: boolean): void {
+  // animate : fermé par la personne (bouton, Échap), il retourne dans sa
+  // bulle ; sinon (autre conversation, message disparu) il disparaît aussitôt.
+  function closeViewer(focusBubble: boolean, animate = false): void {
     const shown = viewed?.message.id ?? null
     viewId++
     viewed = null
-    app.classList.remove('is-viewing')
-    viewer.hidden = true
-    handle.hidden = true
-    replaceFrame(null)
+    hideViewer(animate)
     for (const item of bubbles()) item.classList.remove('is-viewed')
     if (focusBubble && shown !== null) {
       bubbles()
@@ -1908,10 +2096,10 @@ export function setupConversation(host: ConversationHost): ConversationView {
     close(true)
   })
   viewerClose.addEventListener('click', () => {
-    closeViewer(true)
+    closeViewer(true, true)
   })
   viewerBack.addEventListener('click', () => {
-    closeViewer(true)
+    closeViewer(true, true)
   })
   element('[data-viewer-show-images]').addEventListener('click', () => {
     if (!viewed) return
@@ -1966,8 +2154,8 @@ export function setupConversation(host: ConversationHost): ConversationView {
         setUnsubscribeStep({ kind: 'idle' })
         return true
       }
-      if (!viewer.hidden) {
-        closeViewer(true)
+      if (!viewer.hidden && viewerExit === null) {
+        closeViewer(true, true)
         return true
       }
       if (thread) {

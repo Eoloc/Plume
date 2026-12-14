@@ -140,6 +140,7 @@ const welcomeBanners = element('[data-welcome-banners]')
 const addAccount = setupAddAccount(element('[data-add-dialog]') as HTMLDialogElement)
 const threadsList = element('[data-threads]')
 const status = element('[data-status]')
+const empty = element('[data-empty]')
 const selectionBar = element('[data-selection]')
 const selectionCount = element('[data-selection-count]')
 const selectionActions = element('[data-selection-actions]')
@@ -605,7 +606,17 @@ function renderThreads(): void {
   ) {
     active.focus({ preventScroll: true })
   }
+  // Boîte de réception vide (PLU-85) : la plume tombe une fois, quand elle
+  // apparaît, pas à chaque nouveau rendu de la liste.
+  const isEmptyInbox =
+    !isLoading &&
+    threads.length === 0 &&
+    list.errors.length === 0 &&
+    query.folder === 'inbox' &&
+    query.search === ''
+  if (empty.hidden === isEmptyInbox) empty.hidden = !isEmptyInbox
   if (isLoading && threads.length === 0) status.textContent = 'Chargement…'
+  else if (isEmptyInbox) status.textContent = ''
   else if (threads.length === 0 && list.errors.length === 0) {
     status.textContent = query.search === '' ? 'Aucun message ici.' : 'Aucun message trouvé.'
   } else if (isLoadingMore) status.textContent = 'Chargement…'
@@ -618,10 +629,14 @@ function tokenMs(name: string): number {
   return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0
 }
 
-// Nouveau rendu animé : les lignes qui quittent la liste s'effacent, puis
-// celles qui restent glissent à leur nouvelle place (transform seulement :
-// chaque ligne part de son ancienne position et rejoint la nouvelle).
-function renderThreadsAnimated(leaving: readonly MailThread[]): void {
+// Nouveau rendu animé : les lignes qui quittent la liste glissent dehors,
+// puis celles qui restent remontent à leur nouvelle place (transform
+// seulement : chaque ligne part de son ancienne position et rejoint la
+// nouvelle). La ligne fine (note) attend que la conversation soit partie pour
+// apparaître à sa place, sans pousser les autres pendant la sortie (PLU-85).
+// Seul l'affichage attend : l'action est déjà partie, et « Annuler » marche
+// pendant l'animation.
+function renderThreadsAnimated(leaving: readonly MailThread[], note?: HTMLElement): void {
   const keys = new Set(leaving.map(threadKey))
   const leavingRows = rows().filter((row) => keys.has(rowKey(row)))
   const slide = (): void => {
@@ -647,7 +662,11 @@ function renderThreadsAnimated(leaving: readonly MailThread[]): void {
     return
   }
   for (const row of leavingRows) row.classList.add('is-leaving')
-  window.setTimeout(slide, tokenMs('--duree-moyen-sortie'))
+  if (note) note.hidden = true
+  window.setTimeout(() => {
+    if (note) note.hidden = false
+    slide()
+  }, tokenMs('--duree-moyen-sortie'))
 }
 
 function render(): void {
@@ -977,7 +996,7 @@ async function runThreadAction(
           },
           (leaving[0] ?? first).date
         )
-  renderThreadsAnimated(leaving)
+  renderThreadsAnimated(leaving, note?.element)
 
   const result = await pending
   if (!result.ok) {

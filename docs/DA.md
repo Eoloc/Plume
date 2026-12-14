@@ -49,7 +49,8 @@ n'écrit une durée ou une courbe en dur.
 
 Durées propres à un élément : `--duree-tour` (un tour d'indicateur de chargement),
 `--duree-defilement` (barre « en cours sans taille connue »), `--duree-surbrillance` (message
-d'origine d'un transfert dans Plume Mail).
+d'origine d'un transfert dans Plume Mail), `--duree-joie` (pastille de l'icône Mail en rose aube à
+l'arrivée d'un mail) et `--duree-chute-plume` (plume d'une boîte de réception vide).
 
 Côté main : `DUREE_*`, `CASCADE`, `easePose()` et `easeEnvol()` dans `src/shared/motion.ts`
 (exemple : `src/main/bar.ts`). Côté script du renderer, lire le jeton plutôt que recopier sa
@@ -123,7 +124,8 @@ parce que seule la page affichée est redimensionnée pendant l'animation.
   principal.
 - **Accent doux** (`--color-accent-soft`, l'accent à 16 %) : fonds teintés.
 - **Joie** (`--color-joy`, rose aube **#F0B7D6**) : rare, réservé aux petits moments de joie (une
-  boîte de réception vide, une action réussie). Jamais pour un état permanent.
+  boîte de réception vide, une action réussie). Jamais pour un état permanent. Texte posé dessus :
+  `--color-on-joy`.
 - L'accent est posé sur : l'anneau de focus (`--color-focus-ring`), le fond léger et le trait de
   l'onglet actif (`--color-tab-active`, `.tab__highlight`), les boutons principaux
   (`--color-button-primary-*`), les interrupteurs actifs (`--color-switch-on`) et les barres de
