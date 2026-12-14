@@ -14,7 +14,9 @@
 :root {
   color-scheme: light dark;
 
-  /* Couleurs — thème sombre */
+  /* Couleurs — thème sombre. Les gris sont légèrement teintés de violet
+     (la nuit violette #201a33 de l'icône, très diluée, PLU-86) plutôt que
+     neutres. */
   /* Couleur signature de Plume, tirée de son icône (build/icon.svg ; DA,
      docs/DA.md) : anneau de focus, trait et fond léger de l'onglet actif,
      boutons principaux, interrupteurs actifs, barres de progression. La
@@ -26,15 +28,19 @@
   --color-accent: #b9a8ff;
   --color-accent-strong: #cbbdff;
   --color-accent-soft: color-mix(in srgb, var(--color-accent) 16%, transparent);
-  --color-on-accent: #1c1c21;
+  --color-on-accent: #1c1a25;
   --color-joy: #f0b7d6;
+  /* Couleurs de l'icône de Plume (build/icon.svg), dans « À propos » : nuit
+     violette et plume lavande, dans les deux thèmes. */
+  --color-icon-ground: #201a33;
+  --color-icon-feather: #b9a8ff;
   --color-on-joy: #3a1a2e;
-  --color-text: #e8e8ec;
-  --color-text-muted: #8b8b94;
+  --color-text: #ebe8f2;
+  --color-text-muted: #8f8a9e;
   --color-control-hover: rgb(255 255 255 / 8%);
   --color-control-pressed: rgb(255 255 255 / 5%);
   /* Carte de la page, visible tant qu'aucune page n'est ouverte. */
-  --color-surface: #1e1e23;
+  --color-surface: #1e1b26;
   --shadow-page: 0 1px 3px rgb(0 0 0 / 35%);
   /* Vue partagée : contour de la page qui a le clavier. */
   --color-split-focus: rgb(255 255 255 / 40%);
@@ -80,13 +86,13 @@
   /* Onglet glissé sur la page : voile de la place qu'il prendra, bordé de --color-drop-indicator. */
   --color-page-drop: rgb(255 255 255 / 14%);
   /* Copie flottante d'un onglet glissé vers les favoris : opaque, au-dessus des tuiles. */
-  --color-ghost-bg: #2c2c33;
+  --color-ghost-bg: #2c2937;
   /* Barre masquée qui ressort par-dessus la page. L'ombre doit tenir dans
      BAR_SHADOW_SIZE (src/shared/layout.ts) : décalage + flou ≤ 24px. */
   --shadow-bar-floating: 0 4px 16px rgb(0 0 0 / 45%), 0 0 0 1px rgb(255 255 255 / 6%);
   /* Palette de commandes */
   --color-backdrop: rgb(0 0 0 / 35%);
-  --color-palette-bg: #222228;
+  --color-palette-bg: #221f2c;
   --color-palette-border: rgb(255 255 255 / 8%);
   --color-palette-selected: rgb(255 255 255 / 8%);
   --color-kbd-bg: rgb(255 255 255 / 8%);
@@ -111,11 +117,11 @@
   --shadow-segment-selected: none;
   --color-switch-off: rgb(255 255 255 / 14%);
   --color-switch-on: var(--color-accent);
-  --color-switch-knob-off: #e8e8ec;
+  --color-switch-knob-off: #ebe8f2;
   --color-switch-knob-on: var(--color-on-accent);
   /* Barres de progression des téléchargements (barre, page des téléchargements). */
   --color-progress: var(--color-accent);
-  --color-progress-paused: #8b8b94;
+  --color-progress-paused: #8f8a9e;
   --color-progress-track: rgb(255 255 255 / 10%);
   /* Téléchargement en échec ; page non chiffrée (liste des comptes). */
   --color-danger: #ff8a80;
@@ -125,9 +131,9 @@
      surligné, carte claire du vrai mail (le message garde ses couleurs, même
      en thème sombre), liens des bulles. Contraste d'au moins 4,5:1 pour
      chaque texte sur sa bulle ou sa pastille, dans chaque thème (PLU-62). */
-  --color-mail-bubble: #2e2e35;
+  --color-mail-bubble: #2e2b38;
   --color-mail-bubble-muted: #a9a9b2;
-  --color-mail-bubble-chip: #3b3b43;
+  --color-mail-bubble-chip: #3b3746;
   --color-mail-bubble-own: #2459c8;
   --color-mail-bubble-own-text: #ffffff;
   --color-mail-bubble-own-muted: #e3ebfb;
@@ -177,6 +183,15 @@
 
   /* Typographie */
   --font-family: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+  /* Grands titres seulement (PLU-86, styles/fonts.css) : écran d'accueil,
+     boîte de réception vide, titre des Paramètres, « À propos de Plume »,
+     pages d'erreur. Une seule graisse : jamais en gras. Tailles : salutation
+     de l'écran d'accueil, grand titre, nom de Plume dans « À propos ». */
+  --font-family-display: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  --font-size-display: 48px;
+  --font-size-display-title: 30px;
+  --font-size-display-about: 34px;
+  --font-weight-display: 400;
   /* Police à chasse fixe : mots de passe affichés, où chaque caractère compte. */
   --font-family-mono: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace;
   /* Police d'icônes de Windows 11 (repli sur celle de Windows 10). */
@@ -211,6 +226,10 @@
   /* Opacités : barre quand la fenêtre est en arrière-plan, bouton désactivé. */
   --opacity-inactive: 0.5;
   --opacity-disabled: 0.35;
+  /* Teinte de l'espace posée sur Mica (Windows 11, PLU-86) : assez couvrante
+     pour garder la couleur de l'espace, assez légère pour laisser deviner la
+     matière. */
+  --opacity-frame-mica: 0.78;
 
   /* Rayons */
   --radius-control: 6px;
@@ -281,7 +300,9 @@
   /* Onglets de la barre horizontale. */
   --tab-min-width: 96px;
   --tab-max-width: 200px;
-  --spinner-stroke: 2px;
+  /* Plume de chargement (PLU-86, styles/feather.css) : angle de son
+     balancement, de chaque côté. */
+  --feather-sway-angle: 9deg;
   /* Point « caméra ou micro utilisés » sur l'icône d'un onglet. */
   --media-dot-size: 6px;
   /* Haut-parleur d'un onglet qui joue du son (PLU-77) : taille de départ de
@@ -383,6 +404,10 @@
 
   /* Paramètres */
   --settings-width: 560px;
+  /* « À propos » (PLU-86) : la plume sur son carré, comme l'icône. */
+  --about-mark-size: 48px;
+  /* Champ « Ton prénom » (Général, PLU-86). */
+  --first-name-width: 160px;
   --segment-height: 30px;
   --switch-width: 36px;
   --switch-height: 20px;
@@ -487,6 +512,12 @@
   /* Vrai mail (PLU-85) : il grandit depuis la bulle cliquée, de cette
      taille de départ, et y retourne. */
   --mail-viewer-enter-scale: 0.94;
+  /* Écran d'accueil (PLU-86, frame.css) : la plume, et d'où elle descend en
+     se balançant (écart et angle du balancement) avant de se poser. */
+  --welcome-feather-size: 56px;
+  --welcome-feather-enter-offset: 40px;
+  --welcome-feather-sway: 10px;
+  --welcome-feather-sway-angle: 12deg;
   /* Boîte de réception vide (PLU-85) : une plume tombe de cette hauteur en
      se balançant (écart et angle de chaque balancement), puis se pose. */
   --mail-feather-size: 44px;
@@ -557,11 +588,14 @@
      lui-même (src/shared/motion.ts) : les garder égales.
      Courbes : arrivées (se pose), sorties (s'envole), petits éléments
      (pastilles, icônes, interrupteurs : dépasse d'environ 4 % puis revient),
-     mouvement continu (indicateurs de chargement). */
+     mouvement continu (barre « en cours »). */
   --ease-pose: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-envol: cubic-bezier(0.4, 0, 1, 1);
   --ease-ressort: linear(0, 0.2 7%, 0.58 17%, 0.88 29%, 1.035 42%, 1.045 52%, 1.01 68%, 1);
   --ease-continu: linear;
+  /* Balancement de la plume de chargement (PLU-86) : ralentit à chaque bout,
+     comme un pendule. */
+  --ease-balancement: cubic-bezier(0.45, 0, 0.55, 1);
   /* Durées : survol et appui ; menus et pastilles ; palette, panneaux et
      onglets ; Plume Mail, espaces et vue partagée. Une sortie dure environ
      les deux tiers de l'entrée correspondante (--duree-*-sortie). */
@@ -581,12 +615,12 @@
   --glisse-court: 4px;
   --glisse-moyen: 8px;
   --glisse-long: 16px;
-  /* Durées propres à un élément : un tour de l'indicateur de chargement,
-     barre « en cours sans taille connue » (un passage du morceau qui
+  /* Durées propres à un élément : un balancement de la plume de chargement
+     (d'un côté à l'autre ; l'aller-retour en dure le double), barre « en cours sans taille connue » (un passage du morceau qui
      défile), surbrillance du message d'origine d'un transfert (le temps de
      le repérer), couleur de joie de la pastille Mail à l'arrivée d'un mail,
      chute de la plume dans une boîte de réception vide (PLU-85). */
-  --duree-tour: 800ms;
+  --duree-balancement: 800ms;
   --duree-defilement: 1200ms;
   --duree-surbrillance: 1600ms;
   --duree-joie: 1200ms;
@@ -731,6 +765,10 @@
     --mail-feather-enter-offset: 0px;
     --mail-feather-sway: 0px;
     --mail-feather-sway-angle: 0deg;
+    --feather-sway-angle: 0deg;
+    --welcome-feather-enter-offset: 0px;
+    --welcome-feather-sway: 0px;
+    --welcome-feather-sway-angle: 0deg;
     --duree-chute-plume: 100ms;
   }
 }

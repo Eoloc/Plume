@@ -60,8 +60,11 @@ désinstaller : Paramètres Windows > Applications > Plume (les données sont ga
 - **Verrouillage** : la version installée ne peut pas servir à lancer du code Node, refuse le
   débogueur (`--inspect`, `NODE_OPTIONS`) et ne charge que son archive `app.asar`, vérifiée au
   démarrage ([fuses d'Electron](https://www.electronjs.org/docs/latest/tutorial/fuses)).
-- **Icône** (provisoire) : `build/icon.svg` ; après une retouche, `npx electron scripts/render-icon.mjs`
-  redessine `build/icon.png` (Windows) et `build/icon.icns` (macOS).
+- **Icône** (PLU-86) : `build/icon.svg`, une plume lavande à pointe rose aube sur un carré nuit
+  violette ; après une retouche, `npx electron scripts/render-icon.mjs` redessine
+  `build/icon.png` (Windows) et `build/icon.icns` (macOS).
+- **Police des grands titres** : Instrument Serif (licence SIL Open Font License 1.1,
+  `src/renderer/fonts/OFL.txt`), embarquée dans Plume, jamais chargée depuis Internet.
 
 ## Installer Plume sur Mac
 

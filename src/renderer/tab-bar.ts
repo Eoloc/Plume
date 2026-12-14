@@ -20,6 +20,7 @@ import type { FrameState, TabId, TabState, TabsState } from '../shared/ipc'
 import type { SpaceId } from '../shared/spaces'
 import { muteToggleLabel, tabAudio, type TabAudio } from '../shared/tab-audio'
 import { labelButton, withShortcut } from './commands'
+import { createFeather } from './feather'
 import { mediaUsage } from './navigation'
 import { createPageDropTarget } from './page-drop-target'
 import { tabChanges } from './tab-changes'
@@ -141,7 +142,8 @@ function createTabItem(id: TabId): TabItem {
   favicon.draggable = false
   // Le site ne voit pas d'où vient la demande de son icône.
   favicon.referrerPolicy = 'no-referrer'
-  icon.append(favicon)
+  // Chargement (PLU-86) : une petite plume qui se balance remplace l'icône.
+  icon.append(favicon, createFeather('feather--loading tab__loader'))
 
   const title = document.createElement('span')
   title.className = 'tab__title'

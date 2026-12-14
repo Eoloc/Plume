@@ -246,6 +246,7 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'palette.open': '',
   'palette.openAddress': '',
   'settings.open': '',
+  'settings.setFirstName': '',
   'app.about': ICON_INFO,
   // Flèches qui tournent : chercher ; flèche vers le bas : télécharger et installer.
   'update.check': '',

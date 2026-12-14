@@ -165,6 +165,9 @@ export interface CommandArgs {
   'palette.openAddress': undefined
   // Ouvre la page des paramètres, ou la ferme si elle est déjà ouverte.
   'settings.open': undefined
+  // Prénom de la salutation de l'écran d'accueil (PLU-86, Paramètres >
+  // Général) ; vide : aucun prénom.
+  'settings.setFirstName': string
   // Ouvre les paramètres sur la section « À propos » : versions de Plume,
   // d'Electron et de Chromium.
   'app.about': undefined
@@ -1011,6 +1014,12 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     label: 'Ouvrir les paramètres',
     keywords: ['réglages', 'préférences', 'options', 'configuration'],
     shortcuts: ['CmdOrCtrl+,']
+  },
+  'settings.setFirstName': {
+    label: 'Changer de prénom',
+    keywords: ['prénom', 'nom', 'accueil', 'salutation', 'bonjour'],
+    shortcuts: [],
+    hiddenInPalette: true
   },
   'app.about': {
     label: 'À propos de Plume',

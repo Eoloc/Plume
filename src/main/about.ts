@@ -16,6 +16,7 @@ import {
   parseReleases
 } from '../shared/electron-releases'
 import { IPC_CHANNELS } from '../shared/ipc'
+import { blockedThisMonth } from './adblock-stats'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 
 const CHECK_INTERVAL_MS = 60 * 60 * 1000
@@ -31,7 +32,8 @@ function aboutState(): AboutState {
     plume: app.getVersion(),
     electron: process.versions.electron,
     chromium: process.versions.chrome,
-    check
+    check,
+    blockedThisMonth: blockedThisMonth()
   }
 }
 

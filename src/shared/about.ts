@@ -22,4 +22,7 @@ export interface AboutState {
   electron: string
   chromium: string
   check: AboutCheck
+  // Éléments bloqués par le bloqueur de publicités ce mois-ci, hors
+  // navigation privée (PLU-86, src/main/adblock-stats.ts).
+  blockedThisMonth: number
 }

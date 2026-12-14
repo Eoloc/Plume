@@ -3,8 +3,12 @@
 // « Définir par défaut », qui lance la commande defaultBrowser.set. L'état
 // vient du main (src/main/default-browser.ts), relu à chaque ouverture de la
 // page et quand la fenêtre revient au premier plan.
+//
+// Le prénom de l'écran d'accueil (PLU-86) s'y écrit aussi : enregistré en
+// quittant le champ ou avec Entrée (commande settings.setFirstName).
 
 import type { DefaultBrowserState } from '../shared/default-browser'
+import { isFirstName, type Settings } from '../shared/settings'
 import { IS_MAC } from './platform'
 
 function hintLabel(state: DefaultBrowserState): string {
@@ -26,15 +30,28 @@ export interface GeneralSettings {
 }
 
 export function setupGeneralSettings(panel: HTMLElement): GeneralSettings {
-  const { defaultBrowser } = window.plume
+  const { commands, defaultBrowser, settings } = window.plume
 
   const section = panel.querySelector<HTMLElement>('[data-general-section]')
   const hint = panel.querySelector<HTMLElement>('[data-default-browser="hint"]')
   const done = panel.querySelector<HTMLElement>('[data-default-browser="done"]')
   const button = panel.querySelector<HTMLButtonElement>('[data-command="defaultBrowser.set"]')
-  if (!section || !hint || !done || !button) {
+  const firstName = panel.querySelector<HTMLInputElement>('[data-first-name]')
+  if (!section || !hint || !done || !button || !firstName) {
     throw new Error('Éléments de « Général » introuvables')
   }
+
+  // Le champ suit le réglage, sauf pendant qu'on y écrit.
+  const showFirstName = (state: Settings): void => {
+    if (document.activeElement !== firstName) firstName.value = state.firstName
+  }
+  void settings.getState().then(showFirstName)
+  settings.onStateChange(showFirstName)
+  // « change » : en quittant le champ, ou avec Entrée, si le texte a changé.
+  firstName.addEventListener('change', () => {
+    const value = firstName.value.trim()
+    if (isFirstName(value)) commands.run('settings.setFirstName', value)
+  })
 
   const render = (state: DefaultBrowserState): void => {
     hint.textContent = hintLabel(state)

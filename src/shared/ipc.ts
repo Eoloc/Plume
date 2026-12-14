@@ -386,6 +386,9 @@ export interface FrameState {
   // Fenêtre privée : le cadre prend sa propre teinte (PRIVATE_FRAME_COLOR) et
   // l'adresse affiche l'icône de la navigation privée.
   isPrivate: boolean
+  // Fond Mica sous Windows 11 (src/main/window-material.ts) : le cadre pose
+  // la teinte de l'espace en semi-transparence, par-dessus la matière.
+  hasMica: boolean
   // Numéro de l'état, augmenté à chaque changement (voir FrameApi.applied).
   revision: number
 }

@@ -15,6 +15,7 @@ import { isDevToolsDock, isTabPosition } from '../shared/layout'
 import {
   DEFAULT_SETTINGS,
   isArchiveDelay,
+  isFirstName,
   isMailGrouping,
   isMailImageSender,
   isMailRemoteImages,
@@ -62,7 +63,8 @@ function loadSettings(): Settings {
     mailSound,
     mailNewsletterSound,
     mailNotifications,
-    mailBarIcon
+    mailBarIcon,
+    firstName
   } = data
   return {
     searchEngine: isSearchEngineId(searchEngine) ? searchEngine : DEFAULT_SETTINGS.searchEngine,
@@ -106,7 +108,8 @@ function loadSettings(): Settings {
       typeof mailNotifications === 'boolean'
         ? mailNotifications
         : DEFAULT_SETTINGS.mailNotifications,
-    mailBarIcon: typeof mailBarIcon === 'boolean' ? mailBarIcon : DEFAULT_SETTINGS.mailBarIcon
+    mailBarIcon: typeof mailBarIcon === 'boolean' ? mailBarIcon : DEFAULT_SETTINGS.mailBarIcon,
+    firstName: isFirstName(firstName) ? firstName.trim() : DEFAULT_SETTINGS.firstName
   }
 }
 

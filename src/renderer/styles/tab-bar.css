@@ -565,21 +565,27 @@
   content: '\E7BA';
 }
 
-/* Chargement : un anneau qui tourne remplace l'icône. Seule la rotation est
-   animée (transform), ce que le GPU fait sans recalculer la mise en page. */
+/* Chargement (PLU-86) : une petite plume qui se balance (styles/feather.css)
+   remplace l'icône. Seule la rotation est animée (transform), ce que le GPU
+   fait sans recalculer la mise en page. Le rachis prend la couleur de
+   l'onglet : celle du cadre, ou le fond de l'onglet actif. */
+.tab__loader {
+  display: none;
+  width: var(--tab-icon-size);
+  height: var(--tab-icon-size);
+  --feather-ground: var(--color-frame);
+}
+
+.tab.is-loading .tab__loader {
+  display: block;
+}
+
 .tab.is-loading .tab__favicon {
   display: none;
 }
 
 .tab.is-loading .tab__icon::before {
-  box-sizing: border-box;
-  width: calc(var(--tab-icon-size) - var(--spinner-stroke));
-  height: calc(var(--tab-icon-size) - var(--spinner-stroke));
-  border: var(--spinner-stroke) solid var(--color-text-muted);
-  border-right-color: transparent;
-  border-radius: 50%;
-  content: '';
-  animation: tab-spin var(--duree-tour) var(--ease-continu) infinite;
+  content: none;
 }
 
 .tab__title {
@@ -743,12 +749,6 @@
   from {
     opacity: var(--space-swipe-opacity, 0);
     transform: translateX(calc(var(--space-enter-direction, 1) * var(--space-swipe-offset, 0px)));
-  }
-}
-
-@keyframes tab-spin {
-  to {
-    transform: rotate(360deg);
   }
 }
 

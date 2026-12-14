@@ -40,7 +40,7 @@ export const MAIL_FAVICON =
 // Fond de la vue de Plume Mail avant que sa page ne s'affiche, dans chaque
 // thème : égal à --color-surface (src/renderer/styles/tokens.css), pour
 // qu'aucun flash blanc n'apparaisse en thème sombre.
-export const MAIL_BACKGROUND = { light: '#ffffff', dark: '#1e1e23' } as const
+export const MAIL_BACKGROUND = { light: '#ffffff', dark: '#1e1b26' } as const
 
 // Vrai pour l'adresse de Plume Mail (plume://mail, avec ou sans « / » final).
 // Toute autre adresse plume:// est refusée. Node ne sait pas que plume: est

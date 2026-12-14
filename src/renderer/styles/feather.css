@@ -1,0 +1,48 @@
+/* Plume de l'icône de Plume (src/renderer/feather.ts, PLU-86) : indicateur
+   de chargement des onglets et de l'aperçu d'un lien, écran d'accueil. Elle
+   prend la couleur du texte ; le rachis, celle du fond où elle est posée
+   (--feather-ground, sinon la carte des pages). */
+.feather {
+  display: block;
+  overflow: visible;
+}
+
+.feather__vane {
+  fill: currentColor;
+}
+
+.feather__rachis {
+  fill: none;
+  stroke: var(--feather-ground, var(--color-surface));
+  stroke-linecap: round;
+}
+
+.feather__quill {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+}
+
+/* Chargement d'une page (onglets, aperçu d'un lien) : la plume se balance
+   doucement d'un côté à l'autre, comme suspendue. Immobile en mouvements
+   réduits (--feather-sway-angle à 0, et l'animation est coupée). */
+.feather--loading {
+  color: var(--color-text-muted);
+  animation: feather-sway var(--duree-balancement) var(--ease-balancement) infinite alternate;
+}
+
+@keyframes feather-sway {
+  from {
+    transform: rotate(calc(-1 * var(--feather-sway-angle)));
+  }
+
+  to {
+    transform: rotate(var(--feather-sway-angle));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feather--loading {
+    animation: none;
+  }
+}

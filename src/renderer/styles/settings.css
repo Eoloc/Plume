@@ -63,11 +63,14 @@
   scrollbar-width: thin;
 }
 
+/* Grand titre en Instrument Serif (PLU-86). */
 .settings__title {
   margin: 0;
   padding: var(--space-1) var(--space-1) 0;
-  font-size: var(--font-size-title);
-  font-weight: var(--font-weight-strong);
+  font-family: var(--font-family-display);
+  font-size: var(--font-size-display-title);
+  font-weight: var(--font-weight-display);
+  line-height: 1.1;
 }
 
 .settings__section {
@@ -1024,6 +1027,57 @@ kbd {
 .mail-client {
   display: flex;
   gap: var(--space-2);
+}
+
+/* En tête de « À propos » (PLU-86) : la plume sur un carré arrondi nuit
+   violette, comme l'icône de Plume, puis son nom en Instrument Serif et le
+   compteur du bloqueur pour le mois. */
+.about-hero {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-1);
+}
+
+.about-hero__mark {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--about-mark-size);
+  height: var(--about-mark-size);
+  border-radius: var(--radius-panel);
+  background: var(--color-icon-ground);
+  --feather-ground: var(--color-icon-ground);
+}
+
+.about-hero__feather {
+  width: 62%;
+  height: 62%;
+  color: var(--color-icon-feather);
+}
+
+.about-hero__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.about-hero__name {
+  margin: 0;
+  font-family: var(--font-family-display);
+  font-size: var(--font-size-display-about);
+  font-weight: var(--font-weight-display);
+  line-height: 1;
+}
+
+.about-hero__name + .setting__hint {
+  margin: 0;
+}
+
+/* Prénom de l'écran d'accueil (PLU-86), à côté de son nom. */
+.first-name__field {
+  flex-shrink: 0;
+  width: var(--first-name-width);
 }
 
 .mail-client__field {

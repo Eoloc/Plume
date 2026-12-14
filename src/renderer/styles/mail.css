@@ -671,9 +671,13 @@ button {
   }
 }
 
+/* En Instrument Serif, comme les autres grands titres (PLU-86). */
 .mail-empty__text {
   margin: 0;
   color: var(--color-text-muted);
+  font-family: var(--font-family-display);
+  font-size: var(--font-size-display-title);
+  font-weight: var(--font-weight-display);
   animation: mail-fade-in var(--duree-moyen) var(--ease-pose) calc(var(--duree-chute-plume) * 0.6)
     both;
 }
