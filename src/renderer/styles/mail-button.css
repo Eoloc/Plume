@@ -42,6 +42,26 @@
   content: '\E715';
 }
 
+/* Nouveau mail (PLU-85) : l'enveloppe frémit une fois, d'un petit angle de
+   chaque côté (aucun en mouvements réduits). */
+.mail-button.is-shivering::before {
+  animation: mail-button-shiver var(--duree-long) var(--ease-pose);
+}
+
+@keyframes mail-button-shiver {
+  25% {
+    transform: rotate(var(--mail-button-shiver-angle));
+  }
+
+  50% {
+    transform: rotate(calc(-1 * var(--mail-button-shiver-angle)));
+  }
+
+  75% {
+    transform: rotate(calc(var(--mail-button-shiver-angle) / 2));
+  }
+}
+
 /* Pastille : petite, en couleur d'accent, détachée de l'enveloppe par un
    liseré de la couleur du cadre. Le nombre n'est pas lu par les lecteurs
    d'écran : il est déjà dans le nom du bouton. */
@@ -90,5 +110,22 @@
   from {
     opacity: 0;
     transform: scale(var(--mail-badge-enter-scale));
+  }
+}
+
+/* Nouveau mail (PLU-85) : la pastille rebondit en rose aube (couleur de
+   joie, docs/DA.md), le temps qu'on la voie, puis reprend sa couleur. Les
+   couleurs d'une si petite pastille se repeignent sans coût. */
+.mail-button__badge.is-joyful {
+  animation:
+    mail-badge-enter var(--duree-moyen) var(--ease-ressort),
+    mail-badge-joy var(--duree-joie) var(--ease-envol);
+}
+
+@keyframes mail-badge-joy {
+  from,
+  60% {
+    background: var(--color-joy);
+    color: var(--color-on-joy);
   }
 }
