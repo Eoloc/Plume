@@ -23,7 +23,7 @@ import type { PanelRequest, TabState, TabsState } from '../shared/ipc'
 import type { Bounds } from '../shared/layout'
 import type { Settings } from '../shared/settings'
 import { commandTitle } from './commands'
-import { cancelExit, playExit } from './panel-exit'
+import { cancelExit, playExit, setOrigin } from './panel-exit'
 
 const LEVELS: readonly AdblockLevel[] = ['off', 'standard', 'strict']
 
@@ -170,6 +170,7 @@ function setupAdblockPanel(): void {
     root.classList.remove('is-open')
     root.getBoundingClientRect()
     root.classList.add('is-open')
+    setOrigin(panel, request.origin)
     // Le clavier va au niveau en vigueur : ← → en changent aussitôt.
     const checked = levelButtons.find((button) => button.tabIndex === 0)
     ;(checked ?? panel).focus()

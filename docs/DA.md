@@ -84,6 +84,12 @@ place depuis un script, l'API Web Animations (`element.animate`) : modèle à su
 - Un panneau de l'interface (vue `WebContentsView` posée au-dessus des pages) a une entrée sur
   `.is-open` et une sortie sur `.is-closing` ; `src/renderer/panel-exit.ts` (`playExit`,
   `cancelExit`) attend la fin de la sortie avant de prévenir le main, qui masque la vue.
+- Un panneau sort de son déclencheur (PLU-84) : le main lui donne un point `origin` (le bouton
+  cliqué dans la barre, que la barre signale juste avant la commande, `src/renderer/bar-anchors.ts` ;
+  sinon le bord de la barre tourné vers la page, `barEdgeOrigin` dans
+  `src/shared/motion-origin.ts`), et `setOrigin` (`panel-exit.ts`) en fait l'origine de ses
+  transformations : `scale(var(--panel-enter-scale))` à l'entrée comme à la sortie l'en fait venir
+  et l'y renvoie. Une longue liste ouverte avec le panneau : `cascadeRows` (8 lignes au plus).
   Pendant la sortie (170 ms au plus), la vue transparente couvre encore la fenêtre : un clic sur
   la page à ce moment-là est perdu. C'est la seule attente tolérée ; elle reste plus courte qu'un
   double-clic.
@@ -98,7 +104,13 @@ et les redimensionner image par image (`setBounds`) est coûteux. Pour animer un
    position de départ à sa position d'arrivée, en `transform` ;
 3. une fois la carte en place, poser la vraie vue exactement dessous, puis effacer le voile.
 
-Modèle à suivre : l'aperçu d'un lien (`src/main/preview.ts`, `src/renderer/preview.ts`). Seule
+Modèles à suivre : l'aperçu d'un lien (`src/main/preview.ts`, `src/renderer/preview.ts` : la
+carte sort du point du clic, y retourne avec la capture de la page, ou s'étend jusqu'à la zone des
+pages pour devenir un onglet) et la vue partagée (`src/main/page-motion.ts`,
+`src/shared/page-motion.ts`, `src/renderer/page-motion.ts` : les pages sont capturées, leurs
+captures vont de l'ancienne place à la nouvelle pendant que les vraies pages y attendent cachées ;
+une autre action pendant l'animation la termine d'un coup). Une page capturée l'est par
+`src/main/page-capture.ts`, qui n'attend jamais plus de 250 ms. Seule
 exception : la barre masquée qui ressort, déplacée image par image par le main (`src/main/bar.ts`),
 parce que seule la page affichée est redimensionnée pendant l'animation.
 

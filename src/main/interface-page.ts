@@ -16,6 +16,7 @@ export type InterfacePage =
   | 'autofill.html'
   | 'preview.html'
   | 'mail-panel.html'
+  | 'page-motion.html'
   | 'page-drop.html'
   | 'error.html'
   | 'settings.html'

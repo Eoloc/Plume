@@ -12,7 +12,9 @@
 // Les vues sont créées dès l'ouverture de la fenêtre puis simplement affichées
 // ou masquées. Comme pour la palette, le main ouvre un panneau (Ctrl+,,
 // Ctrl+H, Ctrl+Maj+O, Ctrl+J) et c'est lui qui se ferme (Échap, clic à côté) puis le prévient,
-// une fois effacé. Un seul panneau est ouvert à la fois.
+// une fois effacé. Un seul panneau est ouvert à la fois. Chacun sort de ce qui
+// l'a ouvert et y retourne (PLU-84) : le bouton cliqué dans la barre, la
+// tuile du dossier, ou, au clavier, le bord de la barre.
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
 import {
@@ -21,6 +23,8 @@ import {
   type PanelRequest,
   type SettingsSection
 } from '../shared/ipc'
+import { centerOf, type Point } from '../shared/motion-origin'
+import { getBar } from './bar'
 import { interfacePreferences, loadInterfacePage, type InterfacePage } from './interface-page'
 import { registerInterface, windowFromEvent } from './ipc-guard'
 import { getPrivateSession } from './private-window'
@@ -56,6 +60,7 @@ class Panel {
   private pendingSite: string | null = null
   private pendingSection: SettingsSection | null = null
   private pendingFolder: FolderPanelRequest | null = null
+  private pendingOrigin: Point = { x: 0, y: 0 }
 
   constructor(window: BrowserWindow, page: InterfacePage) {
     this.window = window
@@ -82,7 +87,9 @@ class Panel {
 
     this.view.webContents.once('did-finish-load', () => {
       this.isReady = true
-      if (this.isPending) this.open(this.pendingSite, this.pendingSection, this.pendingFolder)
+      if (this.isPending) {
+        this.open(this.pendingSite, this.pendingSection, this.pendingFolder, this.pendingOrigin)
+      }
     })
     loadInterfacePage(this.view.webContents, page)
   }
@@ -98,15 +105,18 @@ class Panel {
 
   // site : origine dont la page des paramètres montre les autorisations (ou
   // site dont le panneau du bloqueur montre le niveau) ; section : section
-  // des paramètres à montrer ; folder : dossier de la grille à montrer.
+  // des paramètres à montrer ; folder : dossier de la grille à montrer ;
+  // origin : point d'où il sort, en coordonnées de la fenêtre.
   open(
     site: string | null,
     section: SettingsSection | null,
-    folder: FolderPanelRequest | null = null
+    folder: FolderPanelRequest | null,
+    origin: Point
   ): void {
     this.pendingSite = site
     this.pendingSection = section
     this.pendingFolder = folder
+    this.pendingOrigin = origin
     if (!this.isReady) {
       this.isPending = true
       return
@@ -123,7 +133,7 @@ class Panel {
     this.view.webContents.focus()
     // Emplacement de la page, auquel s'accroche le panneau du bloqueur.
     const page = getTabManager(this.window)?.getPageArea() ?? { x: 0, y: 0, width: 0, height: 0 }
-    this.send({ type: 'open', openId: this.openId, site, section, page, folder })
+    this.send({ type: 'open', openId: this.openId, site, section, page, folder, origin })
   }
 
   // Demande au panneau de se fermer ; il répond par close().
@@ -157,9 +167,11 @@ class Panel {
 
 // Panneaux d'une fenêtre.
 export class Panels {
+  private readonly window: BrowserWindow
   private readonly panels: Readonly<Record<PanelName, Panel>>
 
   constructor(window: BrowserWindow) {
+    this.window = window
     this.panels = {
       settings: new Panel(window, PANEL_PAGES.settings),
       history: new Panel(window, PANEL_PAGES.history),
@@ -199,7 +211,10 @@ export class Panels {
     for (const other of Object.values(this.panels)) {
       if (other !== panel) other.requestClose()
     }
-    panel.open(site, section, folder)
+    // Le dossier sort de sa tuile ; les autres panneaux, du bouton cliqué
+    // ou du bord de la barre.
+    const origin = getBar(this.window)?.takeOrigin() ?? { x: 0, y: 0 }
+    panel.open(site, section, folder, folder ? centerOf(folder.anchor) : origin)
   }
 
   // Vrai pour la page des paramètres de la fenêtre.

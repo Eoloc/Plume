@@ -46,13 +46,21 @@ body {
 }
 
 /* Animation d'ouverture : seules l'opacité et la transformation changent, ce
-   que le GPU anime à 60 images par seconde sans recalculer la mise en page. */
+   que le GPU anime à 60 images par seconde sans recalculer la mise en page.
+   Le panneau, lui, est animé par palette.ts : il descend de l'adresse de la
+   barre (PLU-84). */
 .palette.is-open::before {
   animation: palette-fade-in var(--duree-moyen) var(--ease-pose);
 }
 
-.palette.is-open .palette__panel {
-  animation: palette-panel-enter var(--duree-moyen) var(--ease-pose);
+/* Sortie : le voile s'efface pendant que le panneau repart vers le haut. La
+   palette ne réagit plus pendant ce temps. */
+.palette.is-closing {
+  pointer-events: none;
+}
+
+.palette.is-closing::before {
+  animation: palette-fade-out var(--duree-moyen-sortie) var(--ease-envol) forwards;
 }
 
 .palette__panel {
@@ -104,6 +112,7 @@ body {
 }
 
 .palette__results {
+  position: relative;
   max-height: var(--palette-results-max-height);
   padding: var(--space-2);
   overflow-y: auto;
@@ -114,7 +123,25 @@ body {
   display: none;
 }
 
+/* Fond du résultat choisi : un seul pour toute la liste, posé sous les
+   lignes, qui glisse de l'une à l'autre (palette.ts). */
+.palette__highlight {
+  position: absolute;
+  top: 0;
+  right: var(--space-2);
+  left: var(--space-2);
+  height: var(--palette-row-height);
+  border-radius: var(--radius-control);
+  background: var(--color-palette-selected);
+  pointer-events: none;
+}
+
+.palette__highlight[hidden] {
+  display: none;
+}
+
 .palette-result {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-3);
@@ -122,10 +149,6 @@ body {
   padding: 0 var(--space-3);
   border-radius: var(--radius-control);
   cursor: default;
-}
-
-.palette-result.is-selected {
-  background: var(--color-palette-selected);
 }
 
 .palette-result__icon {
@@ -224,9 +247,8 @@ kbd {
   }
 }
 
-@keyframes palette-panel-enter {
-  from {
+@keyframes palette-fade-out {
+  to {
     opacity: 0;
-    transform: translateY(calc(-1 * var(--glisse-moyen))) scale(var(--palette-enter-scale));
   }
 }

@@ -56,11 +56,27 @@ body {
   gap: var(--space-3);
   width: var(--card-width);
   height: var(--card-height);
+  overflow: hidden;
   border-radius: var(--radius-panel);
   background: var(--color-surface);
   box-shadow: var(--shadow-palette);
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
+}
+
+/* Capture de la page (PLU-84) : elle couvre la carte quand l'aperçu part,
+   vers le lien ou vers la zone des pages. */
+.preview__image {
+  position: absolute;
+  inset: 0;
+  display: none;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.preview.has-image .preview__image {
+  display: block;
 }
 
 /* Boutons au-dessus du coin haut droit de la carte, centrés dans l'écart
@@ -79,20 +95,27 @@ body {
 
 /* Apparition : le voile se fonce et la carte monte en grandissant. Seules
    l'opacité et la transformation changent, ce que le GPU anime à 60 images
-   par seconde sans recalculer la mise en page. */
+   par seconde sans recalculer la mise en page. Ouverte d'un clic sur un
+   lien (.is-from-link), la carte sort du point du clic, animée par
+   preview.ts (PLU-84). */
 .preview.is-entering::before,
 .preview.is-entering .preview__actions {
   animation: preview-fade-in var(--duree-moyen) var(--ease-pose);
 }
 
-.preview.is-entering .preview__card {
+.preview.is-entering:not(.is-from-link) .preview__card {
   animation: preview-card-enter var(--duree-moyen) var(--ease-pose);
 }
 
-/* Disparition : la page a déjà quitté la carte, qu'on ne montre plus ; le
-   voile et les boutons s'effacent. */
-.preview.is-closing .preview__card {
+/* Disparition : sans capture, la page a déjà quitté la carte, qu'on ne
+   montre plus ; avec, la carte retourne au lien (preview.ts). Le voile et
+   les boutons s'effacent. */
+.preview.is-closing:not(.has-image) .preview__card {
   visibility: hidden;
+}
+
+.preview.is-closing {
+  pointer-events: none;
 }
 
 .preview.is-closing::before,

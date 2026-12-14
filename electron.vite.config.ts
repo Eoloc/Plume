@@ -53,6 +53,7 @@ export default defineConfig({
           autofill: resolve(__dirname, 'src/renderer/autofill.html'),
           preview: resolve(__dirname, 'src/renderer/preview.html'),
           'mail-panel': resolve(__dirname, 'src/renderer/mail-panel.html'),
+          'page-motion': resolve(__dirname, 'src/renderer/page-motion.html'),
           'page-drop': resolve(__dirname, 'src/renderer/page-drop.html'),
           error: resolve(__dirname, 'src/renderer/error.html'),
           settings: resolve(__dirname, 'src/renderer/settings.html'),

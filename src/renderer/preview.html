@@ -2,11 +2,12 @@
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
-    <!-- Même politique de sécurité que les autres interfaces, sans images : seuls
-         les scripts et styles de l'application. -->
+    <!-- Même politique de sécurité que les autres interfaces ; seule image
+         permise : la capture de la page de l'aperçu (fermeture, ouverture dans
+         un onglet), que le script reçoit du main et affiche par une adresse blob:. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src blob:; base-uri 'none'; form-action 'none'"
     />
     <title>Aperçu du lien</title>
     <link rel="stylesheet" href="./styles/tokens.css" />
@@ -26,6 +27,8 @@
       <div class="preview__card" role="dialog" aria-label="Aperçu du lien">
         <span class="preview__spinner" aria-hidden="true"></span>
         <span class="preview__domain"></span>
+        <!-- Capture de la page, posée sur la carte quand l'aperçu part (PLU-84). -->
+        <img class="preview__image" alt="" />
       </div>
     </div>
     <script type="module" src="./preview.ts"></script>

@@ -120,6 +120,8 @@ import {
   type SpaceState
 } from '../shared/spaces'
 import { DEFAULT_ZOOM } from '../shared/zoom'
+import type { Point } from '../shared/motion-origin'
+import type { PageFrame } from '../shared/page-motion'
 import { adblockLevelOf, blockedCounts, isAdblockPaused, isAdblockReplaced } from './adblock'
 import { archiveDelayMs, archiveTabs } from './archive'
 import { recordBookmarkFavicon } from './bookmarks'
@@ -208,6 +210,25 @@ interface Tab {
 export interface MailAnimator {
   open: (page: Electron.WebContents, animate: boolean) => void
   close: (page: Electron.WebContents, animate: boolean) => void
+}
+
+// Animation des pages de la vue partagée (PLU-84, src/main/page-motion.ts).
+// Les pages affichées avant le changement (before) sont capturées, puis le
+// voile appelle apply : les pages prennent leur nouvelle place, celles de
+// `hidden` restant cachées sous les cartes animées, jusqu'à reveal.
+export interface PageMotionRun {
+  before: PageFrame[]
+  after: PageFrame[]
+  activeId: TabId | null
+  pageOf: (id: TabId) => Electron.WebContents | null
+  apply: (hidden: TabId[]) => void
+  reveal: () => void
+}
+
+export interface PageAnimator {
+  start: (run: PageMotionRun) => void
+  // Arrête l'animation en cours, s'il y en a une : le voile s'efface.
+  cancel: () => void
 }
 
 // Onglet fermé, de quoi le rouvrir tel qu'il était.
@@ -301,6 +322,15 @@ export class TabManager {
   // Aperçu d'un lien ouvert au-dessus des pages, et de quoi en ouvrir un.
   private preview: PagePreview | null = null
   private previewOpener: ((url: string) => void) | null = null
+  // Dernier clic dans une page, en coordonnées de la fenêtre : l'aperçu
+  // d'un lien sort de là (PLU-84).
+  private lastPointer: { point: Point; at: number } | null = null
+  // Animation des pages de la vue partagée (PLU-84) : l'animateur, les pages
+  // d'avant à remplacer une fois capturées (pendingMotion), et les pages
+  // posées à leur nouvelle place mais cachées sous le voile.
+  private pageAnimator: PageAnimator | null = null
+  private pendingMotion: { before: readonly Tab[] } | null = null
+  private motionHidden = new Set<TabId>()
   // Vue de Plume Mail, créée à sa première ouverture puis gardée en vie.
   private mailView: WebContentsView | null = null
   // Plume Mail est affiché : c'est l'état de référence, que l'interface
@@ -426,6 +456,9 @@ export class TabManager {
   // les pages affichées suivent, image par image : redimensionner aussi les
   // pages masquées ralentirait l'animation. Elles sont replacées à la dernière image.
   setPageBounds(bounds: Bounds, isFinal: boolean): void {
+    // Une page qui change de place n'attend pas la fin d'une animation de la
+    // vue partagée : celle-ci s'arrête, les pages prennent leur vraie place.
+    this.finishPageMotion()
     this.pageBounds = bounds
     const shown = this.shownTabs()
     for (const tab of this.tabs) {
@@ -891,6 +924,18 @@ export class TabManager {
     this.previewOpener = open
   }
 
+  // Point du dernier clic dans une page (en coordonnées de la fenêtre), s'il
+  // vient d'avoir lieu : d'où sort l'aperçu du lien cliqué. null sinon (lien
+  // suivi au clavier).
+  recentPointer(): Point | null {
+    const pointer = this.lastPointer
+    return pointer && Date.now() - pointer.at <= GESTURE_DELAY_MS ? pointer.point : null
+  }
+
+  setPageAnimator(animator: PageAnimator): void {
+    this.pageAnimator = animator
+  }
+
   // L'aperçu s'ouvre (preview) ou se ferme (null).
   setPreview(preview: PagePreview | null): void {
     this.preview = preview
@@ -1109,9 +1154,10 @@ export class TabManager {
     if (!this.canSplit(active) || !this.canSplit(other)) return
     if (!alignPin(other, isPinned(active))) return
     const shownBefore = this.shownTabs()
+    const frames = this.shownFrames()
     this.splits.push({ tabIds: [active.id, other.id], ratio: SPLIT_DEFAULT_RATIO })
     this.joinSplits(this.current)
-    this.show(shownBefore)
+    this.showWithMotion(shownBefore, frames)
     this.scheduleNotify()
   }
 
@@ -1130,8 +1176,10 @@ export class TabManager {
     const target = this.tabs.find((other) => other.id === targetId)
     if (!tab || !target || !canMerge(tab, target) || !alignPin(tab, isPinned(target))) return
     // La vue partagée s'affiche à la place de Plume Mail.
+    const wasMailShown = this.isMailShown
     this.hideMail()
     const shownBefore = this.shownTabs()
+    const frames = wasMailShown ? [] : this.shownFrames()
     const previous = this.splitOf(tab.id)
     if (previous) this.splits.splice(this.splits.indexOf(previous), 1)
     this.tabs.splice(this.tabs.indexOf(tab), 1)
@@ -1153,7 +1201,7 @@ export class TabManager {
     }
     this.joinSplits(this.current)
     this.activeTabId = tab.id
-    this.show(shownBefore)
+    this.showWithMotion(shownBefore, frames)
     this.focusActive()
     this.updateWindowTitle()
   }
@@ -1189,8 +1237,9 @@ export class TabManager {
     const split = id === null ? undefined : this.splitOf(id)
     if (!split) return
     const shownBefore = this.shownTabs()
+    const frames = this.shownFrames()
     this.splits.splice(this.splits.indexOf(split), 1)
-    this.show(shownBefore)
+    this.showWithMotion(shownBefore, frames)
     this.scheduleNotify()
   }
 
@@ -1205,14 +1254,16 @@ export class TabManager {
     this.scheduleNotify()
     const split = id === null ? undefined : this.splitOf(id)
     if (!split) return
+    const isShown = this.activeSplit() === split
+    const shownBefore = this.shownTabs()
+    const frames = this.shownFrames()
     const [left, right] = split.tabIds
     split.tabIds = [right, left]
     // Les limites de la part de gauche sont symétriques : 1 - ratio les respecte.
     split.ratio = 1 - split.ratio
     this.joinSplits(this.current)
-    if (this.activeSplit() !== split) return
-    for (const tab of this.shownTabs()) this.placeTab(tab)
-    this.notifyLayout()
+    // Les deux pages se croisent, chacune vers l'autre côté.
+    if (isShown) this.showWithMotion(shownBefore, frames)
   }
 
   isInSplit(id: TabId): boolean {
@@ -1231,6 +1282,8 @@ export class TabManager {
   resizeSplit(ratio: number): void {
     const split = this.activeSplit()
     if (!split) return
+    // À la poignée, les pages suivent le geste directement.
+    this.finishPageMotion()
     const clamped = clampSplitRatio(ratio)
     if (clamped === split.ratio) return
     split.ratio = clamped
@@ -1571,7 +1624,10 @@ export class TabManager {
   // jusque-là (before) qui ne le sont plus : aucune image intermédiaire vide
   // entre les deux. Chaque page prend d'abord son emplacement actuel, qui a pu
   // changer pendant une animation de la barre ou dans une vue partagée.
-  private show(before: readonly Tab[]): void {
+  private show(before: readonly Tab[], isMotion = false): void {
+    // Une autre action pendant une animation de la vue partagée la remplace :
+    // les pages qu'elle devait poser le sont d'abord.
+    if (!isMotion) this.finishPageMotion()
     const shown = this.shownTabs()
     // Les onglets qui s'affichent, comme ceux qui cessent de l'être, viennent
     // d'être vus : le délai d'archivage repart de maintenant.
@@ -1583,7 +1639,7 @@ export class TabManager {
       // Plantée en arrière-plan, la page se recharge ici ; sinon sa page
       // d'erreur s'affiche avec elle, à sa place.
       getPageErrors(tab.view.webContents)?.setShown(true)
-      tab.view.setVisible(isPageVisible(tab))
+      tab.view.setVisible(isPageVisible(tab) && !this.motionHidden.has(tab.id))
       if (tab.devtools?.isDocked) tab.devtools.view.setVisible(true)
     }
     for (const tab of before) {
@@ -1595,6 +1651,65 @@ export class TabManager {
     const active = this.getActiveTab()
     if (active && !this.isPrivate) selectExtensionTab(active.view.webContents)
     this.notifyLayout()
+  }
+
+  // Pages affichées et leur place, avant ou après un changement de la vue
+  // partagée (un onglet vide n'a pas de page à animer).
+  private shownFrames(): PageFrame[] {
+    return this.shownTabs()
+      .filter((tab) => tab.hasPage)
+      .map((tab) => ({ id: tab.id, bounds: this.boundsOf(tab) }))
+  }
+
+  // Comme show, en animant les pages qui changent de place (PLU-84) : elles
+  // gardent leur place le temps d'être capturées, puis l'animateur les pose
+  // à la nouvelle (apply) sous les cartes du voile, et les montre (reveal).
+  // frames : les pages affichées avant le changement, et leur place.
+  private showWithMotion(before: readonly Tab[], frames: PageFrame[]): void {
+    const animator = this.pageAnimator
+    const after = this.shownFrames()
+    if (!animator || frames.length === 0 || after.length === 0) {
+      this.show(before)
+      return
+    }
+    this.finishPageMotion()
+    const pending = { before }
+    this.pendingMotion = pending
+    animator.start({
+      before: frames,
+      after,
+      activeId: this.activeTabId,
+      pageOf: (id) => this.allTabs().find((tab) => tab.id === id)?.view.webContents ?? null,
+      apply: (hidden) => {
+        if (this.pendingMotion !== pending || this.window.isDestroyed()) return
+        this.pendingMotion = null
+        this.motionHidden = new Set(hidden)
+        this.show(pending.before, true)
+      },
+      reveal: () => {
+        this.revealMotionHidden()
+      }
+    })
+  }
+
+  // Termine d'un coup l'animation de la vue partagée en cours : les pages
+  // pas encore posées le sont, celles cachées sous le voile réapparaissent.
+  private finishPageMotion(): void {
+    if (!this.pendingMotion && this.motionHidden.size === 0) return
+    this.pageAnimator?.cancel()
+    const pending = this.pendingMotion
+    this.pendingMotion = null
+    if (pending) this.show(pending.before, true)
+    this.revealMotionHidden()
+  }
+
+  private revealMotionHidden(): void {
+    const hidden = this.motionHidden
+    this.motionHidden = new Set()
+    if (this.window.isDestroyed()) return
+    for (const tab of this.shownTabs()) {
+      if (hidden.has(tab.id)) tab.view.setVisible(isPageVisible(tab))
+    }
   }
 
   // Onglets affichés : l'onglet actif et, s'il fait partie d'une vue
@@ -1795,6 +1910,9 @@ export class TabManager {
     webContents.on('before-mouse-event', (_event, mouse) => {
       if (mouse.type !== 'mouseDown') return
       lastGestureAt = Date.now()
+      // Le lien cliqué : l'aperçu qu'il ouvre sortira de là.
+      const { x, y } = tab.view.getBounds()
+      this.lastPointer = { point: { x: x + mouse.x, y: y + mouse.y }, at: lastGestureAt }
       if (tab.id === this.activeTabId) return
       if (this.shownTabs().includes(tab)) this.select(tab.id, false)
     })

@@ -56,7 +56,7 @@ import { setupGeneralSettings } from './settings-general'
 import { setupMailSettings } from './settings-mail'
 import { setupPasswordSettings } from './settings-passwords'
 import { setupProfileSettings } from './settings-profiles'
-import { cancelExit, playExit } from './panel-exit'
+import { cancelExit, playExit, setOrigin } from './panel-exit'
 
 // Listes de choix affichées dans la page, et le réglage dont chacune dépend.
 type SettingsMenu =
@@ -413,6 +413,8 @@ function setupSettings(): void {
       panel.scrollTop = 0
       panel.focus()
     }
+    // Il sort du bouton qui l'a ouvert, ou du bord de la barre.
+    setOrigin(panel, request.origin)
   }
 
   // La page repart en s'envolant, puis le main la masque (panel-exit.ts).

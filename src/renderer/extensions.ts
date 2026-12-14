@@ -14,7 +14,7 @@ import type { Bounds } from '../shared/layout'
 import type { Settings } from '../shared/settings'
 import { commandTitle } from './commands'
 import { actionExtensions, renderExtensionIcon } from './extension-buttons'
-import { cancelExit, playExit } from './panel-exit'
+import { cancelExit, playExit, setOrigin } from './panel-exit'
 
 function setupExtensionsMenu(): void {
   const { commands, settings, extensions, panel: menuPanel } = window.plume
@@ -121,6 +121,7 @@ function setupExtensionsMenu(): void {
     root.classList.remove('is-open')
     root.getBoundingClientRect()
     root.classList.add('is-open')
+    setOrigin(panel, request.origin)
     // Le clavier va à la première extension.
     ;(list.querySelector<HTMLElement>('.extensions__open') ?? panel).focus()
   }

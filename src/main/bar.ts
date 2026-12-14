@@ -28,6 +28,7 @@ import {
   type TabPosition
 } from '../shared/layout'
 import { DUREE_MOYEN, easePose } from '../shared/motion'
+import { barEdgeOrigin, centerOf, type Point } from '../shared/motion-origin'
 import { interfacePreferences, loadInterfacePage } from './interface-page'
 import { registerInterface, sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { getPrivateSession, isPrivateWindow } from './private-window'
@@ -51,6 +52,10 @@ const SAVE_DELAY_MS = 500
 // Attente maximale de la mise en page de la barre avant de l'afficher malgré
 // tout : après un changement de position, puis au démarrage (chargement compris).
 const APPLY_TIMEOUT_MS = 300
+// Un bouton cliqué n'est l'origine du panneau qui s'ouvre que si celui-ci
+// s'ouvre aussitôt (la commande lancée par le clic) : au-delà, c'est une
+// autre action, et le panneau sort du bord de la barre.
+const TRIGGER_TTL_MS = 1000
 const STARTUP_APPLY_TIMEOUT_MS = 3000
 
 interface BarSettings {
@@ -116,6 +121,11 @@ export class Bar {
   // Emplacement de l'icône Mail dans la barre (en coordonnées de la barre),
   // envoyé par la barre : Plume Mail en sort et y rentre (src/main/mail-panel.ts).
   private mailIcon: Bounds | null = null
+  // Emplacement de l'adresse dans la barre, d'où descend la palette, et
+  // dernier bouton cliqué, d'où sort le panneau qu'il ouvre (PLU-84) ; en
+  // coordonnées de la barre.
+  private address: Bounds | null = null
+  private trigger: { bounds: Bounds; at: number } | null = null
 
   constructor(window: BrowserWindow, tabs: TabManager) {
     this.window = window
@@ -176,6 +186,37 @@ export class Bar {
     if (!this.mailIcon) return null
     const { x, y } = this.view.getBounds()
     return { ...this.mailIcon, x: x + this.mailIcon.x, y: y + this.mailIcon.y }
+  }
+
+  setAddress({ x, y, width, height }: Bounds): void {
+    this.address = { x, y, width, height }
+  }
+
+  // Emplacement de l'adresse dans la fenêtre, d'où descend la palette ; null
+  // si la barre est masquée (ni affichée, ni ressortie) : on ne la voit pas.
+  getAddress(): Bounds | null {
+    if (!this.address || (!this.settings.isDocked && !this.isPeeking)) return null
+    const { x, y } = this.view.getBounds()
+    return { ...this.address, x: x + this.address.x, y: y + this.address.y }
+  }
+
+  setTrigger({ x, y, width, height }: Bounds): void {
+    this.trigger = { bounds: { x, y, width, height }, at: Date.now() }
+  }
+
+  // Point d'où sort un panneau qui s'ouvre (PLU-84, docs/DA.md) : le
+  // milieu du bouton qu'on vient de cliquer dans la barre, sinon (raccourci,
+  // palette) le bord de la barre tourné vers la page. Le bouton ne sert
+  // qu'une fois. En coordonnées de la fenêtre.
+  takeOrigin(): Point {
+    const trigger = this.trigger
+    this.trigger = null
+    if (trigger && Date.now() - trigger.at <= TRIGGER_TTL_MS) {
+      const { x, y } = this.view.getBounds()
+      const center = centerOf(trigger.bounds)
+      return { x: x + center.x, y: y + center.y }
+    }
+    return barEdgeOrigin(this.settings.position, this.tabs.getPageArea())
   }
 
   getState(): FrameState {
@@ -382,7 +423,7 @@ export class Bar {
 }
 
 // Un rectangle aux coordonnées finies, de taille positive (limitée à celle
-// d'un écran : c'est une icône).
+// d'un écran : c'est une icône, l'adresse ou un bouton).
 const MAX_ICON_SIZE = 10000
 
 function isBounds(data: unknown): data is Bounds {
@@ -415,6 +456,18 @@ export function registerBar(): void {
     const window = windowFromEvent(event)
     const bar = window ? getBar(window) : null
     if (bar && event.sender === bar.webContents && isBounds(bounds)) bar.setMailIcon(bounds)
+  })
+
+  // Seule la barre elle-même donne l'emplacement de son adresse et du bouton cliqué.
+  ipcMain.on(IPC_CHANNELS.frameAddress, (event, bounds: unknown) => {
+    const window = windowFromEvent(event)
+    const bar = window ? getBar(window) : null
+    if (bar && event.sender === bar.webContents && isBounds(bounds)) bar.setAddress(bounds)
+  })
+  ipcMain.on(IPC_CHANNELS.frameTrigger, (event, bounds: unknown) => {
+    const window = windowFromEvent(event)
+    const bar = window ? getBar(window) : null
+    if (bar && event.sender === bar.webContents && isBounds(bounds)) bar.setTrigger(bounds)
   })
 
   // Seule la barre elle-même peut dire qu'elle a appliqué un état.
