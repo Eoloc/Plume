@@ -22,7 +22,7 @@ import {
 } from '../shared/downloads'
 import type { PanelRequest } from '../shared/ipc'
 import { commandTitle } from './commands'
-import { cancelExit, playExit } from './panel-exit'
+import { cancelExit, cascadeRows, playExit, setOrigin } from './panel-exit'
 
 // Boutons d'une ligne : chacun lance la commande du même nom sur son fichier.
 type RowCommand =
@@ -283,6 +283,9 @@ function setupDownloads(): void {
     root.classList.remove('is-open')
     root.getBoundingClientRect()
     root.classList.add('is-open')
+    setOrigin(panel, request.origin)
+    // Les premiers fichiers arrivent en cascade.
+    cascadeRows(list.children as HTMLCollectionOf<HTMLElement>)
     list.focus()
   }
 

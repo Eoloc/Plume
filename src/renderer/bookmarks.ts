@@ -36,7 +36,7 @@ import { COMMANDS } from '../shared/commands'
 import type { PanelRequest } from '../shared/ipc'
 import { commandShortcutText, commandTitle } from './commands'
 import { fuzzyMatch } from './fuzzy'
-import { cancelExit, playExit } from './panel-exit'
+import { cancelExit, playExit, setOrigin } from './panel-exit'
 import { fold } from '../shared/fold'
 
 const ICON_GLOBE = ''
@@ -500,6 +500,7 @@ function setupBookmarks(): void {
     root.classList.remove('is-open')
     root.getBoundingClientRect()
     root.classList.add('is-open')
+    setOrigin(panel, request.origin)
     input.focus()
   }
 

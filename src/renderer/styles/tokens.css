@@ -330,8 +330,14 @@
   --palette-input-height: 52px;
   --palette-row-height: 40px;
   --palette-results-max-height: 400px;
-  /* Taille de départ du panneau à l'ouverture (il grandit jusqu'à 1). */
+  /* Taille de départ du panneau à l'ouverture, sans adresse visible (il
+     grandit jusqu'à 1 ; sinon, il descend de l'adresse). */
   --palette-enter-scale: 0.98;
+  /* Panneaux (paramètres, historique, favoris, téléchargements, bloqueur,
+     extensions, dossier) : taille de départ à l'ouverture, et d'arrivée à la
+     sortie. Ils grandissent depuis ce qui les a ouverts (PLU-84) : plus le
+     bouton est loin, plus le panneau en vient de loin. */
+  --panel-enter-scale: 0.9;
   --kbd-size: 20px;
 
   /* Recherche dans la page : doivent rester égales à FIND_BAR_WIDTH,
@@ -369,6 +375,9 @@
      (PREVIEW_RADIUS, src/shared/layout.ts). */
   --preview-enter-offset: 16px;
   --preview-enter-scale: 0.96;
+  /* Aperçu ouvert d'un clic sur un lien (PLU-84) : la carte part du point du
+     clic à cette taille, et y retourne à la fermeture. */
+  --preview-link-enter-scale: 0.1;
 
   /* Paramètres */
   --settings-width: 560px;
@@ -689,9 +698,11 @@
     --space-enter-offset: 0px;
     --profile-enter-offset: 0px;
     --palette-enter-scale: 1;
+    --panel-enter-scale: 1;
     --find-enter-scale: 1;
     --preview-enter-offset: 0px;
     --preview-enter-scale: 1;
+    --preview-link-enter-scale: 1;
     --mail-badge-enter-scale: 1;
     --mail-button-enter-scale: 1;
   }

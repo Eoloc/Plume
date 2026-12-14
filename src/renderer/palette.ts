@@ -22,6 +22,13 @@
 // avec un de ses comptes ou de copier son mot de passe.
 // Les pages de l'historique qui contiennent le texte saisi sont demandées au
 // main à chaque frappe ; elles s'ajoutent à la liste dès sa réponse.
+//
+// Mouvement (PLU-84, docs/DA.md) : la palette descend de l'adresse de la
+// barre (du centre si la barre est masquée), ses résultats arrivent en
+// cascade à l'ouverture seulement, le fond du résultat choisi glisse d'une
+// ligne à l'autre, et elle repart vite vers le haut. Le champ garde le
+// clavier d'une ouverture à l'autre : ce qui est tapé juste après Ctrl+K,
+// avant que la palette ait reçu la demande d'ouverture, n'est pas perdu.
 
 import type { ArchivedTab } from '../shared/archive'
 import {
@@ -40,6 +47,7 @@ import type { ExtensionsState } from '../shared/extensions'
 import { MAIL_URL, type MailAccountsState } from '../shared/mail'
 import type { PasswordsState } from '../shared/passwords'
 import type { FrameState, PaletteMode, PaletteRequest, TabsState } from '../shared/ipc'
+import type { Bounds } from '../shared/layout'
 import type { Settings } from '../shared/settings'
 import {
   buildResults,
@@ -107,6 +115,51 @@ const NO_GRID_SITES_PLACEHOLDER = 'Aucun site n’a au moins trois favoris dans 
 
 // « Diviser la vue avec… » sans autre onglet à afficher à côté.
 const NO_SPLIT_TABS_PLACEHOLDER = 'Aucun autre onglet à afficher à côté'
+
+// Contenus où l'on tape une adresse ou une recherche : un texte tapé avant
+// que la palette ait reçu la demande d'ouverture y est gardé.
+const TYPING_MODES: ReadonlySet<PaletteMode> = new Set(['search', 'address', 'newTab'])
+// Résultats qui arrivent l'un après l'autre à l'ouverture : 8 au plus, les
+// suivants arrivent avec le 8e (docs/DA.md, --cascade).
+const MAX_CASCADE = 8
+// Largeur de départ de la palette qui descend de l'adresse : au moins cette
+// part de sa largeur, assez pour qu'on la voie grandir.
+const MIN_ENTER_SCALE = 0.3
+
+// Jetons du mouvement, lus au moment d'animer : en mouvements réduits, ils
+// deviennent des fondus de 100 ms sans déplacement (tokens.css).
+interface Motion {
+  reduced: boolean
+  pose: string
+  envol: string
+  ressort: string
+  court: number
+  moyen: number
+  moyenSortie: number
+  cascade: number
+  glisseCourt: number
+  glisseMoyen: number
+  enterScale: number
+}
+
+function readMotion(): Motion {
+  const style = getComputedStyle(document.documentElement)
+  const value = (name: string): string => style.getPropertyValue(name).trim()
+  const number = (name: string): number => parseFloat(value(name)) || 0
+  return {
+    reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+    pose: value('--ease-pose'),
+    envol: value('--ease-envol'),
+    ressort: value('--ease-ressort'),
+    court: number('--duree-court'),
+    moyen: number('--duree-moyen'),
+    moyenSortie: number('--duree-moyen-sortie'),
+    cascade: number('--cascade'),
+    glisseCourt: number('--glisse-court'),
+    glisseMoyen: number('--glisse-moyen'),
+    enterScale: number('--palette-enter-scale') || 1
+  }
+}
 
 // Titre avec les lettres trouvées surlignées. Le titre d'un onglet vient de la
 // page web : il n'est jamais interprété comme du HTML (textContent seulement).
@@ -214,7 +267,14 @@ function setupPalette(): void {
   const panel = document.querySelector<HTMLElement>('.palette__panel')
   const input = document.querySelector<HTMLInputElement>('.palette__input')
   const list = document.querySelector<HTMLElement>('.palette__results')
-  if (!root || !panel || !input || !list) throw new Error('Éléments de la palette introuvables')
+  const field = document.querySelector<HTMLElement>('.palette__search')
+  if (!root || !panel || !input || !list || !field) {
+    throw new Error('Éléments de la palette introuvables')
+  }
+  // Fond du résultat choisi : un seul, qui glisse d'une ligne à l'autre.
+  const highlight = document.createElement('div')
+  highlight.className = 'palette__highlight'
+  highlight.setAttribute('aria-hidden', 'true')
 
   let tabsState: TabsState = {
     tabs: [],
@@ -248,21 +308,44 @@ function setupPalette(): void {
   // arrivée en retard, est ignorée.
   let historyRequest = 0
   let results: PaletteResult[] = []
+  let rows: HTMLElement[] = []
   let selected = 0
   let isOpen = false
   // Numéro de l'ouverture en cours, rappelé au main à la fermeture.
   let openId = 0
+  // Texte tapé pendant que la palette était fermée : juste après Ctrl+K, le
+  // main lui donne le clavier avant qu'elle reçoive la demande d'ouverture.
+  let earlyText = ''
 
-  const select = (index: number): void => {
+  // Place le fond sous le résultat choisi ; animate : il y glisse depuis là
+  // où on le voit (sinon, nouvelle liste : il y est aussitôt).
+  const placeHighlight = (animate: boolean): void => {
+    const row = rows[selected]
+    highlight.hidden = !row
+    if (!row) return
+    const to = `translateY(${String(row.offsetTop)}px)`
+    const from = getComputedStyle(highlight).transform
+    for (const animation of highlight.getAnimations()) animation.cancel()
+    highlight.style.transform = to
+    const motion = readMotion()
+    if (!animate || motion.reduced || from === 'none' || from === '') return
+    highlight.animate([{ transform: from }, { transform: to }], {
+      duration: motion.court,
+      easing: motion.ressort
+    })
+  }
+
+  const select = (index: number, animate = true): void => {
     if (results.length === 0) return
     // On repart de l'autre bout de la liste après le dernier résultat.
     const next = ((index % results.length) + results.length) % results.length
-    list.children[selected]?.classList.remove('is-selected')
+    rows[selected]?.classList.remove('is-selected')
     selected = next
-    const row = list.children[selected]
+    const row = rows[selected]
     row?.classList.add('is-selected')
     row?.scrollIntoView({ block: 'nearest' })
     input.setAttribute('aria-activedescendant', row?.id ?? '')
+    placeHighlight(animate)
   }
 
   // Recalcule la liste pour le texte saisi. keepSelection : l'état des onglets
@@ -286,11 +369,84 @@ function setupPalette(): void {
       editedId === null ? null : findBookmarkNode(bookmarksState, editedId),
       importSources
     )
-    list.replaceChildren(...results.map(renderResult))
+    rows = results.map(renderResult)
+    list.replaceChildren(highlight, ...rows)
     list.classList.toggle('is-empty', results.length === 0)
-    selected = keepSelection ? Math.min(selected, results.length - 1) : 0
+    selected = keepSelection ? Math.max(0, Math.min(selected, results.length - 1)) : 0
     if (!keepSelection) list.scrollTop = 0
-    select(selected)
+    select(selected, false)
+    if (results.length === 0) placeHighlight(false)
+  }
+
+  // Les premiers résultats arrivent l'un après l'autre, à l'ouverture
+  // seulement : une frappe remplace la liste sans l'animer.
+  const cascadeResults = (): void => {
+    const motion = readMotion()
+    for (const [index, row] of rows.slice(0, MAX_CASCADE * 2).entries()) {
+      row.animate(
+        [
+          { opacity: 0, transform: `translateY(${String(motion.glisseCourt)}px)` },
+          { opacity: 1, transform: 'none' }
+        ],
+        {
+          duration: motion.court,
+          easing: motion.pose,
+          delay: Math.min(index, MAX_CASCADE - 1) * motion.cascade,
+          fill: 'backwards'
+        }
+      )
+    }
+    highlight.animate([{ opacity: 0 }, { opacity: 1 }], {
+      duration: motion.court,
+      easing: motion.pose
+    })
+  }
+
+  // Entrée du panneau : il descend de l'adresse de la barre, petit, et se
+  // pose à sa place avec un léger rebond ; sans adresse visible, il grandit
+  // au centre. En mouvements réduits, un fondu.
+  const playEnter = (address: Bounds | null): void => {
+    for (const animation of panel.getAnimations()) animation.cancel()
+    const motion = readMotion()
+    if (motion.reduced) {
+      panel.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: motion.moyen,
+        easing: motion.pose
+      })
+      return
+    }
+    const rect = panel.getBoundingClientRect()
+    // Le panneau grandit depuis le milieu de son champ, qui part de l'adresse.
+    const originY = field.offsetHeight / 2
+    panel.style.transformOrigin = `50% ${String(originY)}px`
+    let start = `translateY(${String(-motion.glisseMoyen)}px) scale(${String(motion.enterScale)})`
+    if (address && rect.width > 0) {
+      const x = address.x + address.width / 2 - (rect.left + rect.width / 2)
+      const y = address.y + address.height / 2 - (rect.top + originY)
+      const scale = Math.min(1, Math.max(MIN_ENTER_SCALE, address.width / rect.width))
+      start = `translate(${String(x)}px, ${String(y)}px) scale(${String(scale)})`
+    }
+    panel.animate(
+      [
+        { opacity: 0, transform: start },
+        { opacity: 1, offset: 0.3 },
+        { opacity: 1, transform: 'none' }
+      ],
+      { duration: motion.moyen, easing: motion.ressort }
+    )
+  }
+
+  // Sortie du panneau : il repart vite vers le haut en s'effaçant.
+  const playExit = (): Animation => {
+    for (const animation of panel.getAnimations()) animation.cancel()
+    const motion = readMotion()
+    return panel.animate(
+      [
+        { opacity: 1, transform: 'none' },
+        { opacity: 0, transform: `translateY(${String(-motion.glisseMoyen)}px)` }
+      ],
+      { duration: motion.moyenSortie, easing: motion.envol, fill: 'forwards' }
+    )
   }
 
   // Texte saisi : la liste est recalculée tout de suite (Entrée ouvre ainsi
@@ -298,7 +454,7 @@ function setupPalette(): void {
   // précédente qui contiennent encore le texte. Puis on demande à l'historique
   // les pages qui le contiennent, ajoutées dès la réponse. Sans texte, dans
   // une liste de choix ou pour modifier un favori, l'historique n'est pas consulté.
-  const search = (): void => {
+  const searchText = (): void => {
     const text = input.value.trim()
     const request = ++historyRequest
     const usesHistory = text !== '' && suggestsPages(mode)
@@ -320,31 +476,36 @@ function setupPalette(): void {
     openId = request.openId
     mode = request.mode
     editedId = request.bookmarkId
+    // Texte tapé juste avant : il remplace l'adresse ou la recherche vide.
+    const typed = TYPING_MODES.has(mode) ? earlyText : ''
+    earlyText = ''
     const active = tabsState.tabs.find(({ id }) => id === tabsState.activeTabId)
     const edited = editedId === null ? null : findBookmarkNode(bookmarksState, editedId)
     const isFolder = edited !== null && isBookmarkFolder(edited)
     const space = frameState?.spaces.find(({ id }) => id === frameState?.activeSpaceId)
     const profile = frameState?.profiles.find(({ id }) => id === frameState?.activeProfileId)
     input.value =
-      mode === 'address'
-        ? tabsState.isMailShown
-          ? MAIL_URL
-          : (active?.url ?? '')
-        : mode === 'bookmarkTitle'
-          ? edited === null
-            ? ''
-            : isBookmarkFolder(edited)
-              ? edited.name
-              : edited.title
-          : mode === 'bookmarkUrl'
-            ? edited === null || isBookmarkFolder(edited)
+      typed !== ''
+        ? typed
+        : mode === 'address'
+          ? tabsState.isMailShown
+            ? MAIL_URL
+            : (active?.url ?? '')
+          : mode === 'bookmarkTitle'
+            ? edited === null
               ? ''
-              : edited.url
-            : mode === 'spaceName'
-              ? (space?.name ?? '')
-              : mode === 'profileName'
-                ? (profile?.name ?? '')
-                : ''
+              : isBookmarkFolder(edited)
+                ? edited.name
+                : edited.title
+            : mode === 'bookmarkUrl'
+              ? edited === null || isBookmarkFolder(edited)
+                ? ''
+                : edited.url
+              : mode === 'spaceName'
+                ? (space?.name ?? '')
+                : mode === 'profileName'
+                  ? (profile?.name ?? '')
+                  : ''
     input.placeholder =
       mode === 'bookmarkTitle' && isFolder
         ? FOLDER_NAME_PLACEHOLDER
@@ -362,18 +523,22 @@ function setupPalette(): void {
     historyRequest++
     historyEntries = []
     importSources = []
-    update(false)
+    // L'animation d'ouverture repart du début, même si la palette était déjà
+    // ouverte ou en train de partir. (Lire la taille force le navigateur à
+    // prendre en compte le retrait des classes.)
+    root.classList.remove('is-open', 'is-closing')
+    root.getBoundingClientRect()
+    root.classList.add('is-open')
+    if (typed !== '') searchText()
+    else update(false)
     if (mode === 'importSources' || mode === 'tidySources') loadImportSources()
     // Une liste de choix s'ouvre sur le choix actuel.
     const current = results.findIndex((result) => result.isCurrent)
-    if (current > 0) select(current)
-    // L'animation d'ouverture repart du début, même si la palette était déjà ouverte.
-    // (Lire la taille force le navigateur à prendre en compte le retrait de la classe.)
-    root.classList.remove('is-open')
-    root.getBoundingClientRect()
-    root.classList.add('is-open')
+    if (current > 0) select(current, false)
+    playEnter(request.address)
+    cascadeResults()
     input.focus()
-    input.select()
+    if (typed === '') input.select()
   }
 
   // Profils des autres navigateurs : le main lit leurs fichiers, la liste
@@ -399,31 +564,44 @@ function setupPalette(): void {
       })
   }
 
-  // La palette s'efface tout de suite. Le main n'est prévenu (et ne la masque)
-  // qu'après deux images : l'image gardée par la vue masquée est ainsi vide, et
-  // l'ancien contenu ne réapparaît pas à la prochaine ouverture.
+  // La palette repart vers le haut. Le main est prévenu tout de suite : il
+  // rend le clavier à la page. Une fois la sortie finie, son contenu est
+  // effacé, et le main ne la masque qu'après deux images : l'image gardée par
+  // la vue masquée est ainsi vide, et l'ancien contenu ne réapparaît pas à la
+  // prochaine ouverture.
   const close = (): void => {
     if (!isOpen) return
     isOpen = false
-    root.classList.remove('is-open')
-    input.value = ''
-    historyRequest++
-    historyEntries = []
-    results = []
-    list.replaceChildren()
     const closingId = openId
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
+    palette.close(closingId)
+    historyRequest++
+    root.classList.add('is-closing')
+    void playExit()
+      .finished.catch(() => undefined)
+      .then(() => {
         // Rouverte entre-temps : on ne la ferme pas.
-        if (!isOpen) palette.close(closingId)
+        if (isOpen) return
+        root.classList.remove('is-open', 'is-closing')
+        for (const animation of panel.getAnimations()) animation.cancel()
+        input.value = ''
+        earlyText = ''
+        historyEntries = []
+        results = []
+        rows = []
+        list.replaceChildren()
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            if (!isOpen) palette.hidden(closingId)
+          })
+        })
       })
-    })
   }
 
   // La palette se ferme d'abord, puis la commande part : le main peut ainsi la
   // rouvrir tout de suite (« Nouvel onglet » ouvre un onglet vide et la palette).
   const run = (result: PaletteResult | undefined, inNewTab: boolean): void => {
-    if (!result) return
+    // Déjà en train de partir : un clic sur un résultat qui s'efface ne lance rien.
+    if (!result || !isOpen) return
     close()
     const { action } = result
     switch (action.type) {
@@ -502,9 +680,14 @@ function setupPalette(): void {
     }
   }
 
-  input.addEventListener('input', search)
+  input.addEventListener('input', () => {
+    if (isOpen) searchText()
+    else earlyText = input.value
+  })
 
   input.addEventListener('keydown', (event) => {
+    // Pas encore ouverte : la frappe est gardée pour l'ouverture.
+    if (!isOpen) return
     switch (event.key) {
       case 'ArrowDown':
         select(selected + 1)

@@ -6,6 +6,11 @@
 // ferment ; « Ouvrir l'aperçu dans un onglet » en fait un onglet normal, sans
 // recharger sa page.
 //
+// La carte sort du lien cliqué et y retourne à la fermeture ; ouverte dans un
+// onglet, elle s'étend jusqu'à la zone des pages (PLU-84). Pour ces deux
+// sorties, la page est d'abord capturée : la capture prend sa place sur la
+// carte, que le voile anime.
+//
 // Deux vues le composent :
 // - le voile (preview.html), une interface transparente posée sur la zone des
 //   pages : il les assombrit, dessine la carte pendant son apparition (animée
@@ -24,9 +29,11 @@ import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
 import { formatDomain, isWebUrl } from '../shared/address'
 import { faviconAfterNavigation, faviconAfterUpdate } from '../shared/favicon'
 import { IPC_CHANNELS, type PreviewRequest, type TabId } from '../shared/ipc'
-import { PREVIEW_RADIUS, previewCard } from '../shared/layout'
+import { PREVIEW_RADIUS, previewCard, type Bounds } from '../shared/layout'
+import { clampPoint, type Point } from '../shared/motion-origin'
 import { interfacePreferences, loadInterfacePage } from './interface-page'
 import { registerInterface, windowFromEvent } from './ipc-guard'
+import { capturePage } from './page-capture'
 import { getPageErrors } from './page-errors'
 import { isPopup } from './popup-window'
 import { getPrivateSession } from './private-window'
@@ -53,6 +60,23 @@ interface OpenPreview {
   hasShownPage: boolean
   // Retire les écouteurs posés sur la page par l'aperçu.
   unwatch: () => void
+  // Point du clic sur le lien, en coordonnées du voile : la carte en sort
+  // et y retourne. null si le lien a été suivi au clavier.
+  origin: Point | null
+}
+
+// Page d'un aperçu qui part : fermé, elle reste sous la carte le temps que
+// sa capture y soit posée ; ouvert dans un onglet, l'onglet reste caché le
+// temps que la carte s'étende.
+interface LeavingPreview {
+  view: WebContentsView
+  openId: number
+  kind: 'close' | 'expand'
+  // Onglet au-dessus duquel il s'affichait, et icône du site (expand).
+  tabId: TabId
+  favicon: string | null
+  // L'onglet a été créé (expand).
+  isAdopted: boolean
 }
 
 export class Preview {
@@ -61,6 +85,7 @@ export class Preview {
   private readonly backdrop: WebContentsView
   private isReady = false
   private current: OpenPreview | null = null
+  private leaving: LeavingPreview | null = null
   // Numéro de la dernière ouverture (voir PreviewRequest).
   private openId = 0
 
@@ -124,6 +149,11 @@ export class Preview {
     }
     const tab = this.tabs.getActiveTab()
     if (!tab) return
+    // L'aperçu précédent finit de partir d'un coup.
+    this.finishLeaving()
+    const area = this.tabs.getPageArea()
+    const pointer = this.tabs.recentPointer()
+    const origin = pointer ? toArea(clampPoint(pointer, area), area) : null
 
     const view = this.tabs.createPage()
     view.setBorderRadius(PREVIEW_RADIUS)
@@ -138,7 +168,8 @@ export class Preview {
       isRevealed: !this.isReady,
       isPageReady: false,
       hasShownPage: false,
-      unwatch: () => undefined
+      unwatch: () => undefined,
+      origin
     }
     this.current = current
     current.unwatch = this.watch(current)
@@ -165,37 +196,90 @@ export class Preview {
     this.openId += 1
     this.backdrop.setVisible(true)
     this.backdrop.webContents.focus()
-    const area = this.tabs.getPageArea()
     this.send({
       type: 'open',
       openId: this.openId,
       domain: formatDomain(url),
-      card: previewCard(area)
+      card: previewCard(area),
+      origin
     })
   }
 
-  // Ferme l'aperçu : sa page disparaît aussitôt, le voile s'efface en fondu.
+  // Ferme l'aperçu : le clavier revient aussitôt à la page de l'onglet. La
+  // page de l'aperçu est capturée, la capture prend sa place sur la carte,
+  // qui retourne au lien pendant que le voile s'efface. Sans capture (page
+  // pas encore affichée), la page disparaît tout de suite.
   close(): void {
     const current = this.current
     if (!current) return
-    const { webContents } = current.view
+    const { view } = current
+    const { webContents } = view
     const hadKeyboard =
       webContents.isFocused() ||
       this.backdrop.webContents.isFocused() ||
       (getPageErrors(webContents)?.hasKeyboard ?? false)
     this.release(current)
-    this.window.contentView.removeChildView(current.view)
-    webContents.close()
     if (hadKeyboard) this.tabs.focusActive()
+    const leaving: LeavingPreview = {
+      view,
+      openId: this.openId,
+      kind: 'close',
+      tabId: current.tabId,
+      favicon: current.favicon,
+      isAdopted: false
+    }
+    this.leaving = leaving
+    void this.capture(view).then((image) => {
+      if (this.leaving !== leaving) return
+      this.send({ type: 'close', image, origin: current.origin })
+      if (!image) this.finishLeaving()
+    })
   }
 
   // L'aperçu devient un onglet, juste après celui au-dessus duquel il
-  // s'affichait. Sa page passe telle quelle dans l'onglet : rien n'est rechargé.
+  // s'affichait. Sa page passe telle quelle dans l'onglet : rien n'est
+  // rechargé. Sa capture s'étend d'abord jusqu'à la zone des pages, puis
+  // l'onglet apparaît à sa place.
   openInTab(): void {
     const current = this.current
     if (!current) return
+    const { view, tabId, favicon } = current
     this.release(current)
-    this.tabs.adopt(current.view, current.tabId, current.favicon)
+    const leaving: LeavingPreview = {
+      view,
+      openId: this.openId,
+      kind: 'expand',
+      tabId,
+      favicon,
+      isAdopted: false
+    }
+    this.leaving = leaving
+    void this.capture(view).then((image) => {
+      if (this.leaving !== leaving || this.window.isDestroyed()) return
+      if (image) {
+        this.send({ type: 'expand', image })
+        return
+      }
+      // Sans capture, l'onglet apparaît tout de suite.
+      this.finishLeaving()
+      this.send({ type: 'close', image: null, origin: null })
+    })
+  }
+
+  // La capture est posée sur la carte. Fermeture : la page de l'aperçu
+  // disparaît dessous. Ouverture dans un onglet : l'onglet est créé, caché
+  // sous la carte qui s'étend, et prend le clavier.
+  covered(openId: number): void {
+    const leaving = this.leaving
+    if (!leaving || openId !== leaving.openId) return
+    if (leaving.kind === 'close') {
+      this.finishLeaving()
+      return
+    }
+    if (leaving.isAdopted) return
+    leaving.isAdopted = true
+    this.tabs.adopt(leaving.view, leaving.tabId, leaving.favicon)
+    leaving.view.setVisible(false)
   }
 
   // Un téléchargement vient de partir de cette page : si c'est l'aperçu et
@@ -205,8 +289,16 @@ export class Preview {
     if (this.current?.view.webContents === webContents && !this.current.hasShownPage) this.close()
   }
 
-  // La carte a fini d'apparaître.
+  // La carte a fini d'apparaître : la page y est posée. Ouverture dans un
+  // onglet : la carte couvre la zone des pages, l'onglet apparaît dessous et
+  // le voile s'efface.
   revealed(openId: number): void {
+    const leaving = this.leaving
+    if (leaving?.kind === 'expand' && openId === leaving.openId) {
+      this.finishLeaving()
+      this.send({ type: 'close', image: null, origin: null })
+      return
+    }
     if (!this.current || openId !== this.openId) return
     this.current.isRevealed = true
     this.showPage()
@@ -214,7 +306,31 @@ export class Preview {
 
   // Le voile est effacé : on masque sa vue, sauf s'il a été rouvert entre-temps.
   hidden(openId: number): void {
-    if (this.current === null && openId === this.openId) this.backdrop.setVisible(false)
+    if (this.current !== null || openId !== this.openId) return
+    this.finishLeaving()
+    this.backdrop.setVisible(false)
+  }
+
+  // Capture de la page de l'aperçu, si elle est affichée sur la carte.
+  private capture(view: WebContentsView): Promise<Uint8Array | null> {
+    return view.getVisible() ? capturePage(view.webContents) : Promise.resolve(null)
+  }
+
+  // L'aperçu qui part finit de partir d'un coup : fermé, sa page est
+  // détruite ; ouvert dans un onglet, l'onglet est créé (ou réaffiché).
+  private finishLeaving(): void {
+    const leaving = this.leaving
+    if (!leaving) return
+    this.leaving = null
+    const { view } = leaving
+    if (leaving.kind === 'close') {
+      this.window.contentView.removeChildView(view)
+      view.webContents.close()
+    } else if (!leaving.isAdopted) {
+      this.tabs.adopt(view, leaving.tabId, leaving.favicon)
+    } else if (this.tabs.getActiveTab()?.view === view) {
+      view.setVisible(!(getPageErrors(view.webContents)?.coversPage ?? false))
+    }
   }
 
   // Pose la page sur la carte, une fois celle-ci apparue et la page prête,
@@ -239,13 +355,12 @@ export class Preview {
     else if (!(view && getPageErrors(view.webContents)?.focus())) this.backdrop.webContents.focus()
   }
 
-  // L'aperçu n'est plus affiché (fermé, ou devenu un onglet) : le voile
-  // s'efface et sa page n'est plus suivie.
+  // L'aperçu n'est plus affiché (fermé, ou devenu un onglet) : sa page
+  // n'est plus suivie. Le voile s'efface une fois la page capturée.
   private release(current: OpenPreview): void {
     current.unwatch()
     this.current = null
     this.tabs.setPreview(null)
-    this.send({ type: 'close' })
   }
 
   // Suit la page de l'aperçu, et renvoie de quoi arrêter.
@@ -334,6 +449,11 @@ export class Preview {
   }
 }
 
+// Point de la fenêtre, en coordonnées de la zone des pages (celles du voile).
+function toArea({ x, y }: Point, area: Bounds): Point {
+  return { x: x - area.x, y: y - area.y }
+}
+
 const previews = new WeakMap<Electron.BrowserWindow, Preview>()
 
 // Aperçu d'une fenêtre, null si la fenêtre n'en a pas.
@@ -353,6 +473,9 @@ export function registerPreview(): void {
   }
   ipcMain.on(IPC_CHANNELS.previewRevealed, (event, openId: unknown) => {
     fromBackdrop(event, openId)?.revealed(openId as number)
+  })
+  ipcMain.on(IPC_CHANNELS.previewCovered, (event, openId: unknown) => {
+    fromBackdrop(event, openId)?.covered(openId as number)
   })
   ipcMain.on(IPC_CHANNELS.previewHidden, (event, openId: unknown) => {
     fromBackdrop(event, openId)?.hidden(openId as number)

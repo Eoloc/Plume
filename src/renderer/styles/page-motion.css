@@ -1,0 +1,55 @@
+/* Voile des pages de la vue partagée (PLU-84, page-motion.ts) : les captures
+   des pages qui changent de place, animées par le script (Web Animations) en
+   transform et opacité ; seul le cadre d'une page qui change de taille
+   (clip-path) suit, pour la découper sans la déformer. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Page transparente : seules les captures sont dessinées. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+.page-motion {
+  position: fixed;
+  inset: 0;
+}
+
+/* Carte d'une page : placée et dimensionnée par le script. Une page qui
+   s'élargit montre le fond des pages là où sa capture ne va pas encore. */
+.page-motion__card {
+  position: absolute;
+  overflow: hidden;
+  border-radius: var(--content-radius);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-page);
+  will-change: transform, opacity;
+}
+
+/* Une page qui change de taille : la carte couvre ses deux places, le
+   cadre qui la découpe (clip-path) porte ses coins. */
+.page-motion__card.is-clipped {
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.page-motion__surface {
+  position: absolute;
+  inset: 0;
+  background: var(--color-surface);
+}
+
+.page-motion__image {
+  position: absolute;
+  display: block;
+  object-fit: cover;
+}

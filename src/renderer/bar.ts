@@ -3,6 +3,7 @@
 // onglets (et glissement d'un profil à l'autre), téléchargements, mise à jour
 // de Plume et pastilles des profils. Le main l'affiche dans sa propre vue, sur le bord choisi.
 
+import { setupBarAnchors } from './bar-anchors'
 import { setupBarLayout } from './bar-layout'
 import { setupDownloadIndicator } from './download-indicator'
 import { setupExtensionButtons } from './extension-buttons'
@@ -25,6 +26,7 @@ setupWindowControls(bar)
 setupMailButton(bar)
 setupBarLayout(bar)
 setupNavigation(bar)
+setupBarAnchors(bar)
 setupProfileSwitcher(bar)
 setupExtensionButtons(bar)
 const favorites = setupFavorites(bar)

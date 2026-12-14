@@ -34,6 +34,7 @@ import { attachPanels, getPanels, registerPanels } from './panels'
 import { setupPasswords, watchPasswords } from './passwords'
 import { attachPermissionPrompt, registerPermissionPrompt } from './permission-prompt'
 import { setupPermissions } from './permissions'
+import { attachPageMotion, registerPageMotion } from './page-motion'
 import { attachPreview, registerPreview } from './preview'
 import { markPrivateWindow } from './private-window'
 import { attachTabs, getTabManager, registerTabs, windowName } from './tabs'
@@ -201,6 +202,9 @@ function createWindow(isPrivate = false): BrowserWindow {
       endPrivateSession(privateSession)
     })
   }
+  // Le voile qui anime les pages de la vue partagée (PLU-84) : juste
+  // au-dessus des pages, sous tout le reste. Il ne prend jamais le clavier.
+  attachPageMotion(window, tabs)
   // La recherche dans la page flotte au-dessus des pages, sous la barre (qui
   // ressort par-dessus la page quand elle est masquée). La barre place les
   // pages ; la palette, créée ensuite, reste au-dessus d'elle.
@@ -371,6 +375,7 @@ void app.whenReady().then(async () => {
   registerAutofill()
   registerPreview()
   registerMailPanel()
+  registerPageMotion()
   registerPageDrop()
   registerCommands(() => {
     createWindow(true)

@@ -15,7 +15,7 @@ import { COMMANDS } from '../shared/commands'
 import type { HistoryEntry, HistoryList } from '../shared/history'
 import type { PanelRequest } from '../shared/ipc'
 import { commandTitle } from './commands'
-import { cancelExit, playExit } from './panel-exit'
+import { cancelExit, cascadeRows, playExit, setOrigin } from './panel-exit'
 
 const ICON_GLOBE = ''
 const ICON_DELETE = ''
@@ -135,6 +135,8 @@ function setupHistory(): void {
   let rows: HTMLElement[] = []
   let hasMore = false
   let isLoading = false
+  // Ouverture : les premières pages, une fois chargées, arrivent en cascade.
+  let cascadePending = false
   // Numéro de la liste en cours (nouvelle recherche, réouverture) : la réponse
   // d'une demande faite pour une liste précédente est ignorée.
   let listId = 0
@@ -178,6 +180,10 @@ function setupHistory(): void {
     })
     list.replaceChildren(...groups)
     list.hidden = entries.length === 0
+    if (cascadePending && rows.length > 0) {
+      cascadePending = false
+      cascadeRows(rows)
+    }
     // Message seulement une fois la liste chargée et vide.
     const text = input.value.trim()
     empty.hidden = entries.length > 0 || isLoading
@@ -241,6 +247,9 @@ function setupHistory(): void {
     root.classList.remove('is-open')
     root.getBoundingClientRect()
     root.classList.add('is-open')
+    setOrigin(panel, request.origin)
+    // Les premières pages arriveront en cascade.
+    cascadePending = true
     input.focus()
   }
 

@@ -17,6 +17,7 @@ import {
   type FindRequest,
   type FrameState,
   type MailPanelRequest,
+  type PageMotionRequest,
   type PageDropRequest,
   type PageDropZone,
   type PaletteRequest,
@@ -59,6 +60,7 @@ interface MainEvents {
   [IPC_CHANNELS.permissionPromptRequest]: PermissionPromptRequest
   [IPC_CHANNELS.previewRequest]: PreviewRequest
   [IPC_CHANNELS.mailPanelRequest]: MailPanelRequest
+  [IPC_CHANNELS.pageMotionRequest]: PageMotionRequest
   [IPC_CHANNELS.pageDropRequest]: PageDropRequest
   [IPC_CHANNELS.errorPageRequest]: ErrorPageRequest
   [IPC_CHANNELS.passwordsStateChanged]: PasswordsState
@@ -119,6 +121,9 @@ const api: PlumeApi = {
     onRequest: (listener) => subscribe(IPC_CHANNELS.paletteRequest, listener),
     close: (openId) => {
       ipcRenderer.send(IPC_CHANNELS.paletteClose, openId)
+    },
+    hidden: (openId) => {
+      ipcRenderer.send(IPC_CHANNELS.paletteHidden, openId)
     }
   },
   frame: {
@@ -131,6 +136,12 @@ const api: PlumeApi = {
     // L'emplacement est vérifié par le main, qui ne l'accepte que de la barre.
     setMailIcon: (bounds) => {
       ipcRenderer.send(IPC_CHANNELS.frameMailIcon, bounds)
+    },
+    setAddress: (bounds) => {
+      ipcRenderer.send(IPC_CHANNELS.frameAddress, bounds)
+    },
+    setTrigger: (bounds) => {
+      ipcRenderer.send(IPC_CHANNELS.frameTrigger, bounds)
     }
   },
   settings: {
@@ -183,6 +194,9 @@ const api: PlumeApi = {
     revealed: (openId) => {
       ipcRenderer.send(IPC_CHANNELS.previewRevealed, openId)
     },
+    covered: (openId) => {
+      ipcRenderer.send(IPC_CHANNELS.previewCovered, openId)
+    },
     hidden: (openId) => {
       ipcRenderer.send(IPC_CHANNELS.previewHidden, openId)
     }
@@ -194,6 +208,18 @@ const api: PlumeApi = {
     },
     hidden: (id) => {
       ipcRenderer.send(IPC_CHANNELS.mailPanelHidden, id)
+    }
+  },
+  pageMotion: {
+    onRequest: (listener) => subscribe(IPC_CHANNELS.pageMotionRequest, listener),
+    covered: (id) => {
+      ipcRenderer.send(IPC_CHANNELS.pageMotionCovered, id)
+    },
+    done: (id) => {
+      ipcRenderer.send(IPC_CHANNELS.pageMotionDone, id)
+    },
+    hidden: (id) => {
+      ipcRenderer.send(IPC_CHANNELS.pageMotionHidden, id)
     }
   },
   pageDrop: {

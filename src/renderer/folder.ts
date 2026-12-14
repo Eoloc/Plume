@@ -26,7 +26,7 @@ import {
   type BookmarksState
 } from '../shared/bookmarks'
 import type { FolderPanelRequest, PanelRequest } from '../shared/ipc'
-import { cancelExit, playExit } from './panel-exit'
+import { cancelExit, playExit, setOrigin } from './panel-exit'
 
 const ICON_GLOBE = ''
 const ICON_FOLDER = ''
@@ -212,6 +212,8 @@ function setupFolderPanel(): void {
     root.classList.remove('is-open')
     root.getBoundingClientRect()
     root.classList.add('is-open')
+    // Il sort de sa tuile.
+    setOrigin(card, request.origin)
     card.focus()
   }
 

@@ -4,15 +4,18 @@
 // La vue est créée et chargée dès l'ouverture de la fenêtre puis simplement
 // affichée ou masquée : la palette apparaît sans délai.
 //
-// Le main ouvre la palette (Ctrl+K, Ctrl+L, Ctrl+T, listes de choix) ; c'est elle qui se
-// ferme (Échap, clic à côté, commande lancée) et qui le prévient ensuite, une
-// fois son contenu effacé : à la prochaine ouverture, l'ancien contenu ne
-// réapparaît pas, même une fraction de seconde.
+// Le main ouvre la palette (Ctrl+K, Ctrl+L, Ctrl+T, listes de choix) ; elle
+// descend de l'adresse de la barre (PLU-84). C'est elle qui se ferme (Échap,
+// clic à côté, commande lancée) et qui le prévient : le clavier revient
+// aussitôt à la page, puis la vue est masquée une fois sa sortie finie et son
+// contenu effacé : à la prochaine ouverture, l'ancien contenu ne réapparaît
+// pas, même une fraction de seconde.
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
 import type { BookmarkId } from '../shared/bookmarks'
 import { IPC_CHANNELS, type PaletteMode, type PaletteRequest } from '../shared/ipc'
 import { interfacePreferences, loadInterfacePage } from './interface-page'
+import { getBar } from './bar'
 import { registerInterface, windowFromEvent } from './ipc-guard'
 import { getPrivateSession } from './private-window'
 import { getPanels } from './panels'
@@ -88,7 +91,8 @@ export class Palette {
     this.window.contentView.addChildView(this.view)
     this.view.setVisible(true)
     this.view.webContents.focus()
-    this.send({ type: 'open', openId: this.openId, mode, bookmarkId })
+    const address = getBar(this.window)?.getAddress() ?? null
+    this.send({ type: 'open', openId: this.openId, mode, bookmarkId, address })
   }
 
   // Raccourci de la palette : ferme la palette si elle affiche déjà ce contenu,
@@ -103,12 +107,18 @@ export class Palette {
     if (this.mode) this.send({ type: 'close' })
   }
 
-  // La palette s'est fermée : on la masque et le clavier revient à la page.
+  // La palette se ferme : le clavier revient tout de suite à la page (une
+  // frappe pendant sa sortie n'est pas perdue) ; la vue reste affichée le
+  // temps de la sortie.
   close(openId: number): void {
     if (this.mode === null || openId !== this.openId) return
     this.mode = null
-    this.view.setVisible(false)
     getTabManager(this.window)?.focusActive()
+  }
+
+  // Sortie finie : on masque la vue, sauf si la palette a été rouverte entre-temps.
+  hidden(openId: number): void {
+    if (this.mode === null && openId === this.openId) this.view.setVisible(false)
   }
 
   // Redonne le clavier à la palette si elle est ouverte : après un raccourci
@@ -140,6 +150,10 @@ export function registerPalette(): void {
   ipcMain.on(IPC_CHANNELS.paletteClose, (event, openId: unknown) => {
     const window = windowFromEvent(event)
     if (window && Number.isSafeInteger(openId)) getPalette(window)?.close(openId as number)
+  })
+  ipcMain.on(IPC_CHANNELS.paletteHidden, (event, openId: unknown) => {
+    const window = windowFromEvent(event)
+    if (window && Number.isSafeInteger(openId)) getPalette(window)?.hidden(openId as number)
   })
 }
 

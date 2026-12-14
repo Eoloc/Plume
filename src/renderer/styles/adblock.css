@@ -191,13 +191,13 @@
 @keyframes adblock-panel-enter {
   from {
     opacity: 0;
-    transform: scale(var(--palette-enter-scale));
+    transform: scale(var(--panel-enter-scale));
   }
 }
 
 @keyframes adblock-exit {
   to {
     opacity: 0;
-    transform: scale(var(--palette-enter-scale));
+    transform: scale(var(--panel-enter-scale));
   }
 }

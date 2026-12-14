@@ -842,7 +842,7 @@ kbd {
 @keyframes settings-panel-enter {
   from {
     opacity: 0;
-    transform: scale(var(--palette-enter-scale));
+    transform: scale(var(--panel-enter-scale));
   }
 }
 
@@ -855,7 +855,7 @@ kbd {
 @keyframes settings-exit {
   to {
     opacity: 0;
-    transform: scale(var(--palette-enter-scale));
+    transform: scale(var(--panel-enter-scale));
   }
 }
 

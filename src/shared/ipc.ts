@@ -15,6 +15,8 @@ import type { MailAccountsState } from './mail'
 import type { PageErrorView } from './page-errors'
 import type { AutofillState, PasswordId, PasswordPromptState, PasswordsState } from './passwords'
 import type { Bounds, PageLayout, TabPosition } from './layout'
+import type { Point } from './motion-origin'
+import type { PageMotionCard } from './page-motion'
 import type { PermissionPromptState, SitePermissions } from './permissions'
 import type { Settings, WindowControlsStyle } from './settings'
 import type { SpaceColorId } from './space-colors'
@@ -32,11 +34,16 @@ export const IPC_CHANNELS = {
   tabsStateChanged: 'tabs:state-changed',
   paletteRequest: 'palette:request',
   paletteClose: 'palette:close',
+  paletteHidden: 'palette:hidden',
   frameGetState: 'frame:get-state',
   frameStateChanged: 'frame:state-changed',
   frameApplied: 'frame:applied',
   framePageLayout: 'frame:page-layout',
   frameMailIcon: 'frame:mail-icon',
+  // Adresse de la barre, d'où descend la palette, et bouton cliqué, d'où
+  // sort le panneau qu'il ouvre (PLU-84).
+  frameAddress: 'frame:address',
+  frameTrigger: 'frame:trigger',
   settingsGetState: 'settings:get-state',
   settingsStateChanged: 'settings:state-changed',
   panelRequest: 'panel:request',
@@ -58,10 +65,16 @@ export const IPC_CHANNELS = {
   permissionPromptHidden: 'permission-prompt:hidden',
   previewRequest: 'preview:request',
   previewRevealed: 'preview:revealed',
+  previewCovered: 'preview:covered',
   previewHidden: 'preview:hidden',
   mailPanelRequest: 'mail-panel:request',
   mailPanelCovered: 'mail-panel:covered',
   mailPanelHidden: 'mail-panel:hidden',
+  // Voile des pages de la vue partagée qui changent de place (PLU-84).
+  pageMotionRequest: 'page-motion:request',
+  pageMotionCovered: 'page-motion:covered',
+  pageMotionDone: 'page-motion:done',
+  pageMotionHidden: 'page-motion:hidden',
   pageDropZones: 'page-drop:zones',
   pageDropHover: 'page-drop:hover',
   pageDropRequest: 'page-drop:request',
@@ -318,9 +331,17 @@ export type PaletteMode =
 // Demande du main à la palette. Chaque ouverture porte un numéro, que la palette
 // rappelle en se fermant : le main ignore ainsi une fermeture qui arriverait
 // après une nouvelle ouverture. bookmarkId : le favori à modifier
-// (bookmarkTitle, bookmarkUrl), null pour les autres contenus.
+// (bookmarkTitle, bookmarkUrl), null pour les autres contenus. address :
+// emplacement de l'adresse dans la fenêtre, d'où la palette descend (PLU-84) ;
+// null si la barre est masquée : elle apparaît alors au centre.
 export type PaletteRequest =
-  | { type: 'open'; openId: number; mode: PaletteMode; bookmarkId: BookmarkId | null }
+  | {
+      type: 'open'
+      openId: number
+      mode: PaletteMode
+      bookmarkId: BookmarkId | null
+      address: Bounds | null
+    }
   | { type: 'close' }
 
 // Palette de commandes, exposée par le preload. Elle s'affiche dans sa propre
@@ -328,8 +349,11 @@ export type PaletteRequest =
 export interface PaletteApi {
   // Renvoie une fonction qui annule l'abonnement.
   onRequest: (listener: (request: PaletteRequest) => void) => () => void
-  // La palette est fermée : le main la masque et rend le clavier à la page.
+  // La palette se ferme : le main rend aussitôt le clavier à la page, et
+  // la laisse affichée le temps de sa sortie.
   close: (openId: number) => void
+  // Sa sortie est finie et son contenu effacé : le main masque sa vue.
+  hidden: (openId: number) => void
 }
 
 // État de la barre (onglets, navigation, adresse) d'une fenêtre.
@@ -383,6 +407,12 @@ export interface FrameApi {
   // barre), ou de l'endroit où elle serait si elle est masquée : Plume Mail
   // en sort et y rentre (PLU-82).
   setMailIcon: (bounds: Bounds) => void
+  // La barre donne l'emplacement de l'adresse (en coordonnées de la barre),
+  // d'où descend la palette (PLU-84).
+  setAddress: (bounds: Bounds) => void
+  // La barre donne l'emplacement du bouton qu'on vient de cliquer, juste
+  // avant la commande qu'il lance : le panneau qu'il ouvre en sort (PLU-84).
+  setTrigger: (bounds: Bounds) => void
 }
 
 // Réglages, exposés par le preload. Pour les modifier, l'interface passe par
@@ -411,6 +441,10 @@ export type PanelRequest =
       // Dossier de la grille à montrer sous sa tuile (panneau du dossier,
       // barre horizontale), et la place de la tuile dans la fenêtre.
       folder: FolderPanelRequest | null
+      // Point d'où sort le panneau, et où il retourne (PLU-84) : le bouton
+      // qui l'a ouvert, la tuile du dossier, ou, au clavier, le bord de la
+      // barre. En coordonnées de la fenêtre (celles du panneau).
+      origin: Point
     }
   | { type: 'close' }
 
@@ -588,11 +622,19 @@ export interface PermissionPromptApi {
 // la barre de recherche (voir FindRequest). card : emplacement de la carte de
 // l'aperçu dans le voile ; domain : site du lien, affiché le temps que la page
 // se charge. Le main envoie le nouvel emplacement de la carte quand la zone
-// des pages change (barre animée, fenêtre redimensionnée).
+// des pages change (barre animée, fenêtre redimensionnée). origin : point du
+// clic sur le lien, en coordonnées du voile, d'où sort la carte et où elle
+// retourne (PLU-84) ; null (lien suivi au clavier) : elle apparaît au centre.
+// - close : la carte (image : capture de la page, null si elle n'a pas pu
+//   être prise) retourne au lien ; le voile répond covered une fois la
+//   capture posée sur la carte, et le main retire la page ;
+// - expand : « Ouvrir dans un onglet », la carte s'étend jusqu'à couvrir la
+//   zone des pages, où le main pose alors l'onglet (covered).
 export type PreviewRequest =
-  | { type: 'open'; openId: number; domain: string; card: Bounds }
+  | { type: 'open'; openId: number; domain: string; card: Bounds; origin: Point | null }
   | { type: 'layout'; card: Bounds }
-  | { type: 'close' }
+  | { type: 'close'; image: Uint8Array | null; origin: Point | null }
+  | { type: 'expand'; image: Uint8Array }
 
 // Voile de l'aperçu d'un lien, exposé par le preload. Il s'affiche dans sa
 // propre vue, sur la zone des pages ; la page de l'aperçu est une autre vue,
@@ -604,8 +646,44 @@ export interface PreviewApi {
   onRequest: (listener: (request: PreviewRequest) => void) => () => void
   // La carte a fini d'apparaître : le main peut y poser la page.
   revealed: (openId: number) => void
+  // Fermeture ou ouverture dans un onglet : la capture de la page est posée
+  // sur la carte, le main peut retirer la page (fermeture) ; ou la carte
+  // couvre la zone des pages, il peut y poser l'onglet (ouverture).
+  covered: (openId: number) => void
   // Le voile est effacé : le main peut masquer sa vue.
   hidden: (openId: number) => void
+}
+
+// Demande du main au voile des pages qui changent de place (vue partagée
+// formée, inversée ou quittée, PLU-84, src/main/page-motion.ts), numérotée :
+// le voile rappelle le numéro de l'animation dont il parle.
+// - start : les captures (images, JPEG, dans l'ordre des cartes ; null pour
+//   une page qui n'a pas pu être capturée) sont posées à l'ancienne place des
+//   pages ; le voile répond covered une fois dessinées ;
+// - play : les vraies pages sont posées à leur nouvelle place, cachées ; les
+//   cartes y vont, puis le voile répond done ;
+// - clear : les vraies pages sont réaffichées sous les cartes, qui
+//   s'effacent ; le voile répond hidden ;
+// - cancel : tout s'efface d'un coup (une autre action a remplacé l'animation).
+export type PageMotionRequest =
+  | {
+      type: 'start'
+      id: number
+      cards: PageMotionCard[]
+      images: (Uint8Array | null)[]
+    }
+  | { type: 'play'; id: number }
+  | { type: 'clear'; id: number }
+  | { type: 'cancel'; id: number }
+
+// Voile des pages qui changent de place, exposé par le preload. Il ne fait
+// que dessiner les cartes ; les pages sont posées par le main.
+export interface PageMotionApi {
+  // Renvoie une fonction qui annule l'abonnement.
+  onRequest: (listener: (request: PageMotionRequest) => void) => () => void
+  covered: (id: number) => void
+  done: (id: number) => void
+  hidden: (id: number) => void
 }
 
 // Demande du main au voile du panneau Plume Mail (PLU-82, src/main/mail-panel.ts),
@@ -773,6 +851,7 @@ export interface PlumeApi {
   permissionPrompt: PermissionPromptApi
   preview: PreviewApi
   mailPanel: MailPanelApi
+  pageMotion: PageMotionApi
   pageDrop: PageDropApi
   errorPage: ErrorPageApi
   browserImport: BrowserImportApi

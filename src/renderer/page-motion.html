@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Même politique de sécurité que les autres interfaces ; seules images
+         permises : les captures des pages, que le script reçoit du main et
+         affiche par des adresses blob:. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src blob:; base-uri 'none'; form-action 'none'"
+    />
+    <title>Pages</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/page-motion.css" />
+  </head>
+  <body>
+    <!-- Page transparente posée sur la zone des pages (PLU-84) : les captures des
+         pages de la vue partagée qui changent de place, remplies par page-motion.ts.
+         Les vraies pages sont d'autres vues, que le main pose dessous. Le voile
+         reste masqué par le main hors animation. -->
+    <div class="page-motion" id="page-motion" aria-hidden="true"></div>
+    <script type="module" src="./page-motion.ts"></script>
+  </body>
+</html>
