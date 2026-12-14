@@ -36,6 +36,7 @@ import { getSettings, updateSettings } from './settings'
 import { readSettings, writeSettings } from './settings-file'
 import { DEFAULT_SPACE_COLOR } from '../shared/space-colors'
 import { updateWindowBackground } from './space-color'
+import { hasMica } from './window-material'
 import { getProfiles, getSpaces } from './spaces'
 import type { TabManager } from './tabs'
 import { updateTrafficLights } from './window-controls'
@@ -230,6 +231,7 @@ export class Bar {
       activeSpaceId: space?.id ?? null,
       spaceColor: space?.color ?? DEFAULT_SPACE_COLOR,
       isPrivate,
+      hasMica: hasMica(this.window),
       revision: this.revision
     }
   }

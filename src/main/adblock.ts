@@ -59,6 +59,7 @@ import {
   type LoadedEngines
 } from './adblock-lists'
 import { isInterface, sendToInterfaces, windowFromEvent } from './ipc-guard'
+import { countMonthlyBlocked, setupAdblockStats } from './adblock-stats'
 import { getSettings } from './settings'
 import { readSettings, writeSettings } from './settings-file'
 import { getTabManager } from './tabs'
@@ -310,6 +311,7 @@ function countBlocked(
   blocked.urls.add(url)
   const category = filter ? (loaded?.categories.get(filter.getId() >>> 0) ?? 'ads') : 'ads'
   blocked.counts[category] += 1
+  countMonthlyBlocked(page)
   scheduleCounter(page)
 }
 
@@ -321,6 +323,7 @@ function countScriptlet(page: Electron.WebContents): void {
   if (blocked.scriptlets >= MAX_COUNTED_SCRIPTLETS) return
   blocked.scriptlets += 1
   blocked.counts.ads += 1
+  countMonthlyBlocked(page)
   scheduleCounter(page)
 }
 
@@ -548,6 +551,7 @@ function scriptletsFor(event: Electron.IpcMainEvent): string[] {
 // arrière-plan, sans retarder le démarrage.
 export function setupAdblock(): void {
   loadFile()
+  setupAdblockStats()
   ipcMain.handle(IPC_CHANNELS.adblockGetState, (event) => {
     if (!windowFromEvent(event)) throw new Error('Émetteur IPC non autorisé')
     return getAdblockState()

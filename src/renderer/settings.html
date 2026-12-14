@@ -9,7 +9,9 @@
     />
     <title>Paramètres</title>
     <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/fonts.css" />
     <link rel="stylesheet" href="./styles/base.css" />
+    <link rel="stylesheet" href="./styles/feather.css" />
     <link rel="stylesheet" href="./styles/settings.css" />
     <link rel="stylesheet" href="./styles/extension-icon.css" />
   </head>
@@ -55,6 +57,26 @@
                 Définir par défaut
               </button>
             </div>
+          </div>
+          <!-- Prénom de l'écran d'accueil (PLU-86), enregistré en quittant le champ
+               ou avec Entrée (commande settings.setFirstName, settings-general.ts). -->
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <label class="setting__label" for="setting-first-name">Ton prénom</label>
+              <span class="setting__hint"
+                >Facultatif : l'écran d'accueil te salue avec (« Bonsoir Alexandre. »).</span
+              >
+            </div>
+            <input
+              class="passwords__search first-name__field"
+              id="setting-first-name"
+              type="text"
+              placeholder="Prénom"
+              autocomplete="given-name"
+              spellcheck="false"
+              maxlength="40"
+              data-first-name
+            />
           </div>
         </section>
 
@@ -755,6 +777,15 @@
           data-about-section
         >
           <h2 class="settings__section-title" id="settings-about">À propos</h2>
+          <!-- En tête (PLU-86) : la plume, « Plume » en Instrument Serif et ce que le
+               bloqueur a évité ce mois-ci (caché tant que rien n'a été bloqué). -->
+          <div class="about-hero">
+            <span class="about-hero__mark" data-about="feather"></span>
+            <div class="about-hero__text">
+              <p class="about-hero__name">Plume</p>
+              <p class="setting__hint" data-about="blocked" hidden></p>
+            </div>
+          </div>
           <div class="setting setting--inline">
             <div class="setting__text">
               <span class="setting__label">Plume</span>

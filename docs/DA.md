@@ -36,7 +36,7 @@ n'écrit une durée ou une courbe en dur.
 | `--ease-pose`                         | `cubic-bezier(0.22, 1, 0.36, 1)` | Arrivées : départ vif, arrivée tout en douceur. Courbe par défaut des changements d'état.                                                      |
 | `--ease-envol`                        | `cubic-bezier(0.4, 0, 1, 1)`     | Sorties : départ lent, puis ça file.                                                                                                           |
 | `--ease-ressort`                      | `linear(0, 0.2 7%, …, 1)`        | Petits éléments (pastilles, icônes, interrupteurs, trait de l'onglet actif) : dépasse d'environ 4 % puis revient. Jamais sur un grand panneau. |
-| `--ease-continu`                      | `linear`                         | Mouvements continus : indicateurs de chargement, barre « en cours ».                                                                           |
+| `--ease-continu`                      | `linear`                         | Mouvements continus : barre « en cours ».                                                                                                      |
 | `--duree-instant`                     | 90 ms                            | Survol, appui, changement de couleur.                                                                                                          |
 | `--duree-court`                       | 160 ms                           | Menus, pastilles, chevrons, interrupteurs, éléments qui s'écartent pendant un glisser-déposer.                                                 |
 | `--duree-moyen`                       | 260 ms                           | Palette, panneaux, onglets, barre masquée qui ressort (main).                                                                                  |
@@ -47,7 +47,8 @@ n'écrit une durée ou une courbe en dur.
 | `--cascade`                           | 18 ms                            | Décalage entre deux éléments d'une liste qui arrivent l'un après l'autre : 8 éléments au plus, les suivants arrivent avec le 8e.               |
 | `--glisse-court` / `-moyen` / `-long` | 4 / 8 / 16 px                    | Distance parcourue par un élément qui arrive ou repart en glissant.                                                                            |
 
-Durées propres à un élément : `--duree-tour` (un tour d'indicateur de chargement),
+Durées propres à un élément : `--duree-balancement` (un balancement de la plume de chargement,
+sur la courbe `--ease-balancement`),
 `--duree-defilement` (barre « en cours sans taille connue »), `--duree-surbrillance` (message
 d'origine d'un transfert dans Plume Mail), `--duree-joie` (pastille de l'icône Mail en rose aube à
 l'arrivée d'un mail) et `--duree-chute-plume` (plume d'une boîte de réception vide).
@@ -81,7 +82,7 @@ place depuis un script, l'API Web Animations (`element.animate`) : modèle à su
   100 ms : ne pas les couper avec `animation: none`. Seules les **transitions** de `transform` qui
   déplacent un élément d'un état à l'autre (interrupteur, chevron, glisser-déposer, onglets qui
   s'écartent) se coupent dans un bloc `@media (prefers-reduced-motion: reduce)` de la feuille du
-  composant ; les boucles (indicateurs de chargement) aussi.
+  composant ; les boucles (plume de chargement) aussi.
 - Un panneau de l'interface (vue `WebContentsView` posée au-dessus des pages) a une entrée sur
   `.is-open` et une sortie sur `.is-closing` ; `src/renderer/panel-exit.ts` (`playExit`,
   `cancelExit`) attend la fin de la sortie avant de prévenir le main, qui masque la vue.
@@ -132,6 +133,37 @@ parce que seule la page affichée est redimensionnée pendant l'animation.
   progression (`--color-progress`). Ailleurs, rester neutre : l'accent signale, il ne décore pas.
 - La **couleur d'un espace** reste prioritaire là où elle s'applique déjà (cadre de la fenêtre,
   pastilles, nom du profil).
+
+## La matière et la typographie (PLU-86)
+
+- **Mica** : sous Windows 11 (22H2 et plus), le fond de la fenêtre est Mica
+  (`src/main/window-material.ts`) ; le cadre y pose la teinte de l'espace à
+  `--opacity-frame-mica`. Ailleurs (Windows 10, macOS, Linux), la teinte pleine.
+- **Thème sombre teinté** : les gris du thème sombre sont légèrement teintés de la nuit violette
+  de l'icône (#201A33 très dilué), jamais neutres. Une nouvelle couleur sombre suit la même
+  règle.
+- **Instrument Serif** (`--font-family-display`, `styles/fonts.css`) : seulement les grands
+  titres (écran d'accueil, boîte de réception vide, titre des Paramètres, « À propos de Plume »,
+  pages d'erreur), toujours en graisse normale. Tout le reste en Segoe UI Variable
+  (`--font-family`).
+
+## La plume : les petits détails
+
+La plume de l'icône (`build/icon.svg`) est la signature de Plume. Elle est dessinée dans
+l'interface par `src/renderer/feather.ts` (styles `styles/feather.css`), et n'apparaît qu'à
+quelques endroits, discrets et rares :
+
+- **chargement d'une page** (onglets, aperçu d'un lien) : elle se balance de ±9°
+  (`--feather-sway-angle`), immobile en mouvements réduits ;
+- **écran d'accueil** (aucune page affichée) : elle se pose au centre, au-dessus de la salutation
+  (« Bonjour. », « Bon après-midi. », « Bonsoir. », « Encore debout ? », suivie du prénom
+  réglé dans Paramètres > Général) et du raccourci de la palette ; rien d'autre ;
+- **boîte de réception vide** de Plume Mail : elle tombe au-dessus de « Plus rien. Respire. » ;
+- **« À propos de Plume »** : sur son carré nuit violette, à côté du compteur du bloqueur
+  (« Plume t'a évité 1 284 pubs ce mois-ci. »).
+
+Avant d'en ajouter une, se demander si elle reste rare : la plume surprend parce qu'on la voit
+peu.
 
 ## Le ton des textes
 

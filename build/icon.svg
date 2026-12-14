@@ -1,22 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Icône provisoire de Plume : une plume blanche sur un carré arrondi violet nuit. -->
+  <!-- Icône de Plume (PLU-86, docs/DA.md) : une plume lavande, la pointe rose aube,
+       sur un carré arrondi nuit violette. La même plume est dessinée dans
+       l'interface (src/renderer/feather.ts). -->
   <defs>
     <linearGradient id="fond" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#9277e0"/>
+      <stop offset="0" stop-color="#2e2550"/>
       <stop offset="1" stop-color="#201a33"/>
+    </linearGradient>
+    <linearGradient id="plume" x1="0.2" y1="0.9" x2="0.9" y2="0.1">
+      <stop offset="0" stop-color="#b9a8ff"/>
+      <stop offset="0.6" stop-color="#cdbcff"/>
+      <stop offset="1" stop-color="#f0b7d6"/>
     </linearGradient>
   </defs>
   <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#fond)"/>
-  <!-- Le vexille de la plume, avec deux encoches sur son bord. -->
-  <path fill="#ffffff" d="M372 120
-    C 288 132 196 186 172 300
-    L 164 352
-    C 196 348 226 338 254 322
-    L 228 312 L 276 306
-    C 300 288 320 264 336 236
-    L 300 232 L 348 212
-    C 362 186 370 156 372 120 Z"/>
-  <!-- Le rachis, qui traverse la plume et dépasse en tuyau. -->
-  <path fill="none" stroke="#201a33" stroke-width="7" stroke-linecap="round" d="M352 148 C 300 210 240 270 176 336"/>
-  <path fill="none" stroke="#ffffff" stroke-width="12" stroke-linecap="round" d="M176 336 L 136 384"/>
+  <!-- Agrandie autour du centre pour rester lisible à 16 px. -->
+  <g transform="matrix(1.14 0 0 1.14 -40 -32)">
+    <!-- Le vexille, avec une encoche de chaque côté. -->
+    <path fill="url(#plume)" d="M378 112 C 318 122 250 166 220 232 C 204 268 198 300 196 334 L 214 318 L 210 344 C 250 338 292 316 318 284 L 292 280 L 334 260 C 360 222 374 170 378 112 Z"/>
+    <!-- Le rachis, qui traverse la plume, puis le tuyau. -->
+    <path fill="none" stroke="#201a33" stroke-opacity="0.55" stroke-width="5" stroke-linecap="round" d="M362 138 C 312 200 250 272 198 334"/>
+    <path fill="none" stroke="#b9a8ff" stroke-width="9" stroke-linecap="round" d="M198 334 L 150 396"/>
+  </g>
 </svg>

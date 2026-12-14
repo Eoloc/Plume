@@ -11,6 +11,7 @@
     />
     <title>Aperçu du lien</title>
     <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/feather.css" />
     <link rel="stylesheet" href="./styles/preview.css" />
   </head>
   <body>
@@ -25,7 +26,8 @@
       </div>
       <!-- Affichée le temps que la page du lien se charge. -->
       <div class="preview__card" role="dialog" aria-label="Aperçu du lien">
-        <span class="preview__spinner" aria-hidden="true"></span>
+        <!-- Plume qui se balance pendant le chargement (PLU-86), posée par preview.ts. -->
+        <span class="preview__loader" aria-hidden="true"></span>
         <span class="preview__domain"></span>
         <!-- Capture de la page, posée sur la carte quand l'aperçu part (PLU-84). -->
         <img class="preview__image" alt="" />

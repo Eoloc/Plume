@@ -207,6 +207,9 @@ export interface PageLayout {
   // Outils de développement ancrés à côté d'une page affichée (au plus un
   // par page), avec le bord où ils se trouvent.
   devtools: DevToolsLayout[]
+  // Aucune page affichée (espace sans onglet, onglet vide) : la carte montre
+  // l'écran d'accueil (PLU-86).
+  isEmpty: boolean
 }
 
 export interface DevToolsLayout {

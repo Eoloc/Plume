@@ -16,6 +16,7 @@ import type { Bounds } from '../shared/layout'
 import type { PreviewRequest } from '../shared/ipc'
 import type { Point } from '../shared/motion-origin'
 import { labelButton } from './commands'
+import { createFeather } from './feather'
 
 // Attend deux images : ce qui vient de changer est dessiné à l'écran.
 function nextFrames(): Promise<void> {
@@ -38,6 +39,7 @@ function setupPreview(): void {
   const domain = document.querySelector<HTMLElement>('.preview__domain')
   const image = document.querySelector<HTMLImageElement>('.preview__image')
   const openInTabButton = document.querySelector<HTMLButtonElement>('[data-preview="open-in-tab"]')
+  document.querySelector('.preview__loader')?.append(createFeather('feather--loading'))
   const closeButton = document.querySelector<HTMLButtonElement>('[data-preview="close"]')
   if (!root || !card || !domain || !image || !openInTabButton || !closeButton) {
     throw new Error("Éléments de l'aperçu introuvables")

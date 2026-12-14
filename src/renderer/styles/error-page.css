@@ -104,10 +104,13 @@ body[data-mode='error'] {
   content: '\E7BA';
 }
 
+/* Grand titre en Instrument Serif (PLU-86). */
 .error__title {
   margin: 0;
-  font-size: var(--font-size-title);
-  font-weight: var(--font-weight-strong);
+  font-family: var(--font-family-display);
+  font-size: var(--font-size-display-title);
+  font-weight: var(--font-weight-display);
+  line-height: 1.15;
 }
 
 .error__message {

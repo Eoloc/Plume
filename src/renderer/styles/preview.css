@@ -160,14 +160,12 @@ body {
   content: '\E8BB';
 }
 
-/* Chargement de la page : un anneau qui tourne, comme dans les onglets. */
-.preview__spinner {
+/* Chargement de la page : une petite plume qui se balance, comme dans les
+   onglets (styles/feather.css, PLU-86), posée sur la carte. */
+.preview__loader {
   width: var(--tab-icon-size);
   height: var(--tab-icon-size);
-  border: var(--spinner-stroke) solid var(--color-text-muted);
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: preview-spin var(--duree-tour) var(--ease-continu) infinite;
+  --feather-ground: var(--color-surface);
 }
 
 .preview__domain {
@@ -193,11 +191,5 @@ body {
   from {
     opacity: 0;
     transform: translateY(var(--preview-enter-offset)) scale(var(--preview-enter-scale));
-  }
-}
-
-@keyframes preview-spin {
-  to {
-    transform: rotate(360deg);
   }
 }

@@ -53,6 +53,7 @@ import {
   isSiteOrigin,
   siteOrigin
 } from '../shared/permissions'
+import { isFirstName } from '../shared/settings'
 import { SPACE_COLORS, type SpaceColorId } from '../shared/space-colors'
 import { sessionKey, type ProfileId, type SpaceId, type SpaceState } from '../shared/spaces'
 import { muteToggleLabel } from '../shared/tab-audio'
@@ -1131,6 +1132,12 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     run: ({ palette, panels }) => {
       palette.requestClose()
       panels.toggle('settings')
+    }
+  },
+  'settings.setFirstName': {
+    isValidArg: isFirstName,
+    run: (_context, firstName) => {
+      updateSettings({ firstName: firstName.trim() })
     }
   },
   'app.about': {

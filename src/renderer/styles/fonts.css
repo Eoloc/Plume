@@ -1,0 +1,15 @@
+/* Police des grands titres (PLU-86, docs/DA.md) : Instrument Serif, sous
+   licence OFL (src/renderer/fonts/OFL.txt). Elle est embarquée avec Plume,
+   jamais chargée depuis Internet, et ne sert qu'aux grands titres : écran
+   d'accueil, boîte de réception vide de Plume Mail, titre des Paramètres,
+   « À propos de Plume », pages d'erreur. Le reste de l'interface garde
+   --font-family (Segoe UI Variable). Seuls les caractères latins (accents
+   français compris) sont embarqués ; Chromium ne charge le fichier que si
+   une page s'en sert. */
+@font-face {
+  font-family: 'Instrument Serif';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('../fonts/InstrumentSerif-Regular.woff2') format('woff2');
+}

@@ -337,6 +337,8 @@ export class TabManager {
   // reçoit aussitôt. La vue elle-même n'est posée (isMailViewPlaced) qu'une
   // fois la carte de l'animation arrivée sur la zone des pages.
   private isMailShown = false
+  // Dernier écran d'accueil annoncé au cadre (PageLayout.isEmpty, PLU-86).
+  private isLayoutEmpty: boolean | null = null
   private isMailViewPlaced = false
   private mailAnimator: MailAnimator | null = null
 
@@ -500,19 +502,22 @@ export class TabManager {
       return docked ? [{ bounds: docked.devtools, dock: docked.dock }] : []
     })
     const [first] = shown
+    const isEmpty = !this.isShowingPage()
     if (shown.length < 2) {
       return {
         pages: [first ? this.boundsOf(first) : this.pageBounds],
         slots: [this.pageBounds],
         activeIndex: null,
-        devtools
+        devtools,
+        isEmpty
       }
     }
     return {
       pages: shown.map((tab) => this.boundsOf(tab)),
       slots: shown.map((tab) => this.slotOf(tab)),
       activeIndex: shown.findIndex((tab) => tab.id === this.activeTabId),
-      devtools
+      devtools,
+      isEmpty
     }
   }
 
@@ -1849,7 +1854,9 @@ export class TabManager {
 
   private sendPageLayout(): void {
     if (this.window.isDestroyed()) return
-    this.window.webContents.send(IPC_CHANNELS.framePageLayout, this.getPageLayout())
+    const layout = this.getPageLayout()
+    this.isLayoutEmpty = layout.isEmpty
+    this.window.webContents.send(IPC_CHANNELS.framePageLayout, layout)
   }
 
   // plume://mail demandé dans un onglet affiche Plume Mail, qui n'est pas un onglet.
@@ -2146,6 +2153,10 @@ export class TabManager {
       this.isNotifyScheduled = false
       if (this.window.isDestroyed()) return
       sendToInterfaces(this.window, IPC_CHANNELS.tabsStateChanged, this.getState())
+      // Une page apparue ou disparue sans que les pages bougent (dernier
+      // onglet fermé, première adresse d'un onglet vide) : le cadre affiche
+      // ou cache l'écran d'accueil.
+      if (this.isLayoutEmpty !== !this.isShowingPage()) this.sendPageLayout()
       for (const listener of this.stateListeners) listener()
     })
   }

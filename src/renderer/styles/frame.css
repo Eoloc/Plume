@@ -1,6 +1,7 @@
 /* Cadre de la fenêtre, sous la page web et la barre. Sa teinte est le fond de
-   la fenêtre ; on n'y dessine que la carte de la page et deux bandes
-   invisibles le long des bords. */
+   la fenêtre (sous Windows 11, posée sur Mica) ; on n'y dessine que la carte
+   de la page, l'écran d'accueil quand aucune page n'est ouverte et deux
+   bandes invisibles le long des bords. */
 
 /* Le cadre ne dessine pas de fond : la teinte est celle de la fenêtre. En
    thème sombre, Chromium peindrait sinon le fond par défaut des pages sombres
@@ -28,6 +29,13 @@ html:root {
   }
 }
 
+/* Sous Windows 11, le fond de la fenêtre est Mica (PLU-86,
+   src/main/window-material.ts) : la teinte s'y pose en semi-transparence, et
+   le fond d'écran flouté se devine à peine à travers. */
+.has-mica .frame__tint {
+  opacity: var(--opacity-frame-mica);
+}
+
 .frame__tint.is-fading {
   animation: tint-fade var(--duree-long) var(--ease-pose) forwards;
 }
@@ -51,6 +59,114 @@ html:root {
 
 .page:not(.is-placed) {
   visibility: hidden;
+}
+
+/* Écran d'accueil (PLU-86, welcome.ts), au centre de la carte quand aucune
+   page n'est affichée. La plume se pose en se balançant, puis la salutation
+   et le raccourci de la palette apparaissent sous elle. Rien n'y capte la
+   souris. En mouvements réduits, il ne reste que des fondus (tokens.css). */
+.welcome {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.welcome[hidden] {
+  display: none;
+}
+
+.welcome__feather {
+  width: var(--welcome-feather-size);
+  height: var(--welcome-feather-size);
+  margin-bottom: var(--space-2);
+  color: var(--color-accent);
+  transform-origin: 50% 0;
+  animation: welcome-feather-land var(--duree-chute-plume) var(--ease-pose) both;
+}
+
+/* Elle descend de --welcome-feather-enter-offset en deux balancements de
+   moins en moins larges, et se pose. */
+@keyframes welcome-feather-land {
+  0% {
+    opacity: 0;
+    transform: translate(
+        calc(-1 * var(--welcome-feather-sway)),
+        calc(-1 * var(--welcome-feather-enter-offset))
+      )
+      rotate(calc(-1 * var(--welcome-feather-sway-angle)));
+  }
+
+  20% {
+    opacity: 1;
+  }
+
+  55% {
+    transform: translate(
+        var(--welcome-feather-sway),
+        calc(-0.35 * var(--welcome-feather-enter-offset))
+      )
+      rotate(var(--welcome-feather-sway-angle));
+  }
+
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.welcome__greeting {
+  margin: 0;
+  color: var(--color-text);
+  font-family: var(--font-family-display);
+  font-size: var(--font-size-display);
+  font-weight: var(--font-weight-display);
+  line-height: 1.1;
+  text-align: center;
+  animation: welcome-rise var(--duree-long) var(--ease-pose) calc(var(--duree-chute-plume) * 0.45)
+    both;
+}
+
+.welcome__hint {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  animation: welcome-rise var(--duree-long) var(--ease-pose)
+    calc(var(--duree-chute-plume) * 0.45 + var(--cascade) * 6) both;
+}
+
+.welcome__keys {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.welcome__keys kbd {
+  display: grid;
+  place-items: center;
+  min-width: var(--kbd-size);
+  height: var(--kbd-size);
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-small);
+  background: var(--color-kbd-bg);
+  color: var(--color-text-muted);
+  font-family: var(--font-family);
+  font-size: var(--font-size-small);
+}
+
+@keyframes welcome-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--glisse-moyen));
+  }
 }
 
 /* Vue partagée : un contour entoure la page qui a le clavier. Il est dessiné

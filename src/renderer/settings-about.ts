@@ -3,9 +3,13 @@
 // Electron est à jour. La comparaison aux versions publiées est faite par le
 // main (src/main/about.ts) à chaque ouverture de la page, au plus une fois par heure.
 // La section donne aussi l'état de la mise à jour de Plume (src/main/updates.ts).
+// En tête (PLU-86) : la plume, le nom de Plume en Instrument Serif et le
+// compteur du bloqueur de publicités pour le mois (src/main/adblock-stats.ts).
 
 import type { AboutCheck, AboutState } from '../shared/about'
+import { blockedThisMonthLabel } from '../shared/adblock-stats'
 import type { UpdateFailure, UpdateState } from '../shared/updates'
+import { createFeather } from './feather'
 
 const DATE_FORMAT = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'UTC' })
 const CHECKED_AT_FORMAT = new Intl.DateTimeFormat('fr-FR', {
@@ -165,6 +169,8 @@ export function setupAboutSettings(panel: HTMLElement): AboutSettings {
   const chromium = field('chromium')
   const chromiumDate = field('chromium-date')
   const status = field('status')
+  const blocked = field('blocked')
+  field('feather').append(createFeather('about-hero__feather'))
   const updateField = (name: string): HTMLElement => {
     const element = panel.querySelector<HTMLElement>(`[data-update="${name}"]`)
     if (!element) throw new Error('Éléments de la mise à jour introuvables')
@@ -204,6 +210,9 @@ export function setupAboutSettings(panel: HTMLElement): AboutSettings {
     electron.textContent = state.electron
     chromium.textContent = state.chromium
     chromiumDate.textContent = chromiumDateLabel(state.check)
+    const blockedLabel = blockedThisMonthLabel(state.blockedThisMonth)
+    blocked.hidden = blockedLabel === null
+    blocked.textContent = blockedLabel ?? ''
     renderStatus()
   }
 

@@ -9,7 +9,9 @@
     />
     <title>Plume</title>
     <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/fonts.css" />
     <link rel="stylesheet" href="./styles/base.css" />
+    <link rel="stylesheet" href="./styles/feather.css" />
     <link rel="stylesheet" href="./styles/frame.css" />
   </head>
   <body>
@@ -19,8 +21,18 @@
          autre espace (main.ts). -->
     <div class="frame__tint" aria-hidden="true"></div>
     <!-- Carte de chaque page web : une seule, ou deux en vue partagée, séparées par
-         une poignée qu'on tire pour changer leur part. -->
-    <div class="page" aria-hidden="true"></div>
+         une poignée qu'on tire pour changer leur part. Sans page affichée, la
+         première montre l'écran d'accueil (welcome.ts) : une plume, une
+         salutation et le raccourci de la palette. -->
+    <div class="page">
+      <div class="welcome" hidden>
+        <h1 class="welcome__greeting"></h1>
+        <p class="welcome__hint">
+          <span class="welcome__keys"></span>
+          pour chercher ou ouvrir une page
+        </p>
+      </div>
+    </div>
     <div class="page" aria-hidden="true" hidden></div>
     <div class="split-handle" role="separator" aria-orientation="vertical" hidden></div>
     <!-- Outils de développement ancrés à côté d'une page (au plus un par page de la vue

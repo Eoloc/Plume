@@ -57,6 +57,7 @@ import {
   windowFrameOptions
 } from './window-controls'
 import { MIN_WINDOW_SIZE, type WindowPlacement } from './window-bounds'
+import { watchWindowMaterial, windowMaterialOptions } from './window-material'
 import { cascadeWindowPlacement, savedWindowPlacement, watchWindowPlacement } from './window-state'
 import { setupZoom } from './zoom'
 
@@ -156,8 +157,11 @@ function createWindow(isPrivate = false): BrowserWindow {
     // Sans barre de titre : ses boutons sont dessinés dans la barre de Plume,
     // ou, sous macOS, ce sont les feux tricolores du système.
     ...windowFrameOptions(),
+    // Sous Windows 11, fond Mica sous la teinte de l'espace (PLU-86).
+    ...windowMaterialOptions(),
     webPreferences: interfacePreferences(privateSession)
   })
+  watchWindowMaterial(window)
   if (privateSession) markPrivateWindow(window, privateSession)
   // Écrans à mises à l'échelle différentes (100 % et 150 %…) : Windows peut
   // ajuster la taille donnée à la création d'une fenêtre posée sur un écran

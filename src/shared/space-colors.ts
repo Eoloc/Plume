@@ -15,7 +15,7 @@ export interface SpaceColor {
 }
 
 export const SPACE_COLORS: Readonly<Record<SpaceColorId, SpaceColor>> = {
-  gray: { light: '#ececef', dark: '#16161a', swatch: '#8b8b94' },
+  gray: { light: '#ececef', dark: '#17151e', swatch: '#8b8b94' },
   blue: { light: '#e3eaf6', dark: '#15202f', swatch: '#5b8def' },
   green: { light: '#e2efe7', dark: '#15261e', swatch: '#4fae7f' },
   violet: { light: '#ebe6f6', dark: '#201a33', swatch: '#9277e0' },

@@ -10,6 +10,7 @@
 // de développement ancrés à côté d'une page ont eux aussi leur carte, et
 // l'écart avec leur page se tire de la même façon pour changer leur taille. Au
 // changement d'espace, la teinte du cadre passe en fondu à celle du nouvel espace.
+// Sans page affichée, la carte montre l'écran d'accueil (welcome.ts, PLU-86).
 //
 // Plume Mail en direct (PLU-68) : quand un mail arrive, le main demande au
 // cadre de la fenêtre au premier plan de jouer un petit son, même si
@@ -28,6 +29,7 @@ import {
 import { PRIVATE_FRAME_COLOR, SPACE_COLORS } from '../shared/space-colors'
 import { labelButton } from './commands'
 import newMailSound from './sounds/new-mail.wav'
+import { setupWelcome } from './welcome'
 
 // Volume du son d'un nouveau mail : discret.
 const NEW_MAIL_VOLUME = 0.6
@@ -98,7 +100,9 @@ function setupFrame(): void {
   const drag = document.querySelector<HTMLElement>('.frame__drag')
   const edge = document.querySelector<HTMLElement>('.frame__edge')
   const tint = document.querySelector<HTMLElement>('.frame__tint')
+  const welcomeRoot = document.querySelector<HTMLElement>('.welcome')
   if (
+    !welcomeRoot ||
     pages.length !== 2 ||
     devtoolsCards.length !== 2 ||
     devtoolsHandles.length !== 2 ||
@@ -110,6 +114,7 @@ function setupFrame(): void {
     throw new Error('Éléments du cadre introuvables')
   }
   labelButton(handle, 'split.resize')
+  const welcome = setupWelcome(welcomeRoot)
   for (const devtoolsHandle of devtoolsHandles) labelButton(devtoolsHandle, 'devtools.resize')
 
   // Place des deux onglets de la vue partagée affichée (gauche, droite),
@@ -128,6 +133,7 @@ function setupFrame(): void {
       page.classList.add('is-placed')
       page.classList.toggle('is-active', index === layout.activeIndex)
     })
+    welcome.show(layout.isEmpty)
 
     const [left, right] = layout.slots
     split = left && right ? [left, right] : null
@@ -243,6 +249,7 @@ function setupFrame(): void {
 
   const render = (state: FrameState): void => {
     const { bar } = state
+    document.documentElement.classList.toggle('has-mica', state.hasMica)
     paintTint(state)
     // Barre en haut : c'est elle qui sert à déplacer la fenêtre, et le bord du
     // haut fait ressortir la barre masquée.
