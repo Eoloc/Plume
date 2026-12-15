@@ -320,6 +320,13 @@
   --media-player-space-dot-size: 8px;
   --media-player-title-max-width: 120px;
   --media-player-enter-scale: 0.92;
+  /* Barre de temps du mini-lecteur : épaisseur du trait (épaissi au survol),
+     hauteur de la zone de clic (réduite dans la barre horizontale), poignée. */
+  --media-timeline-height: 3px;
+  --media-timeline-hover-scale: 1.67;
+  --media-timeline-hit-height: 14px;
+  --media-timeline-hit-height-compact: 8px;
+  --media-timeline-thumb-size: 10px;
 
   /* Favoris : tuiles de la grille de la barre latérale (au moins
      --favorite-min-width de large, soit quatre par ligne avec la largeur par

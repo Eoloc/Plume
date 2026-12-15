@@ -5,8 +5,11 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { COMMANDS } from './commands.ts'
 import {
+  formatMediaTime,
   MEDIA_PAUSE_HIDE_MS,
   mediaActionFor,
+  mediaElapsed,
+  mediaSeekTarget,
   nextMediaExpiry,
   parseMediaReport,
   pickArtwork,
@@ -156,6 +159,45 @@ describe('pickArtwork', () => {
   })
 })
 
+describe('mediaElapsed', () => {
+  const position = { elapsed: 10, duration: 60, rate: 1, at: 1000 }
+
+  test('une piste en pause reste à sa position', () => {
+    assert.equal(mediaElapsed(position, false, 9000), 10)
+  })
+
+  test('une piste qui joue avance avec le temps, à sa vitesse', () => {
+    assert.equal(mediaElapsed(position, true, 3000), 12)
+    assert.equal(mediaElapsed({ ...position, rate: 2 }, true, 3000), 14)
+  })
+
+  test('sans dépasser la fin de la piste', () => {
+    assert.equal(mediaElapsed(position, true, 1000 + 120_000), 60)
+  })
+})
+
+describe('mediaSeekTarget', () => {
+  test('revenir au début', () => {
+    assert.equal(mediaSeekTarget('restart', 42, 60), 0)
+  })
+
+  test('reculer et avancer de 10 s, sans sortir de la piste', () => {
+    assert.equal(mediaSeekTarget('backward', 42, 60), 32)
+    assert.equal(mediaSeekTarget('backward', 4, 60), 0)
+    assert.equal(mediaSeekTarget('forward', 42, 60), 52)
+    assert.equal(mediaSeekTarget('forward', 55, 60), 60)
+  })
+})
+
+describe('formatMediaTime', () => {
+  test('minutes et secondes, heures au-delà d’une heure', () => {
+    assert.equal(formatMediaTime(7.9), '0:07')
+    assert.equal(formatMediaTime(225), '3:45')
+    assert.equal(formatMediaTime(3723), '1:02:03')
+    assert.equal(formatMediaTime(Number.NaN), '0:00')
+  })
+})
+
 describe('parseMediaReport', () => {
   const report = {
     isPlaying: true,
@@ -163,35 +205,52 @@ describe('parseMediaReport', () => {
     title: '  Clair   de lune ',
     artist: 'Debussy',
     artwork: [{ src: 'https://a.fr/96.jpg', sizes: '96x96' }],
-    actions: ['play', 'pause', 'nexttrack', 'seekto']
+    actions: ['play', 'pause', 'nexttrack', 'seekto', 'stop'],
+    position: { elapsed: 12.5, duration: 240, rate: 1 }
   }
 
   test('garde ce qui a la bonne forme', () => {
-    assert.deepEqual(parseMediaReport(report), {
+    assert.deepEqual(parseMediaReport(report, 0), {
       isPlaying: true,
       canControl: true,
       title: 'Clair de lune',
       artist: 'Debussy',
       artwork: 'https://a.fr/96.jpg',
-      actions: ['play', 'pause', 'nexttrack']
+      actions: ['play', 'pause', 'nexttrack', 'seekto'],
+      position: { elapsed: 12.5, duration: 240, rate: 1, at: 0 }
     })
   })
 
+  test('la position est datée de sa réception', () => {
+    assert.equal(parseMediaReport(report, 1234)?.position?.at, 1234)
+  })
+
+  test('pas de barre de temps pour un direct ou une position invalide', () => {
+    const positionOf = (position: unknown) => parseMediaReport({ ...report, position }, 0)?.position
+    assert.equal(positionOf(null), null)
+    assert.equal(positionOf({ elapsed: 3, duration: Infinity, rate: 1 }), null)
+    assert.equal(positionOf({ elapsed: 3, duration: 0, rate: 1 }), null)
+    assert.equal(positionOf({ elapsed: 3, duration: 60, rate: 0 }), null)
+    assert.equal(positionOf({ elapsed: '3', duration: 60, rate: 1 }), null)
+    // Un moment hors de la piste est ramené dans ses bornes.
+    assert.equal(positionOf({ elapsed: 90, duration: 60, rate: 1 })?.elapsed, 60)
+  })
+
   test('une page qui ne sait pas si elle joue', () => {
-    assert.equal(parseMediaReport({ ...report, isPlaying: null })?.isPlaying, null)
+    assert.equal(parseMediaReport({ ...report, isPlaying: null }, 0)?.isPlaying, null)
   })
 
   test('raccourcit les textes trop longs', () => {
-    assert.equal(parseMediaReport({ ...report, title: 'x'.repeat(5000) })?.title.length, 300)
+    assert.equal(parseMediaReport({ ...report, title: 'x'.repeat(5000) }, 0)?.title.length, 300)
   })
 
   test('refuse ce qui n’a pas la forme attendue', () => {
-    assert.equal(parseMediaReport(null), null)
-    assert.equal(parseMediaReport('lecture'), null)
-    assert.equal(parseMediaReport({ ...report, isPlaying: 'oui' }), null)
-    assert.equal(parseMediaReport({ ...report, title: 42 }), null)
-    assert.equal(parseMediaReport({ ...report, actions: 'play' }), null)
-    assert.equal(parseMediaReport({ ...report, artwork: 'https://a.fr/a.jpg' }), null)
+    assert.equal(parseMediaReport(null, 0), null)
+    assert.equal(parseMediaReport('lecture', 0), null)
+    assert.equal(parseMediaReport({ ...report, isPlaying: 'oui' }, 0), null)
+    assert.equal(parseMediaReport({ ...report, title: 42 }, 0), null)
+    assert.equal(parseMediaReport({ ...report, actions: 'play' }, 0), null)
+    assert.equal(parseMediaReport({ ...report, artwork: 'https://a.fr/a.jpg' }, 0), null)
   })
 })
 
@@ -201,7 +260,10 @@ describe('commandes du mini-lecteur', () => {
       'media.playPause',
       'media.previous',
       'media.next',
-      'media.showTab'
+      'media.showTab',
+      'media.restart',
+      'media.seekBackward',
+      'media.seekForward'
     ] as const) {
       assert.deepEqual(COMMANDS[id].shortcuts, [])
     }

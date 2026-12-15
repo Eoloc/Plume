@@ -1,6 +1,6 @@
 /* Mini-lecteur (PLU-90, media-player.ts) : juste au-dessus de « Nouvel
-   onglet » dans la barre latérale, sur deux lignes (pochette, titre et
-   artiste, puis les boutons) ; à droite des onglets dans la barre
+   onglet » dans la barre latérale, sur trois lignes (pochette, titre et
+   artiste ; barre de temps ; boutons) ; à droite des onglets dans la barre
    horizontale, en une ligne compacte (pochette, titre, boutons). Il arrive
    en rebondissant légèrement et s'envole quand plus rien ne joue. */
 
@@ -34,6 +34,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
     'info more'
+    'timeline timeline'
     'controls controls';
   align-items: center;
   gap: var(--space-1);
@@ -292,6 +293,84 @@
   height: var(--media-player-art-size-compact);
 }
 
+/* Barre de temps (media-timeline.ts) : temps écoulé, trait de progression,
+   durée. Au survol, le trait s'épaissit et sa poignée apparaît ; seules
+   leurs transformations changent. Une page qui ne permet pas d'aller à un
+   autre moment garde un trait sans poignée. */
+.media-timeline {
+  display: flex;
+  grid-area: timeline;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.media-timeline[hidden] {
+  display: none;
+}
+
+.media-timeline__bar {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  height: var(--media-timeline-hit-height);
+  outline: none;
+}
+
+.media-timeline.is-seekable .media-timeline__bar {
+  cursor: pointer;
+}
+
+.media-timeline__bar:focus-visible {
+  outline: var(--border-width) solid var(--color-focus-ring);
+  border-radius: var(--radius-small);
+}
+
+.media-timeline__line {
+  width: 100%;
+  height: var(--media-timeline-height);
+  overflow: hidden;
+  border-radius: var(--media-timeline-height);
+  background: var(--color-progress-track);
+  transition: transform var(--duree-instant) var(--ease-pose);
+}
+
+.media-timeline__fill {
+  display: block;
+  height: 100%;
+  background: var(--color-progress);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.media-timeline__thumb {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--media-timeline-thumb-size) / -2);
+  width: var(--media-timeline-thumb-size);
+  height: var(--media-timeline-thumb-size);
+  margin-top: calc(var(--media-timeline-thumb-size) / -2);
+  border-radius: 50%;
+  background: var(--color-progress);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duree-instant) var(--ease-pose);
+}
+
+.media-timeline.is-seekable .media-timeline__bar:hover .media-timeline__line,
+.media-timeline.is-dragging .media-timeline__line {
+  transform: scaleY(var(--media-timeline-hover-scale));
+}
+
+.media-timeline.is-seekable .media-timeline__bar:is(:hover, :focus-visible) .media-timeline__thumb,
+.media-timeline.is-dragging .media-timeline__thumb {
+  opacity: 1;
+}
+
 /* Barre horizontale : une ligne compacte, de la hauteur des autres boutons :
    pochette réduite, titre, lecture / pause, suivant, « +1 ». Les autres
    pistes se rangent à droite, réduites à leur pochette et leur bouton. */
@@ -352,6 +431,29 @@
   display: none;
 }
 
+/* Barre horizontale : la barre de temps devient un trait fin le long du bas
+   du lecteur, sans les temps (le moment s'affiche dans l'infobulle des
+   lecteurs d'écran). */
+:root[data-orientation='horizontal'] .media-player {
+  position: relative;
+}
+
+:root[data-orientation='horizontal'] .media-timeline {
+  position: absolute;
+  right: var(--space-2);
+  bottom: 0;
+  left: var(--space-2);
+  padding: 0;
+}
+
+:root[data-orientation='horizontal'] .media-timeline__time {
+  display: none;
+}
+
+:root[data-orientation='horizontal'] .media-timeline__bar {
+  height: var(--media-timeline-hit-height-compact);
+}
+
 /* Titre trop long, au survol : il défile jusqu'à sa fin puis revient,
    lentement, en ralentissant à chaque bout. Jamais en mouvements réduits :
    il reste coupé par des points de suspension. */
@@ -405,5 +507,12 @@
 @keyframes media-player-title-scroll {
   to {
     transform: translateX(calc(var(--media-title-distance, 0) * -1px));
+  }
+}
+
+/* Mouvements réduits : le trait ne s'épaissit plus en s'animant. */
+@media (prefers-reduced-motion: reduce) {
+  .media-timeline__line {
+    transition: none;
   }
 }

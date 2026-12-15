@@ -332,6 +332,14 @@ function isTabMove(arg: unknown): arg is CommandArgs['tab.move'] {
   return isTabId(id) && isIndex(index) && isBoolean(pinned) && optional(isBoolean)(leaveSplit)
 }
 
+// Moment où aller dans une piste du mini-lecteur : un nombre de secondes, et
+// l'onglet de la piste s'il est donné.
+function isMediaSeek(arg: unknown): arg is CommandArgs['media.seek'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { id, time } = arg as Record<string, unknown>
+  return optional(isTabId)(id) && typeof time === 'number' && Number.isFinite(time) && time >= 0
+}
+
 function isSplitMerge(arg: unknown): arg is CommandArgs['split.merge'] {
   if (typeof arg !== 'object' || arg === null) return false
   const { id, target, side } = arg as Record<string, unknown>
@@ -817,6 +825,30 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: optional(isTabId),
     run: (context, id) => {
       showMediaTab(context, id)
+    }
+  },
+  'media.seek': {
+    isValidArg: isMediaSeek,
+    run: ({ tabs }, { id, time }) => {
+      tabs.seekMedia(id, time)
+    }
+  },
+  'media.restart': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      tabs.seekMedia(undefined, 'restart')
+    }
+  },
+  'media.seekBackward': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      tabs.seekMedia(undefined, 'backward')
+    }
+  },
+  'media.seekForward': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      tabs.seekMedia(undefined, 'forward')
     }
   },
   'archive.list': {

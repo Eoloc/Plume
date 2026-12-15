@@ -97,11 +97,16 @@ export function pageMedia(page: Electron.WebContents): MediaReport | null {
   return leadOf(page)?.[1] ?? null
 }
 
-// Envoie une commande du lecteur au document qui joue (à défaut, à la page).
-export function sendMediaAction(page: Electron.WebContents, action: MediaAction): void {
+// Envoie une commande du lecteur au document qui joue (à défaut, à la page) ;
+// time : le moment où aller, en secondes, pour seekto.
+export function sendMediaAction(
+  page: Electron.WebContents,
+  action: MediaAction,
+  time?: number
+): void {
   if (page.isDestroyed()) return
   const frame = leadOf(page)?.[0] ?? page.mainFrame
-  frame.send(MEDIA_PAGE_CHANNELS.command, action)
+  frame.send(MEDIA_PAGE_CHANNELS.command, action, time)
 }
 
 // À appeler une seule fois au démarrage : le canal est commun à toutes les pages.
@@ -110,7 +115,7 @@ export function registerMedia(): void {
     const media = pages.get(event.sender)
     const frame = event.senderFrame
     if (!media || !frame || !isAlive(frame) || !/^https?:/.test(frame.url)) return
-    const report = parseMediaReport(message)
+    const report = parseMediaReport(message, Date.now())
     if (!report) return
     const id = frame.frameTreeNodeId
     const previous = media.frames.get(id)

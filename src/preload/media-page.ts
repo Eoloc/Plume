@@ -9,13 +9,14 @@
 // observateur qui :
 // - retient les gestionnaires que la page donne à
 //   navigator.mediaSession.setActionHandler (lecture, pause, précédent,
-//   suivant) et lit ses métadonnées (titre, artiste, pochette) ;
+//   suivant, aller à un moment) et lit ses métadonnées (titre, artiste,
+//   pochette) et sa position (setPositionState) ;
 // - suit les éléments audio et vidéo qui jouent, même hors de la page
 //   (new Audio()), en écoutant leurs événements play et pause ;
 // - signale tout changement au main, au plus toutes les REPORT_DELAY_MS ;
 // - exécute les commandes du lecteur : le gestionnaire de la page s'il y en
-//   a un (comme le font les touches multimédia dans Chrome), sinon play() ou
-//   pause() sur les éléments qui jouaient.
+//   a un (comme le font les touches multimédia dans Chrome), sinon play(),
+//   pause() ou currentTime sur les éléments qui jouaient.
 //
 // Rien de ce que fait la page ne change : les fonctions d'origine sont
 // toujours appelées, avec les mêmes arguments, et leurs erreurs restent les
@@ -39,11 +40,11 @@ import { MEDIA_PAGE_CHANNELS } from '../shared/media'
 // Observateur ajouté à la page. Cette fonction est recopiée telle quelle dans
 // la page : elle ne doit rien utiliser d'extérieur. Elle reçoit la fonction
 // qui signale les changements, et renvoie celle qui exécute une commande.
-function watchMedia(report: (state: unknown) => void): (action: unknown) => void {
+function watchMedia(report: (state: unknown) => void): (action: unknown, time?: unknown) => void {
   // Délai de regroupement des changements (une piste qui change déclenche
   // pause, emptied, métadonnées, play…) avant de les signaler.
   const REPORT_DELAY_MS = 150
-  const ACTIONS = ['play', 'pause', 'previoustrack', 'nexttrack']
+  const ACTIONS = ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto']
 
   // Fonctions d'origine, prises avant tout script de la page : une page qui
   // les remplacerait ensuite ne change rien à l'observateur.
@@ -54,6 +55,8 @@ function watchMedia(report: (state: unknown) => void): (action: unknown) => void
   const schedule = window.setTimeout.bind(window)
   const listen = EventTarget.prototype.addEventListener
   const then = Promise.prototype.then
+  const clock = performance.now.bind(performance)
+  const isFiniteNumber = Number.isFinite
   const mediaProto = HTMLMediaElement.prototype
   const play = mediaProto.play
   const pause = mediaProto.pause
@@ -73,10 +76,42 @@ function watchMedia(report: (state: unknown) => void): (action: unknown) => void
   // lecture reprend sur eux.
   let lastHeard: HTMLMediaElement | null = null
   let pausedByPlume: HTMLMediaElement[] = []
+  // Dernière position donnée par la page (setPositionState), avec le moment
+  // où elle l'a donnée ; null si elle n'en donne pas.
+  let positionState: { duration: number; rate: number; position: number; at: number } | null = null
   let isScheduled = false
   let lastReport = ''
 
   const ignore = (): void => undefined
+
+  // Position dans la piste, en secondes : celle que donne la page, sinon
+  // celle de l'élément entendu. null pour un direct (durée infinie) ou une
+  // piste sans durée connue.
+  const readPosition = (
+    isPlaying: boolean | null
+  ): { elapsed: number; duration: number; rate: number } | null => {
+    let elapsed: number
+    let duration: number
+    let rate: number
+    if (positionState) {
+      ;({ duration, rate } = positionState)
+      const running = isPlaying === true ? ((clock() - positionState.at) / 1000) * rate : 0
+      elapsed = positionState.position + running
+    } else if (lastHeard) {
+      elapsed = lastHeard.currentTime
+      duration = lastHeard.duration
+      rate = lastHeard.playbackRate
+    } else {
+      return null
+    }
+    if (!isFiniteNumber(duration) || duration <= 0 || !isFiniteNumber(elapsed)) return null
+    const round = (value: number): number => Math.round(value * 10) / 10
+    return {
+      elapsed: round(Math.min(Math.max(elapsed, 0), duration)),
+      duration: round(duration),
+      rate: isFiniteNumber(rate) && rate > 0 ? rate : 1
+    }
+  }
 
   const read = (): unknown => {
     const metadata = (session && metadataProperty?.get?.call(session)) as MediaMetadata | null
@@ -102,7 +137,8 @@ function watchMedia(report: (state: unknown) => void): (action: unknown) => void
       artwork: metadata
         ? [...metadata.artwork].map(({ src, sizes }) => ({ src, sizes: sizes ?? '' }))
         : [],
-      actions: ACTIONS.filter((action) => handlers.has(action))
+      actions: ACTIONS.filter((action) => handlers.has(action)),
+      position: readPosition(isPlaying)
     }
   }
 
@@ -146,7 +182,19 @@ function watchMedia(report: (state: unknown) => void): (action: unknown) => void
   const track = (element: HTMLMediaElement): void => {
     if (known.has(element)) return
     known.add(element)
-    for (const type of ['play', 'playing', 'pause', 'ended', 'emptied', 'volumechange']) {
+    // La position n'est signalée qu'à ses sauts (lecture, pause, déplacement,
+    // nouvelle durée, autre vitesse) : la barre la fait avancer elle-même.
+    for (const type of [
+      'play',
+      'playing',
+      'pause',
+      'ended',
+      'emptied',
+      'volumechange',
+      'seeked',
+      'durationchange',
+      'ratechange'
+    ]) {
       apply(listen, element, [type, onMediaEvent])
     }
   }
@@ -217,6 +265,35 @@ function watchMedia(report: (state: unknown) => void): (action: unknown) => void
     }
     watchSetter(sessionProto, 'metadata')
     watchSetter(sessionProto, 'playbackState')
+
+    // Position donnée par la page : retenue avec le moment où elle l'a donnée.
+    const setPositionState = sessionProto.setPositionState
+    if (typeof setPositionState === 'function') {
+      define(sessionProto, 'setPositionState', {
+        ...describe(sessionProto, 'setPositionState'),
+        value: {
+          setPositionState(this: MediaSession, state?: MediaPositionState) {
+            // L'appel d'origine d'abord : une position invalide lève son
+            // erreur habituelle, et rien n'est retenu.
+            // eslint-disable-next-line prefer-rest-params -- mêmes arguments, tels quels
+            const result: unknown = apply(setPositionState, this, arguments)
+            if (this === session) {
+              positionState =
+                state?.duration === undefined
+                  ? null
+                  : {
+                      duration: state.duration,
+                      rate: state.playbackRate ?? 1,
+                      position: state.position ?? 0,
+                      at: clock()
+                    }
+              changed()
+            }
+            return result
+          }
+        }.setPositionState
+      })
+    }
     // Métadonnées changées sur place (metadata.title = …).
     if (typeof MediaMetadata === 'function') {
       for (const name of ['title', 'artist', 'album', 'artwork']) {
@@ -238,7 +315,8 @@ function watchMedia(report: (state: unknown) => void): (action: unknown) => void
           title: '',
           artist: '',
           artwork: [],
-          actions: []
+          actions: [],
+          position: null
         })
       } catch {
         // Le main ne reçoit plus rien : la page est déjà partie.
@@ -247,13 +325,18 @@ function watchMedia(report: (state: unknown) => void): (action: unknown) => void
   ])
   apply(listen, window, ['pageshow', changed])
 
-  // Commande du lecteur.
-  return (action: unknown): void => {
+  // Commande du lecteur ; time : le moment où aller (seekto), en secondes.
+  return (action: unknown, time?: unknown): void => {
     try {
       if (typeof action !== 'string' || !ACTIONS.includes(action)) return
+      if (action === 'seekto' && (typeof time !== 'number' || !isFiniteNumber(time))) return
       const handler = handlers.get(action)
       if (typeof handler === 'function') {
-        apply(handler, session, [{ action }])
+        apply(handler, session, [action === 'seekto' ? { action, seekTime: time } : { action }])
+        return
+      }
+      if (action === 'seekto' && lastHeard && typeof time === 'number') {
+        lastHeard.currentTime = time
         return
       }
       if (action === 'pause') {
@@ -285,7 +368,7 @@ if (location.protocol === 'https:' || location.protocol === 'http:') {
       }
     ]
   })
-  ipcRenderer.on(MEDIA_PAGE_CHANNELS.command, (_event, action: unknown) => {
-    if (typeof run === 'function') (run as (action: unknown) => void)(action)
+  ipcRenderer.on(MEDIA_PAGE_CHANNELS.command, (_event, action: unknown, time: unknown) => {
+    if (typeof run === 'function') (run as (action: unknown, time: unknown) => void)(action, time)
   })
 }

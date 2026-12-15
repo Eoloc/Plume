@@ -188,6 +188,11 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'media.previous': '',
   'media.next': '',
   'media.showTab': '',
+  // Barre de temps : un chronomètre ; revenir au début, reculer, avancer.
+  'media.seek': '',
+  'media.restart': '',
+  'media.seekBackward': '',
+  'media.seekForward': '',
   // Archivage : une boîte de rangement, un balai, une horloge pour le délai.
   'archive.list': '',
   'archive.open': '',
@@ -632,6 +637,11 @@ function isAvailable(
       return state.media[0]?.canNext ?? false
     case 'media.showTab':
       return state.media.length > 0
+    case 'media.seek':
+    case 'media.restart':
+    case 'media.seekBackward':
+    case 'media.seekForward':
+      return state.media[0]?.canSeek ?? false
     case 'tab.next':
     case 'tab.previous':
       return state.tabs.length > 1

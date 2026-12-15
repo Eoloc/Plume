@@ -27,9 +27,22 @@ export const MEDIA_PAGE_CHANNELS = {
   command: 'media-page:command'
 } as const
 
-// Commandes du lecteur, aux noms des actions de la Media Session.
-export const MEDIA_ACTIONS = ['play', 'pause', 'previoustrack', 'nexttrack'] as const
+// Commandes du lecteur, aux noms des actions de la Media Session. seekto
+// (aller à un moment de la piste) part avec ce moment, en secondes.
+export const MEDIA_ACTIONS = ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto'] as const
 export type MediaAction = (typeof MEDIA_ACTIONS)[number]
+
+// Position dans la piste, en secondes, à un instant donné : la barre de
+// progression du lecteur (barre de temps) la fait avancer d'elle-même tant
+// que la piste joue (mediaElapsed), sans attendre de nouvelles du main.
+export interface MediaPosition {
+  elapsed: number
+  duration: number
+  // Vitesse de lecture (1 : normale).
+  rate: number
+  // Moment où la position a été relevée (Date.now() du main).
+  at: number
+}
 
 // Ce que joue un document (la page ou une de ses iframes), décrit par son
 // script et vérifié par le main.
@@ -48,6 +61,8 @@ export interface MediaReport {
   artwork: string | null
   // Actions pour lesquelles la page a un gestionnaire.
   actions: MediaAction[]
+  // Position dans la piste ; null pour un direct ou une durée inconnue.
+  position: MediaPosition | null
 }
 
 // Piste d'un onglet en son, telle que l'affiche la barre.
@@ -68,6 +83,11 @@ export interface MediaTrack {
   canPlayPause: boolean
   canPrevious: boolean
   canNext: boolean
+  // Position dans la piste, null sans durée connue (direct) : pas de barre de temps.
+  position: MediaPosition | null
+  // On peut aller à un autre moment de la piste (gestionnaire seekto de la
+  // page, ou élément à piloter).
+  canSeek: boolean
 }
 
 // Un onglet en son disparaît du lecteur ce délai après sa mise en pause, s'il
@@ -144,6 +164,54 @@ export function nextMediaExpiry(queue: readonly MediaEntry[], now: number): numb
 // Commandes du lecteur : lecture / pause, piste précédente, piste suivante.
 export type MediaCommand = 'playPause' | 'previous' | 'next'
 
+// Pas des commandes « Reculer » et « Avancer », en secondes.
+export const MEDIA_SEEK_STEP_S = 10
+// Plus longue durée de piste acceptée d'une page : un peu plus d'une semaine.
+const MAX_DURATION_S = 1_000_000
+
+// Moment atteint par la piste à l'instant now : la position relevée, plus le
+// temps écoulé depuis si elle joue, sans dépasser sa durée.
+export function mediaElapsed(position: MediaPosition, isPlaying: boolean, now: number): number {
+  const running = isPlaying ? (Math.max(0, now - position.at) / 1000) * position.rate : 0
+  return Math.min(position.duration, Math.max(0, position.elapsed + running))
+}
+
+// Moment où aller pour « Revenir au début », « Reculer » ou « Avancer »,
+// depuis le moment atteint, sans sortir de la piste.
+export function mediaSeekTarget(
+  command: 'restart' | 'backward' | 'forward',
+  elapsed: number,
+  duration: number
+): number {
+  if (command === 'restart') return 0
+  const step = command === 'backward' ? -MEDIA_SEEK_STEP_S : MEDIA_SEEK_STEP_S
+  return Math.min(duration, Math.max(0, elapsed + step))
+}
+
+// Temps lisible d'une barre de temps : « 0:07 », « 3:45 », « 1:02:03 ».
+export function formatMediaTime(seconds: number): string {
+  const total = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0))
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  const rest = String(total % 60).padStart(2, '0')
+  return hours > 0
+    ? `${String(hours)}:${String(minutes).padStart(2, '0')}:${rest}`
+    : `${String(minutes)}:${rest}`
+}
+
+// Vérifie une position envoyée par une page ; null si elle n'a pas la forme
+// attendue (direct, durée inconnue). at : le moment de sa réception.
+function parsePosition(value: unknown, at: number): MediaPosition | null {
+  if (typeof value !== 'object' || value === null) return null
+  const { elapsed, duration, rate } = value as Record<string, unknown>
+  if (typeof elapsed !== 'number' || typeof duration !== 'number' || typeof rate !== 'number') {
+    return null
+  }
+  if (![elapsed, duration, rate].every(Number.isFinite)) return null
+  if (duration <= 0 || duration > MAX_DURATION_S || rate <= 0 || rate > 16) return null
+  return { elapsed: Math.min(duration, Math.max(0, elapsed)), duration, rate, at }
+}
+
 // Commande à envoyer à la page pour un bouton du lecteur, d'après l'état de
 // sa piste ; null si la page ne la propose pas.
 export function mediaActionFor(
@@ -214,8 +282,8 @@ export function pickArtwork(artwork: readonly { src: string; sizes: string }[]):
 // Vérifie un rapport envoyé par le script d'une page : seul ce qui a la bonne
 // forme est gardé, les textes sont raccourcis, et une seule pochette est
 // choisie parmi celles que la page propose (artwork : [{ src, sizes }]).
-// null s'il n'a pas la forme attendue.
-export function parseMediaReport(value: unknown): MediaReport | null {
+// null s'il n'a pas la forme attendue. now : le moment de sa réception.
+export function parseMediaReport(value: unknown, now: number): MediaReport | null {
   if (typeof value !== 'object' || value === null) return null
   const report = value as Record<string, unknown>
   const title = cleanText(report['title'])
@@ -237,6 +305,7 @@ export function parseMediaReport(value: unknown): MediaReport | null {
     title,
     artist,
     artwork: pickArtwork(images),
-    actions: MEDIA_ACTIONS.filter((action) => actions.includes(action))
+    actions: MEDIA_ACTIONS.filter((action) => actions.includes(action)),
+    position: parsePosition(report['position'], now)
   }
 }

@@ -116,6 +116,8 @@ import {
 import { NO_BLOCKED } from '../shared/adblock'
 import {
   mediaActionFor,
+  mediaElapsed,
+  mediaSeekTarget,
   nextMediaExpiry,
   siteName,
   updateMediaQueue,
@@ -1561,6 +1563,25 @@ export class TabManager {
     if (action) sendMediaAction(tab.view.webContents, action)
   }
 
+  // Va à un moment de la piste d'un onglet de la file (par défaut, celle
+  // qu'affiche le lecteur) : un moment précis en secondes (barre de temps),
+  // ou le début, 10 s plus tôt, 10 s plus loin. Seulement si la page le permet.
+  seekMedia(id: TabId | undefined, target: number | 'restart' | 'backward' | 'forward'): void {
+    const track = this.getMediaTrack(id)
+    const tab = track ? this.allTabs().find((other) => other.id === track.tabId) : undefined
+    const position = track?.position
+    if (!track || !tab || !position || !track.canSeek) return
+    const time =
+      typeof target === 'number'
+        ? Math.min(position.duration, Math.max(0, target))
+        : mediaSeekTarget(
+            target,
+            mediaElapsed(position, track.isPlaying, Date.now()),
+            position.duration
+          )
+    sendMediaAction(tab.view.webContents, 'seekto', time)
+  }
+
   // Le compteur du bloqueur de publicités d'une page, ou le niveau du
   // bloqueur d'un site, a changé : l'interface met à jour l'adresse.
   refreshAdblock(): void {
@@ -2360,7 +2381,11 @@ function mediaTrackOf(tab: Tab, spaceId: SpaceId | null): MediaTrack {
     canPlayPause:
       (report?.canControl ?? false) || actions.includes('play') || actions.includes('pause'),
     canPrevious: actions.includes('previoustrack'),
-    canNext: actions.includes('nexttrack')
+    canNext: actions.includes('nexttrack'),
+    position: report?.position ?? null,
+    canSeek:
+      (report?.position ?? null) !== null &&
+      (actions.includes('seekto') || (report?.canControl ?? false))
   }
 }
 

@@ -9,7 +9,8 @@
 //
 // Plusieurs onglets en son : le plus récent est affiché, un « +1 » déroule
 // les autres (en liste dans la barre latérale, en pastilles dans la barre
-// horizontale). Le main tient la file (src/main/tabs.ts) ; un onglet en
+// horizontale). Sous le titre, la barre de temps (media-timeline.ts) : un
+// clic ou un glissement va à un autre moment de la piste. Le main tient la file (src/main/tabs.ts) ; un onglet en
 // pause la quitte au bout de 30 s, un onglet fermé aussitôt.
 
 import type { FrameState, TabsState } from '../shared/ipc'
@@ -18,6 +19,7 @@ import { SPACE_COLORS } from '../shared/space-colors'
 import type { SpaceId } from '../shared/spaces'
 import { muteToggleLabel } from '../shared/tab-audio'
 import { commandTitle, labelButton } from './commands'
+import { createMediaTimeline } from './media-timeline'
 
 // Le bouton lecture / pause change d'icône dès le clic : on garde ce choix
 // le temps que la page réponde, au plus ce délai, puis l'état du main reprend
@@ -169,7 +171,10 @@ export function setupMediaPlayer(bar: HTMLElement): void {
   const controls = document.createElement('div')
   controls.className = 'media-player__controls'
   controls.append(previous, main.playPause, next, mute)
-  main.root.append(more, controls)
+  const timeline = createMediaTimeline((tabId, time) => {
+    commands.run('media.seek', { id: tabId, time })
+  })
+  main.root.append(more, timeline.root, controls)
   player.append(others, main.root)
 
   let tracks: MediaTrack[] = []
@@ -269,6 +274,7 @@ export function setupMediaPlayer(bar: HTMLElement): void {
     if (!track) {
       setExpanded(false)
       hide()
+      timeline.update(null, false)
       shownTabId = null
       return
     }
@@ -287,6 +293,7 @@ export function setupMediaPlayer(bar: HTMLElement): void {
     }
     shownTabId = track.tabId
     fillTrack(main, track, isPlaying(track), shownSpaceId, spaceColor)
+    timeline.update(track, isPlaying(track))
 
     previous.hidden = !track.canPrevious
     next.hidden = !track.canNext

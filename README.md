@@ -265,10 +265,14 @@ soit l'espace ou le profil affiché**.
 - Boutons : lecture / pause, précédent et suivant (seulement si la page les propose), couper le
   son. Un clic sur la pochette ou le titre affiche l'onglet, en changeant d'espace s'il le faut.
   Un titre trop long défile au survol.
+- **Barre de temps** sous le titre : temps écoulé et durée ; un clic ou un glissement sur la barre
+  va à ce moment de la piste (← et → reculent ou avancent de 10 s, Début revient au début). Pas
+  de barre pour un direct ; une page qui ne permet pas de se déplacer garde une barre sans
+  poignée. En barre horizontale, un trait fin sous le lecteur.
 - Plusieurs onglets en son : le dernier à s'être mis à jouer est affiché, « +1 » déroule les
   autres. Le lecteur s'efface quand l'onglet est fermé, ou 30 s après une pause sans reprise.
 - Palette : « Lecture / pause », « Piste précédente », « Piste suivante », « Aller à l'onglet qui
-  joue ».
+  joue », « Revenir au début de la piste », « Reculer de 10 secondes », « Avancer de 10 secondes ».
 - **Touches multimédia** du clavier (lecture / pause, suivant, précédent) : Chromium les gère
   lui-même, comme dans Chrome, et les envoie à la page qui a joué en dernier (en général celle
   du lecteur). Windows affiche aussi son propre petit lecteur près du volume.

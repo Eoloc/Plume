@@ -67,6 +67,13 @@ export interface CommandArgs {
   'media.previous': TabId | undefined
   'media.next': TabId | undefined
   'media.showTab': TabId | undefined
+  // Barre de temps du mini-lecteur : moment où aller dans la piste d'un
+  // onglet (par défaut, celle qu'il affiche), en secondes.
+  'media.seek': { id?: TabId; time: number }
+  // Revenir au début de la piste, reculer ou avancer de 10 s.
+  'media.restart': undefined
+  'media.seekBackward': undefined
+  'media.seekForward': undefined
   // Ouvre la palette sur les onglets archivés.
   'archive.list': undefined
   // Onglet archivé à rouvrir, avec son historique.
@@ -721,6 +728,27 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'media.showTab': {
     label: 'Aller à l’onglet qui joue',
     keywords: ['musique', 'son', 'lecteur', 'audio', 'vidéo', 'afficher', 'onglet', 'tab'],
+    shortcuts: []
+  },
+  'media.seek': {
+    label: 'Aller à ce moment de la piste',
+    keywords: ['lecteur', 'temps', 'position', 'barre'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'media.restart': {
+    label: 'Revenir au début de la piste',
+    keywords: ['musique', 'vidéo', 'lecteur', 'recommencer', 'début', 'zéro', 'rejouer'],
+    shortcuts: []
+  },
+  'media.seekBackward': {
+    label: 'Reculer de 10 secondes',
+    keywords: ['musique', 'vidéo', 'lecteur', 'retour', 'arrière', 'temps', 'rewind'],
+    shortcuts: []
+  },
+  'media.seekForward': {
+    label: 'Avancer de 10 secondes',
+    keywords: ['musique', 'vidéo', 'lecteur', 'avance', 'avant', 'temps', 'forward'],
     shortcuts: []
   },
   // Archivage des onglets, comme dans Arc : la barre reste propre toute seule.
