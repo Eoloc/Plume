@@ -25,7 +25,7 @@ import { commandTitle } from './commands'
 const LEVELS: readonly AdblockLevel[] = ['off', 'standard', 'strict']
 
 const NO_SITES_LABEL =
-  'Aucun site pour l’instant : le bouclier de l’adresse règle le niveau du site affiché.'
+  'Pas encore de site ici : le bouclier de l’adresse règle le niveau du site affiché.'
 
 const DAY_FORMAT = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' })
 const TIME_FORMAT = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' })
@@ -37,7 +37,7 @@ function statusLabel(state: AdblockState): string {
     state.updatedAt === null
       ? 'Pas encore téléchargées.'
       : `Mises à jour le ${DAY_FORMAT.format(state.updatedAt)} à ${TIME_FORMAT.format(state.updatedAt)}.`
-  return state.hasFailed ? `${updated} Dernière mise à jour impossible (réseau ?).` : updated
+  return state.hasFailed ? `${updated} La dernière mise à jour n’a pas abouti (réseau ?).` : updated
 }
 
 // Un site et son niveau : son nom, « Retirer », puis Désactivé, Standard, Strict.

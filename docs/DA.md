@@ -167,5 +167,53 @@ peu.
 
 ## Le ton des textes
 
-Le ton des textes (tutoiement, phrases courtes et chaleureuses, sans jargon) est défini par
-PLU-87 ; cette section sera complétée à sa livraison. D'ici là, suivre le ton des textes existants.
+Validé par Alexandre le 11/12/2026, appliqué à toute l'interface par PLU-87. Plume est le
+navigateur personnel d'Alexandre, pas une administration : elle lui parle comme une amie
+attentive, en peu de mots.
+
+### Les règles
+
+1. **Tutoiement partout**, impératifs compris : « Vérifie l’adresse », « Colle-le ci-dessous »,
+   « Tu as transféré ce message ». Quand Alexandre est nommé dans une liste, c’est « Toi »
+   (« Toi : merci ! »). Jamais de « vous », « votre », « vos ».
+2. **Chaleureux, bref, un brin poétique, jamais gnangnan.** Une phrase vaut mieux que deux. Pas
+   d’émoji, pas de points d’exclamation en série, pas de jeu de mots forcé.
+3. **Une erreur dit ce qui se passe et ce que Plume fait** (ou ce que tu peux faire) : jamais
+   « Erreur » ni « Impossible de… » seuls. Pas de jargon technique : le détail (code, réponse du
+   serveur) reste dans le journal.
+4. **Plume dit « je » seulement quand elle agit d’elle-même** (« Je réessaie tout seul. »,
+   « Je cherche les réglages de ta messagerie… ») ; sinon on nomme qui fait quoi (« Plume n’a pas
+   pu imprimer cette page. », « Gmail n’a pas répondu. »).
+5. **Les libellés restent sobres et précis** : commandes, boutons, titres de sections, verbe à
+   l’infinitif (« Ouvrir Plume Mail », « Fermer l’onglet »). Le ton s’exprime surtout dans les
+   **états vides**, les **confirmations**, les **erreurs** et les petites phrases.
+6. **Un état vide est une invitation, pas un constat** : « Rien de téléchargé pour l’instant. »
+   plutôt que « Aucun téléchargement. », suivi, si c’est utile, de ce qui le remplira.
+
+### La typographie française
+
+- Apostrophe typographique **’** dans tous les textes visibles (jamais `'`).
+- Guillemets **« »**, avec une espace insécable (U+00A0) à l’intérieur.
+- Espace insécable (U+00A0) avant **:**, espace fine insécable (U+202F) avant **; ? !**.
+- Espace insécable entre un nombre et son unité : « 30 s », « 25 Mo », « 7 jours ».
+- Points de suspension en un seul caractère : **…**
+
+Ces espaces sont écrites telles quelles dans les chaînes (ESLint les accepte dans les chaînes et
+les gabarits, `eslint.config.mjs`). `src/shared/tone.test.ts` vérifie les libellés des commandes,
+les pages d’erreur et les étapes des fournisseurs de mail : tutoiement, apostrophes et espaces.
+Les journaux (`console.error`, plume-mail.log), les erreurs internes (`new Error`), le SQL et le
+texte des mails envoyés (« Le …, … a écrit : ») ne sont pas concernés.
+
+### Exemples
+
+| Avant                                                                               | Avec la DA                                                                  |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Aucun téléchargement pour le moment. Les fichiers reçus des sites apparaîtront ici. | Rien de téléchargé pour l’instant. Ce que tu récupères atterrira ici.       |
+| Aucun message ici. (boîte de réception vide)                                        | Plus rien. Respire.                                                         |
+| Aucune page visitée pour le moment.                                                 | Ton historique est encore une page blanche.                                 |
+| Impossible de vérifier les mises à jour : pas de connexion à Internet.              | Pas de réseau pour chercher une nouvelle version. Je réessaie tout seul.    |
+| Aucun résultat (recherche dans la page)                                             | Introuvable ici                                                             |
+| Aucun favori ne correspond à « … ».                                                 | Rien dans tes favoris pour « … ».                                           |
+| Saisissez votre adresse mail.                                                       | Il me faut ton adresse mail.                                                |
+| Le serveur de mail a répondu par une erreur.                                        | Le serveur de mail a répondu de travers. Le détail est dans le journal (…). |
+| Impossible d’imprimer cette page.                                                   | Plume n’a pas pu imprimer cette page.                                       |

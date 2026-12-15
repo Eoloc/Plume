@@ -23,7 +23,7 @@ describe('tabAudio', () => {
 
 describe('muteToggleLabel', () => {
   test('le libellé annonce ce que fera le clic', () => {
-    assert.equal(muteToggleLabel(false), "Couper le son de l'onglet")
+    assert.equal(muteToggleLabel(false), 'Couper le son de l’onglet')
     assert.equal(muteToggleLabel(true), 'Rétablir le son')
   })
 })

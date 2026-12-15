@@ -425,7 +425,7 @@ function warnUnsaved(window: Electron.BrowserWindow, isSaved: boolean): void {
     type: 'warning',
     message: 'Identifiants non enregistrés',
     detail:
-      'Le chiffrement du système est indisponible : Plume refuse de les enregistrer en clair.',
+      'Le chiffrement du système est indisponible : Plume refuse de les enregistrer en clair.',
     buttons: ['OK'],
     noLink: true
   })
@@ -621,11 +621,11 @@ async function deleteShownProfile({ window, tabs }: CommandContext): Promise<voi
   const spaces = getProfileSpaces(profile.id).map(({ name }) => `« ${name} »`)
   const { response } = await dialog.showMessageBox(window, {
     type: 'warning',
-    message: `Supprimer le profil « ${profile.name} » ?`,
+    message: `Supprimer le profil « ${profile.name} » ?`,
     detail:
       `${spaces.length > 1 ? 'Ses espaces' : 'Son espace'} ${spaces.join(', ')} ` +
-      `${spaces.length > 1 ? 'disparaissent' : 'disparaît'} : les onglets rejoignent les ` +
-      'onglets archivés.\n\nSes données de connexion sont effacées de cet ordinateur : ' +
+      `${spaces.length > 1 ? 'disparaissent' : 'disparaît'} : les onglets rejoignent les ` +
+      'onglets archivés.\n\nSes données de connexion sont effacées de cet ordinateur : ' +
       'cookies et comptes connectés, stockage des sites, mots de passe enregistrés et ' +
       'extensions.\n\nLes favoris et l’historique, communs à tous les profils, restent.',
     buttons: ['Annuler', 'Supprimer le profil'],

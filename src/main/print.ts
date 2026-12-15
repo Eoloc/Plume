@@ -37,7 +37,7 @@ export function printPage(window: Electron.BrowserWindow, page: Electron.WebCont
   const done = (success: boolean, reason: string): void => {
     busyPages.delete(page)
     if (success || /cancel/i.test(reason)) return
-    showFailure(window, "Impossible d'imprimer cette page.", reason)
+    showFailure(window, 'Plume n’a pas pu imprimer cette page.', reason)
   }
   try {
     page.print({ printBackground: true }, done)
@@ -67,13 +67,13 @@ export async function savePageAsPdf(
     try {
       data = await page.printToPDF({ pageSize: 'A4', printBackground: true })
     } catch (error) {
-      showFailure(window, "Impossible d'enregistrer cette page en PDF.", errorText(error))
+      showFailure(window, 'Plume n’a pas pu enregistrer cette page en PDF.', errorText(error))
       return
     }
     try {
       await writeFile(filePath, data)
     } catch (error) {
-      showFailure(window, "Impossible d'écrire le fichier PDF.", errorText(error))
+      showFailure(window, 'Plume n’a pas pu écrire le fichier PDF.', errorText(error))
       return
     }
     if (!window.isDestroyed()) addSavedPdf(window, filePath, url, data.length)

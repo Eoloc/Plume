@@ -1208,7 +1208,7 @@ function mergedMessages(contents: readonly ThreadContent[]): {
   return { messages, replyHeaders }
 }
 
-// Lignes « Vous avez transféré ce message à Paul → » (PLU-67) : parmi les
+// Lignes « Tu as transféré ce message à Paul → » (PLU-67) : parmi les
 // fils connus (candidates), les transferts qui ne sont pas dans la
 // conversation et dont le premier message cite (In-Reply-To, puis
 // References) un de ses messages. Une ligne par transfert, dans l'ordre.
@@ -2582,7 +2582,7 @@ export async function importGmailSignature(
         : 'La signature de Gmail est trop longue pour Plume Mail.'
   } catch {
     // L'échec de l'appel est déjà dans le journal de Plume Mail.
-    problem = 'Gmail n’a pas répondu. Réessayez dans un moment.'
+    problem = 'Gmail n’a pas répondu. Réessaie dans un moment.'
   }
   if (problem === null || window.isDestroyed()) return
   await dialog.showMessageBox(window, {
@@ -2608,14 +2608,14 @@ export async function removeMailAccountWithConfirm(
   const isImap = account.service === 'imap'
   const { response } = await dialog.showMessageBox(window, {
     type: 'warning',
-    message: `Retirer le compte ${account.email} de Plume Mail ?`,
+    message: `Retirer le compte ${account.email} de Plume Mail ?`,
     detail: isImap
       ? 'Plume Mail oublie son mot de passe et ce qu’il gardait de la boîte. ' +
-        'Vos messages restent sur le serveur de votre messagerie.'
+        'Tes messages restent sur le serveur de ta messagerie.'
       : isOutlook
-        ? "Plume Mail oublie sa connexion et n'y aura plus accès. Vos messages restent dans Outlook."
-        : "Plume Mail n'y aura plus accès : l'autorisation est révoquée chez Google. " +
-          'Vos messages restent dans Gmail.',
+        ? 'Plume Mail oublie sa connexion et n’y aura plus accès. Tes messages restent dans Outlook.'
+        : 'Plume Mail n’y aura plus accès : l’autorisation est révoquée chez Google. ' +
+          'Tes messages restent dans Gmail.',
     buttons: ['Annuler', 'Retirer le compte'],
     defaultId: 0,
     cancelId: 0,
@@ -2643,7 +2643,7 @@ export async function removeMailAccountWithConfirm(
       type: 'info',
       message: 'Le compte est retiré de Plume Mail.',
       detail:
-        "Pour retirer aussi l'autorisation chez Microsoft : https://account.live.com/consent/Manage " +
+        'Pour retirer aussi l’autorisation chez Microsoft : https://account.live.com/consent/Manage ' +
         '(compte personnel) ou https://myapps.microsoft.com (compte professionnel).',
       buttons: ['OK'],
       noLink: true
@@ -2656,7 +2656,7 @@ export async function removeMailAccountWithConfirm(
       type: 'info',
       message: 'Le compte est retiré de Plume Mail.',
       detail:
-        "Google n'a pas pu être prévenu (hors ligne ?). Retirez l'accès de Plume Mail depuis " +
+        'Google n’a pas pu être prévenu (hors ligne ?). Retire l’accès de Plume Mail depuis ' +
         'https://myaccount.google.com/permissions.',
       buttons: ['OK'],
       noLink: true

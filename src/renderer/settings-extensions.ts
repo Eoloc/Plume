@@ -12,8 +12,8 @@ import { renderExtensionIcon } from './extension-buttons'
 function summaryLabel(state: ExtensionsState): string {
   if (!state.available) return 'Les extensions ne fonctionnent pas en navigation privée.'
   const count = state.extensions.length
-  const where = state.profile === null ? 'ce profil' : `le profil « ${state.profile} »`
-  if (count === 0) return `Aucune extension dans ${where}.`
+  const where = state.profile === null ? 'ce profil' : `le profil « ${state.profile} »`
+  if (count === 0) return `Pas encore d’extension dans ${where}.`
   return `${String(count)} extension${count > 1 ? 's' : ''} dans ${where}.`
 }
 
@@ -89,8 +89,8 @@ function renderExtension(extension: ExtensionInfo): HTMLElement {
     options.textContent = 'Options'
     options.disabled = !extension.enabled
     options.title = extension.enabled
-      ? "Ouvre les options de l'extension dans un nouvel onglet"
-      : "Activez l'extension pour ouvrir ses options"
+      ? 'Ouvre les options de l’extension dans un nouvel onglet'
+      : 'Active l’extension pour ouvrir ses options'
     options.dataset['extensionAction'] = 'options'
     actions.append(options)
   }
@@ -132,7 +132,7 @@ export function setupExtensionSettings(panel: HTMLElement): ExtensionSettings {
     adblockNotice.textContent =
       next.adblockReplacedBy === null
         ? ''
-        : `L'extension « ${next.adblockReplacedBy} » bloque les publicités dans ce profil : le bloqueur intégré s'y retire tant qu'elle est active.`
+        : `L’extension « ${next.adblockReplacedBy} » bloque les publicités dans ce profil : le bloqueur intégré s’y retire tant qu’elle est active.`
     for (const button of section.querySelectorAll<HTMLButtonElement>('[data-command]')) {
       button.disabled = !next.available
     }

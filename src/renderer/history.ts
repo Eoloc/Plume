@@ -46,7 +46,7 @@ function startOfDay(time: number): number {
 // pas l'année en cours).
 function dayLabel(dayStart: number): string {
   const today = startOfDay(Date.now())
-  if (dayStart === today) return "Aujourd'hui"
+  if (dayStart === today) return 'Aujourd’hui'
   const yesterday = new Date(today)
   yesterday.setDate(yesterday.getDate() - 1)
   if (dayStart === yesterday.getTime()) return 'Hier'
@@ -189,8 +189,8 @@ function setupHistory(): void {
     empty.hidden = entries.length > 0 || isLoading
     empty.textContent =
       text === ''
-        ? 'Aucune page visitée pour le moment.'
-        : `Aucune page ne correspond à « ${text} ».`
+        ? 'Ton historique est encore une page blanche.'
+        : `Rien dans ton historique pour « ${text} ».`
     selected = Math.min(selected, rows.length - 1)
     select(selected)
   }

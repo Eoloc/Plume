@@ -258,7 +258,7 @@ export function createComposer(options: ComposerOptions): Composer {
   fields.className = 'mail-composer__fields'
   const accountSelect = document.createElement('select')
   accountSelect.className = 'mail-composer__input mail-composer__select'
-  accountSelect.setAttribute('aria-label', "Compte d'envoi")
+  accountSelect.setAttribute('aria-label', 'Compte d’envoi')
   const to = textInput('Destinataires', 'Destinataires')
   const cc = textInput('', 'Copie (Cc)')
   const bcc = textInput('', 'Copie cachée (Cci)')
@@ -320,7 +320,7 @@ export function createComposer(options: ComposerOptions): Composer {
   editor.setAttribute('role', 'textbox')
   editor.setAttribute('aria-multiline', 'true')
   editor.setAttribute('aria-label', 'Message')
-  editor.dataset['placeholder'] = isReply ? PLACEHOLDERS.reply : 'Votre message'
+  editor.dataset['placeholder'] = isReply ? PLACEHOLDERS.reply : 'Ton message'
 
   // Signature d’un nouveau message : son texte (modifiable pour ce mail),
   // « Retirer pour ce mail ».
@@ -995,8 +995,8 @@ export function createComposer(options: ComposerOptions): Composer {
       signatureToggle.classList.toggle('is-off', signatureOff)
       signatureToggle.setAttribute('aria-pressed', String(!signatureOff))
       signatureToggle.title = signatureOff
-        ? 'Sans signature pour ce mail : cliquer pour l’ajouter'
-        : 'La signature du compte sera ajoutée à l’envoi : cliquer pour la retirer de ce mail'
+        ? 'Sans signature pour ce mail : cliquer pour l’ajouter'
+        : 'La signature du compte sera ajoutée à l’envoi : cliquer pour la retirer de ce mail'
       return
     }
     const hasSignature = signatureSource !== ''

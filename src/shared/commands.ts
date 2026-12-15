@@ -629,19 +629,19 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: ['CmdOrCtrl+T']
   },
   'tab.close': {
-    label: "Fermer l'onglet",
+    label: 'Fermer l’onglet',
     keywords: ['supprimer', 'quitter', 'tab'],
     shortcuts: ['CmdOrCtrl+W']
   },
   // Chaque Ctrl+Maj+T rouvre l'onglet fermé juste avant : on remonte ainsi
   // les fermetures une à une. Maintenir la touche n'en rouvre qu'un.
   'tab.reopenClosed': {
-    label: "Rouvrir l'onglet fermé",
+    label: 'Rouvrir l’onglet fermé',
     keywords: ['fermé', 'récent', 'restaurer', 'annuler', 'dernier', 'tab'],
     shortcuts: ['CmdOrCtrl+Shift+T']
   },
   'tab.activate': {
-    label: "Aller à l'onglet",
+    label: 'Aller à l’onglet',
     keywords: ['changer', 'afficher', 'tab'],
     shortcuts: [],
     hiddenInPalette: true
@@ -659,13 +659,13 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     repeatable: true
   },
   'tab.move': {
-    label: "Déplacer l'onglet",
+    label: 'Déplacer l’onglet',
     keywords: ['réordonner', 'glisser', 'ranger', 'tab'],
     shortcuts: [],
     hiddenInPalette: true
   },
   'tab.menu': {
-    label: "Menu de l'onglet",
+    label: 'Menu de l’onglet',
     keywords: ['onglet', 'clic droit', 'tab'],
     shortcuts: [],
     hiddenInPalette: true
@@ -673,14 +673,14 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   // Comme dans Arc : l'onglet épinglé passe en haut de la barre, survit au
   // redémarrage et n'est pas fermé par Ctrl+W.
   'tab.togglePin': {
-    label: "Épingler / Désépingler l'onglet",
+    label: 'Épingler / Désépingler l’onglet',
     keywords: ['épingle', 'fixer', 'garder', 'retirer', 'tab'],
     shortcuts: []
   },
   // Comme dans Firefox : Ctrl+M. Sous macOS, Cmd+M réduit la fenêtre : pas de
   // raccourci, la commande reste dans la palette, le menu de l'onglet et la barre.
   'tab.toggleMute': {
-    label: "Couper / Rétablir le son de l'onglet",
+    label: 'Couper / Rétablir le son de l’onglet',
     keywords: ['son', 'muet', 'silence', 'audio', 'volume', 'bruit', 'haut-parleur', 'tab'],
     shortcuts: ['CmdOrCtrl+M'],
     macShortcuts: []
@@ -697,7 +697,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: []
   },
   'archive.open': {
-    label: "Rouvrir l'onglet archivé",
+    label: 'Rouvrir l’onglet archivé',
     keywords: ['archive', 'restaurer', 'tab'],
     shortcuts: [],
     hiddenInPalette: true
@@ -713,19 +713,19 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: []
   },
   'archive.delay12h': {
-    label: 'Archiver les onglets après 12 heures',
+    label: 'Archiver les onglets après 12 heures',
     keywords: ['archivage', 'délai', 'inactifs'],
     shortcuts: [],
     choice: { menu: 'archiveDelay', value: '12h' }
   },
   'archive.delay24h': {
-    label: 'Archiver les onglets après 24 heures',
+    label: 'Archiver les onglets après 24 heures',
     keywords: ['archivage', 'délai', 'inactifs', 'jour'],
     shortcuts: [],
     choice: { menu: 'archiveDelay', value: '24h' }
   },
   'archive.delay7d': {
-    label: 'Archiver les onglets après 7 jours',
+    label: 'Archiver les onglets après 7 jours',
     keywords: ['archivage', 'délai', 'inactifs', 'semaine'],
     shortcuts: [],
     choice: { menu: 'archiveDelay', value: '7d' }
@@ -752,12 +752,12 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     hiddenInPalette: true
   },
   'preview.openInTab': {
-    label: "Ouvrir l'aperçu dans un onglet",
+    label: 'Ouvrir l’aperçu dans un onglet',
     keywords: ['peek', 'aperçu', 'lien', 'garder', 'agrandir', 'tab'],
     shortcuts: []
   },
   'preview.close': {
-    label: "Fermer l'aperçu",
+    label: 'Fermer l’aperçu',
     keywords: ['peek', 'aperçu', 'lien'],
     shortcuts: [],
     hiddenInPalette: true
@@ -777,14 +777,14 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: []
   },
   'split.open': {
-    label: "Diviser la vue avec l'onglet",
+    label: 'Diviser la vue avec l’onglet',
     keywords: ['vue partagée', 'split', 'tab'],
     shortcuts: [],
     hiddenInPalette: true
   },
   // Comme dans Arc : un onglet glissé sur un autre dans la barre, ou sur la page.
   'split.merge': {
-    label: "Diviser la vue avec l'onglet glissé",
+    label: 'Diviser la vue avec l’onglet glissé',
     keywords: ['vue partagée', 'split', 'glisser', 'tab'],
     shortcuts: [],
     hiddenInPalette: true
@@ -862,7 +862,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   // hors de la palette : on ne le fait qu'en connaissance de cause, depuis
   // les détails de la page d'erreur.
   'page.searchAddress': {
-    label: "Rechercher l'adresse introuvable",
+    label: 'Rechercher l’adresse introuvable',
     keywords: ['erreur', 'introuvable', 'recherche'],
     shortcuts: [],
     hiddenInPalette: true
@@ -1005,7 +1005,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     hiddenInPalette: true
   },
   'palette.openAddress': {
-    label: "Modifier l'adresse",
+    label: 'Modifier l’adresse',
     keywords: ['url', 'barre', 'adresse'],
     shortcuts: ['CmdOrCtrl+L'],
     hiddenInPalette: true
@@ -1045,7 +1045,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: []
   },
   'update.toggleAutoInstall': {
-    label: "Activer / désactiver l'installation automatique des mises à jour",
+    label: 'Activer / désactiver l’installation automatique des mises à jour',
     keywords: ['mise à jour', 'automatique', 'prévenir', 'paramètres'],
     shortcuts: []
   },
@@ -1167,13 +1167,13 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: []
   },
   'history.open': {
-    label: "Afficher l'historique",
+    label: 'Afficher l’historique',
     keywords: ['pages', 'visitées', 'récentes', 'sites', 'journal'],
     shortcuts: ['CmdOrCtrl+H'],
     macShortcuts: ['CmdOrCtrl+Y']
   },
   'history.clear': {
-    label: "Effacer l'historique",
+    label: 'Effacer l’historique',
     keywords: ['supprimer', 'vider', 'nettoyer', 'pages', 'visitées', 'confidentialité'],
     shortcuts: []
   },
@@ -1184,25 +1184,25 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     choice: { menu: 'historyClear', value: 'hour' }
   },
   'history.clearToday': {
-    label: "Effacer l'historique d'aujourd'hui",
+    label: 'Effacer l’historique d’aujourd’hui',
     keywords: ['supprimer', 'vider', 'journée', 'jour'],
     shortcuts: [],
     choice: { menu: 'historyClear', value: 'today' }
   },
   'history.clearAll': {
-    label: "Effacer tout l'historique",
+    label: 'Effacer tout l’historique',
     keywords: ['supprimer', 'vider', 'tout', 'complet'],
     shortcuts: [],
     choice: { menu: 'historyClear', value: 'all' }
   },
   'history.deleteEntry': {
-    label: "Retirer de l'historique",
+    label: 'Retirer de l’historique',
     keywords: ['supprimer', 'page'],
     shortcuts: [],
     hiddenInPalette: true
   },
   'history.toggleRecording': {
-    label: "Activer / désactiver l'historique",
+    label: 'Activer / désactiver l’historique',
     keywords: ['enregistrer', 'pages', 'visitées', 'confidentialité', 'paramètres'],
     shortcuts: []
   },
@@ -1223,7 +1223,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     hiddenInPalette: true
   },
   'bookmark.add': {
-    label: "Ajouter l'onglet aux favoris",
+    label: 'Ajouter l’onglet aux favoris',
     keywords: ['favori', 'glisser'],
     shortcuts: [],
     hiddenInPalette: true
@@ -1252,7 +1252,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: []
   },
   'bookmark.editUrl': {
-    label: "Changer l'adresse du favori",
+    label: 'Changer l’adresse du favori',
     keywords: ['favori', 'url', 'lien', 'modifier'],
     shortcuts: []
   },
@@ -1428,7 +1428,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: []
   },
   'download.toggleAsk': {
-    label: 'Activer / désactiver « Toujours demander où enregistrer »',
+    label: 'Activer / désactiver « Toujours demander où enregistrer »',
     keywords: ['téléchargement', 'emplacement', 'dossier', 'enregistrer sous', 'paramètres'],
     shortcuts: []
   },
@@ -1450,13 +1450,13 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   // Les trois suivantes agissent sur une demande ou un site précis : elles
   // partent de la demande affichée et de la page des paramètres.
   'permissions.answer': {
-    label: "Répondre à la demande d'autorisation",
+    label: 'Répondre à la demande d’autorisation',
     keywords: ['autoriser', 'refuser', 'site'],
     shortcuts: [],
     hiddenInPalette: true
   },
   'permissions.set': {
-    label: "Changer l'autorisation",
+    label: 'Changer l’autorisation',
     keywords: ['autoriser', 'bloquer', 'site'],
     shortcuts: [],
     hiddenInPalette: true
@@ -1527,13 +1527,13 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     choice: { menu: 'adblockLevel', value: 'off' }
   },
   'adblock.levelStandard': {
-    label: 'Bloqueur de publicités : Standard',
+    label: 'Bloqueur de publicités : Standard',
     keywords: ['adblock', 'publicités', 'traqueurs', 'niveau', 'normal', 'activer'],
     shortcuts: [],
     choice: { menu: 'adblockLevel', value: 'standard' }
   },
   'adblock.levelStrict': {
-    label: 'Bloqueur de publicités : Strict',
+    label: 'Bloqueur de publicités : Strict',
     keywords: [
       'adblock',
       'publicités',
@@ -1627,13 +1627,13 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     hiddenInPalette: true
   },
   'passwords.answer': {
-    label: "Répondre à l'invite d'enregistrement",
+    label: 'Répondre à l’invite d’enregistrement',
     keywords: ['mot de passe', 'enregistrer'],
     shortcuts: [],
     hiddenInPalette: true
   },
   'passwords.allowSite': {
-    label: "Proposer de nouveau d'enregistrer",
+    label: 'Proposer de nouveau d’enregistrer',
     keywords: ['mot de passe', 'jamais', 'site'],
     shortcuts: [],
     hiddenInPalette: true
@@ -1670,7 +1670,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: []
   },
   'extensions.activate': {
-    label: "Ouvrir l'extension",
+    label: 'Ouvrir l’extension',
     keywords: ['extension', 'popup', 'bouton'],
     shortcuts: [],
     hiddenInPalette: true
@@ -1688,13 +1688,13 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     hiddenInPalette: true
   },
   'extensions.options': {
-    label: "Options de l'extension",
+    label: 'Options de l’extension',
     keywords: ['extension', 'réglages', 'préférences'],
     shortcuts: [],
     hiddenInPalette: true
   },
   'extensions.remove': {
-    label: "Supprimer l'extension",
+    label: 'Supprimer l’extension',
     keywords: ['extension', 'désinstaller', 'retirer'],
     shortcuts: [],
     hiddenInPalette: true
@@ -1714,7 +1714,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: []
   },
   'extensions.installFrom': {
-    label: "Installer l'extension",
+    label: 'Installer l’extension',
     keywords: ['extension', 'ajouter'],
     shortcuts: [],
     hiddenInPalette: true
@@ -1789,18 +1789,18 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: []
   },
   'space.create': {
-    label: "Créer l'espace",
+    label: 'Créer l’espace',
     keywords: ['espace', 'nom'],
     shortcuts: [],
     hiddenInPalette: true
   },
   'space.list': {
-    label: "Aller à l'espace…",
+    label: 'Aller à l’espace…',
     keywords: ['changer', 'basculer', 'espaces', 'workspace', 'space'],
     shortcuts: []
   },
   'space.activate': {
-    label: "Aller à l'espace",
+    label: 'Aller à l’espace',
     keywords: ['espace', 'changer'],
     shortcuts: [],
     hiddenInPalette: true
@@ -1818,88 +1818,88 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: ['CmdOrCtrl+Shift+Alt+ArrowLeft']
   },
   'space.go1': {
-    label: "Aller à l'espace 1",
+    label: 'Aller à l’espace 1',
     keywords: ['espace', 'changer', 'basculer'],
     shortcuts: ['CmdOrCtrl+1'],
     hiddenInPalette: true
   },
   'space.go2': {
-    label: "Aller à l'espace 2",
+    label: 'Aller à l’espace 2',
     keywords: ['espace', 'changer', 'basculer'],
     shortcuts: ['CmdOrCtrl+2'],
     hiddenInPalette: true
   },
   'space.go3': {
-    label: "Aller à l'espace 3",
+    label: 'Aller à l’espace 3',
     keywords: ['espace', 'changer', 'basculer'],
     shortcuts: ['CmdOrCtrl+3'],
     hiddenInPalette: true
   },
   'space.go4': {
-    label: "Aller à l'espace 4",
+    label: 'Aller à l’espace 4',
     keywords: ['espace', 'changer', 'basculer'],
     shortcuts: ['CmdOrCtrl+4'],
     hiddenInPalette: true
   },
   'space.go5': {
-    label: "Aller à l'espace 5",
+    label: 'Aller à l’espace 5',
     keywords: ['espace', 'changer', 'basculer'],
     shortcuts: ['CmdOrCtrl+5'],
     hiddenInPalette: true
   },
   'space.go6': {
-    label: "Aller à l'espace 6",
+    label: 'Aller à l’espace 6',
     keywords: ['espace', 'changer', 'basculer'],
     shortcuts: ['CmdOrCtrl+6'],
     hiddenInPalette: true
   },
   'space.go7': {
-    label: "Aller à l'espace 7",
+    label: 'Aller à l’espace 7',
     keywords: ['espace', 'changer', 'basculer'],
     shortcuts: ['CmdOrCtrl+7'],
     hiddenInPalette: true
   },
   'space.go8': {
-    label: "Aller à l'espace 8",
+    label: 'Aller à l’espace 8',
     keywords: ['espace', 'changer', 'basculer'],
     shortcuts: ['CmdOrCtrl+8'],
     hiddenInPalette: true
   },
   'space.go9': {
-    label: "Aller à l'espace 9",
+    label: 'Aller à l’espace 9',
     keywords: ['espace', 'changer', 'basculer'],
     shortcuts: ['CmdOrCtrl+9'],
     hiddenInPalette: true
   },
   'space.rename': {
-    label: "Renommer l'espace",
+    label: 'Renommer l’espace',
     keywords: ['nom', 'modifier', 'space'],
     shortcuts: []
   },
   'space.setName': {
-    label: "Nommer l'espace",
+    label: 'Nommer l’espace',
     keywords: ['espace', 'nom'],
     shortcuts: [],
     hiddenInPalette: true
   },
   'space.moveToProfile': {
-    label: "Déplacer l'espace vers le profil…",
+    label: 'Déplacer l’espace vers le profil…',
     keywords: ['profil', 'transférer', 'ranger', 'connexions', 'space'],
     shortcuts: []
   },
   'space.move': {
-    label: "Déplacer l'espace",
+    label: 'Déplacer l’espace',
     keywords: ['espace', 'profil'],
     shortcuts: [],
     hiddenInPalette: true
   },
   'space.delete': {
-    label: "Supprimer l'espace",
+    label: 'Supprimer l’espace',
     keywords: ['retirer', 'fermer', 'space'],
     shortcuts: []
   },
   'space.color': {
-    label: "Couleur de l'espace",
+    label: 'Couleur de l’espace',
     keywords: ['teinte', 'changer', 'cadre', 'fenêtre', 'apparence', 'thème'],
     shortcuts: []
   },
@@ -2052,7 +2052,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   // Fenêtre « Ajouter un compte mail » (PLU-73) : n'importe quelle adresse,
   // avec son mot de passe, ou les boutons Google et Microsoft.
   'mail.connect': {
-    label: 'Plume Mail : ajouter un compte',
+    label: 'Plume Mail : ajouter un compte',
     keywords: [
       'mail',
       'connecter',
@@ -2073,12 +2073,12 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: []
   },
   'mail.addAccount': {
-    label: 'Plume Mail : se connecter avec Google',
+    label: 'Plume Mail : se connecter avec Google',
     keywords: ['mail', 'gmail', 'connecter', 'compte', 'google', 'boîte'],
     shortcuts: []
   },
   'mail.addOutlookAccount': {
-    label: 'Plume Mail : se connecter avec Microsoft (Outlook, Microsoft 365)',
+    label: 'Plume Mail : se connecter avec Microsoft (Outlook, Microsoft 365)',
     keywords: [
       'mail',
       'outlook',
@@ -2095,107 +2095,107 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: []
   },
   'mail.reconnect': {
-    label: 'Plume Mail : reconnecter le compte',
+    label: 'Plume Mail : reconnecter le compte',
     keywords: ['mail', 'gmail', 'connexion', 'compte'],
     shortcuts: [],
     hiddenInPalette: true
   },
   'mail.removeAccount': {
-    label: 'Plume Mail : retirer un compte',
+    label: 'Plume Mail : retirer un compte',
     keywords: ['mail', 'gmail', 'supprimer', 'déconnecter', 'compte', 'révoquer'],
     shortcuts: []
   },
   'mail.renameAccount': {
-    label: 'Plume Mail : renommer le compte',
+    label: 'Plume Mail : renommer le compte',
     keywords: ['mail', 'nom'],
     shortcuts: [],
     hiddenInPalette: true
   },
   'mail.colorAccount': {
-    label: 'Plume Mail : couleur du compte',
+    label: 'Plume Mail : couleur du compte',
     keywords: ['mail', 'couleur'],
     shortcuts: [],
     hiddenInPalette: true
   },
   'mail.signature': {
-    label: 'Plume Mail : signature',
+    label: 'Plume Mail : signature',
     keywords: ['mail', 'signature', 'compte', 'paramètres', 'réglages', 'gmail', 'outlook'],
     shortcuts: []
   },
   'mail.setSignature': {
-    label: 'Plume Mail : enregistrer la signature',
+    label: 'Plume Mail : enregistrer la signature',
     keywords: ['mail', 'signature'],
     shortcuts: [],
     hiddenInPalette: true
   },
   'mail.importGmailSignature': {
-    label: 'Plume Mail : reprendre la signature de Gmail',
+    label: 'Plume Mail : reprendre la signature de Gmail',
     keywords: ['mail', 'signature', 'gmail', 'importer'],
     shortcuts: [],
     hiddenInPalette: true
   },
   'mail.refresh': {
-    label: 'Plume Mail : actualiser',
+    label: 'Plume Mail : actualiser',
     keywords: ['mail', 'gmail', 'recharger', 'nouveaux', 'messages', 'relever'],
     shortcuts: []
   },
   'mail.remoteImages': {
-    label: 'Plume Mail : images distantes…',
+    label: 'Plume Mail : images distantes…',
     keywords: ['mail', 'images', 'distantes', 'suivi', 'pixels', 'confidentialité', 'bloquer'],
     shortcuts: []
   },
   'mail.remoteImagesKnown': {
-    label: 'Plume Mail : afficher les images des personnes à qui j’ai déjà écrit',
+    label: 'Plume Mail : afficher les images des personnes à qui j’ai déjà écrit',
     keywords: ['mail', 'images', 'distantes', 'correspondants', 'connus', 'confidentialité'],
     shortcuts: [],
     choice: { menu: 'mailRemoteImages', value: 'known' }
   },
   'mail.remoteImagesAlways': {
-    label: 'Plume Mail : toujours afficher les images',
+    label: 'Plume Mail : toujours afficher les images',
     keywords: ['mail', 'images', 'distantes', 'afficher'],
     shortcuts: [],
     choice: { menu: 'mailRemoteImages', value: 'always' }
   },
   'mail.remoteImagesAsk': {
-    label: 'Plume Mail : toujours demander avant d’afficher les images',
+    label: 'Plume Mail : toujours demander avant d’afficher les images',
     keywords: ['mail', 'images', 'distantes', 'suivi', 'pixels', 'confidentialité', 'bloquer'],
     shortcuts: [],
     choice: { menu: 'mailRemoteImages', value: 'ask' }
   },
   'mail.forgetImageSenders': {
-    label: 'Plume Mail : oublier les expéditeurs dont les images s’affichent toujours',
+    label: 'Plume Mail : oublier les expéditeurs dont les images s’affichent toujours',
     keywords: ['mail', 'images', 'expéditeurs', 'autorisés', 'confidentialité'],
     shortcuts: []
   },
   'mail.grouping': {
-    label: 'Plume Mail : regrouper par sujet / par personne',
+    label: 'Plume Mail : regrouper par sujet / par personne',
     keywords: ['mail', 'regrouper', 'conversations', 'sujet', 'objet', 'personne', 'messenger'],
     shortcuts: []
   },
   'mail.groupBySubject': {
-    label: 'Plume Mail : regrouper par sujet',
+    label: 'Plume Mail : regrouper par sujet',
     keywords: ['mail', 'conversations', 'objet', 'fil', 'liste'],
     shortcuts: [],
     choice: { menu: 'mailGrouping', value: 'subject' }
   },
   'mail.groupByPeople': {
-    label: 'Plume Mail : regrouper par personne',
+    label: 'Plume Mail : regrouper par personne',
     keywords: ['mail', 'conversations', 'correspondant', 'groupe', 'messenger', 'liste'],
     shortcuts: [],
     choice: { menu: 'mailGrouping', value: 'people' }
   },
   'mail.toggleSound': {
-    label: 'Plume Mail : activer / désactiver le son à la réception d’un mail',
+    label: 'Plume Mail : activer / désactiver le son à la réception d’un mail',
     keywords: ['mail', 'son', 'sonore', 'nouveau', 'alerte', 'silence', 'muet', 'réception'],
     shortcuts: []
   },
   'mail.toggleNewsletterSound': {
-    label: 'Plume Mail : activer / désactiver le son pour les lettres d’information',
+    label: 'Plume Mail : activer / désactiver le son pour les lettres d’information',
     keywords: ['mail', 'son', 'newsletter', 'lettres', 'information', 'publicité'],
     shortcuts: []
   },
   'mail.toggleNotifications': {
-    label: 'Plume Mail : activer / désactiver la notification Windows à la réception',
+    label: 'Plume Mail : activer / désactiver la notification Windows à la réception',
     keywords: ['mail', 'notification', 'windows', 'alerte', 'nouveau', 'réception', 'bannière'],
     shortcuts: []
   },
@@ -2215,13 +2215,13 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: []
   },
   'mail.setClient': {
-    label: 'Plume Mail : identifiants du client OAuth',
+    label: 'Plume Mail : identifiants du client OAuth',
     keywords: ['mail', 'oauth', 'client'],
     shortcuts: [],
     hiddenInPalette: true
   },
   'mail.setOutlookClient': {
-    label: 'Plume Mail : ID d’application Microsoft',
+    label: 'Plume Mail : ID d’application Microsoft',
     keywords: ['mail', 'outlook', 'microsoft', 'entra', 'application'],
     shortcuts: [],
     hiddenInPalette: true
@@ -2229,52 +2229,52 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   // Les touches simples (C, E, #…) ne valent que dans la page de Plume Mail :
   // elles ne sont pas des raccourcis de Plume, qui les prendraient partout.
   'mail.compose': {
-    label: 'Plume Mail : nouveau message',
+    label: 'Plume Mail : nouveau message',
     keywords: ['mail', 'écrire', 'rédiger', 'envoyer', 'courriel', 'e-mail', 'message', 'C'],
     shortcuts: []
   },
   'mail.archive': {
-    label: 'Mail : archiver',
+    label: 'Mail : archiver',
     keywords: ['mail', 'ranger', 'conversation', 'boîte', 'E'],
     shortcuts: []
   },
   'mail.trash': {
-    label: 'Mail : supprimer',
+    label: 'Mail : supprimer',
     keywords: ['mail', 'corbeille', 'effacer', 'conversation', '#'],
     shortcuts: []
   },
   'mail.restore': {
-    label: 'Mail : restaurer (sortir de la corbeille)',
+    label: 'Mail : restaurer (sortir de la corbeille)',
     keywords: ['mail', 'corbeille', 'récupérer', 'annuler'],
     shortcuts: []
   },
   'mail.toggleRead': {
-    label: 'Mail : marquer comme lu / non lu',
+    label: 'Mail : marquer comme lu / non lu',
     keywords: ['mail', 'lu', 'non lu', 'nouveau', 'Maj+U'],
     shortcuts: []
   },
   'mail.toggleStar': {
-    label: 'Mail : suivre / ne plus suivre',
+    label: 'Mail : suivre / ne plus suivre',
     keywords: ['mail', 'étoile', 'suivi', 'important', 'favori', 'S'],
     shortcuts: []
   },
   'mail.reply': {
-    label: 'Mail : répondre',
+    label: 'Mail : répondre',
     keywords: ['mail', 'réponse', 'écrire', 'R'],
     shortcuts: []
   },
   'mail.replyAll': {
-    label: 'Mail : répondre à tous',
+    label: 'Mail : répondre à tous',
     keywords: ['mail', 'réponse', 'tous', 'A'],
     shortcuts: []
   },
   'mail.forward': {
-    label: 'Mail : transférer',
+    label: 'Mail : transférer',
     keywords: ['mail', 'faire suivre', 'envoyer', 'F'],
     shortcuts: []
   },
   'mail.unsubscribe': {
-    label: 'Mail : se désabonner de cette newsletter',
+    label: 'Mail : se désabonner de cette newsletter',
     keywords: [
       'mail',
       'désabonner',
@@ -2290,7 +2290,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   // Ctrl+Maj+B ne vaut que dans la page : un raccourci de Plume le
   // prendrait aussi aux pages web.
   'mail.toggleNav': {
-    label: 'Mail : déplier / replier les comptes et les boîtes',
+    label: 'Mail : déplier / replier les comptes et les boîtes',
     keywords: ['mail', 'rail', 'colonne', 'comptes', 'boîtes', 'dossiers', 'Ctrl+Maj+B'],
     shortcuts: []
   }

@@ -473,7 +473,7 @@ archivés.
   conversation montre un rond d'initiales (couleur tirée de l'adresse ; deux ronds à plusieurs ;
   avec plusieurs comptes, une pastille de la couleur du compte), les personnes sans soi-même
   (« Jean », « Jean et Paul », « Jean, Paul et 2 autres » ; les destinataires dans Envoyés),
-  l'heure, puis la dernière phrase (« Vous : … » si elle vient du compte, sans l'historique cité
+  l'heure, puis la dernière phrase (« Toi : … » si elle vient du compte, sans l'historique cité
   que Gmail met dans l'extrait) et l'objet en petit. Non lue : nom en gras et point bleu. Le
   titre de l'onglet compte les conversations non lues de la boîte de réception (« Mail (3) »).
 - **Une ligne par conversation** (PLU-59) : comme dans une messagerie, une conversation
@@ -502,7 +502,7 @@ archivés.
   « RV: »… ou si son texte contient le bloc « ---------- Message transféré --------- » (ou
   « Forwarded message ») ; envoyé à quelqu'un qui n'était pas dans la conversation, il forme la
   sienne, avec les réponses qu'il reçoit (leurs en-têtes le citent). Envoyé aux mêmes personnes,
-  il reste une bulle de la conversation. Sous le message transféré, une ligne « Vous avez
+  il reste une bulle de la conversation. Sous le message transféré, une ligne « Tu as
   transféré ce message à Paul → » ouvre la conversation du transfert ; celle-ci commence par une
   carte « Mail d'origine » (expéditeur, objet, date, deux lignes du texte) qui ouvre l'original,
   mis en surbrillance, et la bulle du transfert ne répète plus le message transféré (le vrai
@@ -521,7 +521,7 @@ archivés.
   personne**, comme Messenger : une ligne par correspondant ou par groupe de correspondants
   (même ensemble d'adresses, À et Cc compris : Jean seul et Jean avec Paul font deux lignes),
   quels que soient l'objet et la date ; les lettres d'information se rangent par expéditeur
-  (une ligne « Le Monde ») et les mails envoyés à soi-même sur la ligne « Vous ». Au plus 50
+  (une ligne « Le Monde ») et les mails envoyés à soi-même sur la ligne « Toi ». Au plus 50
   fils Gmail par ligne. La ligne montre l'objet du dernier message, le titre de l'onglet compte
   les lignes non lues du mode choisi. Ouverte, la conversation montre tous les échanges avec ces
   personnes ; une petite ligne « Objet : … » signale chaque changement d'objet. Seuls les

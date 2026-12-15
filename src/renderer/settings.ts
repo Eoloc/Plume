@@ -161,7 +161,7 @@ const MAIL_REMOTE_IMAGES_LABELS: Readonly<Record<MailRemoteImages, string>> = {
 const ARCHIVE_DELAY_LABELS: Readonly<Record<ArchiveDelay, string>> = {
   '12h': '12 h',
   '24h': '24 h',
-  '7d': '7 jours',
+  '7d': '7 jours',
   never: 'Jamais'
 }
 
@@ -198,7 +198,7 @@ const PERMISSION_SETTING_LABELS: Readonly<Record<PermissionSetting, string>> = {
 }
 
 const NO_SITES_LABEL =
-  "Aucun site pour l'instant : « Toujours autoriser » et « Refuser » apparaîtront ici."
+  'Pas encore de site ici : tes « Toujours autoriser » et « Refuser » viendront s’y ranger.'
 
 // Un site et ses autorisations : son nom, « Tout retirer », puis une ligne par
 // autorisation, avec les choix Demander, Autoriser, Bloquer. showAll : toutes

@@ -89,7 +89,7 @@ export function setupProfileSettings(panel: HTMLElement): ProfileSettings {
   const first = spaceCommand(0)
   const last = spaceCommand(SPACE_SHORTCUT_COUNT - 1)
   hint.textContent =
-    'Un profil a ses propres connexions aux sites (cookies, mots de passe, extensions) ; ' +
+    'Un profil a ses propres connexions aux sites (cookies, mots de passe, extensions) ; ' +
     'ses espaces rangent ses onglets. On change de profil par son nom en haut de la barre ' +
     '(flèches ‹ ›, glissement à deux doigts sur le nom), et d’espace par un glissement à ' +
     `deux doigts sur les onglets ou ${first ? commandShortcutText(first) : ''} à ` +
@@ -101,8 +101,8 @@ export function setupProfileSettings(panel: HTMLElement): ProfileSettings {
     const profile = profiles.find(({ id }) => id === activeProfileId)
     const space = spaces.find(({ id }) => id === activeSpaceId)
     const profileSpaces = spacesOfProfile(spaces, activeProfileId)
-    currentProfile.textContent = profile ? `Profil affiché : ${profile.name}` : ''
-    currentSpace.textContent = space ? `Espace affiché : ${space.name}` : ''
+    currentProfile.textContent = profile ? `Profil affiché : ${profile.name}` : ''
+    currentSpace.textContent = space ? `Espace affiché : ${space.name}` : ''
     // Le dernier profil reste, comme le dernier espace d'un profil.
     deleteProfile.disabled = profiles.length < 2
     deleteSpace.disabled = profileSpaces.length < 2

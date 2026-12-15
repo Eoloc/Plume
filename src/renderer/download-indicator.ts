@@ -89,7 +89,7 @@ export function setupDownloadIndicator(bar: HTMLElement): void {
       hide()
       return
     }
-    if (last.state !== 'completed') show('failed', last.filename, 'Échec')
+    if (last.state !== 'completed') show('failed', last.filename, 'Interrompu')
     else show('done', last.filename, last.isSavedPdf ? 'PDF enregistré' : 'Terminé')
     hideTimer = window.setTimeout(render, last.endTime + DONE_VISIBLE_MS - Date.now())
   }

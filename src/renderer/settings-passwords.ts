@@ -73,7 +73,7 @@ function iconButton(action: PasswordAction, icon: string, label: string): HTMLBu
 // Ce qui protège les mots de passe : la clé de chiffrement est gardée par le système.
 const ENCRYPTION_NOTE = IS_MAC
   ? 'Chiffrés avec le trousseau de macOS.'
-  : 'Chiffrés avec votre session Windows.'
+  : 'Chiffrés avec ta session Windows.'
 
 // « 3 comptes · profil Travail », ou pourquoi le coffre n'est pas disponible.
 function summaryOf(state: PasswordsState): string {
@@ -81,7 +81,7 @@ function summaryOf(state: PasswordsState): string {
   const count = state.entries.length
   const profile = state.profile === null ? 'ce profil' : `profil ${state.profile}`
   if (count === 0) {
-    return `Aucun pour l'instant (${profile}) : Plume propose d'enregistrer ceux que vous saisissez sur les sites.`
+    return `Rien pour l’instant (${profile}) : Plume te propose d’enregistrer ceux que tu saisis sur les sites.`
   }
   return `${String(count)} compte${count > 1 ? 's' : ''} · ${profile}. ${ENCRYPTION_NOTE}`
 }
@@ -194,7 +194,7 @@ export function setupPasswordSettings(panel: HTMLElement): PasswordSettings {
         'copy',
         isCopied ? ICON_COPIED : ICON_COPY,
         isCopied
-          ? 'Copié : effacé du presse-papiers dans 30 secondes'
+          ? 'Copié : effacé du presse-papiers dans 30 secondes'
           : commandTitle('passwords.copy')
       ),
       iconButton('edit', ICON_EDIT, commandTitle('passwords.update'))
@@ -204,7 +204,7 @@ export function setupPasswordSettings(panel: HTMLElement): PasswordSettings {
       confirm.type = 'button'
       confirm.className = 'button button--small button--danger'
       confirm.dataset['passwordAction'] = 'delete'
-      confirm.textContent = 'Supprimer ?'
+      confirm.textContent = 'Supprimer ?'
       confirm.title = 'Cliquer de nouveau pour supprimer ce compte'
       actions.append(confirm)
     } else {
@@ -241,7 +241,7 @@ export function setupPasswordSettings(panel: HTMLElement): PasswordSettings {
     } else {
       const empty = document.createElement('p')
       empty.className = 'setting__hint passwords__empty'
-      empty.textContent = `Aucun compte ne correspond à « ${search.value.trim()} ».`
+      empty.textContent = `Rien ne correspond à « ${search.value.trim()} ».`
       list.replaceChildren(empty)
     }
 

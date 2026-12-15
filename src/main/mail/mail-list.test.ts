@@ -241,7 +241,7 @@ describe('groupThreads', () => {
     assert.deepEqual(conversation.senders, ['Marie', 'moi'])
   })
 
-  test('« Vous : » vient du dernier message de la conversation', () => {
+  test('« Toi : » vient du dernier message de la conversation', () => {
     const [mine] = groupThreads([
       base('a', 'Projet', 1),
       base('b', 'Re: Projet', 2, { lastIsOwn: true })
@@ -514,7 +514,7 @@ describe('groupByPeople', () => {
     assert.equal(rows[0]?.isNewsletter, true)
   })
 
-  test('les mails envoyés à soi-même forment la ligne « Vous »', () => {
+  test('les mails envoyés à soi-même forment la ligne « Toi »', () => {
     const rows = groupByPeople([
       withPeople('perso', 'note1', 2, []),
       withPeople('perso', 'note2', 1, []),

@@ -158,53 +158,53 @@ export function pageErrorText(
       return {
         title: 'Pas de connexion Internet',
         message:
-          'Vérifiez le Wi-Fi ou le câble réseau. La page se rechargera toute seule dès que la connexion reviendra.'
+          'Vérifie le Wi-Fi ou le câble réseau. La page revient toute seule dès que la connexion reprend.'
       }
     case 'notFound':
       return {
         title: 'Ce site est introuvable',
-        message: `Aucun site ne répond au nom « ${host} ». Vérifiez l'adresse : une faute de frappe est vite arrivée.`
+        message: `Personne ne répond au nom « ${host} ». Une faute de frappe est vite arrivée : vérifie l’adresse, ou cherche-la.`
       }
     case 'unreachable':
       return {
         title: 'Ce site ne répond pas',
-        message: `${host} refuse la connexion ou est injoignable pour le moment. Réessayez dans un instant.`
+        message: `${host} refuse la connexion ou reste injoignable. Réessaie dans un instant.`
       }
     case 'timeout':
       return {
         title: 'Ce site met trop de temps à répondre',
-        message: `${host} n'a pas répondu à temps. Il est peut-être surchargé : réessayez dans un instant.`
+        message: `${host} n’a pas répondu à temps. Il est peut-être débordé : réessaie dans un instant.`
       }
     case 'redirects':
       return {
         title: 'Cette page tourne en rond',
-        message: `${host} renvoie sans fin d'une adresse à l'autre. Réessayez plus tard : le problème vient du site.`
+        message: `${host} renvoie sans fin d’une adresse à l’autre. Le problème vient du site : réessaie plus tard.`
       }
     case 'certificate':
       return {
         title: 'Connexion non sécurisée',
-        message: `Le certificat de ${host} n'est pas valide. Quelqu'un pourrait se faire passer pour ce site et lire ce que vous y saisissez (mots de passe, numéros de carte).`
+        message: `Le certificat de ${host} n’est pas valide. Quelqu’un pourrait se faire passer pour ce site et lire ce que tu y saisis (mots de passe, numéros de carte).`
       }
     case 'blocked':
       return {
         title: 'Page bloquée',
-        message: `Le bloqueur de publicités de Plume ou une extension a empêché l'ouverture de ${host}.`
+        message: `Le bloqueur de publicités de Plume ou une extension a empêché l’ouverture de ${host}.`
       }
     case 'other':
       return {
-        title: "Impossible d'afficher cette page",
-        message: `${host} n'a pas pu être chargé.`
+        title: 'Cette page ne s’affiche pas',
+        message: `${host} n’a pas pu être chargé. Un nouvel essai suffit souvent.`
       }
     case 'crashed':
       return {
         title: 'Cette page a planté',
-        message: 'Un problème a arrêté la page. Rechargez-la pour la retrouver.'
+        message: 'Un problème a arrêté la page. Recharge-la pour la retrouver.'
       }
     case 'oom':
       return {
         title: 'Cette page a planté, faute de mémoire',
         message:
-          'La page a demandé plus de mémoire que disponible. Fermez quelques onglets, puis rechargez-la.'
+          'La page a demandé plus de mémoire que disponible. Ferme quelques onglets, puis recharge-la.'
       }
   }
 }
@@ -221,7 +221,7 @@ export function pageErrorActions(
   const reload: PageErrorAction = { command: 'navigation.reload', label: 'Recharger' }
   const back: PageErrorAction = canGoBack
     ? { command: 'navigation.back', label: 'Retour' }
-    : { command: leave, label: leave === 'tab.close' ? "Fermer l'onglet" : "Fermer l'aperçu" }
+    : { command: leave, label: leave === 'tab.close' ? 'Fermer l’onglet' : 'Fermer l’aperçu' }
   switch (kind) {
     // Recharger referait la même erreur : on repart en arrière.
     case 'certificate':
@@ -231,7 +231,7 @@ export function pageErrorActions(
     // Une faute de frappe : la recherche retrouve souvent le bon site.
     case 'notFound':
       return {
-        primary: { command: 'page.searchAddress', label: `Rechercher « ${host} »` },
+        primary: { command: 'page.searchAddress', label: `Rechercher « ${host} »` },
         secondary: reload
       }
     default:

@@ -12,13 +12,13 @@ import {
 } from '../shared/mail-list'
 import { initials } from '../shared/mail-text'
 
-// Les personnes d'un fil ; un message à soi-même : personne d'autre, c'est « Vous ».
+// Les personnes d'un fil ; un message à soi-même : personne d'autre, c'est « Toi ».
 export function conversationPeople(
   thread: MailThread,
   account: MailAccount | undefined
 ): MailPerson[] {
   const found = threadPeople(thread)
-  return found.length > 0 ? found : [{ name: 'Vous', email: account?.email ?? thread.accountId }]
+  return found.length > 0 ? found : [{ name: 'Toi', email: account?.email ?? thread.accountId }]
 }
 
 // « Jean Dupont » seul ; à plusieurs, les prénoms : « Jean, Paul et 2 autres ».

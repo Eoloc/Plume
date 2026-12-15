@@ -700,8 +700,8 @@ export async function removeExtension(
   if (!profile || !extension) return
   const { response } = await dialog.showMessageBox(window, {
     type: 'warning',
-    message: `Supprimer « ${extension.manifest.name} » ?`,
-    detail: "L'extension est retirée de ce profil. Pour la retrouver, il faudra la réinstaller.",
+    message: `Supprimer « ${extension.manifest.name} » ?`,
+    detail: 'L’extension est retirée de ce profil. Pour la retrouver, il faudra la réinstaller.',
     buttons: ['Annuler', 'Supprimer'],
     defaultId: 0,
     cancelId: 0,
@@ -739,7 +739,7 @@ export async function removeProfileExtensions(key: string): Promise<void> {
 // Nom du profil d'une fenêtre, tel qu'on l'écrit dans un message.
 function profileLabel(window: Electron.BrowserWindow): string {
   const profile = getTabManager(window)?.getProfile()
-  return profile ? `le profil « ${profile.name} »` : 'ce profil'
+  return profile ? `le profil « ${profile.name} »` : 'ce profil'
 }
 
 // Écran de confirmation d'une installation : ce que l'extension pourra
@@ -753,7 +753,7 @@ async function confirmInstall(
 ): Promise<boolean> {
   const details = [
     permissions.length > 0
-      ? `Elle pourra :\n${permissions.map((permission) => `•  ${permission}`).join('\n')}`
+      ? `Elle pourra :\n${permissions.map((permission) => `•  ${permission}`).join('\n')}`
       : 'Elle ne demande aucune autorisation particulière.',
     blocksContent
       ? 'Tant qu’elle sera active, le bloqueur de publicités intégré se retirera de ce profil.'
@@ -764,7 +764,7 @@ async function confirmInstall(
     type: 'none',
     ...(icon.isEmpty() ? {} : { icon }),
     title: 'Ajouter une extension',
-    message: `Ajouter « ${name} » ?`,
+    message: `Ajouter « ${name} » ?`,
     detail: details.filter((line) => line !== '').join('\n\n'),
     buttons: ['Annuler', 'Ajouter l’extension'],
     defaultId: 1,
@@ -778,9 +778,9 @@ async function confirmInstall(
 async function refuseManifestV2(window: Electron.BrowserWindow, name: string): Promise<void> {
   await dialog.showMessageBox(window, {
     type: 'info',
-    message: `« ${name} » ne peut pas être installée`,
+    message: `« ${name} » ne peut pas être installée`,
     detail:
-      "Elle utilise l'ancien format d'extension, Manifest V2, que Chrome n'accepte plus. Comme Chrome et Dia, Plume n'installe que les extensions Manifest V3 : cherchez une version plus récente, ou une autre extension, sur le Chrome Web Store.",
+      'Elle utilise l’ancien format d’extension, Manifest V2, que Chrome n’accepte plus. Comme Chrome et Dia, Plume n’installe que les extensions Manifest V3 : cherche une version plus récente, ou une autre extension, sur le Chrome Web Store.',
     noLink: true
   })
 }
@@ -839,7 +839,7 @@ export async function installExtensionFrom(
     await dialog.showMessageBox(window, {
       type: 'info',
       message: 'Extensions indisponibles en navigation privée',
-      detail: 'Installez-la depuis une fenêtre normale.',
+      detail: 'Installe-la depuis une fenêtre normale.',
       noLink: true
     })
     return 'none'
@@ -850,7 +850,7 @@ export async function installExtensionFrom(
       type: 'info',
       message: 'Adresse non reconnue',
       detail:
-        "Collez l'adresse de la page d'une extension sur chromewebstore.google.com, ou son identifiant (32 lettres).",
+        'Colle l’adresse de la page d’une extension sur chromewebstore.google.com, ou son identifiant (32 lettres).',
       noLink: true
     })
     return 'none'
@@ -867,8 +867,8 @@ export async function installExtensionFrom(
     } catch {
       await dialog.showMessageBox(window, {
         type: 'error',
-        message: "Impossible de télécharger l'extension",
-        detail: "Vérifiez l'adresse de l'extension et votre connexion à Internet.",
+        message: 'L’extension ne s’est pas téléchargée',
+        detail: 'Vérifie son adresse et ta connexion à Internet, puis réessaie.',
         noLink: true
       })
       return 'none'

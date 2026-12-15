@@ -487,7 +487,7 @@ function threadAvatar(
 }
 
 // Une conversation, comme dans une messagerie : l'avatar, puis les personnes
-// (sans soi) et l'heure, puis la dernière phrase (« Vous : » si elle vient
+// (sans soi) et l'heure, puis la dernière phrase (« Toi : » si elle vient
 // du compte) et l'objet en petit. Non lue : nom en gras et point à droite.
 function threadRow(thread: MailThread): HTMLElement {
   const account = accountOf(thread.accountId)
@@ -534,7 +534,7 @@ function threadRow(thread: MailThread): HTMLElement {
   const snippet = document.createElement('span')
   snippet.className = 'mail-thread__snippet'
   const text = snippetText(thread.snippet)
-  snippet.textContent = thread.lastIsOwn ? `Vous : ${text}` : text
+  snippet.textContent = thread.lastIsOwn ? `Toi : ${text}` : text
   const subject = document.createElement('span')
   subject.className = 'mail-thread__subject'
   subject.textContent = thread.subject || '(sans objet)'
@@ -618,7 +618,8 @@ function renderThreads(): void {
   if (isLoading && threads.length === 0) status.textContent = 'Chargement…'
   else if (isEmptyInbox) status.textContent = ''
   else if (threads.length === 0 && list.errors.length === 0) {
-    status.textContent = query.search === '' ? 'Aucun message ici.' : 'Aucun message trouvé.'
+    status.textContent =
+      query.search === '' ? 'Rien par ici.' : 'Rien ne ressemble à ça dans tes mails.'
   } else if (isLoadingMore) status.textContent = 'Chargement…'
   else status.textContent = ''
   renderSelection()
@@ -918,7 +919,7 @@ function actionLabel(action: MailThreadAction, threads: readonly MailThread[]): 
 
 // Refus de Gmail, tel que la ligne fine le dit.
 const refusedText = (error: MailErrorKind): string =>
-  `Gmail a refusé : ${mailActionErrorMessage(error)}`
+  `Gmail a refusé : ${mailActionErrorMessage(error)}`
 
 // Fils à reprendre plus tard (Annuler, Réessayer) : une actualisation a pu
 // remplacer leurs objets dans la liste, ou les en retirer (le main ne garde
@@ -1241,7 +1242,7 @@ async function runPageCommand(command: ThreadPageCommand): Promise<void> {
   // ouverte ; sans lettre d'information ouverte, rien n'a de place où s'afficher.
   if (command === 'unsubscribe') {
     if (!conversation.unsubscribe()) {
-      showToast({ text: 'Ouvrez une newsletter pour vous en désabonner.' })
+      showToast({ text: 'Ouvre une newsletter pour t’en désabonner.' })
     }
     return
   }
@@ -1357,7 +1358,7 @@ function showLinked(thread: MailThread, byPeople: boolean, focusMessage: string 
   conversation.open(row ?? thread, undefined, { byPeople, focusMessage })
 }
 
-// Un clic sur « Vous avez transféré ce message à … → » ou sur la carte
+// Un clic sur « Tu as transféré ce message à … → » ou sur la carte
 // « Mail d'origine » : la conversation liée, par sujet, sur ce message.
 function openLinked(thread: MailThread, messageId: string | null): void {
   const current = conversation.current()
@@ -1577,7 +1578,7 @@ plumeMail.onLinkRequest((url) => {
     return
   }
   showToast({
-    text: `Ce lien mène à ${warning.target}, pas à l'adresse affichée (${warning.shown}).`,
+    text: `Ce lien mène à ${warning.target}, pas à l’adresse affichée (${warning.shown}).`,
     action: {
       label: 'Ouvrir quand même',
       run: () => {

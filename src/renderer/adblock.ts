@@ -30,7 +30,7 @@ const LEVELS: readonly AdblockLevel[] = ['off', 'standard', 'strict']
 const LEVEL_TITLES: Readonly<Record<AdblockLevel, string>> = {
   off: 'Rien n’est bloqué sur ce site',
   standard: 'Publicités et traqueurs connus',
-  strict: 'Ajoute les bandeaux de cookies, pop-ups et widgets sociaux ; peut casser certains sites'
+  strict: 'Ajoute les bandeaux de cookies, pop-ups et widgets sociaux ; peut casser certains sites'
 }
 
 function setupAdblockPanel(): void {
@@ -115,11 +115,11 @@ function setupAdblockPanel(): void {
     replaced.textContent =
       replacedBy === null
         ? ''
-        : `L'extension « ${replacedBy} » bloque les publicités dans ce profil : le bloqueur intégré s'y retire tant qu'elle est active.`
+        : `L’extension « ${replacedBy} » bloque les publicités dans ce profil : le bloqueur intégré s’y retire tant qu’elle est active.`
     for (const button of levelButtons) button.disabled = replacedBy !== null
     const hasOwnLevel = site !== null && siteLevels().has(site)
     const fallback = ADBLOCK_LEVEL_LABELS[levelWithoutOwn()]
-    levelHint.textContent = hasOwnLevel ? 'Réglé pour ce site.' : `Niveau global : ${fallback}.`
+    levelHint.textContent = hasOwnLevel ? 'Réglé pour ce site.' : `Niveau global : ${fallback}.`
     resetButton.hidden = !hasOwnLevel
     resetButton.textContent = `Revenir au niveau global (${fallback})`
 

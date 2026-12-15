@@ -593,8 +593,8 @@ export async function openBookmarkFolder(
   if (urls.length > OPEN_ALL_CONFIRM_COUNT) {
     const { response } = await dialog.showMessageBox(window, {
       type: 'question',
-      message: `Ouvrir ${String(urls.length)} onglets ?`,
-      detail: `Tous les favoris du dossier « ${folder.name} » s'ouvrent, sous-dossiers compris.`,
+      message: `Ouvrir ${String(urls.length)} onglets ?`,
+      detail: `Tous les favoris du dossier « ${folder.name} » s’ouvrent, sous-dossiers compris.`,
       buttons: ['Annuler', 'Ouvrir'],
       defaultId: 1,
       cancelId: 0,
@@ -618,7 +618,7 @@ export async function deleteBookmarkFolder(
   if (count > 0) {
     const { response } = await dialog.showMessageBox(window, {
       type: 'warning',
-      message: `Supprimer le dossier « ${folder.name} » ?`,
+      message: `Supprimer le dossier « ${folder.name} » ?`,
       detail: `Il contient ${formatBookmarkCount(count)}, supprimés avec lui.`,
       buttons: ['Annuler', 'Supprimer'],
       defaultId: 0,
@@ -642,9 +642,9 @@ export async function confirmClearGrid(window: Electron.BrowserWindow): Promise<
     type: 'question',
     message:
       count > 0
-        ? `Ranger les ${formatBookmarkCount(count)} de la grille dans un dossier ?`
-        : 'Ranger la grille dans un dossier ?',
-    detail: `Ils passent dans le dossier « ${folderName} » du panneau Favoris. Aucun favori n'est supprimé.`,
+        ? `Ranger les ${formatBookmarkCount(count)} de la grille dans un dossier ?`
+        : 'Ranger la grille dans un dossier ?',
+    detail: `Ils passent dans le dossier « ${folderName} » du panneau Favoris. Aucun favori n’est supprimé.`,
     buttons: ['Annuler', 'Ranger'],
     defaultId: 1,
     cancelId: 0,

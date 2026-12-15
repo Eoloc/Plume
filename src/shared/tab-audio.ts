@@ -21,7 +21,7 @@ export function tabAudio({ isAudible, isMuted }: AudioState): TabAudio {
 
 // Ce que fera un clic sur l'icône (infobulle, menu de l'onglet).
 export function muteToggleLabel(isMuted: boolean): string {
-  return isMuted ? 'Rétablir le son' : "Couper le son de l'onglet"
+  return isMuted ? 'Rétablir le son' : 'Couper le son de l’onglet'
 }
 
 // « Couper le son des autres onglets » : ceux qui jouent du son, sauf

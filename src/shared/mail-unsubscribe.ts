@@ -50,9 +50,9 @@ export type MailUnsubscribeResult =
   | { ok: false; error: MailUnsubscribeError }
 
 export const MAIL_UNSUBSCRIBE_ERROR_MESSAGES = {
-  timeout: 'Le site de la lettre ne répond pas : réessayez plus tard.',
+  timeout: 'Le site de la lettre ne répond pas : réessaie plus tard.',
   siteRefused: 'Le site de la lettre a refusé le désabonnement.',
-  unavailable: 'Plume Mail ne peut pas désabonner de cette lettre.'
+  unavailable: 'Plume Mail ne sait pas te désabonner de cette lettre.'
 } as const
 
 // Délai laissé au site pour répondre à un désabonnement en un clic.

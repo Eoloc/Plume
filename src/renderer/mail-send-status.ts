@@ -26,7 +26,7 @@ const ANNOUNCE_DELAY_MS = 100
 const TICK_MS = 1000
 
 const SENT_TEXT = 'Envoyé'
-const LATE_TEXT = 'Trop tard : le message est parti'
+const LATE_TEXT = 'Trop tard : le message est parti'
 
 // Ce que la ligne voit d'un message et de son résultat (MailOutgoing et
 // MailSendResult de src/shared/mail.ts s'y conforment).

@@ -54,7 +54,7 @@ function statusLabel(
   }
   if (check.status === 'failed' || check.electron === null) {
     return {
-      text: 'Impossible de vérifier les versions publiées d’Electron.',
+      text: 'Pas de réponse pour les versions d’Electron : je réessaie à ta prochaine visite ici.',
       command: null,
       outdated: false
     }
@@ -64,7 +64,7 @@ function statusLabel(
   if (!isSupported) {
     const latest = String(latestMajor)
     return {
-      text: `Electron ${major} n’est plus maintenu (dernière version : ${latest}) : ses failles ne sont plus corrigées. La prochaine version de Plume devra passer à Electron ${latest}.`,
+      text: `Electron ${major} n’est plus maintenu (dernière version : ${latest}) : ses failles ne sont plus corrigées. La prochaine version de Plume devra passer à Electron ${latest}.`,
       command: null,
       outdated: true
     }
@@ -73,7 +73,7 @@ function statusLabel(
     const released = `Electron ${patch.version} est sorti le ${formatDate(patch.date)} (Chromium ${patch.chrome}) avec des correctifs de sécurité.`
     if (hasPlumeUpdate(update)) {
       return {
-        text: `${released} Installez la mise à jour de Plume ci-dessus : chaque nouvelle version embarque l’Electron le plus récent.`,
+        text: `${released} Installe la mise à jour de Plume ci-dessus : chaque nouvelle version embarque l’Electron le plus récent.`,
         command: null,
         outdated: true
       }
@@ -92,13 +92,13 @@ function statusLabel(
 function failureLabel(reason: UpdateFailure): string {
   switch (reason) {
     case 'offline':
-      return 'Impossible de vérifier les mises à jour : pas de connexion à Internet.'
+      return 'Pas de réseau pour chercher une nouvelle version. Je réessaie tout seul.'
     case 'unreachable':
-      return 'Impossible de joindre GitHub pour vérifier les mises à jour. Nouvel essai automatique dans quatre heures.'
+      return 'GitHub ne répond pas pour l’instant. Je réessaie tout seul dans quatre heures.'
     case 'incomplete':
-      return 'La dernière version publiée de Plume est incomplète : elle ne peut pas s’installer automatiquement.'
+      return 'La dernière version publiée de Plume est incomplète : je ne peux pas l’installer tout seul.'
     case 'unknown':
-      return 'Impossible de vérifier les mises à jour.'
+      return 'La recherche d’une nouvelle version n’a pas abouti. Je réessaie dans quatre heures.'
   }
 }
 
@@ -113,17 +113,17 @@ function updateStatusLabel({ method, status }: UpdateState): string {
     case 'upToDate':
       return 'Plume est à jour.'
     case 'noRelease':
-      return 'Plume est à jour : aucune nouvelle version publiée.'
+      return 'Plume est à jour : rien de neuf pour l’instant.'
     case 'failed':
       return failureLabel(status.reason)
     case 'available':
       return method === 'link'
-        ? `Plume ${status.version} est disponible : à télécharger depuis sa page.`
+        ? `Plume ${status.version} est disponible : à télécharger depuis sa page.`
         : `Plume ${status.version} est disponible.`
     case 'downloading':
       return status.progress === null
         ? `Téléchargement de Plume ${status.version}…`
-        : `Téléchargement de Plume ${status.version} : ${PERCENT_FORMAT.format(Math.floor(status.progress * 100) / 100)}`
+        : `Téléchargement de Plume ${status.version} : ${PERCENT_FORMAT.format(Math.floor(status.progress * 100) / 100)}`
     case 'ready':
       return `Plume ${status.version} s’installera au redémarrage.`
   }
@@ -132,10 +132,10 @@ function updateStatusLabel({ method, status }: UpdateState): string {
 function updateHintLabel({ method, checkedAt }: UpdateState): string {
   if (method === 'none') return 'Seule la version installée se met à jour.'
   const checked =
-    checkedAt === null ? '' : ` Dernière vérification : ${CHECKED_AT_FORMAT.format(checkedAt)}.`
+    checkedAt === null ? '' : ` Dernière vérification : ${CHECKED_AT_FORMAT.format(checkedAt)}.`
   const how =
     method === 'link'
-      ? 'Plume prévient quand une version sort ; on l’installe soi-même.'
+      ? 'Plume te prévient quand une version sort ; tu l’installes toi-même.'
       : 'Vérifiées au démarrage, puis toutes les quatre heures.'
   return how + checked
 }
@@ -199,7 +199,7 @@ export function setupAboutSettings(panel: HTMLElement): AboutSettings {
       const code = document.createElement('code')
       code.className = 'about__command'
       code.textContent = command
-      status.replaceChildren(`${text} Pour l’embarquer : `, code)
+      status.replaceChildren(`${text} Pour l’embarquer : `, code)
     }
     status.classList.toggle('is-outdated', outdated)
   }

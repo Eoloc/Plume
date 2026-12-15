@@ -12,7 +12,7 @@ import { labelButton } from './commands'
 // « 3 sur 12 », « Aucun résultat », ou rien tant qu'aucune recherche n'a abouti.
 function formatResult(text: string, result: FindResult | null): string {
   if (text === '' || result === null) return ''
-  if (result.total === 0) return 'Aucun résultat'
+  if (result.total === 0) return 'Introuvable ici'
   return `${String(result.active)} sur ${String(result.total)}`
 }
 

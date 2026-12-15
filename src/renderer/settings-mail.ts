@@ -155,8 +155,8 @@ export function setupMailSettings(panel: HTMLElement): MailSettings {
     const count = state.accounts.length
     summary.textContent =
       count === 0
-        ? 'Aucun compte connecté.'
-        : `${String(count)} compte${count > 1 ? 's' : ''} connecté${count > 1 ? 's' : ''} : leurs boîtes de réception sont réunies dans Plume Mail.`
+        ? 'Pas encore de compte : ajoutes-en un pour réunir tes boîtes dans Plume Mail.'
+        : `${String(count)} compte${count > 1 ? 's' : ''} connecté${count > 1 ? 's' : ''} : leurs boîtes de réception sont réunies dans Plume Mail.`
     // Un nom ou une signature en cours de modification n'est pas remplacé
     // sous les doigts.
     const editing = document.activeElement
@@ -170,12 +170,12 @@ export function setupMailSettings(panel: HTMLElement): MailSettings {
       )
     }
     clientStatus.textContent = !state.encryption
-      ? 'Le chiffrement du système est indisponible : rien ne peut être enregistré.'
+      ? 'Le chiffrement du système est indisponible : rien ne peut être enregistré.'
       : state.hasClient
         ? 'Identifiants enregistrés (chiffrés). En coller de nouveaux les remplace.'
         : 'À renseigner avant de connecter un compte Gmail.'
     outlookStatus.textContent = !state.encryption
-      ? 'Le chiffrement du système est indisponible : rien ne peut être enregistré.'
+      ? 'Le chiffrement du système est indisponible : rien ne peut être enregistré.'
       : state.hasOutlookClient
         ? 'ID d’application enregistré (chiffré). En coller un nouveau le remplace.'
         : 'À renseigner avant de connecter un compte Outlook ou Microsoft 365.'

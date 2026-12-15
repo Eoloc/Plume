@@ -337,8 +337,8 @@ function setupBookmarks(): void {
     const hasBookmarks = state.grid.length > 0 || state.folders.length > 0
     empty.hidden = search ? rows.length > 0 : hasBookmarks
     empty.textContent = search
-      ? `Aucun favori ne correspond à « ${text} ».`
-      : `Aucun favori : ${commandShortcutText('bookmark.toggle')} épingle la page affichée dans la grille.`
+      ? `Rien dans tes favoris pour « ${text} ».`
+      : `Pas encore de favori. ${commandShortcutText('bookmark.toggle')} épingle la page affichée dans la grille.`
     const keyIndex = previousKey === null ? -1 : rows.findIndex((row) => row.key === previousKey)
     selected = keyIndex >= 0 ? keyIndex : Math.min(selected, rows.length - 1)
     select(Math.max(0, selected))

@@ -61,38 +61,38 @@ import {
 const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   search: 'Rechercher, saisir une adresse ou une commande',
   address: 'Saisir une adresse ou rechercher',
-  newTab: 'Nouvel onglet : saisir une adresse ou rechercher',
+  newTab: 'Nouvel onglet : saisir une adresse ou rechercher',
   tabPosition: 'Position des onglets',
   spaceColor: 'Couleur de l’espace',
   profileColor: 'Couleur du profil',
   theme: 'Thème',
   windowControlsStyle: 'Style des contrôles de fenêtre',
   searchEngine: 'Moteur de recherche',
-  historyClear: "Effacer l'historique : choisir la période",
-  bookmarkTitle: 'Nom du favori (vide : nom du site)',
+  historyClear: 'Effacer l’historique : choisir la période',
+  bookmarkTitle: 'Nom du favori (vide : nom du site)',
   bookmarkUrl: 'Adresse du favori',
   bookmarkFolders: 'Ouvrir tous les favoris du dossier…',
   bookmarkPinFolders: 'Ajouter le dossier à la grille…',
-  gridSites: 'Ranger la grille par site : choisir ce qui devient un dossier',
+  gridSites: 'Ranger la grille par site : choisir ce qui devient un dossier',
   splitWith: 'Diviser la vue avec…',
   archivedTabs: 'Onglets archivés',
   archiveDelay: 'Archiver les onglets inactifs après…',
   adblockLevel: 'Niveau du bloqueur de publicités',
   devToolsDock: 'Position des outils de développement',
-  mailGrouping: 'Plume Mail : regrouper les conversations…',
-  mailRemoteImages: 'Plume Mail : afficher les images distantes…',
+  mailGrouping: 'Plume Mail : regrouper les conversations…',
+  mailRemoteImages: 'Plume Mail : afficher les images distantes…',
   spaces: 'Aller à l’espace…',
-  spaceNew: 'Nouvel espace : saisir son nom',
+  spaceNew: 'Nouvel espace : saisir son nom',
   spaceName: 'Nom de l’espace',
   spaceMove: 'Déplacer l’espace vers le profil…',
   profiles: 'Aller au profil…',
-  profileNew: 'Nouveau profil : saisir son nom',
+  profileNew: 'Nouveau profil : saisir son nom',
   profileName: 'Nom du profil',
   importSources: 'Importer depuis un autre navigateur',
-  tidySources: 'Ranger les favoris importés : choisir le navigateur',
+  tidySources: 'Ranger les favoris importés : choisir le navigateur',
   sitePasswords: 'Mots de passe de ce site',
   extensionInstall: 'Coller l’adresse d’une extension du Chrome Web Store',
-  mailAccounts: 'Plume Mail : retirer le compte…'
+  mailAccounts: 'Plume Mail : retirer le compte…'
 }
 
 // Renommer un dossier de favoris : il garde toujours un nom.
@@ -100,21 +100,22 @@ const FOLDER_NAME_PLACEHOLDER = 'Nom du dossier'
 
 // « Onglets archivés » sans aucun onglet archivé.
 const NO_ARCHIVED_TABS_PLACEHOLDER =
-  'Aucun onglet archivé : « Nettoyer les onglets » range ceux qui ne servent plus'
+  'Pas d’onglet archivé : « Nettoyer les onglets » range ceux qui ne servent plus'
 
 // Import depuis un autre navigateur, le temps que le main cherche les profils,
 // puis s'il n'en a trouvé aucun.
 const IMPORT_SEARCHING_PLACEHOLDER = 'Recherche des navigateurs installés…'
-const NO_IMPORT_SOURCES_PLACEHOLDER =
-  'Aucun navigateur à importer : Chrome, Edge, Brave et Arc sont cherchés'
+const NO_IMPORT_SOURCES_PLACEHOLDER = 'Rien à importer : Plume cherche Chrome, Edge, Brave et Arc'
 // Ranger les favoris importés, sans navigateur dont des favoris sont dans la grille.
-const NO_TIDY_SOURCES_PLACEHOLDER = 'Aucun favori de la grille ne vient d’un navigateur installé'
+const NO_TIDY_SOURCES_PLACEHOLDER =
+  'Rien à ranger : aucun favori de la grille ne vient d’un navigateur installé'
 
 // « Ranger la grille par site » sans site qui ait assez de favoris dans la grille.
-const NO_GRID_SITES_PLACEHOLDER = 'Aucun site n’a au moins trois favoris dans la grille'
+const NO_GRID_SITES_PLACEHOLDER =
+  'Rien à regrouper : aucun site n’a encore trois favoris dans la grille'
 
 // « Diviser la vue avec… » sans autre onglet à afficher à côté.
-const NO_SPLIT_TABS_PLACEHOLDER = 'Aucun autre onglet à afficher à côté'
+const NO_SPLIT_TABS_PLACEHOLDER = 'Pas d’autre onglet à poser à côté'
 
 // Contenus où l'on tape une adresse ou une recherche : un texte tapé avant
 // que la palette ait reçu la demande d'ouverture y est gardé.

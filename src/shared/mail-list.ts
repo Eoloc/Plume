@@ -298,7 +298,7 @@ function newsletterSender(thread: MailThread): string {
 // Ce qui réunit les fils d'une même ligne « Par personne », sans le compte :
 // l'ensemble de ses correspondants (« jean@x.fr,paul@y.fr », triés), ou son
 // expéditeur pour une lettre d'information (« de:lettre@monde.fr ») ; vide
-// pour un mail envoyé à soi-même (la ligne « Vous »).
+// pour un mail envoyé à soi-même (la ligne « Toi »).
 export function peopleKey(thread: MailThread): string {
   const sender = thread.isNewsletter ? newsletterSender(thread) : ''
   if (sender !== '') return `de:${sender}`
@@ -328,7 +328,7 @@ export function peopleSearch(key: string): string | null {
 // Réunit les fils d'un ou de plusieurs comptes (jamais deux comptes ensemble)
 // par personnes, comme Messenger : une ligne par ensemble de correspondants
 // (Jean seul et Jean avec Paul font deux lignes), par expéditeur pour les
-// lettres d'information, et une ligne « Vous » pour les mails à soi-même. Ni
+// lettres d'information, et une ligne « Toi » pour les mails à soi-même. Ni
 // délai ni objet : c'est la même personne. Une ligne réunit au plus
 // MAX_CONVERSATION_THREADS fils ; les plus anciens au-delà en forment une autre.
 // Son objet est celui du fil le plus récent.
