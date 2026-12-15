@@ -43,6 +43,7 @@ import {
   type ArchiveDelay,
   type MailGrouping,
   type MailRemoteImages,
+  type PaletteEnter,
   type Settings,
   type ThemeSetting,
   type WindowControlsSetting
@@ -69,6 +70,7 @@ type SettingsMenu =
   | 'devToolsDock'
   | 'mailGrouping'
   | 'mailRemoteImages'
+  | 'paletteEnter'
 
 const MENU_SETTINGS = {
   theme: 'theme',
@@ -79,7 +81,8 @@ const MENU_SETTINGS = {
   adblockLevel: 'adblockLevel',
   devToolsDock: 'devToolsDock',
   mailGrouping: 'mailGrouping',
-  mailRemoteImages: 'mailRemoteImages'
+  mailRemoteImages: 'mailRemoteImages',
+  paletteEnter: 'paletteEnter'
 } as const satisfies Record<SettingsMenu, keyof Settings>
 
 function isSettingsMenu(value: unknown): value is SettingsMenu {
@@ -165,6 +168,11 @@ const ARCHIVE_DELAY_LABELS: Readonly<Record<ArchiveDelay, string>> = {
   never: 'Jamais'
 }
 
+const PALETTE_ENTER_LABELS: Readonly<Record<PaletteEnter, string>> = {
+  newTab: 'Un nouvel onglet',
+  current: 'L’onglet actuel'
+}
+
 function choiceLabel(choice: SettingsChoice): string {
   switch (choice.menu) {
     case 'theme':
@@ -185,6 +193,8 @@ function choiceLabel(choice: SettingsChoice): string {
       return MAIL_GROUPING_LABELS[choice.value]
     case 'mailRemoteImages':
       return MAIL_REMOTE_IMAGES_LABELS[choice.value]
+    case 'paletteEnter':
+      return PALETTE_ENTER_LABELS[choice.value]
   }
 }
 
@@ -297,6 +307,11 @@ function setupSettings(): void {
   for (const group of groups) {
     const menu = group.dataset['menu']
     if (isSettingsMenu(menu)) renderMenu(group, menu)
+  }
+  // Sous macOS, c'est Cmd+Entrée qui fait l'inverse du réglage (PLU-92).
+  const paletteEnterHint = document.querySelector<HTMLElement>('[data-palette-enter-hint]')
+  if (IS_MAC && paletteEnterHint) {
+    paletteEnterHint.textContent = '⌘ Entrée fait l’inverse. Un onglet vide sert toujours lui-même.'
   }
   const generalSettings = setupGeneralSettings(panel)
   const profileSettings = setupProfileSettings(panel)

@@ -1,6 +1,6 @@
 // Réglages de Plume (src/shared/settings.ts) : moteur de recherche, thème,
 // style des contrôles de la fenêtre, position des onglets, restauration de la session, historique,
-// téléchargements, archivage des onglets, niveau du bloqueur de publicités, mises à jour,
+// téléchargements, archivage des onglets, ce qu'ouvre Entrée dans la palette, niveau du bloqueur de publicités, mises à jour,
 // place des outils de développement. Ils sont enregistrés dans le fichier settings.json du
 // dossier de données de Plume (%APPDATA%\Plume sous Windows), communs à toutes
 // les fenêtres, et envoyés à toutes les interfaces à chaque changement. Les
@@ -19,6 +19,7 @@ import {
   isMailGrouping,
   isMailImageSender,
   isMailRemoteImages,
+  isPaletteEnter,
   isSearchEngineId,
   isThemeSetting,
   isWindowControlsSetting,
@@ -53,6 +54,7 @@ function loadSettings(): Settings {
     downloadFolder,
     askDownloadLocation,
     archiveDelay,
+    paletteEnter,
     adblockLevel,
     autoInstallUpdates,
     devToolsDock,
@@ -83,6 +85,7 @@ function loadSettings(): Settings {
         ? askDownloadLocation
         : DEFAULT_SETTINGS.askDownloadLocation,
     archiveDelay: isArchiveDelay(archiveDelay) ? archiveDelay : DEFAULT_SETTINGS.archiveDelay,
+    paletteEnter: isPaletteEnter(paletteEnter) ? paletteEnter : DEFAULT_SETTINGS.paletteEnter,
     adblockLevel: isAdblockLevel(adblockLevel) ? adblockLevel : DEFAULT_SETTINGS.adblockLevel,
     autoInstallUpdates:
       typeof autoInstallUpdates === 'boolean'

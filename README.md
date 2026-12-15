@@ -234,6 +234,23 @@ fenêtre, Précédent, Suivant, Actualiser et l'**icône Mail** (PLU-69) :
 Dans une barre latérale étroite, les boutons de l'en-tête rétrécissent un peu plutôt que de
 déborder.
 
+### Adresse et recherche (Ctrl+L, Ctrl+K)
+
+La barre d'adresse est la palette (PLU-92). Une adresse, une recherche ou un favori choisi avec
+Ctrl+L ou Ctrl+K :
+
+- **Entrée** l'ouvre dans un **nouvel onglet**, juste après l'onglet actuel, qui reste ouvert ;
+- **Ctrl+Entrée** (ou Ctrl+clic ; Cmd sous macOS) l'ouvre dans l'**onglet actuel**, dont la page
+  est remplacée ;
+- **Alt+Entrée** ouvre toujours un nouvel onglet (l'ancien raccourci, gardé) ;
+- un onglet vide (ou l'écran d'accueil) sert lui-même, et l'adresse déjà affichée (Ctrl+L puis
+  Entrée) se recharge dans son onglet : jamais d'onglet en double ;
+- un favori déjà ouvert dans un onglet y est retrouvé au lieu d'être rouvert.
+
+« Entrée dans la barre d'adresse ouvre » (Paramètres > Général, ou la palette) inverse Entrée et
+Ctrl+Entrée. Ctrl+T ouvre toujours un nouvel onglet. Le pied de la palette rappelle ce que font
+les deux touches.
+
 ### Son des onglets
 
 Un onglet qui joue du son (musique, vidéo, appel) affiche un **haut-parleur** après son titre,
