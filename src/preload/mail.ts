@@ -8,6 +8,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import { IPC_CHANNELS } from '../shared/ipc'
 import type {
+  MailAccountFolders,
   MailApi,
   MailConversation,
   MailDiscovery,
@@ -16,7 +17,8 @@ import type {
   MailResult,
   MailSendResult,
   MailState,
-  MailUnsubscribeResult
+  MailUnsubscribeResult,
+  MailUserFolder
 } from '../shared/mail'
 
 // Donnée transportée par chaque message envoyé du main vers la page.
@@ -119,7 +121,16 @@ const api: MailApi = {
     ipcRenderer.send(IPC_CHANNELS.mailDeleteDraft, ref)
   },
   unsubscribe: (ref) =>
-    ipcRenderer.invoke(IPC_CHANNELS.mailUnsubscribe, ref) as Promise<MailUnsubscribeResult>
+    ipcRenderer.invoke(IPC_CHANNELS.mailUnsubscribe, ref) as Promise<MailUnsubscribeResult>,
+  // Dossiers (PLU-89) : chaque demande est vérifiée par le main.
+  folders: (force) =>
+    ipcRenderer.invoke(IPC_CHANNELS.mailFolders, force) as Promise<MailAccountFolders[]>,
+  fileThreads: (request) =>
+    ipcRenderer.invoke(IPC_CHANNELS.mailFileThreads, request) as Promise<MailResult<null>>,
+  changeFolder: (request) =>
+    ipcRenderer.invoke(IPC_CHANNELS.mailChangeFolder, request) as Promise<
+      MailResult<MailUserFolder | null>
+    >
 }
 
 contextBridge.exposeInMainWorld('plumeMail', api)

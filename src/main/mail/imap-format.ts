@@ -25,12 +25,23 @@ export type BoxRole = 'inbox' | 'sent' | 'archive' | 'trash' | 'junk' | 'drafts'
 
 export const BOX_ROLES: readonly BoxRole[] = ['inbox', 'sent', 'archive', 'trash', 'junk', 'drafts']
 
+// Dossier de l'index : une boîte de rôle connu, ou un dossier de
+// l'utilisateur (PLU-89), désigné par « # » suivi de son chemin : c'est aussi
+// son identifiant de dossier et son libellé (src/shared/mail-folders.ts).
+export type FolderBox = `#${string}`
+export type BoxKey = BoxRole | FolderBox
+
+export const isFolderBox = (box: string): box is FolderBox => box.startsWith('#') && box.length > 1
+
+export const isBoxKey = (value: unknown): value is BoxKey =>
+  typeof value === 'string' && (BOX_ROLES.includes(value as BoxRole) || isFolderBox(value))
+
 // Où se trouve un message : son dossier et son UID ; à la corbeille, le
 // dossier d'où il vient (pour l'en sortir).
 export interface Place {
-  box: BoxRole
+  box: BoxKey
   uid: number
-  from?: BoxRole
+  from?: BoxKey
 }
 
 // Message gardé dans l'index local d'un compte.
@@ -151,11 +162,12 @@ export function threadIndex(messages: readonly IndexedMessage[]): Map<string, st
 
 // Libellés de Gmail d'un message : ses dossiers (INBOX, SENT, TRASH, SPAM),
 // brouillon, non lu, suivi. Un message seulement dans Archive (ou un dossier
-// à soi) n'en a aucun : il est archivé. À la corbeille seulement si tous ses
+// à soi) n'a aucun de ceux-là : il est archivé ; un dossier à soi (PLU-89)
+// ajoute son propre libellé. À la corbeille seulement si tous ses
 // emplacements y sont.
 export function messageLabels(message: IndexedMessage): string[] {
-  const boxes = new Set(message.places.map(({ box }) => box))
-  const labels: string[] = []
+  const boxes = new Set<BoxKey>(message.places.map(({ box }) => box))
+  const labels: string[] = [...boxes].filter(isFolderBox)
   if (boxes.has('inbox')) labels.push('INBOX')
   if (boxes.has('sent')) labels.push('SENT')
   if (boxes.size > 0 && [...boxes].every((box) => box === 'trash')) labels.push('TRASH')

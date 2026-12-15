@@ -123,6 +123,15 @@ export interface CachedPage {
   listed: number
 }
 
+// Dossier d'un compte (PLU-89) : son identifiant (aussi son libellé, dans la
+// langue de Gmail), son chemin, sa couleur (Gmail) et ses non lus (null : inconnu).
+export interface ProviderFolder {
+  id: string
+  path: string[]
+  color: string | null
+  unread: number | null
+}
+
 export interface MailProvider {
   // Adresse du compte et point actuel de son historique.
   getProfile: () => Promise<{ email: string; historyId: string }>
@@ -185,4 +194,22 @@ export interface MailProvider {
   // En-têtes et libellés actuels d'un message ajouté (nouveau mail, PLU-68) ;
   // null s'il n'existe plus.
   incomingMessage: (messageId: string) => Promise<IncomingMessage | null>
+  // ----- Dossiers (PLU-89) -----
+  // Vrai : un fil peut être dans plusieurs dossiers (libellés de Gmail) et on
+  // le classe par modifyLabels ; faux : un dossier est un endroit, on y
+  // déplace les messages (moveThread, moveMessages).
+  multipleFolders: boolean
+  listFolders: () => Promise<ProviderFolder[]>
+  // Crée un dossier sous parentId (null : à la racine) ; renvoie son identifiant.
+  createFolder: (name: string, parentId: string | null) => Promise<string>
+  // Renomme un dossier sans le déplacer ; renvoie son nouvel identifiant (IMAP
+  // le désigne par son chemin).
+  renameFolder: (id: string, name: string) => Promise<string>
+  deleteFolder: (id: string) => Promise<void>
+  // Déplace les messages d'un fil, ou ces messages (un morceau de fil, PLU-67),
+  // vers un dossier ('inbox' : la boîte de réception ; 'archive' : archivés,
+  // pour « Annuler »). Les messages envoyés,
+  // à la corbeille ou en brouillon restent où ils sont.
+  moveThread: (threadId: string, target: string) => Promise<void>
+  moveMessages: (messageIds: readonly string[], target: string) => Promise<void>
 }

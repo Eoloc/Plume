@@ -11,7 +11,12 @@
 //   \Archive, \Drafts, \Junk), sinon par leurs noms courants (ImapFlow les
 //   connaît dans de nombreuses langues : « Éléments envoyés », « Corbeille »…) ;
 // - libellés : INBOX, SENT, TRASH (dossiers), UNREAD (sans \Seen), STARRED
-//   (\Flagged) ;
+//   (\Flagged) ; un dossier de l'utilisateur (PLU-89) : « # » et son chemin ;
+// - dossiers de l'utilisateur (PLU-89) : LIST (avec STATUS pour les non lus),
+//   sans la boîte de réception ni les boîtes spéciales ; un dossier ouvert est
+//   indexé comme les autres, et ses messages rejoignent leurs fils ; classer,
+//   c'est déplacer (MOVE). Un dossier n'est supprimé que vide : DELETE
+//   effacerait ses mails pour de bon ;
 // - fils : IMAP n'en a pas. Ils sont reconstruits (Message-ID, In-Reply-To,
 //   References) sur la boîte de réception, Envoyés, Archive et Corbeille, à
 //   partir d'un index local : en-têtes, extrait, drapeaux et dossiers des
@@ -54,6 +59,7 @@ import type {
   MailServer,
   MailThread
 } from '../../shared/mail'
+import { imapFolderId, imapFolderPath, imapFolders } from '../../shared/mail-folders'
 import { threadOfPiece } from '../../shared/mail-forward'
 import { emailAddress, splitAddresses, displayName } from '../../shared/mail-list'
 import type { AddedMessage, IncomingMessage } from '../../shared/mail-live'
@@ -80,13 +86,15 @@ import {
 } from './gmail'
 import {
   asGmailMessage,
-  BOX_ROLES,
   imapSearch,
+  isBoxKey,
+  isFolderBox,
   messageKey,
   messageLabels,
   messageLocalId,
   shortHash,
   threadIndex,
+  type BoxKey,
   type BoxRole,
   type IndexedMessage,
   type Place
@@ -109,6 +117,7 @@ import {
   type HistoryChanges,
   type MailProvider,
   type PartSource,
+  type ProviderFolder,
   type ReplyHeaders,
   type ThreadContent,
   type ThreadPage
@@ -180,7 +189,7 @@ interface ImapIndex {
   // est « trop ancien ».
   epoch: string
   generation: number
-  boxes: Partial<Record<BoxRole, BoxState>>
+  boxes: Partial<Record<BoxKey, BoxState>>
   messages: Map<string, IndexedMessage>
   log: LogEntry[]
 }
@@ -526,13 +535,14 @@ async function withClient<T>(
 }
 
 // Chemin d'un dossier ; créé s'il manque et que create le permet (Archive,
-// Corbeille, Brouillons).
+// Corbeille, Brouillons). Un dossier de l'utilisateur porte son chemin.
 async function boxPath(
   session: Session,
   client: ImapFlow,
-  role: BoxRole,
+  role: BoxKey,
   create = false
 ): Promise<string | null> {
+  if (isFolderBox(role)) return role.slice(1)
   const known = session.paths?.get(role)
   if (known !== undefined) return known
   if (!create) return null
@@ -565,9 +575,13 @@ function parseIndex(data: unknown): ImapIndex {
   if (typeof data['epoch'] === 'string') index.epoch = data['epoch']
   if (typeof data['generation'] === 'number') index.generation = data['generation']
   const boxes = isRecord(data['boxes']) ? data['boxes'] : {}
-  for (const role of BOX_ROLES) {
-    const box = boxes[role]
-    if (!isRecord(box) || typeof box['path'] !== 'string' || typeof box['uidValidity'] !== 'string')
+  for (const [role, box] of Object.entries(boxes)) {
+    if (
+      !isBoxKey(role) ||
+      !isRecord(box) ||
+      typeof box['path'] !== 'string' ||
+      typeof box['uidValidity'] !== 'string'
+    )
       continue
     index.boxes[role] = {
       path: box['path'],
@@ -588,9 +602,9 @@ function parseIndex(data: unknown): ImapIndex {
     const places = (Array.isArray(item['places']) ? item['places'] : []).filter(
       (place): place is Place =>
         isRecord(place) &&
-        BOX_ROLES.includes(place['box'] as BoxRole) &&
+        isBoxKey(place['box']) &&
         typeof place['uid'] === 'number' &&
-        (place['from'] === undefined || BOX_ROLES.includes(place['from'] as BoxRole))
+        (place['from'] === undefined || isBoxKey(place['from']))
     )
     if (places.length === 0) continue
     index.messages.set(item['id'], {
@@ -663,7 +677,7 @@ function threadsOf(
     return { threads: session.threads, members: session.members }
   }
   const messages = [...index.messages.values()].filter((message) =>
-    message.places.some(({ box }) => THREAD_BOXES.includes(box))
+    message.places.some(({ box }) => isFolderBox(box) || THREAD_BOXES.includes(box))
   )
   const threads = threadIndex(messages)
   const members = new Map<string, IndexedMessage[]>()
@@ -678,7 +692,7 @@ function threadsOf(
 }
 
 // Message de l'index à cet emplacement.
-function messageAt(index: ImapIndex, box: BoxRole, uid: number): IndexedMessage | undefined {
+function messageAt(index: ImapIndex, box: BoxKey, uid: number): IndexedMessage | undefined {
   for (const message of index.messages.values()) {
     if (message.places.some((place) => place.box === box && place.uid === uid)) return message
   }
@@ -686,7 +700,7 @@ function messageAt(index: ImapIndex, box: BoxRole, uid: number): IndexedMessage 
 }
 
 // Retire un emplacement ; un message qui n'en a plus quitte l'index.
-function removePlace(index: ImapIndex, message: IndexedMessage, box: BoxRole, uid: number): void {
+function removePlace(index: ImapIndex, message: IndexedMessage, box: BoxKey, uid: number): void {
   message.places = message.places.filter((place) => !(place.box === box && place.uid === uid))
   if (message.places.length === 0) index.messages.delete(message.id)
 }
@@ -737,7 +751,7 @@ function snippetText(bytes: Buffer, node: MessageStructureObject): string {
 async function indexMessages(
   client: ImapFlow,
   index: ImapIndex,
-  role: BoxRole,
+  role: BoxKey,
   uidValidity: string,
   range: string,
   bySequence = false
@@ -840,7 +854,7 @@ async function syncBox(
   session: Session,
   client: ImapFlow,
   index: ImapIndex,
-  role: BoxRole
+  role: BoxKey
 ): Promise<{ added: IndexedMessage[]; changed: Set<string> }> {
   const path = await boxPath(session, client, role)
   const changed = new Set<string>()
@@ -958,7 +972,7 @@ async function syncBox(
 
 // Indexe les INDEX_BATCH messages suivants (plus anciens) d'un dossier ; faux
 // s'il n'y en a plus.
-async function extendBox(client: ImapFlow, index: ImapIndex, role: BoxRole): Promise<boolean> {
+async function extendBox(client: ImapFlow, index: ImapIndex, role: BoxKey): Promise<boolean> {
   const state = index.boxes[role]
   if (!state || state.complete || state.oldest <= 1) {
     if (state) state.complete = true
@@ -1016,7 +1030,7 @@ function logChanges(
 }
 
 // Met à jour des dossiers (un seul à la fois par compte) et note ce qui a changé.
-async function syncBoxes(session: Session, roles: readonly BoxRole[]): Promise<void> {
+async function syncBoxes(session: Session, roles: readonly BoxKey[]): Promise<void> {
   while (session.syncing) await session.syncing.catch(() => undefined)
   const run = (async () => {
     const index = await loadIndex(session)
@@ -1078,9 +1092,12 @@ async function movedBoxes(
 
 const PLACE_ORDER: readonly BoxRole[] = ['inbox', 'archive', 'sent', 'trash', 'junk', 'drafts']
 
+// Rang d'un dossier pour la lecture : un dossier de l'utilisateur juste après Archive.
+const placeRank = (box: BoxKey): number => (isFolderBox(box) ? 1.5 : PLACE_ORDER.indexOf(box))
+
 // Le meilleur emplacement d'un message pour le lire.
 const readablePlace = (message: IndexedMessage): Place | undefined =>
-  [...message.places].sort((a, b) => PLACE_ORDER.indexOf(a.box) - PLACE_ORDER.indexOf(b.box))[0]
+  [...message.places].sort((a, b) => placeRank(a.box) - placeRank(b.box))[0]
 
 // Empreinte d'un fil dans son état actuel (pour le cache des résumés).
 const stateOf = (messages: readonly IndexedMessage[]): string =>
@@ -1113,8 +1130,10 @@ function matchesLabels(messages: readonly IndexedMessage[], labelIds: readonly s
   return labelIds.every((label) => kept.some((list) => list.includes(label)))
 }
 
-// Dossiers à lire pour une boîte.
-function boxesFor(labelIds: readonly string[]): BoxRole[] {
+// Dossiers à lire pour une boîte (un dossier de l'utilisateur : lui seul).
+function boxesFor(labelIds: readonly string[]): BoxKey[] {
+  const folder = labelIds.find(isFolderBox)
+  if (folder !== undefined) return [folder]
   if (labelIds.includes('TRASH')) return ['trash']
   if (labelIds.includes('SENT')) return ['sent']
   if (labelIds.includes('INBOX')) return ['inbox', 'sent']
@@ -1163,10 +1182,7 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
   }
 
   // Messages trouvés par une recherche dans ces dossiers (indexés au besoin).
-  const searchMessages = async (
-    search: string,
-    roles: readonly BoxRole[]
-  ): Promise<Set<string>> => {
+  const searchMessages = async (search: string, roles: readonly BoxKey[]): Promise<Set<string>> => {
     const query = imapSearch(search, email)
     const found = new Set<string>()
     if (query === null) return found
@@ -1275,7 +1291,7 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
   ): Promise<void> => {
     if (places.length === 0) return
     await withClient(session, 'imap.flags', async (client) => {
-      for (const role of BOX_ROLES) {
+      for (const role of new Set(places.map(({ box }) => box))) {
         const uids = places.filter(({ box }) => box === role).map(({ uid }) => uid)
         const path = uids.length === 0 ? null : await boxPath(session, client, role)
         if (path === null) continue
@@ -1292,7 +1308,7 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
 
   // Déplace des emplacements vers un dossier ; l'index suit (UIDPLUS, sinon
   // les deux dossiers sont relus).
-  const moveTo = async (places: readonly Place[], target: BoxRole): Promise<void> => {
+  const moveTo = async (places: readonly Place[], target: BoxKey): Promise<void> => {
     const index = await loadIndex(session)
     const moving = places.filter(({ box }) => box !== target)
     if (moving.length === 0) return
@@ -1300,7 +1316,7 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
     await withClient(session, 'imap.move', async (client) => {
       const destination = await boxPath(session, client, target, true)
       if (destination === null) throw new MailFailure('unknown', 'dossier introuvable')
-      for (const role of BOX_ROLES) {
+      for (const role of new Set(moving.map(({ box }) => box))) {
         const uids = moving.filter(({ box }) => box === role).map(({ uid }) => uid)
         const path = uids.length === 0 ? null : await boxPath(session, client, role)
         if (path === null) continue
@@ -1405,7 +1421,7 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
   // Restaurer : chaque message retourne à son dossier d'origine (mémorisé),
   // ou à Envoyés (les siens) ou à la boîte de réception.
   const untrashMessages = async (messages: readonly IndexedMessage[]): Promise<void> => {
-    const groups = new Map<BoxRole, Place[]>()
+    const groups = new Map<BoxKey, Place[]>()
     for (const message of messages) {
       for (const place of message.places.filter(({ box }) => box === 'trash')) {
         const target = place.from ?? (isOwnMessage(message) ? 'sent' : 'inbox')
@@ -1476,14 +1492,82 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
     isNewsletter: message.listUnsubscribe
   })
 
-  // Liste à jour : les dossiers relus (au plus une fois par LIST_SYNC_GAP_MS).
-  const syncForList = async (roles: readonly BoxRole[]): Promise<void> => {
-    if (Date.now() - session.lastListSync < LIST_SYNC_GAP_MS) return
+  // Liste à jour : les dossiers relus (au plus une fois par LIST_SYNC_GAP_MS,
+  // sauf un dossier jamais lu : un dossier de l'utilisateur qu'on ouvre).
+  const syncForList = async (roles: readonly BoxKey[]): Promise<void> => {
+    const index = await loadIndex(session)
+    const isKnown = roles.every((role) => index.boxes[role] !== undefined)
+    if (isKnown && Date.now() - session.lastListSync < LIST_SYNC_GAP_MS) return
     await syncBoxes(session, roles)
     session.lastListSync = Date.now()
   }
 
   const historyOf = (index: ImapIndex): string => `${index.epoch}:${String(index.generation)}`
+
+  // ----- Dossiers de l'utilisateur (PLU-89) -----
+
+  // Boîtes du compte (LIST), avec leurs non lus si on les demande (STATUS) ;
+  // les boîtes de rôle connu sont relues au passage.
+  const listBoxes = async (client: ImapFlow, withStatus: boolean): Promise<ListResponse[]> => {
+    const list = await client.list(withStatus ? { statusQuery: { unseen: true } } : {})
+    session.paths = boxPaths(list)
+    return list
+  }
+
+  // Délimiteur des sous-dossiers du serveur (« / » par défaut).
+  const delimiterOf = (list: readonly ListResponse[], path: string | null): string =>
+    list.find((box) => box.path === path)?.delimiter ??
+    list.find((box) => box.delimiter !== '')?.delimiter ??
+    '/'
+
+  // Chemin d'un dossier de l'utilisateur d'après son identifiant.
+  const folderPath = (id: string): string => {
+    const path = imapFolderPath(id)
+    if (path === null) throw new MailFailure('unknown', 'dossier inconnu')
+    return path
+  }
+
+  // Oublie un dossier et ses sous-dossiers dans l'index (renommé, supprimé) :
+  // ses messages n'y ont plus leur place, ils reviendront s'il est rouvert.
+  const forgetBox = async (path: string, delimiter: string): Promise<void> => {
+    const index = await loadIndex(session)
+    const isGone = (box: BoxKey): boolean =>
+      isFolderBox(box) && (box.slice(1) === path || box.slice(1).startsWith(path + delimiter))
+    index.boxes = Object.fromEntries(
+      Object.entries(index.boxes).filter(([key]) => !(isBoxKey(key) && isGone(key)))
+    )
+    const changed = new Set<string>()
+    for (const message of [...index.messages.values()]) {
+      for (const place of message.places.filter(({ box }) => isGone(box))) {
+        changed.add(message.id)
+        removePlace(index, message, place.box, place.uid)
+      }
+    }
+    logChanges(session, index, changed, [], session.threads)
+    indexChanged(session)
+  }
+
+  // Classe des messages dans un dossier ('inbox' : la boîte de réception ;
+  // 'archive' : Archive). Seuls bougent ceux de la boîte de réception,
+  // d'Archive et des dossiers de l'utilisateur ; vers la boîte de réception,
+  // jamais les siens.
+  const moveMessagesTo = async (
+    messages: readonly IndexedMessage[],
+    target: string
+  ): Promise<void> => {
+    const key = target
+    if (!isBoxKey(key) || (key !== 'inbox' && key !== 'archive' && !isFolderBox(key)))
+      throw new MailFailure('unknown', 'dossier inconnu')
+    const movable = (box: BoxKey): boolean =>
+      box !== key && (box === 'inbox' || box === 'archive' || isFolderBox(box))
+    await moveTo(
+      messages
+        .filter((message) => !message.draft && (key !== 'inbox' || !isOwnMessage(message)))
+        .flatMap(({ places }) => places.filter(({ box }) => movable(box))),
+      key
+    )
+    indexChanged(session)
+  }
 
   return {
     getProfile: async () => {
@@ -1814,6 +1898,84 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
       const message = index.messages.get(messageId)
       if (!message) return null
       return incoming(message, threadsOf(session, index).threads.get(messageId) ?? messageId)
+    },
+
+    // Un message est dans un seul dossier : classer, c'est déplacer.
+    multipleFolders: false,
+
+    listFolders: async () =>
+      withClient(session, 'imap.folders', async (client) => {
+        const list = await listBoxes(client, true)
+        const known = new Set(session.paths?.values() ?? [])
+        return imapFolders(list, known).map(({ id, path, boxPath: boxName }): ProviderFolder => ({
+          id,
+          path,
+          color: null,
+          unread: list.find((box) => box.path === boxName)?.status?.unseen ?? null
+        }))
+      }),
+
+    // Sous un dossier : son chemin, le délimiteur du serveur, puis le nom
+    // (ImapFlow ajoute le préfixe de l'espace personnel s'il y en a un).
+    createFolder: async (name, parentId) =>
+      withClient(session, 'imap.createFolder', async (client) => {
+        const list = await listBoxes(client, false)
+        const parent = parentId === null ? null : folderPath(parentId)
+        const delimiter = delimiterOf(list, parent)
+        if (name.includes(delimiter)) throw new MailFailure('folderName')
+        const path = parent === null ? name.trim() : `${parent}${delimiter}${name.trim()}`
+        if (list.some((box) => box.path === path)) throw new MailFailure('folderExists')
+        const created = await client.mailboxCreate(path)
+        if (!created.created) throw new MailFailure('folderExists')
+        // Abonné, il s'affiche aussi dans les autres messageries.
+        await client.mailboxSubscribe(created.path).catch(() => undefined)
+        return imapFolderId(created.path)
+      }),
+
+    renameFolder: async (id, name) => {
+      const path = folderPath(id)
+      const { newPath, delimiter } = await withClient(
+        session,
+        'imap.renameFolder',
+        async (client) => {
+          const list = await listBoxes(client, false)
+          const separator = delimiterOf(list, path)
+          if (name.includes(separator)) throw new MailFailure('folderName')
+          const at = path.lastIndexOf(separator)
+          const target = at < 0 ? name.trim() : `${path.slice(0, at + 1)}${name.trim()}`
+          if (list.some((box) => box.path === target)) throw new MailFailure('folderExists')
+          const renamed = await client.mailboxRename(path, target)
+          await client.mailboxSubscribe(renamed.newPath).catch(() => undefined)
+          return { newPath: renamed.newPath, delimiter: separator }
+        }
+      )
+      await forgetBox(path, delimiter)
+      return imapFolderId(newPath)
+    },
+
+    // Seulement vide et sans sous-dossier : DELETE effacerait ses mails pour
+    // de bon, sans passer par la corbeille.
+    deleteFolder: async (id) => {
+      const path = folderPath(id)
+      const delimiter = await withClient(session, 'imap.deleteFolder', async (client) => {
+        const list = await listBoxes(client, false)
+        const separator = delimiterOf(list, path)
+        const status = await client.status(path, { messages: true })
+        const hasChildren = list.some((box) => box.path.startsWith(path + separator))
+        if (status === false || (status.messages ?? 0) > 0 || hasChildren)
+          throw new MailFailure('folderNotEmpty')
+        await client.mailboxDelete(path)
+        return separator
+      })
+      await forgetBox(path, delimiter)
+    },
+
+    moveThread: async (threadId, target) => {
+      await moveMessagesTo(await threadMessages(threadOfPiece(threadId)), target)
+    },
+
+    moveMessages: async (messageIds, target) => {
+      await moveMessagesTo(await messagesById(messageIds), target)
     }
   }
 }

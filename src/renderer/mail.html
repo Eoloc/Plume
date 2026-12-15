@@ -30,6 +30,8 @@
       <nav class="mail-nav" aria-label="Comptes et boîtes">
         <div class="mail-nav__group" role="list" data-accounts></div>
         <div class="mail-nav__group" role="list" data-folders></div>
+        <!-- Dossiers de chaque compte (PLU-89, mail-folders.ts). -->
+        <div class="mail-folders" data-user-folders></div>
         <div class="mail-nav__footer">
           <!-- Rail : l'icône seule, le libellé en infobulle ; déplié, les deux. -->
           <button
@@ -146,6 +148,8 @@
               <button class="mail-icon-button" type="button" data-thread-command="archive"></button>
               <button class="mail-icon-button" type="button" data-thread-command="restore"></button>
               <button class="mail-icon-button" type="button" data-thread-command="trash"></button>
+              <!-- « Classer dans… » (V, PLU-89) : le sélecteur de dossiers. -->
+              <button class="mail-icon-button" type="button" data-thread-command="fileTo"></button>
               <button
                 class="mail-icon-button"
                 type="button"

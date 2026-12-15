@@ -11,7 +11,11 @@
 //   supprimés ; « Tous les messages » : tous les dossiers, sans les
 //   brouillons, la corbeille ni le courrier indésirable ;
 // - libellés : INBOX, SENT, TRASH (dossier), UNREAD (isRead), STARRED
-//   (indicateur de suivi, flag) ;
+//   (indicateur de suivi, flag) ; un dossier à soi (PLU-89) : son identifiant ;
+// - dossiers de l'utilisateur (PLU-89) : mailFolders et leurs childFolders,
+//   sans les dossiers connus ; classer, c'est déplacer (move). Un dossier
+//   supprimé part avec ses mails dans Éléments supprimés (Outlook le permet,
+//   on peut l'en sortir) ;
 // - archiver : déplacer vers le dossier Archive ; supprimer : vers Éléments
 //   supprimés ; restaurer : vers la boîte de réception (ou Éléments envoyés
 //   pour ses propres messages) ;
@@ -39,6 +43,7 @@ import { createHash } from 'node:crypto'
 import { net } from 'electron'
 import type { MailAccountId, MailMessage, MailPart, MailThread } from '../../shared/mail'
 import { threadOfPiece } from '../../shared/mail-forward'
+import { outlookFolders, type GraphFolderInfo } from '../../shared/mail-folders'
 import { emailAddress, normalizeSubject } from '../../shared/mail-list'
 import type { AddedMessage, IncomingMessage } from '../../shared/mail-live'
 import { isUnverifiedByMicrosoft } from '../../shared/mail-safety'
@@ -65,6 +70,7 @@ import {
   EXTENDED_EXPAND,
   formatRecipient,
   graphSearch,
+  knownFolderIds,
   messageLabels,
   messageTime,
   replyThreadIndex,
@@ -79,6 +85,7 @@ import {
   type FoundMessage,
   type MailProvider,
   type PartSource,
+  type ProviderFolder,
   type ReplyHeaders,
   type ThreadContent,
   type ThreadPage,
@@ -146,8 +153,14 @@ const FOLDER_NAMES = [
   'deleteditems',
   'junkemail',
   'drafts',
-  'archive'
+  'archive',
+  'outbox'
 ] as const
+// Dossiers de l'utilisateur (PLU-89) : champs lus, dossiers par page, et au
+// plus autant de dossiers en tout.
+const FOLDER_FIELDS = 'id,displayName,parentFolderId,unreadItemCount,childFolderCount'
+const FOLDER_PAGE_SIZE = 100
+const MAX_FOLDERS = 500
 const IMMUTABLE_IDS = 'IdType="ImmutableId"'
 
 interface GraphPage<T> {
@@ -296,6 +309,8 @@ export function createOutlook(
     if (response.status === 401 && !retried) return request(method, target, init, true)
     if (response.status === 404 || response.status === 410) return null
     if (response.status === 401) throw new MailFailure('reconnect', method)
+    // Un dossier du même nom existe déjà (création, renommage).
+    if (response.status === 409) throw new MailFailure('folderExists', method)
     if (error) {
       throw new MailFailure(error.kind, `${String(response.status)} ${method} ${error.reason}`)
     }
@@ -435,13 +450,19 @@ export function createOutlook(
   // à défaut le tri par date) et les non lus.
   const listUrl = (listQuery: ThreadQuery): string => {
     const { labelIds, search, pageSize } = listQuery
-    const base = labelIds.includes('TRASH')
-      ? 'mailFolders/deleteditems/messages'
-      : labelIds.includes('INBOX')
-        ? 'mailFolders/inbox/messages'
-        : labelIds.includes('SENT')
-          ? 'mailFolders/sentitems/messages'
-          : 'messages'
+    // Un dossier de l'utilisateur (PLU-89) : son identifiant, seul libellé demandé.
+    const folder = labelIds.find(
+      (label) => !['INBOX', 'SENT', 'TRASH', 'UNREAD', 'STARRED'].includes(label)
+    )
+    const base = folder
+      ? `mailFolders/${encodeURIComponent(folder)}/messages`
+      : labelIds.includes('TRASH')
+        ? 'mailFolders/deleteditems/messages'
+        : labelIds.includes('INBOX')
+          ? 'mailFolders/inbox/messages'
+          : labelIds.includes('SENT')
+            ? 'mailFolders/sentitems/messages'
+            : 'messages'
     const params: Record<string, string> = { $select: LIST_FIELDS, $top: String(pageSize) }
     const translated = graphSearch(search, email)
     if (translated && 'filter' in translated) params['$filter'] = translated.filter
@@ -580,6 +601,69 @@ export function createOutlook(
     const trashed = messages.filter((message) => message.parentFolderId === known.deleteditems)
     await mapLimit(trashed, CONVERSATION_CONCURRENCY, (message) =>
       move(message, isOwnMessage(message, known) ? 'sentitems' : 'inbox')
+    )
+  }
+
+  // ----- Dossiers de l'utilisateur (PLU-89) -----
+
+  // Tous les dossiers d'une liste (page après page).
+  const folderPages = async (
+    target: string
+  ): Promise<(GraphFolderInfo & { childFolderCount?: number })[]> => {
+    const found: (GraphFolderInfo & { childFolderCount?: number })[] = []
+    for (let next: string | null = target; next !== null && found.length < MAX_FOLDERS;) {
+      const page: GraphPage<GraphFolderInfo & { childFolderCount?: number }> | null = await call<
+        GraphPage<GraphFolderInfo & { childFolderCount?: number }>
+      >('graph.folder', next)
+      found.push(...(page?.value ?? []))
+      next = page?.['@odata.nextLink'] ?? null
+    }
+    return found
+  }
+
+  // Les dossiers de la racine, puis les sous-dossiers de ceux qui en ont.
+  const allFolders = async (): Promise<GraphFolderInfo[]> => {
+    const params = query({ $select: FOLDER_FIELDS, $top: String(FOLDER_PAGE_SIZE) })
+    const all: (GraphFolderInfo & { childFolderCount?: number })[] = await folderPages(
+      `mailFolders?${params}`
+    )
+    for (let index = 0; index < all.length && all.length < MAX_FOLDERS; index++) {
+      const folder = all[index]
+      if (!folder || (folder.childFolderCount ?? 0) === 0) continue
+      all.push(
+        ...(await folderPages(
+          `mailFolders/${encodeURIComponent(folder.id)}/childFolders?${params}`
+        ))
+      )
+    }
+    return all
+  }
+
+  // Classe des messages dans un dossier ('inbox' : la boîte de réception ;
+  // 'archive' : le dossier Archive).
+  // Restent où ils sont : brouillons, envoyés, corbeille, indésirables, et
+  // vers la boîte de réception ses propres messages.
+  const moveMessagesTo = async (
+    messages: readonly GraphMessage[],
+    target: string
+  ): Promise<void> => {
+    const known = await folders()
+    const destination =
+      target === 'inbox' ? known.inbox : target === 'archive' ? await archiveFolder() : target
+    const fixed = new Set(
+      [known.sentitems, known.deleteditems, known.drafts, known.junkemail, known.outbox].filter(
+        (id) => id !== ''
+      )
+    )
+    const moving = messages.filter(
+      (message) =>
+        message.isDraft !== true &&
+        message.parentFolderId !== destination &&
+        !fixed.has(message.parentFolderId ?? '') &&
+        (target !== 'inbox' || !isOwnMessage(message, known))
+    )
+    await mapLimit(moving, CONVERSATION_CONCURRENCY, (message) =>
+      move(message, target === 'inbox' ? 'inbox' : destination)
     )
   }
 
@@ -1072,6 +1156,55 @@ export function createOutlook(
         isNewsletter: header(gmail.payload, 'List-Unsubscribe') !== ''
       }
       return result
+    },
+
+    // Un message est dans un seul dossier : classer, c'est déplacer.
+    multipleFolders: false,
+
+    listFolders: async () => {
+      const [known, all] = await Promise.all([folders(), allFolders()])
+      return outlookFolders(all, knownFolderIds(known)).map((folder): ProviderFolder => ({
+        ...folder,
+        color: null
+      }))
+    },
+
+    createFolder: async (name, parentId) => {
+      const target =
+        parentId === null
+          ? 'mailFolders'
+          : `mailFolders/${encodeURIComponent(parentId)}/childFolders`
+      const created = await call<{ id?: string }>(
+        'graph.createFolder',
+        target,
+        jsonInit('POST', { displayName: name.trim() })
+      )
+      return required(created?.id ?? null, 'dossier créé')
+    },
+
+    renameFolder: async (id, name) => {
+      await call(
+        'graph.update',
+        `mailFolders/${encodeURIComponent(id)}`,
+        jsonInit('PATCH', { displayName: name.trim() })
+      )
+      return id
+    },
+
+    // Outlook le range, avec ses mails, dans Éléments supprimés.
+    deleteFolder: async (id) => {
+      await call('graph.delete', `mailFolders/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    },
+
+    moveThread: async (threadId, target) => {
+      await moveMessagesTo(
+        await conversationMessages(threadOfPiece(threadId), ACTION_FIELDS),
+        target
+      )
+    },
+
+    moveMessages: async (messageIds, target) => {
+      await moveMessagesTo(await readMessages(messageIds), target)
     }
   }
 }

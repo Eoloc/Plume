@@ -297,6 +297,7 @@ describe('regroupement de la liste (PLU-67)', () => {
     firstSender: 'jean@exemple.fr',
     isForward: false,
     forwardTo: [],
+    folders: [],
     ...more
   })
   const origin = piece('t', {})

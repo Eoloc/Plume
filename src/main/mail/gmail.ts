@@ -53,6 +53,12 @@ import {
   messageIdsOf,
   splitAddresses
 } from '../../shared/mail-list'
+import {
+  gmailFolders,
+  gmailLabelPath,
+  isFolderLabel,
+  type GmailLabelInfo
+} from '../../shared/mail-folders'
 import type { AddedMessage, IncomingMessage } from '../../shared/mail-live'
 import { isUnverifiedSender } from '../../shared/mail-safety'
 import { logMailError } from './mail-log'
@@ -62,6 +68,7 @@ import {
   type FoundMessage,
   type MailProvider,
   type PartSource,
+  type ProviderFolder,
   type ReplyHeaders,
   type ThreadContent,
   type ThreadPage,
@@ -83,6 +90,8 @@ const UPLOAD_URL = 'https://gmail.googleapis.com/upload/gmail/v1/users/me'
 const UPLOAD_THRESHOLD_BYTES = 3 * 1024 * 1024
 // Appels threads.get menés en même temps.
 const METADATA_CONCURRENCY = 5
+// Appels labels.get menés en même temps (non lus de chaque dossier, PLU-89).
+const LABEL_CONCURRENCY = 5
 // Fils gardés en mémoire, tous comptes confondus.
 const MAX_CACHED_THREADS = 2000
 // Historique lu à chaque regard sur les changements (PLU-68) : entrées par
@@ -506,7 +515,11 @@ export function summarize(
       first !== undefined && isForwardMessage(subject, decodeEntities(first.snippet ?? '')),
     forwardTo: ['To', 'Cc']
       .flatMap((name) => splitAddresses(header(first?.payload, name)))
-      .filter((address) => address.includes('@'))
+      .filter((address) => address.includes('@')),
+    // Dossiers (PLU-89) : les libellés de l'utilisateur de ses messages.
+    folders: [
+      ...new Set(messages.flatMap(({ labelIds }) => (labelIds ?? []).filter(isFolderLabel)))
+    ]
   }
 }
 
@@ -581,6 +594,8 @@ export function createGmail(
     if (response.status === 401 && !retried) return call<T>(method, path, init, true)
     if (response.status === 404) return null
     if (response.status === 401) throw new MailFailure('reconnect', method)
+    // Un libellé du même nom existe déjà (labels.create, labels.patch).
+    if (response.status === 409) throw new MailFailure('folderExists', method)
     if (error) throw new MailFailure(error.kind, `${String(response.status)} ${method}`)
     const text = response.status === 204 ? '' : await response.text()
     return text === '' ? null : (JSON.parse(text) as T)
@@ -668,6 +683,24 @@ export function createGmail(
       result?.sendAs?.find((item) => item.sendAsEmail?.toLowerCase() === own) ??
       result?.sendAs?.find((item) => item.isPrimary === true)
     )
+  }
+
+  // ----- Dossiers (PLU-89) -----
+
+  // Libellés du compte (systèmes compris), d'un seul appel.
+  const listLabels = async (): Promise<GmailLabelInfo[]> =>
+    (await call<{ labels?: GmailLabelInfo[] }>('labels.list', 'labels'))?.labels ?? []
+
+  const labelOf = async (id: string): Promise<GmailLabelInfo> => {
+    const path = `labels/${encodeURIComponent(id)}`
+    return required(await call<GmailLabelInfo>('labels.get', path), path)
+  }
+
+  const patchLabel = async (id: string, name: string): Promise<void> => {
+    await call('labels.patch', `labels/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name })
+    })
   }
 
   return {
@@ -1040,6 +1073,81 @@ export function createGmail(
         isNewsletter: header(message.payload, 'List-Unsubscribe') !== ''
       }
       return result
+    },
+
+    // Un fil peut avoir plusieurs libellés : on les ajoute et les retire.
+    multipleFolders: true,
+
+    // Libellés de l'utilisateur, avec le nombre de fils non lus de chacun
+    // (labels.get, quelques-uns à la fois ; null si l'appel échoue).
+    listFolders: async () => {
+      const folders = gmailFolders(await listLabels())
+      return mapLimit(folders, LABEL_CONCURRENCY, async (folder): Promise<ProviderFolder> => {
+        const label = await call<{ threadsUnread?: number }>(
+          'labels.get',
+          `labels/${encodeURIComponent(folder.id)}`
+        ).catch(() => null)
+        return { ...folder, unread: label?.threadsUnread ?? null }
+      })
+    },
+
+    // Un sous-libellé est un libellé nommé « Parent/Enfant ».
+    createFolder: async (name, parentId) => {
+      const parent = parentId === null ? [] : gmailLabelPath((await labelOf(parentId)).name ?? '')
+      const label = await call<{ id?: string }>('labels.create', 'labels', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: [...parent, name.trim()].join('/'),
+          labelListVisibility: 'labelShow',
+          messageListVisibility: 'show'
+        })
+      })
+      return required(label?.id ?? null, 'labels.create')
+    },
+
+    // Les sous-libellés suivent (« Ancien/2026 » devient « Nouveau/2026 »),
+    // comme dans Gmail.
+    renameFolder: async (id, name) => {
+      const labels = await listLabels()
+      const old = gmailLabelPath(labels.find((label) => label.id === id)?.name ?? '')
+      if (old.length === 0) throw new MailFailure('unknown', 'libellé introuvable')
+      const renamed = [...old.slice(0, -1), name.trim()]
+      await patchLabel(id, renamed.join('/'))
+      const prefix = `${old.join('/')}/`
+      for (const label of labels) {
+        const path = gmailLabelPath(label.name ?? '')
+        if (label.id === id || label.type !== 'user' || !`${path.join('/')}/`.startsWith(prefix))
+          continue
+        await patchLabel(label.id, [...renamed, ...path.slice(old.length)].join('/'))
+      }
+      return id
+    },
+
+    // Les mails restent : seul le libellé disparaît (comme dans Gmail).
+    deleteFolder: async (id) => {
+      await call('labels.delete', `labels/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    },
+
+    // Déplacer, à la façon de Gmail : le libellé, et plus la boîte de
+    // réception ('archive' : seulement plus la boîte de réception).
+    moveThread: async (threadId, target) => {
+      const add = target === 'inbox' ? ['INBOX'] : target === 'archive' ? [] : [target]
+      const remove = target === 'inbox' ? [] : ['INBOX']
+      await call('threads.modify', `threads/${encodeURIComponent(threadId)}/modify`, {
+        method: 'POST',
+        body: JSON.stringify({ addLabelIds: add, removeLabelIds: remove })
+      })
+    },
+
+    moveMessages: async (messageIds, target) => {
+      await call('messages.batchModify', 'messages/batchModify', {
+        method: 'POST',
+        body: JSON.stringify({
+          ids: messageIds,
+          addLabelIds: target === 'inbox' ? ['INBOX'] : target === 'archive' ? [] : [target],
+          removeLabelIds: target === 'inbox' ? [] : ['INBOX']
+        })
+      })
     }
   }
 }

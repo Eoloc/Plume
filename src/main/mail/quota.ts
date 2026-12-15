@@ -43,6 +43,10 @@ export type GmailMethod =
   | 'drafts.update'
   | 'drafts.delete'
   | 'labels.get'
+  | 'labels.list'
+  | 'labels.create'
+  | 'labels.patch'
+  | 'labels.delete'
   | 'history.list'
   | 'settings.sendAs.list'
 
@@ -61,6 +65,7 @@ export type GraphMethod =
   | 'graph.send'
   | 'graph.draft'
   | 'graph.delete'
+  | 'graph.createFolder'
 
 export type MailMethod = GmailMethod | GraphMethod
 
@@ -91,6 +96,10 @@ const UNIT_COSTS: Readonly<Record<GmailMethod, number>> = {
   'drafts.update': 15,
   'drafts.delete': 10,
   'labels.get': 1,
+  'labels.list': 1,
+  'labels.create': 5,
+  'labels.patch': 5,
+  'labels.delete': 5,
   'history.list': 2,
   'settings.sendAs.list': 1
 }
@@ -112,7 +121,8 @@ const NOT_RETRIED: readonly MailMethod[] = [
   'messages.send',
   'drafts.create',
   'graph.send',
-  'graph.draft'
+  'graph.draft',
+  'graph.createFolder'
 ]
 
 export const isRetried = (method: MailMethod): boolean => !NOT_RETRIED.includes(method)

@@ -149,7 +149,11 @@ export const IPC_CHANNELS = {
   mailSaveDraft: 'mail:save-draft',
   mailDeleteDraft: 'mail:delete-draft',
   // Se désabonner d'une lettre d'information (PLU-79).
-  mailUnsubscribe: 'mail:unsubscribe'
+  mailUnsubscribe: 'mail:unsubscribe',
+  // Dossiers de chaque compte (PLU-89) : la liste, le classement, les changements.
+  mailFolders: 'mail:folders',
+  mailFileThreads: 'mail:file-threads',
+  mailChangeFolder: 'mail:change-folder'
 } as const
 
 // Longueur maximale acceptée pour une adresse à ouvrir (vérifiée côté main).
