@@ -524,6 +524,13 @@
   --mail-feather-enter-offset: 64px;
   --mail-feather-sway: 14px;
   --mail-feather-sway-angle: 18deg;
+  /* Plume factrice (PLU-88, mail-loader.css) : la scène du premier
+     chargement de la liste (la plume, son enveloppe et la boîte aux
+     lettres), et la version d'une ligne (la plume et son enveloppe). */
+  --mail-loader-width: 160px;
+  --mail-loader-height: 120px;
+  --mail-loader-mini-width: 20px;
+  --mail-loader-mini-height: 24px;
   /* Conversation : largeur des bulles (une ligne de lecture confortable,
      même sur un grand écran), rayon (et rayon réduit du côté où deux bulles
      d'un groupe se touchent), écart entre elles, lignes montrées avant
@@ -619,12 +626,14 @@
      (d'un côté à l'autre ; l'aller-retour en dure le double), barre « en cours sans taille connue » (un passage du morceau qui
      défile), surbrillance du message d'origine d'un transfert (le temps de
      le repérer), couleur de joie de la pastille Mail à l'arrivée d'un mail,
-     chute de la plume dans une boîte de réception vide (PLU-85). */
+     chute de la plume dans une boîte de réception vide (PLU-85), un tour de
+     la plume factrice de Plume Mail (PLU-88). */
   --duree-balancement: 800ms;
   --duree-defilement: 1200ms;
   --duree-surbrillance: 1600ms;
   --duree-joie: 1200ms;
   --duree-chute-plume: 1800ms;
+  --duree-facteur: 2000ms;
 }
 
 /* Couleurs — thème clair */

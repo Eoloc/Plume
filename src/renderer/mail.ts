@@ -80,6 +80,7 @@ import { SPACE_COLORS } from '../shared/space-colors'
 import { setupAddAccount } from './mail-add-account'
 import { setupConversation, type ThreadCommand } from './mail-conversation'
 import { mailIcon, type MailIcon } from './mail-icons'
+import { createMailLoader } from './mail-loader'
 import { setupNewMessage } from './mail-new-message'
 import { createListNotes, createNote, threadActionLabel, undoLast } from './mail-note'
 import { conversationPeople, peopleAvatar, peopleText } from './mail-people'
@@ -141,6 +142,13 @@ const addAccount = setupAddAccount(element('[data-add-dialog]') as HTMLDialogEle
 const threadsList = element('[data-threads]')
 const status = element('[data-status]')
 const empty = element('[data-empty]')
+// Plume factrice (PLU-88) : la grande scène au milieu de la liste vide pendant
+// son chargement, la version d'une ligne en bas de la liste pendant celui des
+// fils suivants. L'actualisation en arrière-plan n'en montre aucune.
+const listLoader = createMailLoader('scene')
+const moreLoader = createMailLoader('mini', 'D’autres mails arrivent…')
+empty.after(listLoader.element)
+status.after(moreLoader.element)
 const selectionBar = element('[data-selection]')
 const selectionCount = element('[data-selection-count]')
 const selectionActions = element('[data-selection-actions]')
@@ -615,13 +623,11 @@ function renderThreads(): void {
     query.folder === 'inbox' &&
     query.search === ''
   if (empty.hidden === isEmptyInbox) empty.hidden = !isEmptyInbox
-  if (isLoading && threads.length === 0) status.textContent = 'Chargement…'
-  else if (isEmptyInbox) status.textContent = ''
+  if (isLoading || isEmptyInbox) status.textContent = ''
   else if (threads.length === 0 && list.errors.length === 0) {
     status.textContent =
       query.search === '' ? 'Rien par ici.' : 'Rien ne ressemble à ça dans tes mails.'
-  } else if (isLoadingMore) status.textContent = 'Chargement…'
-  else status.textContent = ''
+  } else status.textContent = ''
   renderSelection()
 }
 
@@ -710,12 +716,21 @@ async function load(): Promise<void> {
   const id = ++requestId
   isLoading = true
   isLoadingMore = false
+  moreLoader.cancel()
+  // Rien à montrer en attendant (première ouverture, autre boîte) : la plume
+  // factrice va chercher les mails, si ça dure.
+  if (visibleThreads().length === 0) listLoader.start()
   renderThreads()
   const next = await plumeMail.list(query)
+  if (id !== requestId) return
+  // Plume visible : la liste attend qu'elle ait fait au moins un tour, puis
+  // arrive pendant qu'elle s'efface.
+  const wasWaiting = await listLoader.finish()
   if (id !== requestId) return
   isLoading = false
   threadsList.scrollTop = 0
   applyList(next)
+  if (wasWaiting) for (const row of rows()) row.classList.add('is-entering')
   void updateUnread()
   openPending()
 }
@@ -724,8 +739,13 @@ async function loadMore(): Promise<void> {
   if (!list.hasMore || isLoading || isLoadingMore) return
   const id = requestId
   isLoadingMore = true
+  moreLoader.start()
   renderThreads()
   const next = await plumeMail.more()
+  // Une autre liste a pris la place (load, regroup) : elle a déjà effacé la
+  // plume et remis isLoadingMore à false.
+  if (id !== requestId) return
+  await moreLoader.finish()
   isLoadingMore = false
   if (id !== requestId) return
   applyList(next)
@@ -775,6 +795,7 @@ async function regroup(): Promise<void> {
   const open = conversation.current()
   const id = ++requestId
   isLoadingMore = false
+  moreLoader.cancel()
   selected.clear()
   selectionAnchor = null
   // Les lignes se rangent autrement : les lignes fines s'en vont.

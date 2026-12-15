@@ -1,0 +1,134 @@
+/* La plume factrice (PLU-88, src/renderer/mail-loader.ts) : l'attente de
+   Plume Mail. Grande scène au milieu de la liste vide, ou version d'une
+   ligne à côté d'un texte court. Les éléments de la scène sont placés en
+   proportions de la scène (la plume, son enveloppe, la boîte aux lettres) ;
+   mail-loader.ts les anime en unités de la scène (cqw, cqh), d'où son
+   container-type. Tout en courbes : lavande de l'accent, cachet et drapeau en
+   rose aube (--color-joy). */
+.mail-loader {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+
+/* Premier chargement : au milieu de la liste, comme la boîte vide. */
+.mail-loader--scene {
+  position: absolute;
+  inset: 0;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+/* Une ligne : la plume à gauche du texte. */
+.mail-loader--mini {
+  flex-shrink: 0;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--font-size-small);
+}
+
+.mail-loader__stage {
+  position: relative;
+  flex-shrink: 0;
+  container-type: size;
+}
+
+.mail-loader--scene .mail-loader__stage {
+  width: var(--mail-loader-width);
+  height: var(--mail-loader-height);
+}
+
+.mail-loader--mini .mail-loader__stage {
+  width: var(--mail-loader-mini-width);
+  height: var(--mail-loader-mini-height);
+}
+
+.mail-loader__text {
+  margin: 0;
+}
+
+/* La plume et son enveloppe accrochée au bout du tuyau. Dans la scène, elle
+   se pose juste au-dessus de la boîte ; en version d'une ligne, elle occupe
+   toute la place. Elle se balance autour du haut de son vexille. */
+.mail-loader__courier {
+  position: absolute;
+  inset: 0;
+  transform-origin: 60% 20%;
+}
+
+.mail-loader--scene .mail-loader__courier {
+  inset: 13.33% 35% 38.33%;
+}
+
+.mail-loader__feather {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 75%;
+  height: 75%;
+  color: var(--color-accent);
+}
+
+.mail-loader__envelope {
+  position: absolute;
+  bottom: 0;
+  left: 4%;
+  width: 50%;
+  height: 31%;
+  overflow: visible;
+  transform-origin: 50% 100%;
+}
+
+.mail-loader__paper {
+  fill: var(--color-surface);
+  stroke: var(--color-accent);
+  stroke-linejoin: round;
+}
+
+.mail-loader__flap {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-linecap: round;
+}
+
+.mail-loader__seal {
+  fill: var(--color-joy);
+}
+
+/* La boîte aux lettres, posée en bas de la scène, son ouverture sous
+   l'enveloppe : elle s'écrase un peu en la recevant, depuis son pied. */
+.mail-loader__box {
+  position: absolute;
+  top: 63.33%;
+  left: 33.13%;
+  width: 30%;
+  height: 33.33%;
+  overflow: visible;
+  transform-origin: 50% 100%;
+}
+
+.mail-loader__side {
+  fill: color-mix(in srgb, var(--color-accent) 18%, var(--color-surface));
+  stroke: var(--color-accent);
+  stroke-linejoin: round;
+}
+
+.mail-loader__opening {
+  fill: var(--color-accent);
+}
+
+.mail-loader__post {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-linecap: round;
+}
+
+.mail-loader__flag {
+  fill: var(--color-joy);
+  stroke: var(--color-joy);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

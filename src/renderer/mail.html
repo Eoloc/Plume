@@ -15,7 +15,9 @@
     <title>Mail</title>
     <link rel="stylesheet" href="./styles/tokens.css" />
     <link rel="stylesheet" href="./styles/fonts.css" />
+    <link rel="stylesheet" href="./styles/feather.css" />
     <link rel="stylesheet" href="./styles/mail.css" />
+    <link rel="stylesheet" href="./styles/mail-loader.css" />
   </head>
   <body>
     <!-- Plume Mail (plume://mail), dans un onglet, comme une messagerie : à
@@ -384,7 +386,10 @@
             />
           </label>
         </details>
-        <p class="mail-add__status" role="status" data-add-status></p>
+        <!-- Plume factrice (PLU-88, mail-add-account.ts) devant le statut. -->
+        <div class="mail-add__progress" data-add-progress>
+          <p class="mail-add__status" role="status" data-add-status></p>
+        </div>
         <div class="mail-add__actions">
           <button class="mail-link" type="button" data-add-cancel>Annuler</button>
           <button class="mail-button mail-button--primary" type="submit" data-add-submit>

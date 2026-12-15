@@ -51,7 +51,8 @@ Durées propres à un élément : `--duree-balancement` (un balancement de la pl
 sur la courbe `--ease-balancement`),
 `--duree-defilement` (barre « en cours sans taille connue »), `--duree-surbrillance` (message
 d'origine d'un transfert dans Plume Mail), `--duree-joie` (pastille de l'icône Mail en rose aube à
-l'arrivée d'un mail) et `--duree-chute-plume` (plume d'une boîte de réception vide).
+l'arrivée d'un mail), `--duree-chute-plume` (plume d'une boîte de réception vide) et
+`--duree-facteur` (un tour de la plume factrice de Plume Mail).
 
 Côté main : `DUREE_*`, `CASCADE`, `easePose()` et `easeEnvol()` dans `src/shared/motion.ts`
 (exemple : `src/main/bar.ts`). Côté script du renderer, lire le jeton plutôt que recopier sa
@@ -159,6 +160,18 @@ quelques endroits, discrets et rares :
   (« Bonjour. », « Bon après-midi. », « Bonsoir. », « Encore debout ? », suivie du prénom
   réglé dans Paramètres > Général) et du raccourci de la palette ; rien d'autre ;
 - **boîte de réception vide** de Plume Mail : elle tombe au-dessus de « Plus rien. Respire. » ;
+- **attente de Plume Mail** : la plume factrice (PLU-88, `src/renderer/mail-loader.ts`,
+  `styles/mail-loader.css`). Au premier chargement de la liste, elle s'envole en haut à droite
+  chercher les mails sur Internet, revient en planant avec une petite enveloppe (cachet en cœur
+  rose aube), la dépose dans une boîte aux lettres qui rebondit (`--ease-ressort`), et repart :
+  un tour en `--duree-facteur`, sous la phrase « Je vais chercher tes mails… », puis « Le facteur
+  arrive… », puis « Presque là… » (une à la fois, tous les deux tours). En bas de la liste, à
+  l'ouverture d'une conversation, pour ses messages plus anciens et dans « Ajouter un compte » :
+  la version d'une ligne, la plume qui ramène son enveloppe à côté d'un texte court. Jamais pour
+  un chargement de moins de 250 ms ; une fois visible, au moins 600 ms, puis elle s'efface en
+  fondu pendant que le contenu arrive (`mail-loader-timer.ts`). En mouvements réduits, plume et
+  enveloppe restent posées, seuls la scène et le texte apparaissent en fondu. Plus aucun
+  « Chargement… » seul dans Plume Mail, ni cercle qui tourne, ni « … » qui clignote ;
 - **« À propos de Plume »** : sur son carré nuit violette, à côté du compteur du bloqueur
   (« Plume t'a évité 1 284 pubs ce mois-ci. »).
 
