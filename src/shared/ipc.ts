@@ -12,6 +12,7 @@ import type { Download } from './downloads'
 import type { ExtensionsState } from './extensions'
 import type { HistoryEntry, HistoryList, HistoryListQuery } from './history'
 import type { MailAccountsState } from './mail'
+import type { MediaTrack } from './media'
 import type { PageErrorView } from './page-errors'
 import type { AutofillState, PasswordId, PasswordPromptState, PasswordsState } from './passwords'
 import type { Bounds, PageLayout, TabPosition } from './layout'
@@ -272,6 +273,10 @@ export interface TabsState {
   // Plume Mail est affiché dans la zone des pages (PLU-82) : ce n'est pas un
   // onglet, son icône de la barre est à l'état « sélectionné ».
   isMailShown: boolean
+  // Onglets en son de la fenêtre, tous espaces et profils compris, du plus
+  // récent au plus ancien : le mini-lecteur de la barre (PLU-90,
+  // src/shared/media.ts) affiche le premier. Vide quand rien n'a joué.
+  media: MediaTrack[]
 }
 
 // Deux onglets affichés côte à côte (vue partagée), de gauche à droite. Ils

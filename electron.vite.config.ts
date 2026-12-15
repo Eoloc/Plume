@@ -11,10 +11,11 @@ export default defineConfig({
       }
     }
   },
-  // Cinq preloads : celui des interfaces de Plume, celui des pages web
+  // Six preloads : celui des interfaces de Plume, celui des pages web
   // (gestionnaire de mots de passe), celui des pages de connexion Google
-  // (objet window.chrome), celui du bloqueur de publicités (scriptlets) et
-  // celui de Plume Mail (plume://mail).
+  // (objet window.chrome), celui du bloqueur de publicités (scriptlets),
+  // celui du mini-lecteur (ce que jouent les pages) et celui de Plume Mail
+  // (plume://mail).
   // Sandboxés, ils ne peuvent charger aucun autre fichier : chacun est
   // compilé d'un seul tenant, sans partie commune.
   preload: {
@@ -26,6 +27,7 @@ export default defineConfig({
           web: resolve(__dirname, 'src/preload/web.ts'),
           'chrome-page': resolve(__dirname, 'src/preload/chrome-page.ts'),
           'adblock-page': resolve(__dirname, 'src/preload/adblock-page.ts'),
+          'media-page': resolve(__dirname, 'src/preload/media-page.ts'),
           mail: resolve(__dirname, 'src/preload/mail.ts')
         }
       }

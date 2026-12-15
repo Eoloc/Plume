@@ -29,6 +29,7 @@ import { setupHistory } from './history'
 import { attachPageDrop, registerPageDrop } from './page-drop'
 import { setupMail } from './mail'
 import { attachMailPanel, registerMailPanel } from './mail-panel'
+import { registerMedia } from './media'
 import { registerMailScheme } from './mail/session'
 import { attachPanels, getPanels, registerPanels } from './panels'
 import { setupPasswords, watchPasswords } from './passwords'
@@ -371,6 +372,7 @@ void app.whenReady().then(async () => {
   setupMail()
   registerWindowControls()
   registerTabs()
+  registerMedia()
   registerBar()
   registerPalette()
   registerPanels()

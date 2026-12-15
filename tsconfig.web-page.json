@@ -1,6 +1,6 @@
 {
   // Scripts des pages web (src/preload/web.ts, src/preload/chrome-page.ts,
-  // src/preload/adblock-page.ts) : ils tournent dans la page (DOM) et
+  // src/preload/adblock-page.ts, src/preload/media-page.ts) : ils tournent dans la page (DOM) et
   // n'utilisent d'Electron que ipcRenderer, contextBridge et webFrame.
   "compilerOptions": {
     "composite": true,
@@ -25,6 +25,7 @@
     "src/preload/web.ts",
     "src/preload/chrome-page.ts",
     "src/preload/adblock-page.ts",
+    "src/preload/media-page.ts",
     "src/shared/**/*"
   ]
 }

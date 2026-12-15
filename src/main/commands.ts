@@ -534,6 +534,21 @@ function showSpace({ tabs, palette, preview }: CommandContext, id: SpaceId): voi
   if (!tabs.isShowingPage()) palette.open('search')
 }
 
+// Affiche l'onglet d'une piste du mini-lecteur (PLU-90), par défaut celle
+// qu'il affiche : son espace d'abord s'il n'est pas affiché (la barre joue
+// l'animation du changement d'espace), puis l'onglet lui-même.
+function showMediaTab(context: CommandContext, id: TabId | undefined): void {
+  const { tabs, preview } = context
+  const track = tabs.getMediaTrack(id)
+  if (!track) return
+  const current = tabs.getSpace()
+  if (track.spaceId !== null && current && track.spaceId !== current.id) {
+    preview.close()
+    tabs.switchSpace(track.spaceId)
+  }
+  tabs.activate(track.tabId)
+}
+
 // Affiche un autre profil, sur le dernier espace qu'on y a affiché.
 function showProfile(context: CommandContext, id: ProfileId): void {
   const current = context.tabs.getProfile()
@@ -778,6 +793,30 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: optional(isTabId),
     run: ({ tabs }, id) => {
       tabs.muteOthers(id ?? tabs.getActiveTab()?.id ?? null)
+    }
+  },
+  'media.playPause': {
+    isValidArg: optional(isTabId),
+    run: ({ tabs }, id) => {
+      tabs.controlMedia(id, 'playPause')
+    }
+  },
+  'media.previous': {
+    isValidArg: optional(isTabId),
+    run: ({ tabs }, id) => {
+      tabs.controlMedia(id, 'previous')
+    }
+  },
+  'media.next': {
+    isValidArg: optional(isTabId),
+    run: ({ tabs }, id) => {
+      tabs.controlMedia(id, 'next')
+    }
+  },
+  'media.showTab': {
+    isValidArg: optional(isTabId),
+    run: (context, id) => {
+      showMediaTab(context, id)
     }
   },
   'archive.list': {
