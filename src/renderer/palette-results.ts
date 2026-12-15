@@ -99,9 +99,11 @@ export type PaletteAction =
   | { type: 'closedTab'; tabId: TabId }
   // Onglet archivé, rouvert avec son historique.
   | { type: 'archivedTab'; id: ArchivedTab['id'] }
-  // Adresse ou recherche : ouverte dans l'onglet actif, ou dans un nouvel onglet (Alt+Entrée).
+  // Adresse ou recherche : ouverte dans un nouvel onglet ou dans l'onglet
+  // actif, selon les touches et le réglage (palette-target.ts).
   | { type: 'url'; url: string }
-  // Favori : son onglet, ou son adresse dans un nouvel onglet (Alt+Entrée).
+  // Favori : son onglet (ou un nouvel onglet), ou son adresse dans l'onglet
+  // actif, selon les touches et le réglage (palette-target.ts).
   | { type: 'bookmark'; id: Bookmark['id']; url: string }
   // Nouveau nom ou nouvelle adresse d'un favori (nouveau nom d'un dossier).
   | { type: 'bookmarkUpdate'; update: CommandArgs['bookmark.update'] }
@@ -203,6 +205,7 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'archive.delay7d': '',
   'archive.delayNever': '',
   'tab.openLink': '',
+  'tab.openNext': '',
   // Aperçu d'un lien : un œil ; le garder en onglet, le fermer.
   'preview.open': '',
   'preview.openInTab': '',
@@ -255,6 +258,10 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'zoom.reset': '',
   'palette.open': '',
   'palette.openAddress': '',
+  // Entrée dans la palette : un nouvel onglet ou l'onglet actuel (PLU-92).
+  'palette.enter': '',
+  'palette.enterNewTab': '',
+  'palette.enterCurrentTab': '',
   'settings.open': '',
   'settings.setFirstName': '',
   'app.about': ICON_INFO,
@@ -1208,7 +1215,8 @@ export function isMenu(mode: PaletteMode): mode is PaletteMenu {
     mode === 'adblockLevel' ||
     mode === 'devToolsDock' ||
     mode === 'mailGrouping' ||
-    mode === 'mailRemoteImages'
+    mode === 'mailRemoteImages' ||
+    mode === 'paletteEnter'
   )
 }
 
@@ -1260,6 +1268,8 @@ function isCurrentChoice(choice: CommandChoice | undefined, current: CurrentStat
       return choice.value === settings?.mailGrouping
     case 'mailRemoteImages':
       return choice.value === settings?.mailRemoteImages
+    case 'paletteEnter':
+      return choice.value === settings?.paletteEnter
     default:
       return false
   }

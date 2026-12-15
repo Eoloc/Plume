@@ -2,12 +2,15 @@
 // le main dans sa propre vue, au-dessus des pages. Elle sert aussi de barre
 // d'adresse. Tout se fait au clavier :
 // - ↑ ↓ (ou Tab, Maj+Tab) : choisir un résultat ;
-// - Entrée : le lancer ; Alt+Entrée : ouvrir l'adresse ou la recherche dans un nouvel onglet ;
+// - Entrée : le lancer ; une adresse, une recherche ou un favori s'ouvre
+//   dans un nouvel onglet (ou dans l'onglet actuel, selon le réglage),
+//   Ctrl+Entrée (Cmd+Entrée sous macOS) fait l'inverse, Alt+Entrée ouvre
+//   toujours un nouvel onglet (palette-target.ts, PLU-92) ;
 // - Échap : fermer.
-// Ouverte par Ctrl+T, elle ouvre l'adresse ou la recherche dans un nouvel
-// onglet ; ouverte sur une liste de choix, elle n'affiche que ses commandes ;
-// ouverte pour renommer un favori (ou un dossier) ou changer son adresse, elle
-// part de son nom ou de son adresse, et Entrée enregistre le texte saisi.
+// Ouverte par Ctrl+T, elle ouvre toujours un nouvel onglet ; ouverte sur une
+// liste de choix, elle n'affiche que ses commandes ; ouverte pour renommer
+// un favori (ou un dossier) ou changer son adresse, elle part de son nom ou
+// de son adresse, et Entrée enregistre le texte saisi.
 // Ouverte sur les dossiers de favoris, Entrée ouvre tous ceux du dossier
 // choisi. Ouverte sur les
 // onglets archivés, elle n'affiche qu'eux : Entrée ou un clic en rouvre un.
@@ -46,9 +49,9 @@ import type { HistoryEntry } from '../shared/history'
 import type { ExtensionsState } from '../shared/extensions'
 import { MAIL_URL, type MailAccountsState } from '../shared/mail'
 import type { PasswordsState } from '../shared/passwords'
-import type { FrameState, PaletteMode, PaletteRequest, TabsState } from '../shared/ipc'
+import type { FrameState, PaletteMode, PaletteRequest, TabState, TabsState } from '../shared/ipc'
 import type { Bounds } from '../shared/layout'
-import type { Settings } from '../shared/settings'
+import { DEFAULT_SETTINGS, type Settings } from '../shared/settings'
 import {
   buildResults,
   splitCandidates,
@@ -57,6 +60,8 @@ import {
   type BookmarkLists,
   type PaletteResult
 } from './palette-results'
+import { openTarget, type OpenTarget } from './palette-target'
+import { IS_MAC } from './platform'
 
 const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   search: 'Rechercher, saisir une adresse ou une commande',
@@ -92,6 +97,7 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   tidySources: 'Ranger les favoris importés : choisir le navigateur',
   sitePasswords: 'Mots de passe de ce site',
   extensionInstall: 'Coller l’adresse d’une extension du Chrome Web Store',
+  paletteEnter: 'Entrée dans la barre d’adresse ouvre…',
   mailAccounts: 'Plume Mail : retirer le compte…'
 }
 
@@ -126,6 +132,12 @@ const MAX_CASCADE = 8
 // Largeur de départ de la palette qui descend de l'adresse : au moins cette
 // part de sa largeur, assez pour qu'on la voie grandir.
 const MIN_ENTER_SCALE = 0.3
+
+// Pied de la palette : où Entrée et Ctrl+Entrée ouvrent une adresse.
+const TARGET_LABELS: Readonly<Record<OpenTarget, string>> = {
+  newTab: 'nouvel onglet',
+  current: 'cet onglet'
+}
 
 // Jetons du mouvement, lus au moment d'animer : en mouvements réduits, ils
 // deviennent des fondus de 100 ms sans déplacement (tokens.css).
@@ -269,9 +281,24 @@ function setupPalette(): void {
   const input = document.querySelector<HTMLInputElement>('.palette__input')
   const list = document.querySelector<HTMLElement>('.palette__results')
   const field = document.querySelector<HTMLElement>('.palette__search')
-  if (!root || !panel || !input || !list || !field) {
+  const footerEnter = document.querySelector<HTMLElement>('[data-footer="enter"]')
+  const footerPrimary = document.querySelector<HTMLElement>('[data-footer="primary"]')
+  const footerPrimaryKey = document.querySelector<HTMLElement>('[data-footer="primary-key"]')
+  const footerPrimaryLabel = document.querySelector<HTMLElement>('[data-footer="primary-label"]')
+  if (
+    !root ||
+    !panel ||
+    !input ||
+    !list ||
+    !field ||
+    !footerEnter ||
+    !footerPrimary ||
+    !footerPrimaryKey ||
+    !footerPrimaryLabel
+  ) {
     throw new Error('Éléments de la palette introuvables')
   }
+  footerPrimaryKey.textContent = IS_MAC ? '⌘' : 'Ctrl'
   // Fond du résultat choisi : un seul, qui glisse d'une ligne à l'autre.
   const highlight = document.createElement('div')
   highlight.className = 'palette__highlight'
@@ -348,6 +375,41 @@ function setupPalette(): void {
     row?.scrollIntoView({ block: 'nearest' })
     input.setAttribute('aria-activedescendant', row?.id ?? '')
     placeHighlight(animate)
+  }
+
+  // Onglet actif de l'espace affiché ; null sur l'écran d'accueil ou Plume Mail.
+  const activeTab = (): TabState | null =>
+    tabsState.isMailShown
+      ? null
+      : (tabsState.tabs.find(({ id }) => id === tabsState.activeTabId) ?? null)
+
+  // Vrai si une page est affichée : celle de l'onglet actif, ou Plume Mail.
+  const hasPage = (): boolean => tabsState.isMailShown || (activeTab()?.url ?? '') !== ''
+
+  // Où part une adresse (ou un favori) choisie avec ces touches : Ctrl (Cmd
+  // sous macOS) et Alt. isSameAddress : elle est déjà affichée. Pour Ctrl+K,
+  // Ctrl+L et Ctrl+T seulement (les autres contenus ne proposent pas de pages).
+  const targetOf = (primaryKey: boolean, altKey: boolean, isSameAddress: boolean): OpenTarget =>
+    openTarget({
+      mode: suggestsPages(mode) ? mode : 'address',
+      setting: settingsState?.paletteEnter ?? DEFAULT_SETTINGS.paletteEnter,
+      primaryKey,
+      altKey,
+      hasPage: hasPage(),
+      isSameAddress
+    })
+
+  // Le pied dit où Entrée et Ctrl+Entrée ouvrent une adresse, selon le
+  // contenu de la palette, l'onglet actif (vide : il sert lui-même) et le
+  // réglage. Ailleurs (liste de choix, favori à renommer…), Entrée « ouvre »
+  // simplement et Ctrl+Entrée n'est pas proposé.
+  const updateFooter = (): void => {
+    const enter = targetOf(false, false, false)
+    const primary = targetOf(true, false, false)
+    const hasChoice = suggestsPages(mode) && enter !== primary
+    footerEnter.textContent = hasChoice || mode === 'newTab' ? TARGET_LABELS[enter] : 'ouvrir'
+    footerPrimary.hidden = !hasChoice
+    footerPrimaryLabel.textContent = TARGET_LABELS[primary]
   }
 
   // Recalcule la liste pour le texte saisi. keepSelection : l'état des onglets
@@ -533,6 +595,7 @@ function setupPalette(): void {
     root.classList.add('is-open')
     if (typed !== '') searchText()
     else update(false)
+    updateFooter()
     if (mode === 'importSources' || mode === 'tidySources') loadImportSources()
     // Une liste de choix s'ouvre sur le choix actuel.
     const current = results.findIndex((result) => result.isCurrent)
@@ -601,11 +664,23 @@ function setupPalette(): void {
 
   // La palette se ferme d'abord, puis la commande part : le main peut ainsi la
   // rouvrir tout de suite (« Nouvel onglet » ouvre un onglet vide et la palette).
-  const run = (result: PaletteResult | undefined, inNewTab: boolean): void => {
+  // Une adresse, une recherche ou un favori part dans un nouvel onglet ou
+  // dans l'onglet actif selon les touches pressées (palette-target.ts) : on
+  // le calcule avant de fermer la palette.
+  const run = (result: PaletteResult | undefined, event: KeyboardEvent | MouseEvent): void => {
     // Déjà en train de partir : un clic sur un résultat qui s'efface ne lance rien.
     if (!result || !isOpen) return
-    close()
     const { action } = result
+    // Ctrl sous Windows, Cmd sous macOS (où Ctrl+clic est un clic droit).
+    const inNewTab =
+      (action.type === 'url' || action.type === 'bookmark') &&
+      suggestsPages(mode) &&
+      targetOf(
+        IS_MAC ? event.metaKey : event.ctrlKey,
+        event.altKey,
+        action.url === activeTab()?.url
+      ) === 'newTab'
+    close()
     switch (action.type) {
       case 'command':
         commands.run(action.id)
@@ -623,12 +698,17 @@ function setupPalette(): void {
         commands.run('archive.open', action.id)
         break
       case 'url':
-        if (inNewTab || mode === 'newTab') commands.run('tab.new', action.url)
+        if (mode === 'newTab') commands.run('tab.new', action.url)
+        else if (inNewTab) commands.run('tab.openNext', action.url)
         else commands.run('navigation.go', action.url)
         break
+      // Hors de l'onglet actuel, un favori retrouve son onglet s'il est déjà
+      // ouvert, sinon il en ouvre un (bookmark.open) ; Ctrl+T en ouvre
+      // toujours un nouveau. Dans l'onglet actuel, son adresse remplace la page.
       case 'bookmark':
-        if (inNewTab || mode === 'newTab') commands.run('tab.new', action.url)
-        else commands.run('bookmark.open', action.id)
+        if (mode === 'newTab') commands.run('tab.new', action.url)
+        else if (inNewTab) commands.run('bookmark.open', action.id)
+        else commands.run('navigation.go', action.url)
         break
       case 'bookmarkUpdate':
         commands.run('bookmark.update', action.update)
@@ -701,7 +781,7 @@ function setupPalette(): void {
         select(selected + (event.shiftKey ? -1 : 1))
         break
       case 'Enter':
-        run(results[selected], event.altKey)
+        run(results[selected], event)
         break
       case 'Escape':
         close()
@@ -724,7 +804,7 @@ function setupPalette(): void {
   list.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return
     const index = event.target.closest<HTMLElement>('.palette-result')?.dataset['index']
-    if (index !== undefined) run(results[Number(index)], event.altKey)
+    if (index !== undefined) run(results[Number(index)], event)
   })
 
   // Un clic à côté du panneau ferme la palette.
@@ -739,7 +819,9 @@ function setupPalette(): void {
 
   const onTabsChange = (state: TabsState): void => {
     tabsState = state
-    if (isOpen) update(true)
+    if (!isOpen) return
+    update(true)
+    updateFooter()
   }
   tabs.onStateChange(onTabsChange)
   void tabs.getState().then(onTabsChange)
@@ -756,7 +838,9 @@ function setupPalette(): void {
   // de moteur vaut dès la recherche suivante.
   const onSettingsChange = (state: Settings): void => {
     settingsState = state
-    if (isOpen) update(true)
+    if (!isOpen) return
+    update(true)
+    updateFooter()
   }
   settings.onStateChange(onSettingsChange)
   void settings.getState().then(onSettingsChange)

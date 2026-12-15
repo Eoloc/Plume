@@ -909,6 +909,18 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       tabs.create({ url, activate: false, openerId: tabs.getActiveTab()?.id ?? null })
     }
   },
+  'tab.openNext': {
+    isValidArg: isAddress,
+    run: ({ tabs }, address) => {
+      if (isMailUrl(address.trim())) {
+        tabs.showMail()
+        return
+      }
+      const url = resolveAddress(address, getSettings().searchEngine)
+      if (url !== null)
+        tabs.create({ url, activate: true, openerId: tabs.getActiveTab()?.id ?? null })
+    }
+  },
   'preview.open': {
     isValidArg: isWebAddress,
     run: ({ preview }, url) => {
@@ -1196,6 +1208,25 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isNothing,
     run: ({ palette }) => {
       palette.toggle('address')
+    }
+  },
+  // Commun à toutes les fenêtres, comme les autres réglages.
+  'palette.enter': {
+    isValidArg: isNothing,
+    run: ({ palette }) => {
+      palette.toggle('paletteEnter')
+    }
+  },
+  'palette.enterNewTab': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ paletteEnter: 'newTab' })
+    }
+  },
+  'palette.enterCurrentTab': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ paletteEnter: 'current' })
     }
   },
   'settings.open': {

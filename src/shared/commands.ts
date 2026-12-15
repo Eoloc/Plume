@@ -26,6 +26,7 @@ import type {
   ArchiveDelay,
   MailGrouping,
   MailRemoteImages,
+  PaletteEnter,
   SearchEngineId,
   ThemeSetting,
   WindowControlsSetting
@@ -90,6 +91,9 @@ export interface CommandArgs {
   // Lien à ouvrir dans un nouvel onglet en arrière-plan, juste après l'onglet
   // actif, comme un Ctrl+clic (menu du clic droit).
   'tab.openLink': string
+  // Adresse ou recherche à ouvrir dans un nouvel onglet affiché, juste après
+  // l'onglet actif, auquel Ctrl+W ramène (palette, PLU-92).
+  'tab.openNext': string
   // Lien à ouvrir en aperçu, dans une carte flottante au-dessus de la page,
   // sans créer d'onglet (comme « Peek » dans Arc) : Maj+clic, menu du clic droit.
   'preview.open': string
@@ -177,6 +181,11 @@ export interface CommandArgs {
   'palette.open': undefined
   // Ouvre la palette avec l'adresse de la page, prête à être modifiée.
   'palette.openAddress': undefined
+  // Ce qu'ouvre Entrée sur une adresse ou une recherche (PLU-92) : la liste
+  // des choix, puis un nouvel onglet ou l'onglet actuel.
+  'palette.enter': undefined
+  'palette.enterNewTab': undefined
+  'palette.enterCurrentTab': undefined
   // Ouvre la page des paramètres, ou la ferme si elle est déjà ouverte.
   'settings.open': undefined
   // Prénom de la salutation de l'écran d'accueil (PLU-86, Paramètres >
@@ -598,6 +607,7 @@ export type PaletteMenu =
   | 'devToolsDock'
   | 'mailGrouping'
   | 'mailRemoteImages'
+  | 'paletteEnter'
 
 // Commande qui fait partie d'une liste de choix, avec la valeur qu'elle choisit :
 // la palette s'en sert pour marquer le choix actuel.
@@ -614,6 +624,7 @@ export type CommandChoice =
   | { menu: 'devToolsDock'; value: DevToolsDock }
   | { menu: 'mailGrouping'; value: MailGrouping }
   | { menu: 'mailRemoteImages'; value: MailRemoteImages }
+  | { menu: 'paletteEnter'; value: PaletteEnter }
 
 export interface CommandInfo {
   // Nom affiché à l'utilisateur (infobulles, palette).
@@ -800,6 +811,12 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'tab.openLink': {
     label: 'Ouvrir le lien dans un nouvel onglet',
     keywords: ['lien', 'arrière-plan', 'tab'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'tab.openNext': {
+    label: 'Ouvrir dans un nouvel onglet',
+    keywords: ['adresse', 'recherche', 'tab'],
     shortcuts: [],
     hiddenInPalette: true
   },
@@ -1070,6 +1087,23 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['url', 'barre', 'adresse'],
     shortcuts: ['CmdOrCtrl+L'],
     hiddenInPalette: true
+  },
+  'palette.enter': {
+    label: 'Entrée dans la barre d’adresse ouvre…',
+    keywords: ['nouvel onglet', 'onglet actuel', 'remplacer', 'recherche', 'adresse', 'paramètres'],
+    shortcuts: []
+  },
+  'palette.enterNewTab': {
+    label: 'Entrée ouvre un nouvel onglet',
+    keywords: ['barre', 'adresse', 'recherche', 'palette'],
+    shortcuts: [],
+    choice: { menu: 'paletteEnter', value: 'newTab' }
+  },
+  'palette.enterCurrentTab': {
+    label: 'Entrée ouvre dans l’onglet actuel',
+    keywords: ['barre', 'adresse', 'recherche', 'palette', 'remplacer'],
+    shortcuts: [],
+    choice: { menu: 'paletteEnter', value: 'current' }
   },
   'settings.open': {
     label: 'Ouvrir les paramètres',
