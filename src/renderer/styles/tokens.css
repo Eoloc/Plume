@@ -525,11 +525,11 @@
   --mail-feather-sway: 14px;
   --mail-feather-sway-angle: 18deg;
   /* Plume factrice (PLU-88, mail-loader.css) : la scène du premier
-     chargement de la liste (la plume, son enveloppe et la boîte aux
-     lettres), et la version d'une ligne (la plume et son enveloppe). */
+     chargement de la liste (la plume, sa feuille, l'enveloppe et la boîte
+     aux lettres), et la version d'une ligne (la plume et sa ligne). */
   --mail-loader-width: 160px;
   --mail-loader-height: 120px;
-  --mail-loader-mini-width: 20px;
+  --mail-loader-mini-width: 36px;
   --mail-loader-mini-height: 24px;
   /* Conversation : largeur des bulles (une ligne de lecture confortable,
      même sur un grand écran), rayon (et rayon réduit du côté où deux bulles

@@ -1,10 +1,12 @@
 /* La plume factrice (PLU-88, src/renderer/mail-loader.ts) : l'attente de
-   Plume Mail. Grande scène au milieu de la liste vide, ou version d'une
-   ligne à côté d'un texte court. Les éléments de la scène sont placés en
-   proportions de la scène (la plume, son enveloppe, la boîte aux lettres) ;
-   mail-loader.ts les anime en unités de la scène (cqw, cqh), d'où son
-   container-type. Tout en courbes : lavande de l'accent, cachet et drapeau en
-   rose aube (--color-joy). */
+   Plume Mail. Grande scène au milieu de la liste vide (la plume écrit sur une
+   feuille, qui devient une enveloppe postée dans la boîte aux lettres), ou
+   version d'une ligne à côté d'un texte court (la plume écrit une ligne).
+   Les éléments sont placés en proportions de la scène ; mail-loader.ts les
+   anime en unités de la scène (cqw, cqh), d'où son container-type. Tout en
+   courbes : lavande de l'accent, cachet et drapeau en rose aube
+   (--color-joy). Sans animation (mouvements réduits), la scène montre la
+   feuille écrite, la plume posée au début de la première ligne. */
 .mail-loader {
   display: flex;
   align-items: center;
@@ -50,42 +52,114 @@
   margin: 0;
 }
 
-/* La plume et son enveloppe accrochée au bout du tuyau. Dans la scène, elle
-   se pose juste au-dessus de la boîte ; en version d'une ligne, elle occupe
-   toute la place. Elle se balance autour du haut de son vexille. */
-.mail-loader__courier {
+/* La plume, la pointe du tuyau posée au début de la première ligne : elle
+   penche et se déplace autour de cette pointe. */
+.mail-loader__pen {
   position: absolute;
-  inset: 0;
-  transform-origin: 60% 20%;
+  transform-origin: 5.5% 96%;
 }
 
-.mail-loader--scene .mail-loader__courier {
-  inset: 13.33% 35% 38.33%;
+.mail-loader--scene .mail-loader__pen {
+  top: -10.5%;
+  left: 35%;
+  width: 22.5%;
+  height: 36.1%;
+}
+
+.mail-loader--mini .mail-loader__pen {
+  top: -5%;
+  left: 3%;
+  width: 46.1%;
+  height: 83.3%;
 }
 
 .mail-loader__feather {
-  position: absolute;
-  top: 0;
-  right: 0;
-  width: 75%;
-  height: 75%;
+  width: 100%;
+  height: 100%;
   color: var(--color-accent);
 }
 
-.mail-loader__envelope {
+/* La feuille, au-dessus de la boîte ; elle se plie vers son centre. */
+.mail-loader__sheet {
   position: absolute;
-  bottom: 0;
-  left: 4%;
-  width: 50%;
-  height: 31%;
+  top: 11.67%;
+  left: 31.25%;
+  width: 25%;
+  height: 40%;
+  transform-origin: 50% 55%;
+}
+
+.mail-loader__paper-sheet {
+  display: block;
+  width: 100%;
+  height: 100%;
   overflow: visible;
-  transform-origin: 50% 100%;
+}
+
+/* Les lignes écrites, dévoilées de gauche à droite (clip-path). */
+.mail-loader__line {
+  position: absolute;
+}
+
+.mail-loader__line--1,
+.mail-loader__line--2,
+.mail-loader__line--3 {
+  left: 17.5%;
+  width: 60%;
+  height: 12.5%;
+}
+
+.mail-loader__line--1 {
+  top: 25%;
+}
+
+.mail-loader__line--2 {
+  top: 43.75%;
+}
+
+.mail-loader__line--3 {
+  top: 62.5%;
+  width: 40%;
+}
+
+.mail-loader--mini .mail-loader__line--1 {
+  top: 62.5%;
+  left: 2.8%;
+  width: 80.5%;
+  height: 25%;
+}
+
+.mail-loader__ink {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.mail-loader__stroke {
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .mail-loader__paper {
   fill: var(--color-surface);
   stroke: var(--color-accent);
   stroke-linejoin: round;
+}
+
+/* L'enveloppe : invisible tant que la feuille ne s'est pas pliée. Elle file
+   dans la boîte depuis son bord bas. */
+.mail-loader__envelope {
+  position: absolute;
+  top: 25.83%;
+  left: 36.25%;
+  width: 15%;
+  height: 15%;
+  overflow: visible;
+  opacity: 0;
+  transform-origin: 50% 100%;
 }
 
 .mail-loader__flap {

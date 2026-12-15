@@ -161,17 +161,19 @@ quelques endroits, discrets et rares :
   réglé dans Paramètres > Général) et du raccourci de la palette ; rien d'autre ;
 - **boîte de réception vide** de Plume Mail : elle tombe au-dessus de « Plus rien. Respire. » ;
 - **attente de Plume Mail** : la plume factrice (PLU-88, `src/renderer/mail-loader.ts`,
-  `styles/mail-loader.css`). Au premier chargement de la liste, elle s'envole en haut à droite
-  chercher les mails sur Internet, revient en planant avec une petite enveloppe (cachet en cœur
-  rose aube), la dépose dans une boîte aux lettres qui rebondit (`--ease-ressort`), et repart :
-  un tour en `--duree-facteur`, sous la phrase « Je vais chercher tes mails… », puis « Le facteur
+  `styles/mail-loader.css`) écrit le mail qui arrive. Au premier chargement de la liste, une
+  petite feuille se pose, la plume y écrit trois lignes ondulées (dévoilées sous sa pointe par
+  `clip-path`) puis s'envole ; la feuille se plie en enveloppe (cachet en cœur rose aube), qui
+  file dans une boîte aux lettres qui rebondit (`--ease-ressort`) : un tour en
+  `--duree-facteur`, sous la phrase « Je vais chercher tes mails… », puis « Le facteur
   arrive… », puis « Presque là… » (une à la fois, tous les deux tours). En bas de la liste, à
   l'ouverture d'une conversation, pour ses messages plus anciens et dans « Ajouter un compte » :
-  la version d'une ligne, la plume qui ramène son enveloppe à côté d'un texte court. Jamais pour
-  un chargement de moins de 250 ms ; une fois visible, au moins 600 ms, puis elle s'efface en
-  fondu pendant que le contenu arrive (`mail-loader-timer.ts`). En mouvements réduits, plume et
-  enveloppe restent posées, seuls la scène et le texte apparaissent en fondu. Plus aucun
-  « Chargement… » seul dans Plume Mail, ni cercle qui tourne, ni « … » qui clignote ;
+  la version d'une ligne, la plume qui écrit une ligne ondulée à côté d'un texte court. Jamais
+  pour un chargement de moins de 250 ms ; une fois visible, au moins 600 ms, puis elle s'efface
+  en fondu pendant que le contenu arrive (`mail-loader-timer.ts`). En mouvements réduits, rien
+  ne bouge (la feuille déjà écrite, la plume posée), seuls la scène et le texte apparaissent en
+  fondu. Plus aucun « Chargement… » seul dans Plume Mail, ni cercle qui tourne, ni « … » qui
+  clignote ;
 - **« À propos de Plume »** : sur son carré nuit violette, à côté du compteur du bloqueur
   (« Plume t'a évité 1 284 pubs ce mois-ci. »).
 

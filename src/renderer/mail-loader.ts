@@ -1,23 +1,24 @@
 // La plume factrice (PLU-88) : l'attente de Plume Mail, à la place d'un
-// « Chargement… ». La plume de l'icône (feather.ts) part chercher les mails
-// sur Internet, en haut à droite, revient en planant avec une petite
-// enveloppe, la dépose dans une boîte aux lettres arrondie qui rebondit, puis
-// repart : une boucle.
+// « Chargement… ». La plume de l'icône (feather.ts) écrit le mail qui arrive.
 //
 // - Grande scène (« scene ») : premier chargement de la liste, au milieu de
-//   la liste vide, avec une phrase dessous qui change de temps en temps.
-// - Version d'une ligne (« mini ») : la plume qui ramène son enveloppe, à
-//   côté d'un texte court (bas de la liste, conversation, ajout d'un compte).
+//   la liste vide. Une petite feuille se pose, la plume y écrit trois lignes
+//   ondulées puis s'envole ; la feuille se plie en enveloppe (cachet en cœur
+//   rose aube), qui file dans la boîte aux lettres, qui rebondit. Dessous,
+//   une phrase qui change de temps en temps.
+// - Version d'une ligne (« mini ») : la plume écrit une ligne ondulée, à côté
+//   d'un texte court (bas de la liste, conversation, ajout d'un compte).
 //
 // La scène est décorative (aria-hidden) ; la phrase est dans un élément
 // role="status". Animations par l'API Web Animations, sur `transform` et
-// `opacity` seulement : les courbes des jetons (--ease-*) ne passent pas dans
-// les images clés d'une feuille de style (Chromium y ignore var()), elles sont
-// donc lues dans tokens.css au moment d'animer. Les déplacements sont en
-// unités de la scène (cqw, cqh : centièmes de sa largeur et de sa hauteur),
-// pour que la même chorégraphie tienne à toutes les tailles. En mouvements
-// réduits, plume et enveloppe restent immobiles : seuls la scène et le texte
-// apparaissent et s'effacent en fondu.
+// `opacity`, plus `clip-path` pour les lignes qui se dessinent sous la plume
+// (docs/DA.md, règle 3). Les courbes des jetons (--ease-*) ne passent pas
+// dans les images clés d'une feuille de style (Chromium y ignore var()) :
+// elles sont lues dans tokens.css au moment d'animer. Les déplacements sont
+// en unités de la scène (cqw, cqh : centièmes de sa largeur et de sa
+// hauteur), pour que la chorégraphie suive la taille de la scène. En
+// mouvements réduits, rien ne bouge (la feuille déjà écrite, la plume
+// posée) : seuls la scène et le texte apparaissent et s'effacent en fondu.
 //
 // Le minuteur (mail-loader-timer.ts) décide quand la montrer : jamais pour un
 // chargement de moins de 250 ms, et une fois montrée, au moins 600 ms.
@@ -61,6 +62,41 @@ function drawing(className: string, viewBox: string, shapes: readonly Shape[]): 
   }
   return svg
 }
+
+function block(className: string, ...children: Element[]): HTMLElement {
+  const element = document.createElement('div')
+  element.className = className
+  element.append(...children)
+  return element
+}
+
+// Une ligne d'écriture ondulée de `width` unités sur 6 de haut, dans un bloc
+// que l'animation dévoile de gauche à droite, au rythme de la plume.
+function writtenLine(className: string, width: number): HTMLElement {
+  const waves = Math.max(1, Math.round((width - 2) / 6))
+  const step = (width - 2) / waves
+  const x = (position: number): string => String(Math.round((1 + step * position) * 100) / 100)
+  let d = `M1 3 C ${x(0.25)} 0.8 ${x(0.75)} 0.8 ${x(1)} 3`
+  for (let wave = 1; wave < waves; wave++) {
+    d += ` S ${x(wave + 0.75)} ${wave % 2 === 1 ? '5.2' : '0.8'} ${x(wave + 1)} 3`
+  }
+  return block(
+    `mail-loader__line ${className}`,
+    drawing('mail-loader__ink', `0 0 ${String(width)} 6`, [
+      { className: 'mail-loader__stroke', d, strokeWidth: 1.6 }
+    ])
+  )
+}
+
+// La petite feuille où la plume écrit.
+const sheet = (): SVGSVGElement =>
+  drawing('mail-loader__paper-sheet', '0 0 40 48', [
+    {
+      className: 'mail-loader__paper',
+      d: 'M6 1.5 H 34 A 4.5 4.5 0 0 1 38.5 6 V 42 A 4.5 4.5 0 0 1 34 46.5 H 6 A 4.5 4.5 0 0 1 1.5 42 V 6 A 4.5 4.5 0 0 1 6 1.5 Z',
+      strokeWidth: 1.6
+    }
+  ])
 
 // La petite enveloppe, avec un cœur rose aube en guise de cachet.
 const envelope = (): SVGSVGElement =>
@@ -107,84 +143,121 @@ const mailbox = (): SVGSVGElement =>
 // courbe du morceau qui part de cette image (--ease-continu sinon). Les
 // courbes sont des noms de jetons, remplacés par leur valeur au moment
 // d'animer.
-type Ease = 'pose' | 'envol' | 'ressort' | 'balancement' | 'continu'
+type Ease = 'pose' | 'envol' | 'ressort' | 'continu'
 type Step = Keyframe & { offset: number; ease?: Ease }
 
-// Enveloppe déposée : entrée dans l'ouverture de la boîte, aplatie, invisible.
-const POSTED = 'translateY(24cqh) scale(0.5, 0)'
+// Ligne cachée (rien d'écrit) et ligne écrite.
+const BLANK = 'inset(0 100% 0 0)'
+const WRITTEN = 'inset(0 0% 0 0)'
 
-const SCENE_STEPS: Readonly<Record<'courier' | 'envelope' | 'box', readonly Step[]>> = {
-  // La plume s'envole en haut à droite (départ lent, puis ça file), sort du
-  // cadre, revient en planant d'un côté puis de l'autre, se pose au-dessus
-  // de la boîte, et se soulève un peu une fois l'enveloppe déposée.
-  courier: [
-    { offset: 0, transform: 'translate(0, -3cqh) rotate(0deg)', opacity: 1, ease: 'envol' },
-    { offset: 0.14, opacity: 1 },
-    { offset: 0.26, transform: 'translate(46cqw, -46cqh) rotate(16deg)', opacity: 0 },
+// Ligne écrite entre deux instants de la boucle.
+const writing = (from: number, to: number): Step[] => [
+  { offset: 0, clipPath: BLANK },
+  { offset: from, clipPath: BLANK },
+  { offset: to, clipPath: WRITTEN },
+  { offset: 1, clipPath: WRITTEN }
+]
+
+// La plume écrit une ligne : de son début (x, y) à sa fin, en ondulant un
+// peu (elle penche d'un côté, puis de l'autre). Décalages en cqw / cqh.
+function stroke(from: number, to: number, y: number, length: number): Step[] {
+  const at = (part: number): number => from + (to - from) * part
+  return [
+    { offset: from, transform: `translate(0, ${String(y)}cqh) rotate(0deg)` },
     {
-      offset: 0.36,
-      transform: 'translate(40cqw, -44cqh) rotate(-8deg)',
-      opacity: 0,
-      ease: 'balancement'
+      offset: at(0.4),
+      transform: `translate(${String(length * 0.4)}cqw, ${String(y - 1)}cqh) rotate(-5deg)`
     },
     {
-      offset: 0.48,
-      transform: 'translate(20cqw, -24cqh) rotate(-12deg)',
-      opacity: 1,
-      ease: 'balancement'
+      offset: at(0.75),
+      transform: `translate(${String(length * 0.75)}cqw, ${String(y + 0.5)}cqh) rotate(3deg)`
     },
-    { offset: 0.6, transform: 'translate(-7cqw, -9cqh) rotate(9deg)', ease: 'pose' },
-    { offset: 0.72, transform: 'translate(0, 0) rotate(0deg)' },
-    { offset: 0.86, transform: 'translate(0, 0) rotate(0deg)', ease: 'pose' },
-    { offset: 1, transform: 'translate(0, -3cqh) rotate(0deg)', opacity: 1 }
+    {
+      offset: to,
+      transform: `translate(${String(length)}cqw, ${String(y)}cqh) rotate(0deg)`,
+      ease: 'pose'
+    }
+  ]
+}
+
+// Plume hors de la feuille, en haut à droite : d'où elle arrive, où elle
+// repart.
+const PEN_AWAY = 'translate(28cqw, -20cqh) rotate(12deg)'
+// Enveloppe déposée : entrée dans l'ouverture de la boîte, aplatie, invisible.
+const POSTED = 'translateY(44cqh) scale(0.5, 0)'
+
+type ScenePart = 'pen' | 'sheet' | 'line1' | 'line2' | 'line3' | 'envelope' | 'box'
+
+const SCENE_STEPS: Readonly<Record<ScenePart, readonly Step[]>> = {
+  // La plume arrive d'en haut à droite, écrit trois lignes (retour à la
+  // ligne en douceur), puis s'envole (départ lent, puis ça file).
+  pen: [
+    { offset: 0, transform: PEN_AWAY, opacity: 0, ease: 'pose' },
+    { offset: 0.08, transform: 'translate(0, 0) rotate(0deg)', opacity: 1 },
+    ...stroke(0.08, 0.22, 0, 13.75),
+    ...stroke(0.25, 0.39, 7.5, 13.75),
+    ...stroke(0.42, 0.51, 15, 8.75).map((step, index, steps) =>
+      index === steps.length - 1 ? { ...step, ease: 'envol' as const } : step
+    ),
+    { offset: 0.54, opacity: 1 },
+    { offset: 0.62, transform: PEN_AWAY, opacity: 0 },
+    { offset: 1, transform: PEN_AWAY, opacity: 0 }
   ],
-  // Invisible pendant l'aller (elle est déjà dans la boîte), accrochée au
-  // retour, puis glissée dans l'ouverture de la boîte.
+  // Les lignes se dessinent sous la pointe de la plume.
+  line1: writing(0.08, 0.22),
+  line2: writing(0.25, 0.39),
+  line3: writing(0.42, 0.51),
+  // La feuille se pose, puis se plie (elle rapetisse et s'efface) quand
+  // l'enveloppe apparaît à sa place.
+  sheet: [
+    { offset: 0, transform: 'scale(0.92)', opacity: 0, ease: 'pose' },
+    { offset: 0.06, transform: 'none', opacity: 1 },
+    { offset: 0.52, transform: 'none', opacity: 1, ease: 'envol' },
+    { offset: 0.6, transform: 'scale(0.7, 0.3)', opacity: 0 },
+    { offset: 1, transform: 'scale(0.7, 0.3)', opacity: 0 }
+  ],
+  // L'enveloppe naît de la feuille pliée, puis file dans l'ouverture de la
+  // boîte.
   envelope: [
-    { offset: 0, transform: POSTED, opacity: 0 },
-    { offset: 0.3, transform: POSTED, opacity: 0 },
-    { offset: 0.31, transform: 'none', opacity: 1 },
-    { offset: 0.74, transform: 'none', ease: 'envol' },
-    { offset: 0.82, transform: 'translateY(18cqh) scale(0.7, 0.7)', opacity: 1, ease: 'envol' },
-    { offset: 0.9, transform: POSTED, opacity: 0 },
+    { offset: 0, transform: 'scale(0.6)', opacity: 0 },
+    { offset: 0.52, transform: 'scale(0.6)', opacity: 0, ease: 'pose' },
+    { offset: 0.6, transform: 'none', opacity: 1 },
+    { offset: 0.66, transform: 'none', opacity: 1, ease: 'envol' },
+    { offset: 0.76, transform: 'translateY(36cqh) scale(0.7)', opacity: 1, ease: 'envol' },
+    { offset: 0.82, transform: POSTED, opacity: 0 },
     { offset: 1, transform: POSTED, opacity: 0 }
   ],
   // La boîte s'écrase un peu en recevant l'enveloppe, et rebondit.
   box: [
     { offset: 0, transform: 'none' },
-    { offset: 0.84, transform: 'none', ease: 'pose' },
-    { offset: 0.88, transform: 'scale(1.06, 0.92)', ease: 'ressort' },
+    { offset: 0.8, transform: 'none', ease: 'pose' },
+    { offset: 0.84, transform: 'scale(1.06, 0.92)', ease: 'ressort' },
     { offset: 1, transform: 'none' }
   ]
 }
 
-const MINI_STEPS: Readonly<Record<'courier' | 'envelope', readonly Step[]>> = {
-  // Elle arrive d'en haut à droite en se balançant, se pose, repart en bas à
-  // gauche.
-  courier: [
-    {
-      offset: 0,
-      transform: 'translate(60cqw, -40cqh) rotate(14deg)',
-      opacity: 0,
-      ease: 'balancement'
-    },
-    {
-      offset: 0.3,
-      transform: 'translate(-12cqw, -8cqh) rotate(-10deg)',
-      opacity: 1,
-      ease: 'balancement'
-    },
-    { offset: 0.55, transform: 'translate(0, 0) rotate(0deg)' },
-    { offset: 0.82, transform: 'translate(0, 0) rotate(0deg)', opacity: 1, ease: 'envol' },
-    { offset: 1, transform: 'translate(-50cqw, 10cqh) rotate(-8deg)', opacity: 0 }
+const MINI_STEPS: Readonly<Record<'pen' | 'line1', readonly Step[]>> = {
+  // La plume descend se poser au début de la ligne, l'écrit en ondulant,
+  // puis s'envole en haut à droite.
+  pen: [
+    { offset: 0, transform: 'translate(0, -30cqh) rotate(8deg)', opacity: 0, ease: 'pose' },
+    { offset: 0.1, transform: 'translate(0, 0) rotate(0deg)', opacity: 1 },
+    { offset: 0.25, transform: 'translate(18cqw, -6cqh) rotate(-6deg)' },
+    { offset: 0.4, transform: 'translate(36cqw, 4cqh) rotate(4deg)' },
+    { offset: 0.55, transform: 'translate(54cqw, -6cqh) rotate(-6deg)' },
+    { offset: 0.68, transform: 'translate(72cqw, 0) rotate(0deg)', ease: 'envol' },
+    { offset: 0.72, opacity: 1 },
+    { offset: 0.85, transform: 'translate(88cqw, -40cqh) rotate(12deg)', opacity: 0 },
+    { offset: 1, transform: 'translate(0, -30cqh) rotate(8deg)', opacity: 0 }
   ],
-  // L'enveloppe touche terre avec un petit rebond.
-  envelope: [
-    { offset: 0, transform: 'none' },
-    { offset: 0.52, transform: 'none', ease: 'pose' },
-    { offset: 0.6, transform: 'translateY(8cqh)', ease: 'ressort' },
-    { offset: 0.74, transform: 'none' },
-    { offset: 1, transform: 'none' }
+  // La ligne se dessine sous la plume, puis s'efface avant la suivante.
+  line1: [
+    { offset: 0, clipPath: BLANK, opacity: 1 },
+    { offset: 0.1, clipPath: BLANK },
+    { offset: 0.68, clipPath: WRITTEN },
+    { offset: 0.75, opacity: 1 },
+    { offset: 0.92, clipPath: WRITTEN, opacity: 0 },
+    { offset: 1, clipPath: WRITTEN, opacity: 0 }
   ]
 }
 
@@ -207,17 +280,34 @@ export function createMailLoader(size: MailLoaderSize, text?: string): MailLoade
   root.className = `mail-loader mail-loader--${size}`
   root.hidden = true
 
-  const stage = document.createElement('div')
-  stage.className = 'mail-loader__stage'
+  // Éléments animés, par nom de leur chorégraphie. Dans l'ordre du dessin :
+  // la boîte, la feuille et ses lignes, l'enveloppe, la plume par-dessus.
+  const parts = new Map<string, Element>()
+  const add = (name: string, element: Element): Element => {
+    parts.set(name, element)
+    return element
+  }
+  const stage = block('mail-loader__stage')
   stage.setAttribute('aria-hidden', 'true')
-  const courier = document.createElement('div')
-  courier.className = 'mail-loader__courier'
-  const letter = envelope()
-  courier.append(createFeather('mail-loader__feather'), letter)
-  const box = size === 'scene' ? mailbox() : null
-  // La plume passe devant la boîte : l'enveloppe rapetisse dans son ouverture.
-  if (box) stage.append(box)
-  stage.append(courier)
+  if (size === 'scene') {
+    stage.append(
+      add('box', mailbox()),
+      add(
+        'sheet',
+        block(
+          'mail-loader__sheet',
+          sheet(),
+          add('line1', writtenLine('mail-loader__line--1', 24)),
+          add('line2', writtenLine('mail-loader__line--2', 24)),
+          add('line3', writtenLine('mail-loader__line--3', 16))
+        )
+      ),
+      add('envelope', envelope())
+    )
+  } else {
+    stage.append(add('line1', writtenLine('mail-loader__line--1', 29)))
+  }
+  stage.append(add('pen', block('mail-loader__pen', createFeather('mail-loader__feather'))))
   root.append(stage)
 
   const phrases = size === 'scene' ? SCENE_PHRASES : text !== undefined ? [text] : []
@@ -245,7 +335,6 @@ export function createMailLoader(size: MailLoaderSize, text?: string): MailLoade
       pose: motion.pose,
       envol: motion.envol,
       ressort: motion.ressort,
-      balancement: style.getPropertyValue('--ease-balancement').trim(),
       continu: style.getPropertyValue('--ease-continu').trim()
     }
     fade?.cancel()
@@ -266,16 +355,23 @@ export function createMailLoader(size: MailLoaderSize, text?: string): MailLoade
       }, duration * TURNS_PER_PHRASE)
     }
     root.animate([{ opacity: 0 }, { opacity: 1 }], { duration: motion.moyen, easing: motion.pose })
-    // Mouvements réduits : la plume reste posée, l'enveloppe au bout.
+    // Mouvements réduits : la feuille reste écrite, la plume posée.
     if (motion.reduced || duration === 0) return
-    const play = (target: Element, steps: readonly Step[]): Animation =>
-      target.animate(
-        steps.map(({ ease, ...frame }) => ({ ...frame, easing: easings[ease ?? 'continu'] })),
-        { duration, iterations: Infinity }
+    const steps: Readonly<Record<string, readonly Step[]>> =
+      size === 'scene' ? SCENE_STEPS : MINI_STEPS
+    for (const [name, target] of parts) {
+      const choreography = steps[name]
+      if (!choreography) continue
+      loops.push(
+        target.animate(
+          choreography.map(({ ease, ...frame }) => ({
+            ...frame,
+            easing: easings[ease ?? 'continu']
+          })),
+          { duration, iterations: Infinity }
+        )
       )
-    const steps = size === 'scene' ? SCENE_STEPS : MINI_STEPS
-    loops = [play(courier, steps.courier), play(letter, steps.envelope)]
-    if (box) loops.push(play(box, SCENE_STEPS.box))
+    }
   }
 
   const hide = (): void => {
