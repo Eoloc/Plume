@@ -284,7 +284,8 @@ function setupPalette(): void {
     archivedTabIds: [],
     splits: [],
     spaceId: null,
-    isMailShown: false
+    isMailShown: false,
+    media: []
   }
   let frameState: FrameState | null = null
   let settingsState: Settings | null = null

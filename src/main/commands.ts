@@ -332,6 +332,14 @@ function isTabMove(arg: unknown): arg is CommandArgs['tab.move'] {
   return isTabId(id) && isIndex(index) && isBoolean(pinned) && optional(isBoolean)(leaveSplit)
 }
 
+// Moment où aller dans une piste du mini-lecteur : un nombre de secondes, et
+// l'onglet de la piste s'il est donné.
+function isMediaSeek(arg: unknown): arg is CommandArgs['media.seek'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { id, time } = arg as Record<string, unknown>
+  return optional(isTabId)(id) && typeof time === 'number' && Number.isFinite(time) && time >= 0
+}
+
 function isSplitMerge(arg: unknown): arg is CommandArgs['split.merge'] {
   if (typeof arg !== 'object' || arg === null) return false
   const { id, target, side } = arg as Record<string, unknown>
@@ -532,6 +540,21 @@ function showSpace({ tabs, palette, preview }: CommandContext, id: SpaceId): voi
   preview.close()
   tabs.switchSpace(id)
   if (!tabs.isShowingPage()) palette.open('search')
+}
+
+// Affiche l'onglet d'une piste du mini-lecteur (PLU-90), par défaut celle
+// qu'il affiche : son espace d'abord s'il n'est pas affiché (la barre joue
+// l'animation du changement d'espace), puis l'onglet lui-même.
+function showMediaTab(context: CommandContext, id: TabId | undefined): void {
+  const { tabs, preview } = context
+  const track = tabs.getMediaTrack(id)
+  if (!track) return
+  const current = tabs.getSpace()
+  if (track.spaceId !== null && current && track.spaceId !== current.id) {
+    preview.close()
+    tabs.switchSpace(track.spaceId)
+  }
+  tabs.activate(track.tabId)
 }
 
 // Affiche un autre profil, sur le dernier espace qu'on y a affiché.
@@ -778,6 +801,54 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: optional(isTabId),
     run: ({ tabs }, id) => {
       tabs.muteOthers(id ?? tabs.getActiveTab()?.id ?? null)
+    }
+  },
+  'media.playPause': {
+    isValidArg: optional(isTabId),
+    run: ({ tabs }, id) => {
+      tabs.controlMedia(id, 'playPause')
+    }
+  },
+  'media.previous': {
+    isValidArg: optional(isTabId),
+    run: ({ tabs }, id) => {
+      tabs.controlMedia(id, 'previous')
+    }
+  },
+  'media.next': {
+    isValidArg: optional(isTabId),
+    run: ({ tabs }, id) => {
+      tabs.controlMedia(id, 'next')
+    }
+  },
+  'media.showTab': {
+    isValidArg: optional(isTabId),
+    run: (context, id) => {
+      showMediaTab(context, id)
+    }
+  },
+  'media.seek': {
+    isValidArg: isMediaSeek,
+    run: ({ tabs }, { id, time }) => {
+      tabs.seekMedia(id, time)
+    }
+  },
+  'media.restart': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      tabs.seekMedia(undefined, 'restart')
+    }
+  },
+  'media.seekBackward': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      tabs.seekMedia(undefined, 'backward')
+    }
+  },
+  'media.seekForward': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      tabs.seekMedia(undefined, 'forward')
     }
   },
   'archive.list': {

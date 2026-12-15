@@ -183,6 +183,16 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   // Haut-parleur, barré pour couper le son des autres onglets.
   'tab.toggleMute': '',
   'tab.muteOthers': '',
+  // Mini-lecteur : lecture / pause, précédent, suivant, une note de musique.
+  'media.playPause': '',
+  'media.previous': '',
+  'media.next': '',
+  'media.showTab': '',
+  // Barre de temps : un chronomètre ; revenir au début, reculer, avancer.
+  'media.seek': '',
+  'media.restart': '',
+  'media.seekBackward': '',
+  'media.seekForward': '',
   // Archivage : une boîte de rangement, un balai, une horloge pour le délai.
   'archive.list': '',
   'archive.open': '',
@@ -618,6 +628,20 @@ function isAvailable(
       return active !== undefined
     case 'tab.reopenClosed':
       return state.closedTabs.length > 0
+    // Mini-lecteur : un onglet en son, qui propose ce que fait la commande.
+    case 'media.playPause':
+      return state.media[0]?.canPlayPause ?? false
+    case 'media.previous':
+      return state.media[0]?.canPrevious ?? false
+    case 'media.next':
+      return state.media[0]?.canNext ?? false
+    case 'media.showTab':
+      return state.media.length > 0
+    case 'media.seek':
+    case 'media.restart':
+    case 'media.seekBackward':
+    case 'media.seekForward':
+      return state.media[0]?.canSeek ?? false
     case 'tab.next':
     case 'tab.previous':
       return state.tabs.length > 1

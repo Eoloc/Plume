@@ -78,6 +78,12 @@
 // rentre en s'animant (src/main/mail-panel.ts) ; affichée à la fermeture de
 // Plume, elle se rouvre affichée au démarrage.
 //
+// Mini-lecteur (src/main/media.ts, PLU-90, comme dans Arc) : la fenêtre
+// tient la file de ses onglets en son, tous espaces et profils compris, du
+// plus récent au plus ancien ; la barre affiche le premier et le pilote
+// depuis n'importe quel espace. Un onglet en pause la quitte au bout de
+// MEDIA_PAUSE_HIDE_MS, un onglet fermé aussitôt.
+//
 // Pages d'erreur (src/main/page-errors.ts) : une page qui ne se charge pas,
 // qui plante ou ne répond plus affiche la page d'erreur de Plume, posée sur
 // elle dans sa propre vue. Tant qu'elle la couvre, la page est masquée ;
@@ -108,6 +114,19 @@ import {
   type PageLayout
 } from '../shared/layout'
 import { NO_BLOCKED } from '../shared/adblock'
+import {
+  mediaActionFor,
+  mediaElapsed,
+  mediaSeekTarget,
+  nextMediaExpiry,
+  siteName,
+  updateMediaQueue,
+  type MediaCommand,
+  type MediaEntry,
+  type MediaReport,
+  type MediaTabSound,
+  type MediaTrack
+} from '../shared/media'
 import { tabsToMute } from '../shared/tab-audio'
 import { isSameSite, isWebUrl, resolveAddress } from '../shared/address'
 import { faviconAfterNavigation, faviconAfterUpdate } from '../shared/favicon'
@@ -137,6 +156,7 @@ import { selectExtensionTab, trackExtensionTab } from './extensions'
 import { getPageErrors, hasPageError, watchPageErrors } from './page-errors'
 import { recordFavicon, recordTitle, recordVisit } from './history'
 import { registerMailPage, sendToInterfaces, windowFromEvent } from './ipc-guard'
+import { pageMedia, sendMediaAction, watchPageMedia } from './media'
 import { isMailtoUrl, openMailto } from './mail/mailto'
 import { mailPreferences, watchMailView } from './mail/session'
 import { isPopup, watchPopups } from './popup-window'
@@ -341,6 +361,10 @@ export class TabManager {
   private isLayoutEmpty: boolean | null = null
   private isMailViewPlaced = false
   private mailAnimator: MailAnimator | null = null
+  // File du mini-lecteur (PLU-90), du plus récent au plus ancien, et minuteur
+  // du prochain onglet en pause à en retirer.
+  private mediaQueue: MediaEntry[] = []
+  private mediaTimer: NodeJS.Timeout | null = null
 
   constructor(window: BrowserWindow, onWebContents: WebContentsListener) {
     this.window = window
@@ -380,6 +404,7 @@ export class TabManager {
     // Les pages ne sont pas détruites avec la fenêtre : on les ferme explicitement.
     window.on('closed', () => {
       if (archiveTimer) clearInterval(archiveTimer)
+      if (this.mediaTimer) clearTimeout(this.mediaTimer)
       stopWatchingSpaces?.()
       for (const group of this.groups) {
         for (const tab of group.tabs) {
@@ -490,7 +515,8 @@ export class TabManager {
       archivedTabIds: [...this.current.archivedTabIds],
       splits: this.splits.map(({ tabIds: [left, right] }) => [left, right]),
       spaceId: this.current.spaceId,
-      isMailShown: this.isMailShown
+      isMailShown: this.isMailShown,
+      media: this.mediaTracks()
     }
   }
 
@@ -1490,6 +1516,72 @@ export class TabManager {
     return this.allTabs().map((tab) => ({ id: tab.id, ...audioOf(tab) }))
   }
 
+  // Met à jour la file du mini-lecteur d'après le son de chaque onglet, puis
+  // prévoit le retrait du prochain onglet en pause.
+  private refreshMedia(): void {
+    const now = Date.now()
+    this.mediaQueue = updateMediaQueue(
+      this.mediaQueue,
+      this.allTabs().map((tab) => mediaOf(tab).sound),
+      now
+    )
+    if (this.mediaTimer) clearTimeout(this.mediaTimer)
+    const delay = nextMediaExpiry(this.mediaQueue, now)
+    this.mediaTimer =
+      delay === null
+        ? null
+        : setTimeout(() => {
+            this.mediaTimer = null
+            this.scheduleNotify()
+          }, delay)
+  }
+
+  // Pistes du mini-lecteur : celles des onglets de la file, dans son ordre.
+  private mediaTracks(): MediaTrack[] {
+    return this.mediaQueue.flatMap(({ tabId }) => {
+      const tab = this.allTabs().find((other) => other.id === tabId)
+      const group = this.groupOfTab(tabId)
+      return tab && group ? [mediaTrackOf(tab, group.spaceId)] : []
+    })
+  }
+
+  // Piste d'un onglet de la file, par défaut celle qu'affiche le lecteur ;
+  // null si l'onglet n'y est pas.
+  getMediaTrack(id?: TabId): MediaTrack | null {
+    const tracks = this.mediaTracks()
+    return (id === undefined ? tracks[0] : tracks.find((track) => track.tabId === id)) ?? null
+  }
+
+  // Commande du mini-lecteur pour un onglet de la file (par défaut, celui
+  // qu'il affiche) : lecture ou pause selon son état, piste précédente ou
+  // suivante quand la page les propose.
+  controlMedia(id: TabId | undefined, command: MediaCommand): void {
+    const track = this.getMediaTrack(id)
+    const tab = track ? this.allTabs().find((other) => other.id === track.tabId) : undefined
+    if (!track || !tab) return
+    const action = mediaActionFor(track, command)
+    if (action) sendMediaAction(tab.view.webContents, action)
+  }
+
+  // Va à un moment de la piste d'un onglet de la file (par défaut, celle
+  // qu'affiche le lecteur) : un moment précis en secondes (barre de temps),
+  // ou le début, 10 s plus tôt, 10 s plus loin. Seulement si la page le permet.
+  seekMedia(id: TabId | undefined, target: number | 'restart' | 'backward' | 'forward'): void {
+    const track = this.getMediaTrack(id)
+    const tab = track ? this.allTabs().find((other) => other.id === track.tabId) : undefined
+    const position = track?.position
+    if (!track || !tab || !position || !track.canSeek) return
+    const time =
+      typeof target === 'number'
+        ? Math.min(position.duration, Math.max(0, target))
+        : mediaSeekTarget(
+            target,
+            mediaElapsed(position, track.isPlaying, Date.now()),
+            position.duration
+          )
+    sendMediaAction(tab.view.webContents, 'seekto', time)
+  }
+
   // Le compteur du bloqueur de publicités d'une page, ou le niveau du
   // bloqueur d'un site, a changé : l'interface met à jour l'adresse.
   refreshAdblock(): void {
@@ -1936,9 +2028,17 @@ export class TabManager {
       !isSameSite(url, webContents.getURL())
 
     webContents.on('did-stop-loading', onChange)
-    // La page commence ou cesse de jouer du son : la barre affiche ou retire le haut-parleur.
+    // La page commence ou cesse de jouer du son : la barre affiche ou retire
+    // le haut-parleur, et le mini-lecteur la piste (PLU-90), qu'il suit
+    // aussi d'après le script de la page. Une nouvelle page quitte le lecteur.
     webContents.on('audio-state-changed', () => {
       this.scheduleNotify()
+    })
+    watchPageMedia(webContents, () => {
+      this.scheduleNotify()
+    })
+    webContents.on('did-navigate', () => {
+      this.mediaQueue = this.mediaQueue.filter((entry) => entry.tabId !== tab.id)
     })
     // Nouvelle page : l'icône reste sur le même site ; sur un autre, l'ancienne
     // disparaît en attendant celle du nouveau site.
@@ -2152,6 +2252,7 @@ export class TabManager {
     setImmediate(() => {
       this.isNotifyScheduled = false
       if (this.window.isDestroyed()) return
+      this.refreshMedia()
       sendToInterfaces(this.window, IPC_CHANNELS.tabsStateChanged, this.getState())
       // Une page apparue ou disparue sans que les pages bougent (dernier
       // onglet fermé, première adresse d'un onglet vide) : le cadre affiche
@@ -2241,6 +2342,50 @@ function audioOf(tab: Tab): Pick<TabState, 'isAudible' | 'isMuted'> {
   return {
     isAudible: !tab.pendingHistory && webContents.isCurrentlyAudible(),
     isMuted: webContents.isAudioMuted()
+  }
+}
+
+// Son d'un onglet pour le mini-lecteur (PLU-90) : ce qu'en dit le script de
+// sa page, sinon ce qu'en entend Chromium. Un onglet coupé qui joue compte
+// comme entendu : le lecteur reste là pour rétablir son son.
+function mediaOf(tab: Tab): { sound: MediaTabSound; report: MediaReport | null } {
+  const page = tab.view.webContents
+  if (tab.pendingHistory) {
+    return { sound: { id: tab.id, isPlaying: false, isHeard: false }, report: null }
+  }
+  const report = pageMedia(page)
+  const isAudible = page.isCurrentlyAudible()
+  const isPlaying = report?.isPlaying ?? isAudible
+  return {
+    sound: { id: tab.id, isPlaying, isHeard: isAudible || (isPlaying && page.isAudioMuted()) },
+    report
+  }
+}
+
+// Piste d'un onglet en son : titre, artiste et pochette de sa Media Session,
+// sinon titre de la page, nom du site et icône du site.
+function mediaTrackOf(tab: Tab, spaceId: SpaceId | null): MediaTrack {
+  const state = getTabState(tab)
+  const { sound, report } = mediaOf(tab)
+  const actions = report?.actions ?? []
+  const title = report?.title ?? ''
+  const artist = report?.artist ?? ''
+  return {
+    tabId: tab.id,
+    spaceId,
+    title: title || state.title,
+    artist: artist || siteName(state.url),
+    artwork: report?.artwork ?? state.favicon,
+    isPlaying: sound.isPlaying,
+    isMuted: state.isMuted,
+    canPlayPause:
+      (report?.canControl ?? false) || actions.includes('play') || actions.includes('pause'),
+    canPrevious: actions.includes('previoustrack'),
+    canNext: actions.includes('nexttrack'),
+    position: report?.position ?? null,
+    canSeek:
+      (report?.position ?? null) !== null &&
+      (actions.includes('seekto') || (report?.canControl ?? false))
   }
 }
 

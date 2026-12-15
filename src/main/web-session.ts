@@ -16,6 +16,7 @@ import { app, session } from 'electron'
 import { sessionKey } from '../shared/spaces'
 import { watchAdblock } from './adblock'
 import { forgetPrivateDownloads, watchDownloads } from './downloads'
+import { addMediaScript } from './media'
 import { profilesWithExtensions } from './extension-files'
 import { whenExtensionsLoaded, watchExtensions } from './extensions'
 import { checkPermission, handlePermissionRequest } from './permissions'
@@ -57,10 +58,13 @@ function chromeUserAgent(): string {
 // - une demande d'autorisation attend la réponse de l'utilisateur si aucun
 //   choix n'est mémorisé ; une vérification ne répond oui que pour ce qui est
 //   autorisé. Sans ces deux fonctions, Electron accorderait tout ;
-// - le bloqueur de publicités filtre les requêtes de ses pages.
+// - le bloqueur de publicités filtre les requêtes de ses pages ;
+// - le mini-lecteur de la barre suit ce que jouent ses pages
+//   (src/preload/media-page.ts, PLU-90).
 function preparePageSession(webSession: Electron.Session): void {
   webSession.setUserAgent(chromeUserAgent())
   webSession.registerPreloadScript({ type: 'frame', filePath: CHROME_PAGE_PRELOAD })
+  addMediaScript(webSession)
   webSession.setPermissionRequestHandler(handlePermissionRequest)
   webSession.setPermissionCheckHandler(checkPermission)
   watchAdblock(webSession)

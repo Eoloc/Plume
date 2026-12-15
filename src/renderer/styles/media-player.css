@@ -1,0 +1,518 @@
+/* Mini-lecteur (PLU-90, media-player.ts) : juste au-dessus de « Nouvel
+   onglet » dans la barre latérale, sur trois lignes (pochette, titre et
+   artiste ; barre de temps ; boutons) ; à droite des onglets dans la barre
+   horizontale, en une ligne compacte (pochette, titre, boutons). Il arrive
+   en rebondissant légèrement et s'envole quand plus rien ne joue. */
+
+.media-player {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-control);
+  background: var(--color-field-bg);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  -webkit-app-region: no-drag;
+  transform-origin: bottom center;
+  animation: media-player-enter var(--duree-moyen) var(--ease-ressort);
+}
+
+.media-player[hidden] {
+  display: none;
+}
+
+.media-player.is-leaving {
+  pointer-events: none;
+  animation: media-player-leave var(--duree-moyen-sortie) var(--ease-envol) forwards;
+}
+
+/* Piste affichée : pochette et texte, « +1 », puis les boutons dessous. */
+.media-player__main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'info more'
+    'timeline timeline'
+    'controls controls';
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.media-player__main > .media-player__info {
+  grid-area: info;
+}
+
+.media-player__more {
+  grid-area: more;
+}
+
+.media-player__controls {
+  display: flex;
+  grid-area: controls;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* Couper le son, au bout de la ligne. */
+.media-player__mute {
+  margin-left: auto;
+}
+
+/* Pochette, titre et artiste : un bouton qui affiche l'onglet. */
+.media-player__info {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-1);
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  transition: background-color var(--duree-instant) var(--ease-pose);
+}
+
+.media-player__info:hover {
+  background: var(--color-control-hover);
+}
+
+.media-player__info:active {
+  background: var(--color-control-pressed);
+}
+
+.media-player__info:focus-visible,
+.media-player__button:focus-visible,
+.media-player__more:focus-visible {
+  outline: var(--border-width) solid var(--color-focus-ring);
+}
+
+/* Pochette (ou icône du site), une note de musique tant qu'elle n'est pas
+   chargée. Le point de l'espace d'origine se pose dans son coin, détaché par
+   un liseré de la couleur du cadre. */
+.media-player__art {
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--media-player-art-size);
+  height: var(--media-player-art-size);
+  border-radius: var(--radius-small);
+  background: var(--color-control-hover);
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+}
+
+.media-player__art::before {
+  grid-area: 1 / 1;
+  content: '\E8D6';
+}
+
+.media-player__art img {
+  display: none;
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+.media-player__art.has-image::before {
+  content: none;
+}
+
+.media-player__art.has-image img {
+  display: block;
+}
+
+.media-player__space {
+  position: absolute;
+  right: calc(var(--media-player-space-dot-size) / -3);
+  bottom: calc(var(--media-player-space-dot-size) / -3);
+  display: none;
+  width: var(--media-player-space-dot-size);
+  height: var(--media-player-space-dot-size);
+  border: var(--border-width) solid var(--color-frame);
+  border-radius: 50%;
+  background: var(--media-space-swatch);
+}
+
+.is-elsewhere .media-player__space {
+  display: block;
+}
+
+.media-player__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* Titre : coupé par des points de suspension, il défile au survol quand il
+   est trop long (plus bas). */
+.media-player__title {
+  overflow: hidden;
+  font-size: var(--font-size-tab);
+  font-weight: var(--font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-player__artist {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Une autre piste passe en tête : son texte arrive en glissant. */
+.media-player__info.is-swapping .media-player__text {
+  animation: media-player-swap var(--duree-court) var(--ease-pose);
+}
+
+/* Boutons : précédent, lecture / pause, suivant, couper le son (glyphes
+   Segoe Fluent Icons). Lecture / pause un peu plus présent. */
+.media-player__button {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--media-player-button-size);
+  height: var(--media-player-button-size);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+  transition:
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose);
+}
+
+.media-player__button[hidden],
+.media-player__more[hidden] {
+  display: none;
+}
+
+.media-player__button:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.media-player__button:active {
+  background: var(--color-control-pressed);
+}
+
+.media-player__play {
+  color: var(--color-text);
+}
+
+.media-player__play::before {
+  content: '\E768';
+}
+
+.is-playing .media-player__play::before {
+  content: '\E769';
+}
+
+.media-player__previous::before {
+  content: '\E892';
+}
+
+.media-player__next::before {
+  content: '\E893';
+}
+
+.media-player__mute::before {
+  content: '\E767';
+}
+
+.media-player__mute[data-muted='true']::before {
+  content: '\E74F';
+}
+
+/* « +1 » : les autres onglets qui jouent, dans une petite pastille. */
+.media-player__more {
+  height: var(--media-player-button-size);
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--media-player-button-size);
+  background: var(--color-control-hover);
+  color: var(--color-text-muted);
+  font-family: var(--font-family);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+  transition:
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose);
+}
+
+.media-player__more:hover,
+.is-expanded .media-player__more {
+  background: var(--color-control-pressed);
+  color: var(--color-text);
+}
+
+/* Autres pistes : une ligne chacune, au-dessus de la piste affichée ; elles
+   arrivent l'une après l'autre. */
+.media-player__others {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.media-player__others[hidden] {
+  display: none;
+}
+
+.media-player__others.is-collapsing {
+  pointer-events: none;
+  animation: media-player-others-leave var(--duree-court-sortie) var(--ease-envol) forwards;
+}
+
+.media-player__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  animation: media-player-row-enter var(--duree-court) var(--ease-pose) backwards;
+  animation-delay: calc(var(--media-row-index, 0) * var(--cascade));
+}
+
+.media-player__row .media-player__info {
+  flex: 1;
+}
+
+.media-player__row .media-player__art {
+  width: var(--media-player-art-size-compact);
+  height: var(--media-player-art-size-compact);
+}
+
+/* Barre de temps (media-timeline.ts) : temps écoulé, trait de progression,
+   durée. Au survol, le trait s'épaissit et sa poignée apparaît ; seules
+   leurs transformations changent. Une page qui ne permet pas d'aller à un
+   autre moment garde un trait sans poignée. */
+.media-timeline {
+  display: flex;
+  grid-area: timeline;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.media-timeline[hidden] {
+  display: none;
+}
+
+.media-timeline__bar {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  height: var(--media-timeline-hit-height);
+  outline: none;
+}
+
+.media-timeline.is-seekable .media-timeline__bar {
+  cursor: pointer;
+}
+
+.media-timeline__bar:focus-visible {
+  outline: var(--border-width) solid var(--color-focus-ring);
+  border-radius: var(--radius-small);
+}
+
+.media-timeline__line {
+  width: 100%;
+  height: var(--media-timeline-height);
+  overflow: hidden;
+  border-radius: var(--media-timeline-height);
+  background: var(--color-progress-track);
+  transition: transform var(--duree-instant) var(--ease-pose);
+}
+
+.media-timeline__fill {
+  display: block;
+  height: 100%;
+  background: var(--color-progress);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.media-timeline__thumb {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--media-timeline-thumb-size) / -2);
+  width: var(--media-timeline-thumb-size);
+  height: var(--media-timeline-thumb-size);
+  margin-top: calc(var(--media-timeline-thumb-size) / -2);
+  border-radius: 50%;
+  background: var(--color-progress);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duree-instant) var(--ease-pose);
+}
+
+.media-timeline.is-seekable .media-timeline__bar:hover .media-timeline__line,
+.media-timeline.is-dragging .media-timeline__line {
+  transform: scaleY(var(--media-timeline-hover-scale));
+}
+
+.media-timeline.is-seekable .media-timeline__bar:is(:hover, :focus-visible) .media-timeline__thumb,
+.media-timeline.is-dragging .media-timeline__thumb {
+  opacity: 1;
+}
+
+/* Barre horizontale : une ligne compacte, de la hauteur des autres boutons :
+   pochette réduite, titre, lecture / pause, suivant, « +1 ». Les autres
+   pistes se rangent à droite, réduites à leur pochette et leur bouton. */
+/* Le titre rétrécit le premier quand la place manque, pour laisser la leur
+   aux onglets. */
+:root[data-orientation='horizontal'] .media-player {
+  flex-shrink: 1;
+  flex-direction: row;
+  align-items: center;
+  min-width: 0;
+  height: var(--control-size);
+  padding: 0 var(--space-1);
+  transform-origin: left center;
+}
+
+:root[data-orientation='horizontal'] .media-player__main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+:root[data-orientation='horizontal'] .media-player__main > .media-player__info {
+  flex-shrink: 1;
+}
+
+:root[data-orientation='horizontal'] .media-player__controls {
+  order: 1;
+}
+
+:root[data-orientation='horizontal'] .media-player__more {
+  order: 2;
+}
+
+:root[data-orientation='horizontal'] .media-player__others {
+  flex-direction: row;
+  order: 3;
+}
+
+:root[data-orientation='horizontal'] .media-player__info {
+  padding: 0 var(--space-1);
+  height: var(--media-player-button-size);
+}
+
+:root[data-orientation='horizontal'] .media-player__art {
+  width: var(--media-player-art-size-compact);
+  height: var(--media-player-art-size-compact);
+}
+
+:root[data-orientation='horizontal'] .media-player__text {
+  max-width: var(--media-player-title-max-width);
+}
+
+:root[data-orientation='horizontal'] .media-player__artist,
+:root[data-orientation='horizontal'] .media-player__previous,
+:root[data-orientation='horizontal'] .media-player__mute,
+:root[data-orientation='horizontal'] .media-player__row .media-player__text {
+  display: none;
+}
+
+/* Barre horizontale : la barre de temps devient un trait fin le long du bas
+   du lecteur, sans les temps (le moment s'affiche dans l'infobulle des
+   lecteurs d'écran). */
+:root[data-orientation='horizontal'] .media-player {
+  position: relative;
+}
+
+:root[data-orientation='horizontal'] .media-timeline {
+  position: absolute;
+  right: var(--space-2);
+  bottom: 0;
+  left: var(--space-2);
+  padding: 0;
+}
+
+:root[data-orientation='horizontal'] .media-timeline__time {
+  display: none;
+}
+
+:root[data-orientation='horizontal'] .media-timeline__bar {
+  height: var(--media-timeline-hit-height-compact);
+}
+
+/* Titre trop long, au survol : il défile jusqu'à sa fin puis revient,
+   lentement, en ralentissant à chaque bout. Jamais en mouvements réduits :
+   il reste coupé par des points de suspension. */
+@media (prefers-reduced-motion: no-preference) {
+  .media-player__info:hover .media-player__title.is-overflowing {
+    text-overflow: clip;
+  }
+
+  .media-player__info:hover .media-player__title.is-overflowing .media-player__title-text {
+    display: inline-block;
+    animation: media-player-title-scroll
+      calc(var(--duree-long) + var(--media-title-distance, 0) * var(--duree-defilement-pixel))
+      var(--ease-balancement) var(--duree-long) infinite alternate;
+  }
+}
+
+@keyframes media-player-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--glisse-court)) scale(var(--media-player-enter-scale));
+  }
+}
+
+@keyframes media-player-leave {
+  to {
+    opacity: 0;
+    transform: scale(var(--media-player-enter-scale));
+  }
+}
+
+@keyframes media-player-swap {
+  from {
+    opacity: 0;
+    transform: translateY(var(--glisse-court));
+  }
+}
+
+@keyframes media-player-row-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--glisse-court));
+  }
+}
+
+@keyframes media-player-others-leave {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes media-player-title-scroll {
+  to {
+    transform: translateX(calc(var(--media-title-distance, 0) * -1px));
+  }
+}
+
+/* Mouvements réduits : le trait ne s'épaissit plus en s'animant. */
+@media (prefers-reduced-motion: reduce) {
+  .media-timeline__line {
+    transition: none;
+  }
+}

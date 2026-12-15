@@ -1,0 +1,129 @@
+// Ce que jouent les pages des onglets, pour le mini-lecteur de la barre
+// (PLU-90, src/shared/media.ts). Le script des pages (src/preload/media-page.ts),
+// ajouté à chaque session de pages, décrit ce que joue chaque document (la
+// page et ses iframes) ; ce module vérifie ces rapports, retient pour chaque
+// page le document qui joue, et lui transmet les commandes du lecteur.
+//
+// Seules les pages suivies par le gestionnaire d'onglets (watchPageMedia)
+// sont écoutées : ni les interfaces de Plume, ni Plume Mail (sa propre
+// session, sans ce script), ni les fenêtres surgissantes. Tout reste en
+// mémoire : une page rechargée, ou qui change de site, repart de zéro.
+
+import { join } from 'node:path'
+import { ipcMain, type WebFrameMain } from 'electron'
+import {
+  MEDIA_PAGE_CHANNELS,
+  parseMediaReport,
+  type MediaAction,
+  type MediaReport
+} from '../shared/media'
+
+// Script des pages (src/preload/media-page.ts).
+const MEDIA_PAGE_PRELOAD = join(__dirname, '../preload/media-page.js')
+
+// Documents d'une page qui ont quelque chose à piloter, désignés par leur
+// cadre (frameTreeNodeId, qui ne change pas quand le cadre change de
+// document), du moins récent au plus récent à s'être mis à jouer.
+interface PageMedia {
+  frames: Map<number, MediaReport>
+  onChange: () => void
+}
+
+const pages = new WeakMap<Electron.WebContents, PageMedia>()
+
+// Ajoute le script des pages à une session de pages (src/main/web-session.ts).
+export function addMediaScript(webSession: Electron.Session): void {
+  webSession.registerPreloadScript({ type: 'frame', filePath: MEDIA_PAGE_PRELOAD })
+}
+
+// Un document qui n'a plus rien : ni élément entendu, ni gestionnaire, ni titre.
+function isEmpty(report: MediaReport): boolean {
+  return (
+    report.isPlaying !== true &&
+    !report.canControl &&
+    report.actions.length === 0 &&
+    report.title === ''
+  )
+}
+
+function isAlive(frame: WebFrameMain): boolean {
+  return !frame.isDestroyed() && !frame.detached
+}
+
+// Cadre de la page désigné par son identifiant, s'il existe encore.
+function frameOf(page: Electron.WebContents, id: number): WebFrameMain | null {
+  return page.mainFrame.framesInSubtree.find((frame) => frame.frameTreeNodeId === id) ?? null
+}
+
+// Suit ce que joue la page d'un onglet ; onChange est appelée à chaque
+// changement. Une nouvelle page (navigation, rechargement) efface tout.
+export function watchPageMedia(page: Electron.WebContents, onChange: () => void): void {
+  const known = pages.get(page)
+  if (known) {
+    known.onChange = onChange
+    return
+  }
+  const media: PageMedia = { frames: new Map(), onChange }
+  pages.set(page, media)
+  page.on('did-navigate', () => {
+    if (media.frames.size === 0) return
+    media.frames.clear()
+    media.onChange()
+  })
+}
+
+// Document qui reçoit les commandes : le dernier à s'être mis à jouer, sinon
+// le document principal s'il a de quoi être piloté, sinon le dernier signalé.
+function leadOf(page: Electron.WebContents): [WebFrameMain, MediaReport] | null {
+  const media = pages.get(page)
+  if (!media || page.isDestroyed()) return null
+  const entries = [...media.frames].flatMap(([id, report]): [WebFrameMain, MediaReport][] => {
+    const frame = frameOf(page, id)
+    if (frame && isAlive(frame)) return [[frame, report]]
+    // Iframe retirée de la page : elle ne joue plus rien.
+    media.frames.delete(id)
+    return []
+  })
+  return (
+    entries.findLast(([, report]) => report.isPlaying === true) ??
+    entries.find(([frame]) => frame.frameTreeNodeId === page.mainFrame.frameTreeNodeId) ??
+    entries.at(-1) ??
+    null
+  )
+}
+
+// Ce que joue la page (son document qui joue), null si elle n'a rien signalé.
+export function pageMedia(page: Electron.WebContents): MediaReport | null {
+  return leadOf(page)?.[1] ?? null
+}
+
+// Envoie une commande du lecteur au document qui joue (à défaut, à la page) ;
+// time : le moment où aller, en secondes, pour seekto.
+export function sendMediaAction(
+  page: Electron.WebContents,
+  action: MediaAction,
+  time?: number
+): void {
+  if (page.isDestroyed()) return
+  const frame = leadOf(page)?.[0] ?? page.mainFrame
+  frame.send(MEDIA_PAGE_CHANNELS.command, action, time)
+}
+
+// À appeler une seule fois au démarrage : le canal est commun à toutes les pages.
+export function registerMedia(): void {
+  ipcMain.on(MEDIA_PAGE_CHANNELS.report, (event, message: unknown) => {
+    const media = pages.get(event.sender)
+    const frame = event.senderFrame
+    if (!media || !frame || !isAlive(frame) || !/^https?:/.test(frame.url)) return
+    const report = parseMediaReport(message, Date.now())
+    if (!report) return
+    const id = frame.frameTreeNodeId
+    const previous = media.frames.get(id)
+    // Un document qui se met à jouer passe en dernier : c'est lui qu'on pilote.
+    if (isEmpty(report) || (report.isPlaying === true && previous?.isPlaying !== true)) {
+      media.frames.delete(id)
+    }
+    if (!isEmpty(report)) media.frames.set(id, report)
+    if (previous || !isEmpty(report)) media.onChange()
+  })
+}

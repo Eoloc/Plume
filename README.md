@@ -253,6 +253,36 @@ en pastille dans le coin de celle-ci.
   onglets épinglés.
 - Plume Mail n'est pas un onglet : le son des nouveaux mails a son propre réglage.
 
+### Mini-lecteur
+
+Comme dans Arc (PLU-90) : dès qu'un onglet de la fenêtre joue du son, un petit lecteur apparaît
+juste au-dessus de « Nouvel onglet » (à droite des onglets dans la barre horizontale), **quel que
+soit l'espace ou le profil affiché**.
+
+- Il montre la pochette, le titre et l'artiste que la page annonce (Media Session : YouTube,
+  YouTube Music, Spotify, Deezer, SoundCloud…), sinon l'icône, le titre de la page et le nom du
+  site ; un point de la couleur de l'espace quand l'onglet est dans un autre espace.
+- Boutons : lecture / pause, précédent et suivant (seulement si la page les propose), couper le
+  son. Un clic sur la pochette ou le titre affiche l'onglet, en changeant d'espace s'il le faut.
+  Un titre trop long défile au survol.
+- **Barre de temps** sous le titre : temps écoulé et durée ; un clic ou un glissement sur la barre
+  va à ce moment de la piste (← et → reculent ou avancent de 10 s, Début revient au début). Pas
+  de barre pour un direct ; une page qui ne permet pas de se déplacer garde une barre sans
+  poignée. En barre horizontale, un trait fin sous le lecteur.
+- Plusieurs onglets en son : le dernier à s'être mis à jouer est affiché, « +1 » déroule les
+  autres. Le lecteur s'efface quand l'onglet est fermé, ou 30 s après une pause sans reprise.
+- Palette : « Lecture / pause », « Piste précédente », « Piste suivante », « Aller à l'onglet qui
+  joue », « Revenir au début de la piste », « Reculer de 10 secondes », « Avancer de 10 secondes ».
+- **Touches multimédia** du clavier (lecture / pause, suivant, précédent) : Chromium les gère
+  lui-même, comme dans Chrome, et les envoie à la page qui a joué en dernier (en général celle
+  du lecteur). Windows affiche aussi son propre petit lecteur près du volume.
+- Comment ça marche : Electron ne permet pas au main de piloter la lecture d'une page. Un petit
+  script (`src/preload/media-page.ts`), ajouté au tout début de chaque page web, retient les
+  boutons que la page déclare à sa Media Session et suit ses éléments audio et vidéo ; le
+  lecteur passe par lui. Il ne change rien au fonctionnement du site, ne s'exécute pas dans les
+  pages de Plume, et rien n'est enregistré : titres et pochettes restent en mémoire. La pochette
+  est chargée par la barre depuis l'adresse donnée par le site, comme les icônes des onglets.
+
 ## Imprimer et enregistrer en PDF
 
 Comme dans Chrome (PLU-76), sur la page affichée (en vue partagée, celle qui a le clavier) :

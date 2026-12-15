@@ -60,6 +60,20 @@ export interface CommandArgs {
   'tab.toggleMute': TabId | undefined
   // Coupe le son des autres onglets qui en jouent ; par défaut, de tous sauf l'onglet actif.
   'tab.muteOthers': TabId | undefined
+  // Mini-lecteur de la barre (PLU-90) : lecture ou pause, piste précédente ou
+  // suivante d'un onglet en son, et affichage de cet onglet (dans son espace).
+  // Par défaut, l'onglet qu'affiche le lecteur.
+  'media.playPause': TabId | undefined
+  'media.previous': TabId | undefined
+  'media.next': TabId | undefined
+  'media.showTab': TabId | undefined
+  // Barre de temps du mini-lecteur : moment où aller dans la piste d'un
+  // onglet (par défaut, celle qu'il affiche), en secondes.
+  'media.seek': { id?: TabId; time: number }
+  // Revenir au début de la piste, reculer ou avancer de 10 s.
+  'media.restart': undefined
+  'media.seekBackward': undefined
+  'media.seekForward': undefined
   // Ouvre la palette sur les onglets archivés.
   'archive.list': undefined
   // Onglet archivé à rouvrir, avec son historique.
@@ -691,6 +705,50 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'tab.muteOthers': {
     label: 'Couper le son des autres onglets',
     keywords: ['son', 'muet', 'silence', 'audio', 'volume', 'bruit', 'tous', 'tab'],
+    shortcuts: []
+  },
+  // Mini-lecteur (PLU-90) : la palette les propose dès qu'un onglet joue du
+  // son, quel que soit son espace. Les touches multimédia du clavier sont
+  // gérées par Chromium lui-même (voir README).
+  'media.playPause': {
+    label: 'Lecture / pause',
+    keywords: ['musique', 'son', 'vidéo', 'lecteur', 'jouer', 'reprendre', 'pause', 'play'],
+    shortcuts: []
+  },
+  'media.previous': {
+    label: 'Piste précédente',
+    keywords: ['musique', 'lecteur', 'morceau', 'chanson', 'vidéo', 'avant', 'previous'],
+    shortcuts: []
+  },
+  'media.next': {
+    label: 'Piste suivante',
+    keywords: ['musique', 'lecteur', 'morceau', 'chanson', 'vidéo', 'après', 'passer', 'next'],
+    shortcuts: []
+  },
+  'media.showTab': {
+    label: 'Aller à l’onglet qui joue',
+    keywords: ['musique', 'son', 'lecteur', 'audio', 'vidéo', 'afficher', 'onglet', 'tab'],
+    shortcuts: []
+  },
+  'media.seek': {
+    label: 'Aller à ce moment de la piste',
+    keywords: ['lecteur', 'temps', 'position', 'barre'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'media.restart': {
+    label: 'Revenir au début de la piste',
+    keywords: ['musique', 'vidéo', 'lecteur', 'recommencer', 'début', 'zéro', 'rejouer'],
+    shortcuts: []
+  },
+  'media.seekBackward': {
+    label: 'Reculer de 10 secondes',
+    keywords: ['musique', 'vidéo', 'lecteur', 'retour', 'arrière', 'temps', 'rewind'],
+    shortcuts: []
+  },
+  'media.seekForward': {
+    label: 'Avancer de 10 secondes',
+    keywords: ['musique', 'vidéo', 'lecteur', 'avance', 'avant', 'temps', 'forward'],
     shortcuts: []
   },
   // Archivage des onglets, comme dans Arc : la barre reste propre toute seule.
