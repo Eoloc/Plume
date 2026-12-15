@@ -20,6 +20,7 @@ import type { FrameState, TabId, TabState, TabsState } from '../shared/ipc'
 import type { SpaceId } from '../shared/spaces'
 import { muteToggleLabel, tabAudio, type TabAudio } from '../shared/tab-audio'
 import { labelButton, withShortcut } from './commands'
+import { closeDropCase, dropCaseSize, openDropCase } from './drop-case'
 import { createFeather } from './feather'
 import { mediaUsage } from './navigation'
 import { createPageDropTarget } from './page-drop-target'
@@ -41,7 +42,6 @@ import {
 import {
   canSplitWith,
   createGhost,
-  isOverMiddle,
   listAxis,
   listSlots,
   setupTabDrag,
@@ -49,6 +49,7 @@ import {
   type Axis,
   type TabDropTarget
 } from './tab-drag'
+import { barZoneAt, barZones, isOverMiddle } from './tab-drop-intent'
 
 // Éléments d'un onglet, gardés d'un rendu à l'autre : on ne met à jour que ce
 // qui change, sans recréer le DOM (pas de clignotement des icônes).
@@ -245,18 +246,33 @@ function middle(element: Element, axis: Axis): number {
   return along(axis, rect.left + rect.width / 2, rect.top + rect.height / 2)
 }
 
-// Début, le long de la barre, de l'espace des onglets épinglés : il s'étend
-// jusqu'à la liste des onglets. Sans onglet épinglé, il se réduit à la bande
-// du séparateur. Ce qui le précède revient aux favoris (favorites.ts).
-export function pinnedZoneStart(bar: HTMLElement): number {
+// Début, le long de la barre, de la liste des onglets et de la zone des
+// épinglés, pour un onglet glissé (tab-drop-intent.ts, barZones) : chacune
+// garde une bande avant son premier onglet, séparateur compris pour la
+// liste ; vide, la zone des épinglés a la taille de sa case « Épingler ici ».
+// Ce qui précède les épinglés revient aux favoris (favorites.ts).
+export function barZonesOf(bar: HTMLElement): { list: number; pinned: number } {
   const pinned = bar.querySelector<HTMLElement>('.bar__pinned')
   const separator = bar.querySelector('.bar__separator')
   const list = bar.querySelector<HTMLElement>('.tab-list')
-  const zone = pinned && listSlots(pinned).length > 0 ? pinned : separator
-  if (!zone || !list) return 0
-  const rect = zone.getBoundingClientRect()
-  const gap = parseFloat(getComputedStyle(bar).rowGap) || 0
-  return along(listAxis(list), rect.left, rect.top) - gap
+  if (!pinned || !separator || !list) return { list: 0, pinned: 0 }
+  const axis = listAxis(list)
+  const startOf = (element: Element): number => {
+    const rect = element.getBoundingClientRect()
+    return along(axis, rect.left, rect.top)
+  }
+  // Demi-hauteur d'un onglet (sans le léger agrandissement de l'onglet saisi),
+  // ou de la case quand il n'y en a aucun.
+  const tab = bar.querySelector<HTMLElement>(':is(.tab-list, .bar__pinned) .tab')
+  const caseElement = bar.querySelector<HTMLElement>('[data-drop-case="pin"]')
+  const height = tab?.offsetHeight ?? caseElement?.offsetHeight ?? 0
+  return barZones({
+    listStart: startOf(list),
+    separatorStart: startOf(separator),
+    pinnedStart: listSlots(pinned).length > 0 ? startOf(pinned) : null,
+    reach: height / 2,
+    caseSize: dropCaseSize(bar, 'pin')
+  })
 }
 
 // favorites : la grille des favoris, où l'on peut glisser un onglet.
@@ -316,14 +332,11 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
 
   // Cible où déposer un onglet venu de l'autre zone, ou qui quitte sa vue
   // partagée. Un trait, avant ou après la place la plus proche, montre où il
-  // sera placé ; une zone vide le montre en soulignant le séparateur. Au
-  // milieu d'un onglet, celui-ci est mis en évidence : l'onglet déposé
-  // formera une vue partagée avec lui, et prendra sa zone.
-  const createZoneTarget = (
-    zone: HTMLElement,
-    pinned: boolean,
-    isOver: (position: number) => boolean
-  ): TabDropTarget => {
+  // sera placé ; une liste vide le montre en soulignant le séparateur, une
+  // zone des épinglés vide en ouvrant sa case « Épingler ici ». Si la souris
+  // s'attarde au milieu d'un onglet, celui-ci est mis en évidence : l'onglet
+  // déposé formera une vue partagée avec lui, et prendra sa zone.
+  const createZoneTarget = (zone: HTMLElement, pinned: boolean): TabDropTarget => {
     // Place avant laquelle l'onglet sera déposé.
     let dropSlot = 0
     let mark: HTMLElement | null = null
@@ -341,22 +354,24 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
     }
     const target: TabDropTarget = {
       ghostClass: pinned ? 'tab-ghost--pinned' : 'tab-ghost--tab',
-      hover: (x, y, canSplit) => {
+      hover: (x, y, canSplit, isDwelling) => {
         const axis = listAxis(list)
         const pointer = along(axis, x, y)
-        if (!isOver(pointer)) {
+        const zones = barZonesOf(bar)
+        if (barZoneAt(pointer, zones) !== (pinned ? 'pinned' : 'list')) {
           target.leave()
           return false
         }
         const elements = listSlots(zone)
-        const over = canSplit
-          ? elements.find((element) => {
-              const rect = element.getBoundingClientRect()
-              const start = along(axis, rect.left, rect.top)
-              const size = along(axis, rect.width, rect.height)
-              return canSplitWith(element) && isOverMiddle(pointer, start, size)
-            })
-          : undefined
+        const over =
+          canSplit && isDwelling
+            ? elements.find((element) => {
+                const rect = element.getBoundingClientRect()
+                const start = along(axis, rect.left, rect.top)
+                const size = along(axis, rect.width, rect.height)
+                return canSplitWith(element) && isOverMiddle(pointer, start, size)
+              })
+            : undefined
         setSplit(over ?? null)
         if (over) {
           setMark(null, false)
@@ -367,13 +382,16 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
         const index = elements.findIndex((element) => middle(element, axis) > pointer)
         dropSlot = index === -1 ? elements.length : index
         setMark(elements[dropSlot] ?? elements[elements.length - 1] ?? null, index === -1)
-        separator.classList.toggle('is-drop-target', elements.length === 0)
+        const isEmpty = elements.length === 0
+        if (pinned && isEmpty) openDropCase(bar, 'pin', zones.list)
+        else separator.classList.toggle('is-drop-target', isEmpty)
         return true
       },
       leave: () => {
         setMark(null, false)
         setSplit(null)
         separator.classList.remove('is-drop-target')
+        if (pinned) closeDropCase(bar, 'pin')
       },
       drop: (id, ghost) => {
         const split = splitWith
@@ -396,18 +414,10 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
     return target
   }
 
-  const listStart = (): number => {
-    const rect = list.getBoundingClientRect()
-    return along(listAxis(list), rect.left, rect.top)
-  }
-  // Les épinglés reçoivent ce qui tombe entre les favoris et la liste des
-  // onglets ; la liste, ce qui tombe sur elle ou après.
-  const pinnedTarget = createZoneTarget(
-    pinnedZone,
-    true,
-    (position) => position >= pinnedZoneStart(bar) && position < listStart()
-  )
-  const listTarget = createZoneTarget(list, false, (position) => position >= listStart())
+  // Les épinglés reçoivent ce qui tombe dans leur zone (barZonesOf) ; la
+  // liste, ce qui tombe sur elle, juste avant elle ou après.
+  const pinnedTarget = createZoneTarget(pinnedZone, true)
+  const listTarget = createZoneTarget(list, false)
 
   // Un clic sur un onglet l'affiche, sauf s'il l'est déjà.
   const activate = (id: TabId): void => {

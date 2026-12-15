@@ -122,6 +122,12 @@
       <div class="bar__space-name" aria-live="polite" hidden></div>
       <div class="bar__pinned" role="tablist" aria-label="Onglets épinglés"></div>
       <div class="bar__separator" role="separator"></div>
+      <!-- Cases qui s'ouvrent quand un onglet glissé approche d'une zone vide
+           (épinglés, favoris), posées par drop-case.ts par-dessus la barre. -->
+      <div class="bar__drop-case" data-drop-case="pin" aria-hidden="true">Épingler ici</div>
+      <div class="bar__drop-case" data-drop-case="favorite" aria-hidden="true">
+        Ajouter aux favoris
+      </div>
       <!-- Onglets ouverts, remplis par tab-bar.ts à partir de l'état du main. -->
       <div class="tab-list" role="tablist"></div>
       <!-- Mini-lecteur (PLU-90), rempli par media-player.ts : la piste qui joue

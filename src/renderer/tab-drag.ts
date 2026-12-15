@@ -6,9 +6,13 @@
 // position part au main par la commande tab.move ; la liste n'est réordonnée
 // qu'à la réception du nouvel état, comme pour tout autre changement.
 //
-// Comme dans Arc, un onglet lâché au milieu d'un autre forme une vue partagée
-// avec lui (commande split.merge) ; près de ses bords, il se range avant ou
-// après lui. Une vue partagée occupe une seule place de la liste (un cadre,
+// Glisser à travers la liste range toujours l'onglet (PLU-91). Comme dans
+// Arc, il peut aussi former une vue partagée avec un autre onglet (commande
+// split.merge) : il suffit de s'attarder au milieu de celui-ci, qui
+// s'illumine ; bouger franchement annule la proposition. La décision est
+// prise par tab-drop-intent.ts, sur la mise en page affichée.
+//
+// Une vue partagée occupe une seule place de la liste (un cadre,
 // .tab-group, avec ses deux onglets) : saisie par son cadre, elle se déplace
 // en entier. Saisi seul, un de ses onglets glisse dans le cadre et, passé de
 // l'autre côté, échange sa place avec l'autre onglet (commande split.swap) ;
@@ -33,6 +37,13 @@
 // l'ancienne.
 
 import type { TabId } from '../shared/ipc'
+import {
+  dropIntent,
+  dwellRemaining,
+  trackDwell,
+  type DropSlot,
+  type Dwell
+} from './tab-drop-intent'
 import { finishSlides } from './tab-motion'
 
 // Direction de la liste : x pour une ligne d'onglets, y pour une colonne.
@@ -44,10 +55,6 @@ const DRAG_THRESHOLD = 4
 // Vitesse maximale du défilement automatique, en fraction de la taille d'un
 // onglet par image.
 const MAX_SCROLL_STEP = 0.25
-// Part de la taille d'un onglet, depuis chacun de ses bords, où lâcher
-// l'onglet glissé le range avant ou après lui ; entre les deux, au milieu, il
-// forme une vue partagée avec lui.
-const SPLIT_EDGE = 0.25
 // Forme de la copie flottante d'un onglet qui quitte sa vue partagée, tant
 // qu'il ne survole aucune cible : un onglet de toute la largeur (tab-bar.css).
 const HALF_GHOST_CLASS = 'tab-ghost--tab'
@@ -65,8 +72,9 @@ export interface TabDropTarget {
   ghostClass: string
   // Vrai si la souris (coordonnées dans la page) est au-dessus de la cible ;
   // la cible montre alors où l'onglet serait déposé. canSplit : l'onglet
-  // glissé peut former une vue partagée avec un onglet de la cible.
-  hover: (x: number, y: number, canSplit: boolean) => boolean
+  // glissé peut former une vue partagée avec un onglet de la cible ;
+  // isDwelling : la souris s'y est attardée (tab-drop-intent.ts).
+  hover: (x: number, y: number, canSplit: boolean, isDwelling: boolean) => boolean
   // La souris a quitté la cible, ou le glissement est abandonné.
   leave: () => void
   // Renvoie vrai si la cible garde la copie flottante : l'onglet va la
@@ -116,22 +124,28 @@ interface Drag {
   // L'onglet saisi peut former une vue partagée (un onglet qui affiche une page).
   canSplit: boolean
   // Places de la liste (onglets et vues partagées), dans l'ordre, et le
-  // début et la taille de chacune le long de la liste, au moment où le bouton
-  // a été enfoncé.
+  // début et la taille de chacune le long de la liste, dans ses coordonnées
+  // (défilement compris), au moment où le bouton a été enfoncé.
   items: HTMLElement[]
   starts: number[]
   sizes: number[]
+  // Les autres places, et ce qu'en voit tab-drop-intent.ts : leur début dans
+  // la liste resserrée (sans l'élément saisi).
+  others: HTMLElement[]
+  slots: DropSlot[]
   // Décalage des places que l'élément saisi dépasse : sa taille et l'espacement.
   shift: number
   // Taille de la plus petite place : la bande où la liste défile toute seule.
   edge: number
-  // Position de départ de l'élément saisi, puis celle où il serait déposé.
+  // Position de départ de l'élément saisi, puis celle où il serait déposé
+  // (comptée en places, sans lui).
   from: number
   to: number
   // Onglet au milieu duquel l'onglet saisi serait déposé (vue partagée).
   splitWith: HTMLElement | null
-  start: number
-  startScroll: number
+  // Position de la souris dans la liste quand le bouton a été enfoncé.
+  grab: number
+  // Position de la souris dans la page, le long de la liste.
   pointer: number
   // Position de la souris dans la page.
   client: { x: number; y: number }
@@ -145,6 +159,10 @@ interface Drag {
   isStarted: boolean
   // Boucle du défilement automatique (requestAnimationFrame).
   frame: number | null
+  // Attente de la souris, presque immobile, et minuteur qui la termine :
+  // une souris immobile n'envoie plus d'événement.
+  dwell: Dwell | null
+  dwellTimer: number | null
 }
 
 export interface TabDrag {
@@ -185,12 +203,6 @@ export function canSplitWith(slot: HTMLElement): boolean {
   return slot.classList.contains('tab') && slot.classList.contains('has-page')
 }
 
-// Vrai si `position`, le long de la liste, tombe au milieu d'une place qui
-// commence à `start` et mesure `size`, loin de ses bords.
-export function isOverMiddle(position: number, start: number, size: number): boolean {
-  return position >= start + size * SPLIT_EDGE && position <= start + size * (1 - SPLIT_EDGE)
-}
-
 // Décale un élément de `offset` pixels le long de la liste (0 : le remet en place).
 export function translate(element: HTMLElement, offset: number, axis: Axis): void {
   const direction = axis === 'x' ? 'X' : 'Y'
@@ -203,6 +215,18 @@ function pointerOf(event: PointerEvent, axis: Axis): number {
 
 function scrollOf(list: HTMLElement, axis: Axis): number {
   return axis === 'x' ? list.scrollLeft : list.scrollTop
+}
+
+// Position `pointer` (dans la page) dans les coordonnées de la liste :
+// depuis son début, défilement compris. La liste est mesurée à chaque fois.
+function inList(list: HTMLElement, axis: Axis, pointer: number): number {
+  const rect = list.getBoundingClientRect()
+  return pointer - (axis === 'x' ? rect.left : rect.top) + scrollOf(list, axis)
+}
+
+// Vrai si la souris s'est attardée, presque immobile.
+function isDwelling(current: Drag): boolean {
+  return dwellRemaining(current.dwell, performance.now()) === 0
 }
 
 // Copie flottante d'un onglet, posée sur la barre, dans la forme que lui
@@ -332,9 +356,11 @@ export function setupTabDrag(
   const updateOverTarget = (current: Drag): boolean => {
     const { client } = current
     // La première cible survolée l'emporte ; les autres retirent leur marque.
+    const dwelling = isDwelling(current)
     const target =
-      current.targets.find((candidate) => candidate.hover(client.x, client.y, current.canSplit)) ??
-      null
+      current.targets.find((candidate) =>
+        candidate.hover(client.x, client.y, current.canSplit, dwelling)
+      ) ?? null
     for (const other of current.targets) if (other !== target) other.leave()
     current.target = target
     // Un onglet qui quitte sa vue partagée garde sa copie, même hors des cibles.
@@ -347,10 +373,10 @@ export function setupTabDrag(
     return true
   }
 
-  // Place l'élément saisi sous la souris (sans sortir de la liste). Au
-  // milieu d'un onglet, rien d'autre ne bouge : cet onglet est mis en
-  // évidence. Sinon, les places situées entre la position de départ et celle
-  // visée s'écartent.
+  // Place l'élément saisi sous la souris (sans sortir de la liste) et
+  // écarte les autres places autour de celle où il serait déposé. Une vue
+  // partagée proposée (la souris s'attarde au milieu d'un onglet) met cet
+  // onglet en évidence sans rien déplacer : les places restent écartées.
   const update = (current: Drag): void => {
     const { swap } = current
     if (swap && isInFrame(current, swap)) {
@@ -359,42 +385,41 @@ export function setupTabDrag(
     }
     if (swap) leaveSwap(current, swap)
     if (updateOverTarget(current)) return
-    const { axis, items, from, starts, sizes } = current
-    // Position de la souris dans la liste telle qu'elle était au départ.
-    const position = current.pointer + scrollOf(list, axis) - current.startScroll
+    const { axis, from, starts, sizes, shift } = current
+    const position = inList(list, axis, current.pointer)
     const first = starts[0] ?? 0
     const last = (starts[starts.length - 1] ?? 0) + (sizes[sizes.length - 1] ?? 0)
     const start = starts[from] ?? 0
-    const offset = clamp(position - current.start, first - start, last - (sizes[from] ?? 0) - start)
+    const offset = clamp(position - current.grab, first - start, last - (sizes[from] ?? 0) - start)
     translate(current.item, offset, axis)
 
-    const splitWith = current.canSplit
-      ? (items.find(
-          (item, index) =>
-            index !== from &&
-            canSplitWith(item) &&
-            isOverMiddle(position, starts[index] ?? 0, sizes[index] ?? 0)
-        ) ?? null)
-      : null
-    markSplit(current, splitWith)
-
-    // Une place est dépassée quand la souris passe son milieu.
-    let to = from
-    if (!splitWith) {
-      items.forEach((_, index) => {
-        const middle = (starts[index] ?? 0) + (sizes[index] ?? 0) / 2
-        if (index > from && position > middle) to = Math.max(to, index)
-        else if (index < from && position < middle) to = Math.min(to, index)
-      })
-    }
-    if (to === current.to) return
+    const layout = { slots: current.slots, shift, index: current.to }
+    const intent = dropIntent(position, layout, isDwelling(current))
+    markSplit(current, intent.kind === 'split' ? (current.others[intent.target] ?? null) : null)
+    if (intent.kind === 'split' || intent.index === current.to) return
+    const to = intent.index
     current.to = to
-    items.forEach((item, index) => {
-      if (item === current.item) return
-      if (from < index && index <= to) translate(item, -current.shift, axis)
-      else if (to <= index && index < from) translate(item, current.shift, axis)
-      else translate(item, 0, axis)
+    // Chaque place quitte sa position de départ pour celle de la liste
+    // affichée : sans l'élément saisi, et la place ouverte avant la place `to`.
+    current.others.forEach((item, index) => {
+      translate(item, (index >= to ? shift : 0) - (index >= from ? shift : 0), axis)
     })
+  }
+
+  // La souris a bougé (ou la liste a défilé sous elle) : l'attente reprend
+  // si elle s'est éloignée, et la vue partagée sera proposée à son terme.
+  const watchDwell = (current: Drag, isReset: boolean): void => {
+    const now = performance.now()
+    const { x, y } = current.client
+    current.dwell = trackDwell(isReset ? null : current.dwell, x, y, now)
+    if (current.dwellTimer !== null) clearTimeout(current.dwellTimer)
+    current.dwellTimer = null
+    const remaining = dwellRemaining(current.dwell, now)
+    if (remaining === 0 || !current.canSplit) return
+    current.dwellTimer = window.setTimeout(() => {
+      current.dwellTimer = null
+      if (drag === current) update(current)
+    }, remaining)
   }
 
   // Près d'un bout de la liste, elle défile d'autant plus vite que la souris
@@ -415,7 +440,11 @@ export function setupTabDrag(
       const step = clamp(depth / edge, -1, 1) * edge * MAX_SCROLL_STEP
       if (current.axis === 'x') list.scrollLeft += step
       else list.scrollTop += step
-      if (scrollOf(list, current.axis) !== before) update(current)
+      if (scrollOf(list, current.axis) !== before) {
+        // D'autres onglets passent sous la souris : l'attente recommence.
+        watchDwell(current, true)
+        update(current)
+      }
     }
     current.frame = requestAnimationFrame(() => {
       autoScroll(current)
@@ -437,10 +466,7 @@ export function setupTabDrag(
   // Nouvelle place de l'élément saisi, comptée en onglets : ceux des places
   // qui le précèdent une fois déposé.
   const dropIndex = (current: Drag): number =>
-    current.items
-      .filter((item) => item !== current.item)
-      .slice(0, current.to)
-      .reduce((count, item) => count + slotTabs(item).length, 0)
+    current.others.slice(0, current.to).reduce((count, item) => count + slotTabs(item).length, 0)
 
   const resetItems = (items: readonly HTMLElement[], axis: Axis): void => {
     for (const item of items) translate(item, 0, axis)
@@ -464,6 +490,7 @@ export function setupTabDrag(
     drag = null
     if (!current?.isStarted) return
     if (current.frame !== null) cancelAnimationFrame(current.frame)
+    if (current.dwellTimer !== null) clearTimeout(current.dwellTimer)
     if (current.item.hasPointerCapture(current.pointerId)) {
       current.item.releasePointerCapture(current.pointerId)
     }
@@ -526,11 +553,27 @@ export function setupTabDrag(
     // Un réordonnancement qui glisse encore : les places sont mesurées une fois atteintes.
     finishSlides([...items, ...items.flatMap(slotTabs)])
     const rects = items.map((element) => element.getBoundingClientRect())
-    const starts = rects.map((rect) => (axis === 'x' ? rect.left : rect.top))
+    const origin = inList(list, axis, 0)
+    const starts = rects.map((rect) => origin + (axis === 'x' ? rect.left : rect.top))
     const sizes = rects.map((rect) => (axis === 'x' ? rect.width : rect.height))
     const style = getComputedStyle(list)
     const gap = parseFloat(axis === 'x' ? style.columnGap : style.rowGap) || 0
+    const shift = (sizes[from] ?? 0) + gap
     const isGroup = item === group
+    const canSplit = !isGroup && item.classList.contains('has-page')
+    // Liste resserrée : les places qui suivent l'élément saisi remontent de sa taille.
+    const others = items.filter((_, index) => index !== from)
+    const slots = items.flatMap((element, index): DropSlot[] =>
+      index === from
+        ? []
+        : [
+            {
+              start: (starts[index] ?? 0) - (index > from ? shift : 0),
+              size: sizes[index] ?? 0,
+              canSplit: canSplit && canSplitWith(element)
+            }
+          ]
+    )
     drag = {
       pointerId: event.pointerId,
       axis,
@@ -538,17 +581,18 @@ export function setupTabDrag(
       item,
       isHalf,
       swap: isHalf ? createSwap(group, item, event.clientX) : null,
-      canSplit: !isGroup && item.classList.contains('has-page'),
+      canSplit,
       items,
       starts,
       sizes,
-      shift: (sizes[from] ?? 0) + gap,
+      others,
+      slots,
+      shift,
       edge: Math.min(...sizes),
       from,
       to: from,
       splitWith: null,
-      start: pointerOf(event, axis),
-      startScroll: scrollOf(list, axis),
+      grab: inList(list, axis, pointerOf(event, axis)),
       pointer: pointerOf(event, axis),
       client: { x: event.clientX, y: event.clientY },
       // Une vue partagée entière ne se déplace que dans sa zone. Un onglet
@@ -558,7 +602,9 @@ export function setupTabDrag(
       ghost: null,
       ghostClass: null,
       isStarted: false,
-      frame: null
+      frame: null,
+      dwell: null,
+      dwellTimer: null
     }
   })
 
@@ -577,6 +623,7 @@ export function setupTabDrag(
       start(drag)
     }
     drag.client = { x: event.clientX, y: event.clientY }
+    watchDwell(drag, false)
     update(drag)
   })
 

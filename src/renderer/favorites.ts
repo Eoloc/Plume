@@ -42,7 +42,8 @@ import {
   type BookmarksState
 } from '../shared/bookmarks'
 import type { TabId, TabsState } from '../shared/ipc'
-import { pinnedZoneStart } from './tab-bar'
+import { closeDropCase, openDropCase } from './drop-case'
+import { barZonesOf } from './tab-bar'
 import { listAxis, type TabDropTarget } from './tab-drag'
 
 // Distance (px) à parcourir, bouton enfoncé, avant que le glissement commence :
@@ -974,7 +975,8 @@ export function setupFavorites(bar: HTMLElement): Favorites {
   }).observe(grid)
 
   // Onglet glissé jusqu'aux favoris : tout ce qui précède l'espace des onglets
-  // épinglés (la grille, son cadre, et au-dessus) sert de cible. Le favori est
+  // épinglés (la grille, son cadre, et au-dessus) sert de cible. Une grille
+  // vide ouvre sa case « Ajouter aux favoris » (drop-case.ts). Le favori est
   // inséré avant ou après la tuile dont la souris est la plus proche, ce
   // qu'indique un trait ; une grille vide le reçoit en premier. Lâché au
   // milieu d'un dossier, il y entre (et le dossier s'ouvre si on attend).
@@ -983,11 +985,12 @@ export function setupFavorites(bar: HTMLElement): Favorites {
     // La copie de l'onglet prend la forme d'une tuile de favori (son icône seule).
     ghostClass: 'tab-ghost--tile',
     hover: (x, y) => {
-      const isOver = (listAxis(tabList) === 'x' ? x : y) < pinnedZoneStart(bar)
-      if (!isOver) {
+      const pinnedStart = barZonesOf(bar).pinned
+      if ((listAxis(tabList) === 'x' ? x : y) >= pinnedStart) {
         dropTarget.leave()
         return false
       }
+      if (gridItems().length === 0) openDropCase(bar, 'favorite', pinnedStart)
       const point = { x, y }
       const zones = currentZones()
       const zone = zoneAt(zones, point) ?? zones[0]
@@ -1016,6 +1019,7 @@ export function setupFavorites(bar: HTMLElement): Favorites {
     leave: () => {
       mark(null, null)
       clearOpenTimer()
+      closeDropCase(bar, 'favorite')
     },
     // L'onglet reste à sa place : sa copie s'efface là où le favori apparaît.
     drop: (tabId: TabId) => {
