@@ -102,6 +102,14 @@
 // (src/main/mail/unsubscribe.ts), note l'issue dans le journal et retient la
 // date.
 //
+// Dossiers (PLU-89) : le main lit les dossiers de chaque compte (libellés de
+// Gmail, boîtes IMAP, dossiers Outlook) quand la page les demande, au plus une
+// fois par FOLDERS_FRESH_MS sauf si elle insiste (actualiser, dossier créé…).
+// Un dossier s'ouvre comme une boîte : ses fils sont demandés au service par
+// son libellé. Classer : chez Gmail, ajouter ou retirer des libellés ;
+// ailleurs, déplacer les messages du fil (moveThread). La liste gardée pour la
+// page suit tout de suite, comme pour archiver.
+//
 // Sécurité des messages (PLU-66) : le main dit à la page si le compte a déjà
 // écrit à un expéditeur (ses images s'affichent alors, réglage
 // « Correspondants » : une recherche Gmail par expéditeur, gardée en
@@ -123,6 +131,8 @@ import {
   isMailOAuthService,
   isMailConversationRef,
   isMailDraftRef,
+  isMailFileRequest,
+  isMailFolderRequest,
   isMailListQuery,
   isMailMessageActionRequest,
   isMailMessageRef,
@@ -134,7 +144,9 @@ import {
   MAX_MAIL_ATTACHMENTS_BYTES,
   sanitizeSignatureHtml,
   type MailAccount,
+  type MailAccountFolders,
   type MailAccountId,
+  type MailBox,
   type MailDiscovery,
   type MailImapConnectRequest,
   type MailOAuthService,
@@ -145,7 +157,8 @@ import {
   type MailConversationRef,
   type MailDraftRef,
   type MailErrorKind,
-  type MailFolder,
+  type MailFileRequest,
+  type MailFolderRequest,
   type MailForwardLine,
   type MailList,
   type MailListQuery,
@@ -165,6 +178,7 @@ import {
   type MailThreadActionRequest,
   type MailThreadRef,
   type MailUnsubscribeResult,
+  type MailUserFolder,
   type UnsubscribeAction,
   unsubscribeAction,
   unsubscribeKey,
@@ -190,6 +204,7 @@ import {
   threadOfPiece
 } from '../../shared/mail-forward'
 import {
+  applyFiling,
   applyThreadAction,
   displayName,
   emailAddress,
@@ -346,14 +361,25 @@ const MAX_REFRESHED_THREADS = 30
 // pièce jointe sans miniature).
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 
-// Libellés Gmail de chaque boîte.
-const FOLDER_LABELS: Readonly<Record<MailFolder, readonly string[]>> = {
-  inbox: ['INBOX'],
-  unread: ['UNREAD'],
-  sent: ['SENT'],
-  all: [],
-  trash: ['TRASH']
+// Libellés Gmail de chaque boîte ; un dossier (PLU-89) : le sien.
+function boxLabels(box: MailBox): readonly string[] {
+  if (typeof box !== 'string') return [box.id]
+  switch (box) {
+    case 'inbox':
+      return ['INBOX']
+    case 'unread':
+      return ['UNREAD']
+    case 'sent':
+      return ['SENT']
+    case 'all':
+      return []
+    case 'trash':
+      return ['TRASH']
+  }
 }
+
+// Clé d'une boîte, pour la retenir (« inbox », « dossier:Label_3 »).
+const boxKey = (box: MailBox): string => (typeof box === 'string' ? box : `dossier:${box.id}`)
 
 // Libellés ajoutés et retirés par chaque action sur un fil (la corbeille a
 // ses propres appels : threads.trash et threads.untrash).
@@ -573,10 +599,12 @@ function toMailList(listing: Listing): MailList {
   }
 }
 
-// Comptes concernés par une demande : un compte, ou tous.
+// Comptes concernés par une demande : un compte, ou tous ; un dossier
+// (PLU-89) : son compte.
 function queryAccounts(query: MailListQuery): MailAccount[] {
   const accounts = getMailAccounts()
-  return query.accountId === null ? accounts : accounts.filter(({ id }) => id === query.accountId)
+  const only = typeof query.folder === 'string' ? query.accountId : query.folder.accountId
+  return only === null ? accounts : accounts.filter(({ id }) => id === only)
 }
 
 // Lit les fils d'un compte depuis le début : la première page, ou autant de
@@ -595,7 +623,7 @@ async function loadAccount(query: MailListQuery, listing: AccountListing): Promi
     const provider = providerFor(account, 'list')
     const historyId = historyIds.has(account.id) ? '' : (await provider.getProfile()).historyId
     const page = await provider.listThreads({
-      labelIds: FOLDER_LABELS[query.folder],
+      labelIds: boxLabels(query.folder),
       search: query.search,
       pageToken: null,
       pageSize: Math.min(MAX_PAGE_SIZE, PAGE_SIZE * Math.max(1, listing.pages))
@@ -623,7 +651,7 @@ const shownFromCache = new Set<string>()
 // plus récents gardés en mémoire ou enregistrés, si cette boîte a déjà été
 // lue. Faux si ce n'est pas possible (recherche, autre boîte, cache vide).
 function showFromCache(query: MailListQuery, listing: AccountListing): boolean {
-  const key = `${listing.accountId}/${query.folder}`
+  const key = `${listing.accountId}/${boxKey(query.folder)}`
   const account = getMailAccount(listing.accountId)
   if (!account || account.needsReconnect || shownFromCache.has(key)) return false
   if (query.search !== '' || !isTrackedFolder(query.folder)) return false
@@ -686,7 +714,7 @@ async function moreFor(page: Electron.WebContents): Promise<MailList> {
       if (!account || item.nextPageToken === null || item.error !== null) return
       try {
         const next = await providerFor(account, 'list').listThreads({
-          labelIds: FOLDER_LABELS[listing.query.folder],
+          labelIds: boxLabels(listing.query.folder),
           search: listing.query.search,
           pageToken: item.nextPageToken,
           pageSize: PAGE_SIZE
@@ -2072,6 +2100,155 @@ async function modifyMessageFor(
   }
 }
 
+// ----- Dossiers (PLU-89) -----
+
+// Une liste des dossiers plus récente sert encore, sauf si la page insiste.
+const FOLDERS_FRESH_MS = 60 * 1000
+
+// Dernière lecture des dossiers de chaque compte (en cours ou finie).
+const folderReads = new Map<MailAccountId, { at: number; value: Promise<MailAccountFolders> }>()
+
+async function readFolders(account: MailAccount): Promise<MailAccountFolders> {
+  const provider = providerFor(account, 'list')
+  try {
+    const folders = await provider.listFolders()
+    return {
+      accountId: account.id,
+      labels: provider.multipleFolders,
+      folders: folders.map((folder): MailUserFolder => ({
+        kind: 'folder',
+        accountId: account.id,
+        id: folder.id,
+        name: folder.path.at(-1) ?? '',
+        path: folder.path,
+        color: folder.color,
+        unread: folder.unread
+      })),
+      error: null
+    }
+  } catch (error) {
+    return {
+      accountId: account.id,
+      labels: provider.multipleFolders,
+      folders: [],
+      error: failureKind(error)
+    }
+  }
+}
+
+// Dossiers de chaque compte (sauf à reconnecter), relus s'ils datent un peu
+// ou si force ; une lecture en cours sert à tous.
+async function foldersFor(force: boolean): Promise<MailAccountFolders[]> {
+  const now = Date.now()
+  return Promise.all(
+    getMailAccounts()
+      .filter(({ needsReconnect }) => !needsReconnect)
+      .map((account) => {
+        const known = folderReads.get(account.id)
+        if (known && (now - known.at < FOLDERS_FRESH_MS || (force && now - known.at < 1000))) {
+          return known.value
+        }
+        const value = readFolders(account)
+        folderReads.set(account.id, { at: now, value })
+        return value
+      })
+  )
+}
+
+// Classe des fils d'un compte, quelques-uns à la fois : libellés chez Gmail,
+// déplacement ailleurs. Un morceau d'un fil découpé (un transfert, PLU-67) :
+// seulement ses messages. La page les a déjà changés : en cas d'erreur, elle
+// les remet comme avant.
+async function fileThreadsFor(
+  page: Electron.WebContents,
+  request: MailFileRequest
+): Promise<MailResult<null>> {
+  const account = getMailAccount(request.accountId)
+  if (!account) return { ok: false, error: 'unknown' }
+  const provider = providerFor(account)
+  if (!('move' in request) && !provider.multipleFolders) return { ok: false, error: 'unknown' }
+  const errors: MailErrorKind[] = []
+  const queue = [...request.threadIds]
+  const fileOne = async (threadId: string): Promise<void> => {
+    const messages = await provider.pieceMessages(threadId)
+    if (messages !== null && messages.length === 0) return
+    if ('move' in request) {
+      if (messages !== null) return provider.moveMessages(messages, request.move)
+      return provider.moveThread(threadId, request.move)
+    }
+    if (messages !== null) {
+      return provider.modifyMessagesLabels(messages, request.add, request.remove)
+    }
+    return provider.modifyLabels(threadId, request.add, request.remove)
+  }
+  const worker = async (): Promise<void> => {
+    for (let threadId = queue.shift(); threadId; threadId = queue.shift()) {
+      try {
+        await track(fileOne(threadId))
+        const listing = listings.get(page)
+        for (const item of listing?.accounts ?? []) {
+          item.threads = item.threads.map((thread) =>
+            sameThread(thread, { accountId: account.id, threadId })
+              ? applyFiling(thread, request)
+              : thread
+          )
+        }
+      } catch (failure) {
+        errors.push(failureKind(failure))
+      }
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(ACTION_CONCURRENCY, request.threadIds.length) }, worker)
+  )
+  // Les non lus de chaque dossier ont changé.
+  folderReads.delete(account.id)
+  const [error] = errors
+  return error === undefined ? { ok: true, value: null } : { ok: false, error }
+}
+
+// Crée, renomme ou supprime un dossier ; un dossier créé est renvoyé tel que
+// la navigation l'affichera.
+async function changeFolderFor(
+  request: MailFolderRequest
+): Promise<MailResult<MailUserFolder | null>> {
+  const accountId = request.type === 'create' ? request.accountId : request.folder.accountId
+  const account = getMailAccount(accountId)
+  if (!account) return { ok: false, error: 'unknown' }
+  const provider = providerFor(account)
+  try {
+    if (request.type === 'rename') {
+      await provider.renameFolder(request.folder.id, request.name.trim())
+    } else if (request.type === 'delete') {
+      await provider.deleteFolder(request.folder.id)
+    } else {
+      const id = await provider.createFolder(request.name.trim(), request.parentId)
+      folderReads.delete(account.id)
+      const [read] = await foldersFor(true).then((all) =>
+        all.filter((item) => item.accountId === account.id)
+      )
+      const created = read?.folders.find((folder) => folder.id === id)
+      return {
+        ok: true,
+        value: created ?? {
+          kind: 'folder',
+          accountId: account.id,
+          id,
+          name: request.name.trim(),
+          path: [request.name.trim()],
+          color: null,
+          unread: 0
+        }
+      }
+    }
+    folderReads.delete(account.id)
+    return { ok: true, value: null }
+  } catch (error) {
+    logMailEvent(account.id, `dossier : ${request.type} refusé (${failureKind(error)})`)
+    return { ok: false, error: failureKind(error) }
+  }
+}
+
 // ----- Écrire et envoyer -----
 
 // Nom affiché du compte dans « De : », lu une fois chez Gmail.
@@ -2631,6 +2808,7 @@ export async function removeMailAccountWithConfirm(
   forgetGmailAccount(id)
   forgetOutlookAccount(id)
   forgetImapAccount(id)
+  folderReads.delete(id)
   // Les résumés de ses fils enregistrés sur le disque (PLU-70), et l'index
   // d'un compte IMAP.
   void forgetMailCache(id)
@@ -2834,6 +3012,21 @@ export function setupMail(): void {
     checkMailSender(event)
     if (!isMailOutgoing(outgoing)) throw new Error('Brouillon invalide')
     return saveDraftFor(event.sender, outgoing)
+  })
+  // Dossiers (PLU-89) : la liste, le classement, et créer, renommer, supprimer.
+  ipcMain.handle(IPC_CHANNELS.mailFolders, (event, force: unknown) => {
+    checkMailSender(event)
+    return foldersFor(force === true)
+  })
+  ipcMain.handle(IPC_CHANNELS.mailFileThreads, (event, request: unknown) => {
+    checkMailSender(event)
+    if (!isMailFileRequest(request)) throw new Error('Demande invalide')
+    return fileThreadsFor(event.sender, request)
+  })
+  ipcMain.handle(IPC_CHANNELS.mailChangeFolder, (event, request: unknown) => {
+    checkMailSender(event)
+    if (!isMailFolderRequest(request)) throw new Error('Demande invalide')
+    return changeFolderFor(request)
   })
   // Désabonnement (PLU-79) : seulement d'un message du fil ouvert par cette page.
   ipcMain.handle(IPC_CHANNELS.mailUnsubscribe, (event, ref: unknown) => {

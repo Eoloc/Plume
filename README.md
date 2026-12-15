@@ -626,9 +626,35 @@ archivés.
   le remet dans la boîte de réception (PLU-72 : chaque message s'affiche là où l'action a eu
   lieu ; seuls l'avertissement d'un lien trompeur et le refus d'une action sur une boîte qu'on
   a quittée restent en bas de la page).
+- **Dossiers** (PLU-89) : les libellés Gmail, les dossiers IMAP (OVH, Orange…) et les dossiers
+  Outlook déjà créés apparaissent dans la colonne des comptes et des boîtes (dépliée par son
+  bouton du bas ou Ctrl+Maj+B ; repliée, une icône « Dossiers » la déplie), sous les boîtes :
+  section « Dossiers », groupée par compte dans « Toutes les boîtes » (pastille de sa couleur),
+  en arborescence repliable (« Factures/2026 » chez Gmail, le délimiteur du serveur en IMAP, les
+  sous-dossiers chez Outlook), avec leurs non lus et, chez Gmail, la couleur du libellé. Ils
+  sont relus à l'ouverture de Plume Mail et à chaque actualisation (au plus une fois par minute
+  sinon). Un dossier s'ouvre comme une boîte (recherche, défilement, actions comprises).
+  **Classer** : « Classer dans… » (V, bouton au survol d'une ligne, en haut de la conversation,
+  barre de sélection, palette « Mail : classer dans un dossier… ») ouvre un petit sélecteur
+  filtrable. Gmail : des cases à cocher (un fil peut avoir plusieurs libellés ; à moitié cochée
+  quand seules certaines conversations choisies l'ont), « Archiver aussi », puis Entrée ou
+  « Appliquer ». IMAP et Outlook : un clic déplace (MOVE IMAP, `move` de Graph) et la
+  conversation quitte la boîte. Dans les deux cas, ligne fine « Conversation classée dans … ·
+  Annuler ». Glisser une conversation (ou celles choisies) sur un dossier du même compte la
+  classe aussi. **Créer, renommer, supprimer** : clic droit sur un dossier (« Nouveau
+  sous-dossier… », « Renommer… », « Supprimer… »), le « + » de la section ou d'un compte, ou
+  « Nouveau dossier « … » » dans le sélecteur. Supprimer demande confirmation : chez Gmail, les
+  mails restent (seul le libellé disparaît) ; chez Outlook, le dossier part avec ses mails dans
+  les Éléments supprimés (on peut l'en sortir) ; en IMAP, Plume ne supprime qu'un dossier vide
+  et sans sous-dossier (DELETE effacerait ses mails pour de bon), sinon il le dit. Sur les
+  lignes d'un compte Gmail, de petites pastilles montrent les libellés de la conversation (hors
+  dossier ouvert). Logique pure dans `src/shared/mail-folders.ts` (testée) ; page dans
+  `src/renderer/mail-folders.ts`. Le cache des fils passe en version 2 (chaque fil garde ses
+  dossiers) : un cache plus ancien est repris, ses fils relus la première fois qu'ils
+  s'affichent (`src/main/mail/cache-format.ts`).
 - **Se désabonner d'une newsletter** (PLU-79) : sous l'objet d'une lettre d'information, un
   lien discret « Se désabonner » (ou « Mail : se désabonner de cette newsletter » dans la
-  palette). Un clic le remplace, sur la même ligne, par « Ne plus recevoir les mails de *Nom* ?
+  palette). Un clic le remplace, sur la même ligne, par « Ne plus recevoir les mails de _Nom_ ?
   · Se désabonner · Annuler » (Échap annule) : rien ne part sans ce clic. Plume Mail lit les
   en-têtes `List-Unsubscribe` et `List-Unsubscribe-Post` (RFC 2369 et 8058) du message ouvert
   et choisit, dans cet ordre : **un clic** (adresse `https:` et
@@ -654,7 +680,7 @@ archivés.
 - **Clavier** (jamais pendant la saisie, ni dans la zone de réponse, et sans masquer un
   raccourci de Plume) : dans la liste ↑ / ↓ (ou J / K) et Entrée ; ouvrir une conversation
   donne le clavier à la dernière bulle : ↑ / ↓ entre les bulles et Entrée pour le vrai mail ;
-  Échap pour revenir. E archiver, # ou Suppr supprimer, Maj+U lu / non lu, S suivre, Z annuler
+  Échap pour revenir. E archiver, # ou Suppr supprimer, V classer, Maj+U lu / non lu, S suivre, Z annuler
   la dernière action ; R
   répondre, A répondre à tous, F transférer (ou un clic dans le champ) mettent le clavier dans
   la zone de réponse, où les lettres s'écrivent ; C nouveau message. Dans la réponse, Entrée
@@ -708,7 +734,7 @@ archivés.
   `%APPDATA%\Plume\plume-mail.log` (`Plume-dev` en développement ; 1 Mo au plus, l'ancien devient
   `plume-mail.1.log`) : heure, nom court du compte, appel, code et raison, numéro d'essai, délai,
   unités dépensées dans la minute ; chaque désabonnement aussi (PLU-79 : méthode et issue,
-  « désabonnement  un clic  envoyé (200) »). Jamais de jeton, d'adresse, d'objet ni de contenu de mail.
+  « désabonnement un clic envoyé (200) »). Jamais de jeton, d'adresse, d'objet ni de contenu de mail.
   « Ouvrir le journal de Plume Mail » (Paramètres > Mail, palette) l'ouvre.
 
 ### N'importe quelle adresse mail (IMAP et SMTP)

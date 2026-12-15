@@ -2896,6 +2896,373 @@ button.mail-origin:focus-visible {
   cursor: default;
 }
 
+/* ----- Dossiers (PLU-89) ----- */
+
+/* Section « Dossiers » de la navigation : dans le rail, une seule icône qui
+   déplie la colonne ; dépliée, l'arborescence de chaque compte, qui défile
+   seule si elle est longue. */
+.mail-folders {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  align-items: center;
+  align-self: stretch;
+  min-height: 0;
+}
+
+.mail-folders__panel {
+  display: none;
+}
+
+.mail-folders__rail .mail-icon,
+.mail-folder__item .mail-icon {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+@media (min-width: 960px) {
+  .mail.is-nav-open:not(.is-viewing) .mail-folders {
+    flex: 1 1 auto;
+    align-items: stretch;
+    overflow-y: auto;
+  }
+
+  .mail.is-nav-open:not(.is-viewing) .mail-folders__rail {
+    display: none;
+  }
+
+  .mail.is-nav-open:not(.is-viewing) .mail-folders__panel {
+    display: flex;
+    flex-direction: column;
+    gap: var(--tab-gap);
+    animation: mail-fade-in var(--duree-court) var(--ease-pose);
+  }
+}
+
+.mail-folders__header,
+.mail-folders__account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-size);
+  padding: 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.mail-folders__header {
+  margin-top: var(--space-2);
+}
+
+.mail-folders__title,
+.mail-folders__account-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mail-folders__title {
+  font-weight: var(--font-weight-medium);
+}
+
+/* « + » : discret, plus visible au survol de son en-tête. */
+.mail-folders__add {
+  width: var(--tab-height);
+  height: var(--tab-height);
+  opacity: 0;
+  transition: opacity var(--duree-instant) var(--ease-pose);
+}
+
+.mail-folders__header:hover .mail-folders__add,
+.mail-folders__account:hover .mail-folders__add,
+.mail-folders__add:focus-visible {
+  opacity: 1;
+}
+
+.mail-folders__tree {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tab-gap);
+}
+
+.mail-folders__empty {
+  margin: 0;
+  padding: 0 var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+/* Un dossier : son chevron (s'il a des sous-dossiers), puis son nom, en
+   retrait selon sa profondeur. */
+.mail-folder {
+  display: flex;
+  align-items: center;
+  padding-left: calc(var(--mail-folder-depth, 0) * var(--mail-folder-indent));
+}
+
+.mail-folder__toggle {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--space-4);
+  height: var(--tab-height);
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--color-text-muted);
+}
+
+.mail-folder__toggle[hidden] {
+  display: grid;
+  visibility: hidden;
+}
+
+.mail-folder__toggle .mail-icon {
+  transition: transform var(--duree-court) var(--ease-pose);
+}
+
+.mail-folder__toggle.is-collapsed .mail-icon {
+  transform: rotate(-90deg);
+}
+
+.mail-nav__item.mail-folder__item {
+  flex: 1;
+  justify-content: flex-start;
+  width: auto;
+  min-width: 0;
+  padding: 0 var(--space-2) 0 var(--space-1);
+}
+
+.mail-nav .mail-folder__item .mail-nav__label {
+  display: block;
+}
+
+.mail-folder__item.is-group {
+  color: var(--color-text-muted);
+}
+
+.mail-folder__count {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Une conversation glissée au-dessus d'un dossier de son compte. */
+.mail-folder__item.is-drop-target {
+  background: var(--color-accent-soft);
+  box-shadow: 0 0 0 2px var(--color-accent);
+}
+
+/* Couleur d'un libellé Gmail : l'icône du dossier, ses pastilles. */
+.mail-icon.is-colored {
+  color: var(--mail-folder-color);
+}
+
+.mail-filter--folder {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* Libellés Gmail d'une conversation, après les personnes. */
+.mail-thread__labels {
+  display: flex;
+  flex-shrink: 1;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.mail-thread__label {
+  max-width: var(--mail-label-max-width);
+  padding: 0 var(--space-1);
+  overflow: hidden;
+  border-radius: var(--radius-small);
+  background: color-mix(
+    in srgb,
+    var(--mail-folder-color, var(--color-text-muted)) var(--mail-label-tint),
+    transparent
+  );
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Menu d'un dossier (clic droit) et sélecteur « Classer dans… » : ils
+   descendent un peu, en fondu, vers leur place. */
+.mail-menu,
+.mail-picker {
+  position: fixed;
+  z-index: 10;
+  border: var(--border-width) solid var(--color-palette-border);
+  border-radius: var(--radius-control);
+  background: var(--color-palette-bg);
+  box-shadow: var(--shadow-autofill);
+  animation: mail-pop-in var(--duree-court) var(--ease-pose);
+}
+
+.mail-menu {
+  width: var(--mail-reply-menu-width);
+  padding: var(--space-1);
+}
+
+@keyframes mail-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--glisse-court)));
+  }
+}
+
+.mail-picker {
+  display: flex;
+  flex-direction: column;
+  width: var(--mail-picker-width);
+  padding: var(--space-1);
+}
+
+.mail-picker__search {
+  height: var(--control-size);
+  margin-bottom: var(--space-1);
+  padding: 0 var(--space-2);
+  border: none;
+  border-radius: var(--radius-small);
+  outline: none;
+  background: var(--color-field-bg);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-small);
+}
+
+.mail-picker__list {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--mail-picker-list-height);
+  overflow-y: auto;
+}
+
+.mail-picker__item {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  height: var(--control-size);
+  padding: 0 var(--space-2) 0
+    calc(var(--space-2) + var(--mail-folder-depth, 0) * var(--mail-folder-indent));
+  border: none;
+  border-radius: var(--radius-small);
+  outline: none;
+  background: transparent;
+  color: var(--color-text);
+  font-size: var(--font-size-small);
+  text-align: left;
+}
+
+.mail-picker__item.is-active,
+.mail-picker__item:hover:not(:disabled) {
+  background: var(--color-palette-selected);
+}
+
+.mail-picker__item:disabled {
+  color: var(--color-text-muted);
+}
+
+.mail-picker__item .mail-icon {
+  flex-shrink: 0;
+  color: var(--color-text-muted);
+}
+
+.mail-picker__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Case d'un libellé Gmail : vide, cochée, ou à moitié (certaines conversations). */
+.mail-picker__check {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--space-4);
+  height: var(--space-4);
+  border: var(--border-width) solid var(--color-text-muted);
+  border-radius: var(--radius-small);
+}
+
+.mail-picker__check .mail-icon {
+  visibility: hidden;
+}
+
+.mail-picker__check.is-all {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+}
+
+.mail-picker__check.is-all .mail-icon {
+  visibility: visible;
+  color: var(--color-button-primary-text);
+}
+
+.mail-picker__check.is-some::after {
+  width: 50%;
+  height: var(--border-width);
+  background: var(--color-text);
+  content: '';
+}
+
+.mail-picker__empty {
+  margin: 0;
+  padding: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.mail-picker__footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+  padding: var(--space-1) var(--space-1) 0;
+  border-top: var(--border-width) solid var(--color-separator);
+}
+
+.mail-picker__archive {
+  flex: 1;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.mail-picker__apply {
+  height: var(--control-size);
+}
+
+.mail-picker__apply:disabled {
+  opacity: var(--mail-add-disabled-opacity);
+}
+
+/* Supprimer un dossier : le bouton d'action en rouge. */
+.mail-button--danger,
+.mail-button--danger:hover {
+  background: var(--color-danger);
+  color: var(--color-button-primary-text);
+}
+
+.mail-folder-dialog__error {
+  color: var(--color-danger);
+}
+
+.mail-folder-dialog__error[hidden] {
+  display: none;
+}
+
 /* Mouvements réduits demandés par le système : les conversations changent de
    place sans glisser, les boutons ne tournent ni ne rétrécissent. Les
    apparitions et les sorties deviennent des fondus de 100 ms (tokens.css) :

@@ -145,7 +145,14 @@ interface Outbound {
 
 // Actions sur le fil, en haut de la conversation (comme les touches E, #,
 // Maj+U et S).
-export type ThreadCommand = 'archive' | 'restore' | 'trash' | 'toggleRead' | 'toggleStar'
+export type ThreadCommand =
+  | 'archive'
+  | 'restore'
+  | 'trash'
+  | 'toggleRead'
+  | 'toggleStar'
+  // « Classer dans… » (PLU-89) : le sélecteur de dossiers, sous le bouton.
+  | 'fileTo'
 
 // Ce que la conversation demande au reste de la page.
 export interface ConversationHost {
@@ -317,10 +324,9 @@ export function setupConversation(host: ConversationHost): ConversationView {
   iconButton(viewerBack, 'back')
   const replyBox = element('[data-reply]')
   const threadButtons = new Map<ThreadCommand, HTMLElement>(
-    (['archive', 'restore', 'trash', 'toggleRead', 'toggleStar'] as const).map((command) => [
-      command,
-      element(`[data-thread-command="${command}"]`)
-    ])
+    (['archive', 'restore', 'trash', 'toggleRead', 'toggleStar', 'fileTo'] as const).map(
+      (command) => [command, element(`[data-thread-command="${command}"]`)]
+    )
   )
   const messageUnread = element('[data-message-action="unread"]')
   const messageTrash = element('[data-message-action="trash"]')
@@ -405,6 +411,8 @@ export function setupConversation(host: ConversationHost): ConversationView {
   labelButton(buttonOf('archive'), 'Archiver', 'E')
   labelButton(buttonOf('restore'), 'Restaurer', null)
   labelButton(buttonOf('trash'), 'Supprimer', '#')
+  iconButton(buttonOf('fileTo'), 'folder')
+  labelButton(buttonOf('fileTo'), 'Classer dans…', 'V')
 
   // « Par personne », les actions visent toutes les conversations chargées
   // avec ces personnes, et le disent : « les 12 conversations avec Jean ».
@@ -423,6 +431,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
     buttonOf('archive').hidden = !current.inInbox || current.inTrash
     buttonOf('restore').hidden = !current.inTrash
     buttonOf('trash').hidden = current.inTrash
+    buttonOf('fileTo').hidden = current.inTrash
     labelButton(buttonOf('archive'), scoped('Archiver'), 'E')
     labelButton(buttonOf('restore'), scoped('Restaurer'), null)
     labelButton(buttonOf('trash'), scoped('Supprimer'), '#')

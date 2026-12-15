@@ -465,6 +465,7 @@ function thread(id: string, fields: Partial<MailThread> = {}): MailThread {
     firstSender: 'paul@exemple.fr',
     isForward: false,
     forwardTo: [],
+    folders: [],
     ...fields
   }
 }

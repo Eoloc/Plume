@@ -483,6 +483,14 @@
      demi-conversation. */
   --mail-note-height: calc(var(--mail-thread-height) / 2);
   --mail-search-height: 36px;
+  /* Dossiers (PLU-89) : retrait de chaque niveau de l'arborescence, largeur
+     du sélecteur « Classer dans… » et hauteur de sa liste, pastilles des
+     libellés Gmail sur une ligne (teinte de leur couleur, largeur au plus). */
+  --mail-folder-indent: 12px;
+  --mail-picker-width: 280px;
+  --mail-picker-list-height: 280px;
+  --mail-label-tint: 22%;
+  --mail-label-max-width: 96px;
   /* Fenêtre « Ajouter un compte mail » (PLU-73). */
   --mail-add-width: 420px;
   --mail-add-disabled-opacity: 0.6;

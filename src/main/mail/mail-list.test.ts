@@ -61,6 +61,7 @@ function thread(
     firstSender: '',
     isForward: false,
     forwardTo: [],
+    folders: [],
     ...more
   }
 }

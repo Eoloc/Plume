@@ -12,6 +12,9 @@
 // fichier de plus de MAX_FILE_BYTES n'est pas relu. Il est effacé quand on
 // retire le compte.
 //
+// Format du fichier et passage d'une version à l'autre (PLU-89 : les dossiers
+// de chaque fil) : src/main/mail/cache-format.ts.
+//
 // Comptes IMAP (PLU-73) : leur index local (en-têtes, extraits, drapeaux et
 // dossiers des messages, src/main/mail/imap.ts), dans mail-cache\<compte>.imap,
 // chiffré de même et effacé avec le compte. Une fois déchiffré :
@@ -23,10 +26,10 @@ import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isMailFolder, type MailAccountId, type MailFolder } from '../../shared/mail'
 import { canEncrypt, decryptSecret, encryptSecret } from '../password-vault'
-import { exportGmailCache, onGmailCacheChange, restoreGmailCache, type StoredThread } from './gmail'
+import { CACHE_VERSION, parseCacheFile } from './cache-format'
+import { exportGmailCache, onGmailCacheChange, restoreGmailCache } from './gmail'
 
 const CACHE_DIR = 'mail-cache'
-const CACHE_VERSION = 1
 const MAX_SAVED_THREADS = 1000
 const MAX_FILE_BYTES = 16 * 1024 * 1024
 // Les changements d'une série sont enregistrés ensemble, un peu après le dernier.
@@ -47,50 +50,16 @@ const imapIndexPath = (accountId: MailAccountId): string => join(cacheDir(), `${
 // Index IMAP à enregistrer, par compte (le dernier état demandé).
 const imapIndexTimers = new Map<MailAccountId, ReturnType<typeof setTimeout>>()
 
-const isString = (value: unknown): value is string => typeof value === 'string'
-
-// Un fil enregistré, vérifié : le fichier vient du disque.
-function parseThread(value: unknown, accountId: MailAccountId): StoredThread | null {
-  if (typeof value !== 'object' || value === null) return null
-  const { id, historyId, pieces, members } = value as Record<string, unknown>
-  if (!isString(id) || !isString(historyId) || !Array.isArray(pieces) || !Array.isArray(members)) {
-    return null
-  }
-  const isPiece = (piece: unknown): boolean => {
-    if (typeof piece !== 'object' || piece === null) return false
-    const fields = piece as Record<string, unknown>
-    return (
-      fields['accountId'] === accountId &&
-      isString(fields['id']) &&
-      isString(fields['subject']) &&
-      typeof fields['date'] === 'number' &&
-      Array.isArray(fields['threadIds']) &&
-      Array.isArray(fields['senders'])
-    )
-  }
-  const isMember = (member: unknown): member is [string, string[]] =>
-    Array.isArray(member) &&
-    isString(member[0]) &&
-    Array.isArray(member[1]) &&
-    (member[1] as unknown[]).every(isString)
-  if (!pieces.every(isPiece) || !members.every(isMember)) return null
-  return { id, historyId, pieces: pieces as StoredThread['pieces'], members }
-}
-
 async function readCache(accountId: MailAccountId): Promise<void> {
   const path = cachePath(accountId)
   try {
     if ((await stat(path)).size > MAX_FILE_BYTES) return
     const data: unknown = JSON.parse(await decryptSecret(await readFile(path)))
-    if (typeof data !== 'object' || data === null) return
-    const { version, folders, threads } = data as Record<string, unknown>
-    if (version !== CACHE_VERSION || !Array.isArray(threads) || !Array.isArray(folders)) return
-    restoreGmailCache(
-      accountId,
-      threads.flatMap((item: unknown) => parseThread(item, accountId) ?? [])
-    )
+    const file = parseCacheFile(data, accountId)
+    if (!file) return
+    restoreGmailCache(accountId, file.threads)
     const known = listedFolders.get(accountId) ?? new Set<MailFolder>()
-    for (const folder of folders) if (isMailFolder(folder)) known.add(folder)
+    for (const folder of file.folders) if (isMailFolder(folder)) known.add(folder)
     listedFolders.set(accountId, known)
   } catch {
     // Pas encore de cache, ou illisible (autre session Windows) : la liste

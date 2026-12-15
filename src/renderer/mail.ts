@@ -19,10 +19,14 @@
 //   le vrai mail en vue partagée (mail-conversation.ts). La liste reste
 //   alors visible (compacte si la place manque) et le rail reste replié.
 //
+// Dossiers (PLU-89, mail-folders.ts) : sous les boîtes, ceux de chaque compte
+// (libellés Gmail, dossiers IMAP et Outlook), qui s'ouvrent comme une boîte ;
+// « Classer dans… » (V) range les conversations choisies, avec « Annuler ».
+//
 // Clavier, seulement dans cette page et jamais quand on écrit dans un champ :
 // ↑ / ↓ (ou J / K) dans la liste, Entrée pour ouvrir, Échap pour revenir ;
 // ↑ / ↓ entre les bulles, Entrée pour le vrai mail. Ranger : E archiver,
-// # ou Suppr supprimer, Maj+U lu / non lu, S suivre, Z annuler la dernière
+// # ou Suppr supprimer, V classer, Maj+U lu / non lu, S suivre, Z annuler la dernière
 // action ; écrire : R répondre, A répondre à tous, F transférer, C nouveau
 // message. Une touche avec Ctrl, Alt ou Cmd reste aux raccourcis de Plume
 // (sauf # tapé avec AltGr, et Ctrl+Maj+B, qu'aucun raccourci de Plume ne
@@ -56,10 +60,14 @@ import {
   MAIL_THREAD_UNDO,
   MAIL_TITLE,
   MAX_MAIL_SELECTION,
+  folderLabel,
+  sameBox,
   type MailAccount,
   type MailAccountId,
   type MailErrorKind,
+  type MailFileRequest,
   type MailFolder,
+  type MailFolderRef,
   type MailList,
   type MailListQuery,
   type MailMessage,
@@ -71,7 +79,7 @@ import {
   type MailThreadAction
 } from '../shared/mail'
 import { formatRecipient, parseRecipient, splitRecipientList } from '../shared/mail-compose'
-import { applyThreadAction, matchesFolder, type MailPerson } from '../shared/mail-list'
+import { applyFiling, applyThreadAction, matchesFolder, type MailPerson } from '../shared/mail-list'
 import { threadOfPiece } from '../shared/mail-forward'
 import { misleadingLink } from '../shared/mail-safety'
 import { snippetText } from '../shared/mail-text'
@@ -79,6 +87,7 @@ import type { MailGrouping } from '../shared/settings'
 import { SPACE_COLORS } from '../shared/space-colors'
 import { setupAddAccount } from './mail-add-account'
 import { setupConversation, type ThreadCommand } from './mail-conversation'
+import { setupFolders, type FilingChoice } from './mail-folders'
 import { mailIcon, type MailIcon } from './mail-icons'
 import { createMailLoader } from './mail-loader'
 import { setupNewMessage } from './mail-new-message'
@@ -132,6 +141,7 @@ const app = element('[data-app]')
 const welcome = element('[data-welcome]')
 const accountsNav = element('[data-accounts]')
 const foldersNav = element('[data-folders]')
+const userFoldersNav = element('[data-user-folders]')
 const filtersBar = element('[data-filters]')
 const navToggle = element('[data-nav-toggle]')
 const search = document.querySelector<HTMLInputElement>('[data-search]')
@@ -156,6 +166,34 @@ const selectionActions = element('[data-selection-actions]')
 // quand l'une s'efface, les conversations du dessous remontent en glissant.
 const listNotes = createListNotes(threadsList, () => {
   renderThreadsAnimated([])
+})
+// Dossiers de chaque compte (PLU-89) : navigation, sélecteur, pastilles.
+const folders = setupFolders({
+  accounts: () => state.accounts,
+  shownAccount: () => query.accountId,
+  currentBox: () => query.folder,
+  open: (folder) => {
+    const box: MailFolderRef = { kind: 'folder', accountId: folder.accountId, id: folder.id }
+    if (!sameBox(box, query.folder)) select({ folder: box })
+  },
+  changed: (folder) => {
+    if (!sameBox(folder, query.folder)) return
+    // Renommé chez Gmail ou Outlook : même identifiant, la liste reste ;
+    // supprimé (ou renommé en IMAP, nouveau chemin) : retour à la boîte de réception.
+    if (folders.folderOf(folder.accountId, folder.id)) renderFilters()
+    else select({ folder: 'inbox' })
+  },
+  expandNav: () => {
+    if (!isNavOpen) toggleNav()
+  },
+  file: (threads, choice) => {
+    void runFiling(threads, choice)
+  },
+  render: () => {
+    renderNav()
+    renderFilters()
+    renderThreads()
+  }
 })
 
 let state: MailState = {
@@ -265,6 +303,7 @@ function renderNav(): void {
       return item
     })
   )
+  folders.renderNav(userFoldersNav)
 }
 
 // Choix « Sujet · Personne », à droite des pastilles : deux icônes, avec leur
@@ -298,26 +337,40 @@ function groupingSwitch(): HTMLElement {
 
 // Pastilles de filtre en haut de la liste, comme dans Messenger : « Tous »
 // (boîte de réception) et « Non lus ». Une boîte choisie dans le rail
-// (Envoyés…) s'y ajoute, active : on voit où l'on est, « Tous » y ramène.
+// (Envoyés…) ou un dossier (PLU-89) s'y ajoute, actif : on voit où l'on est,
+// « Tous » y ramène.
 function renderFilters(): void {
-  const folders = FILTER_FOLDERS.includes(query.folder)
-    ? FILTER_FOLDERS
-    : [...FILTER_FOLDERS, query.folder]
-  filtersBar.replaceChildren(
-    ...folders.map((folder) => {
-      const pill = document.createElement('button')
-      pill.type = 'button'
-      pill.className = 'mail-filter'
-      const isActive = folder === query.folder
-      pill.classList.toggle('is-active', isActive)
-      pill.setAttribute('aria-pressed', String(isActive))
-      pill.dataset['folder'] = folder
-      pill.textContent = FILTER_LABELS[folder] ?? MAIL_FOLDER_LABELS[folder]
-      pill.title = MAIL_FOLDER_LABELS[folder]
-      return pill
-    }),
-    groupingSwitch()
-  )
+  const box = query.folder
+  const boxes: MailFolder[] =
+    typeof box !== 'string' || FILTER_FOLDERS.includes(box)
+      ? [...FILTER_FOLDERS]
+      : [...FILTER_FOLDERS, box]
+  const pills = boxes.map((folder) => {
+    const pill = document.createElement('button')
+    pill.type = 'button'
+    pill.className = 'mail-filter'
+    const isActive = folder === box
+    pill.classList.toggle('is-active', isActive)
+    pill.setAttribute('aria-pressed', String(isActive))
+    pill.dataset['folder'] = folder
+    pill.textContent = FILTER_LABELS[folder] ?? MAIL_FOLDER_LABELS[folder]
+    pill.title = MAIL_FOLDER_LABELS[folder]
+    return pill
+  })
+  if (typeof box !== 'string') {
+    const folder = folders.folderOf(box.accountId, box.id)
+    const pill = document.createElement('button')
+    pill.type = 'button'
+    pill.className = 'mail-filter is-active mail-filter--folder'
+    pill.setAttribute('aria-pressed', 'true')
+    pill.append(mailIcon('folder'))
+    const name = document.createElement('span')
+    name.textContent = folder?.name ?? 'Dossier'
+    pill.append(name)
+    pill.title = folder ? `Dossier : ${folderLabel(folder)}` : 'Dossier'
+    pills.push(pill)
+  }
+  filtersBar.replaceChildren(...pills, groupingSwitch())
 }
 
 // Rail déplié ou replié (bouton du bas, Ctrl+Maj+B) ; le choix est mémorisé.
@@ -460,6 +513,10 @@ function rowActions(thread: MailThread): HTMLElement {
     actions.append(
       actionButton('trash', 'Supprimer (#)', () => void runThreadAction([thread], 'trash'))
     )
+    const file = actionButton('folder', 'Classer dans… (V)', () => {
+      folders.openPicker([thread], file)
+    })
+    actions.append(file)
   }
   actions.append(
     actionButton(
@@ -513,6 +570,8 @@ function threadRow(thread: MailThread): HTMLElement {
   )
   row.dataset['thread'] = thread.id
   row.dataset['threadAccount'] = thread.accountId
+  // Glisser sur un dossier de la navigation la classe (PLU-89).
+  row.draggable = !thread.inTrash
   // Les lignes fines se rangent par date parmi les conversations (mail-note.ts).
   row.dataset['date'] = String(thread.date)
   if (account) row.style.setProperty('--mail-account-color', SPACE_COLORS[account.color].swatch)
@@ -525,6 +584,9 @@ function threadRow(thread: MailThread): HTMLElement {
   who.className = 'mail-thread__people'
   who.textContent = peopleText(people)
   top.append(who)
+  // Libellés Gmail du fil, discrets, hors du dossier ouvert (PLU-89).
+  const labels = folders.chips(thread)
+  if (labels) top.append(labels)
   if (thread.starred) {
     const star = mailIcon('star')
     star.classList.add('mail-thread__star')
@@ -583,7 +645,10 @@ function renderSelection(): void {
       ? [actionButton('restore', 'Restaurer', () => void runCommand('restore'))]
       : [
           actionButton('archive', 'Archiver (E)', () => void runCommand('archive')),
-          actionButton('trash', 'Supprimer (#)', () => void runCommand('trash'))
+          actionButton('trash', 'Supprimer (#)', () => void runCommand('trash')),
+          actionButton('folder', 'Classer dans… (V)', () => {
+            folders.openPicker(selectedThreads(), selectionActions)
+          })
         ]),
     actionButton('read', 'Marquer comme lu / non lu (Maj+U)', () => void runCommand('toggleRead')),
     actionButton('close', 'Désélectionner (Échap)', clearSelection)
@@ -721,6 +786,8 @@ async function load(): Promise<void> {
   // factrice va chercher les mails, si ça dure.
   if (visibleThreads().length === 0) listLoader.start()
   renderThreads()
+  // Les dossiers (PLU-89) suivent, sans retarder la liste.
+  void folders.load(false)
   const next = await plumeMail.list(query)
   if (id !== requestId) return
   // Plume visible : la liste attend qu'elle ait fait au moins un tour, puis
@@ -768,9 +835,10 @@ plumeMail.onListChange((next) => {
   if (next) applyList(next)
   void updateUnread()
 })
-// « Plume Mail : actualiser » (palette).
+// « Plume Mail : actualiser » (palette) : la liste et les dossiers.
 plumeMail.onRefreshRequest(() => {
   void load()
+  void folders.load(true)
 })
 
 // Même ligne dans l'autre regroupement : mêmes fils (le plus ancien, le
@@ -847,7 +915,11 @@ accountsNav.addEventListener('click', (event) => {
   const account = event.target.closest<HTMLElement>('[data-account]')?.dataset['account']
   if (account === undefined) return
   const accountId = account === '' ? null : account
-  if (accountId !== query.accountId) select({ accountId })
+  if (accountId === query.accountId) return
+  // Un dossier d'un autre compte (PLU-89) laisse la place à la boîte de réception.
+  const box = query.folder
+  const keepsBox = typeof box === 'string' || accountId === null || box.accountId === accountId
+  select(keepsBox ? { accountId } : { accountId, folder: 'inbox' })
 })
 
 // Une boîte du rail, ou une pastille de filtre.
@@ -1046,6 +1118,102 @@ async function runThreadAction(
   void updateUnread()
 }
 
+// Classe des fils d'un même compte dans un dossier (PLU-89) : tout de suite
+// dans la page, puis chez le service, comme runThreadAction. Ceux qui
+// quittent la boîte glissent dehors, et la ligne fine propose « Annuler » :
+// Gmail, les libellés inverses ; ailleurs, chaque fil retourne d'où il venait
+// (boîte de réception, son dossier, ou Archive).
+async function runFiling(
+  threads: readonly MailThread[],
+  choice: FilingChoice,
+  undoable = true
+): Promise<void> {
+  const [first] = threads
+  if (!first) return
+  const shownRequest = requestId
+  const threadIds = threads.flatMap(({ threadIds: ids }) => ids)
+  const request: MailFileRequest =
+    'move' in choice
+      ? { accountId: first.accountId, threadIds, move: choice.move }
+      : { accountId: first.accountId, threadIds, add: choice.add, remove: choice.remove }
+  const before = threads.map((thread) => ({ thread, saved: { ...thread } }))
+  // Ce que fait « Annuler » : un classement par endroit d'origine.
+  const undoChoices: { threads: MailThread[]; choice: FilingChoice }[] =
+    'move' in choice
+      ? [
+          ...before.reduce((groups, { thread, saved }) => {
+            const origin = saved.inInbox ? 'inbox' : (saved.folders[0] ?? 'archive')
+            groups.set(origin, [...(groups.get(origin) ?? []), thread])
+            return groups
+          }, new Map<string, MailThread[]>())
+        ].map(([move, group]) => ({ threads: group, choice: { move, text: () => '' } }))
+      : [
+          {
+            threads: [...threads],
+            choice: { add: choice.remove, remove: choice.add, text: () => '' }
+          }
+        ]
+  for (const thread of threads) Object.assign(thread, applyFiling(thread, choice))
+  const leaving = threads.filter((thread) => !matchesFolder(thread, query.folder))
+  for (const thread of leaving) selected.delete(threadKey(thread))
+  const open = conversation.current()
+  if (open && leaving.includes(open)) conversation.close(false)
+  conversation.refreshActions()
+
+  const pending = plumeMail.fileThreads(request)
+  let answer: MailResult<null> | null = null
+  void pending.then((result) => {
+    answer = result
+  })
+  const undo = (result: MailResult<null>): void => {
+    if (!result.ok) return
+    for (const item of undoChoices) void runFiling(listedThreads(item.threads), item.choice, false)
+  }
+  const note = undoable
+    ? listNotes.add(
+        {
+          text: choice.text(threads.length),
+          isUndo: true,
+          action: {
+            label: 'Annuler',
+            run: () => {
+              if (answer) undo(answer)
+              else void pending.then(undo)
+            }
+          }
+        },
+        (leaving[0] ?? first).date
+      )
+    : null
+  renderThreadsAnimated(leaving, note?.element)
+
+  const result = await pending
+  if (!result.ok) {
+    note?.close()
+    for (const { thread, saved } of before) Object.assign(thread, saved)
+    conversation.refreshActions()
+    if (shownRequest === requestId) {
+      listNotes.add(
+        {
+          text: refusedText(result.error),
+          tone: 'error',
+          action: {
+            label: 'Réessayer',
+            run: () => void runFiling(listedThreads(threads), choice, undoable)
+          }
+        },
+        first.date
+      )
+    } else showToast({ text: mailActionErrorMessage(result.error), tone: 'error' })
+    renderThreadsAnimated([])
+    void refresh()
+    return
+  }
+  void updateUnread()
+  // Les non lus de chaque dossier ont changé.
+  void folders.load(false)
+}
+
 // Fils visés par une commande : les fils choisis, sinon celui qui a le
 // clavier dans la liste, sinon le fil ouvert.
 function targetThreads(): MailThread[] {
@@ -1058,9 +1226,24 @@ function targetThreads(): MailThread[] {
 }
 
 // Commande de la palette, d'un bouton ou d'une touche, sur les fils visés.
-async function runCommand(command: ThreadCommand): Promise<void> {
+async function runCommand(command: ThreadCommand, anchor: Element | null = null): Promise<void> {
   const threads = targetThreads()
-  if (command === 'archive') {
+  if (command === 'fileTo') {
+    // Sous la ligne qui a le clavier, sinon sous le bouton de la conversation.
+    const focused = document.activeElement?.closest('[data-thread]')
+    const button = document.querySelector('[data-thread-command="fileTo"]')
+    const where =
+      anchor ??
+      (focused && threadsList.contains(focused)
+        ? focused
+        : button instanceof HTMLElement && button.offsetParent !== null
+          ? button
+          : null)
+    folders.openPicker(
+      threads.filter(({ inTrash }) => !inTrash),
+      where
+    )
+  } else if (command === 'archive') {
     await runThreadAction(
       threads.filter(({ inInbox, inTrash }) => inInbox && !inTrash),
       'archive'
@@ -1311,7 +1494,7 @@ const conversation = setupConversation({
     if (!open) return
     // Les boutons du haut visent le fil ouvert, pas la sélection.
     selected.clear()
-    void runCommand(command)
+    void runCommand(command, document.querySelector(`[data-thread-command="${command}"]`))
   },
   messageAction: (message, action) => {
     void runMessageAction(message, action)
@@ -1432,6 +1615,23 @@ threadsList.addEventListener('click', (event) => {
   if (row.classList.contains('is-open') && conversation.current()) return
   openThread(thread)
 })
+// Glisser une conversation (ou celles choisies) sur un dossier de la
+// navigation la classe (PLU-89, mail-folders.ts).
+threadsList.addEventListener('dragstart', (event) => {
+  if (!(event.target instanceof Element)) return
+  const thread = threadOfRow(event.target.closest('[data-thread]'))
+  if (!thread) return
+  const threads = selected.has(threadKey(thread)) ? selectedThreads() : [thread]
+  folders.setDragged(threads)
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', thread.subject || '(sans objet)')
+  }
+})
+threadsList.addEventListener('dragend', () => {
+  folders.setDragged(null)
+})
+
 // Entrée ou Espace sur un fil : comme un clic.
 threadsList.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter' && event.key !== ' ') return
@@ -1478,6 +1678,7 @@ const COMMAND_KEYS: Readonly<Record<string, ThreadPageCommand | 'compose'>> = {
   '#': 'trash',
   Delete: 'trash',
   s: 'toggleStar',
+  v: 'fileTo',
   r: 'reply',
   a: 'replyAll',
   f: 'forward',
@@ -1565,6 +1766,9 @@ function onState(next: MailState): void {
   }
   const after = state.accounts.map(({ id, needsReconnect }) => `${id}${String(needsReconnect)}`)
   if (query.accountId !== null && !accountOf(query.accountId)) query.accountId = null
+  if (typeof query.folder !== 'string' && !accountOf(query.folder.accountId)) {
+    query.folder = 'inbox'
+  }
   render()
   newMessage.refreshAccounts()
   if (before.join() !== after.join()) void load()

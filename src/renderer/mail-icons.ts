@@ -70,7 +70,9 @@ const ICONS = {
   check: ['M3.5 8.5 6.5 11.5 12.5 4.5'],
   // Avertissement (expéditeur non vérifié, fichier à risque) : un triangle.
   alert: ['M8 2.5 14 13H2z', 'M8 6.5v3', 'M8 11.25v.01'],
-  chevron: ['M4.5 6.5 8 10l3.5-3.5']
+  chevron: ['M4.5 6.5 8 10l3.5-3.5'],
+  // Dossiers (PLU-89) : un dossier, pour « Classer dans… » et la navigation.
+  folder: ['M2.5 4.5a1 1 0 0 1 1-1h3l1.5 1.5h4.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z']
 } as const
 
 export type MailIcon = keyof typeof ICONS

@@ -550,6 +550,9 @@ export interface CommandArgs {
   'mail.reply': undefined
   'mail.replyAll': undefined
   'mail.forward': undefined
+  // Classer le fil choisi dans un dossier (PLU-89) : le sélecteur de
+  // dossiers de la page, comme V.
+  'mail.fileTo': undefined
   // Se désabonner de la lettre d'information ouverte (PLU-79), après confirmation.
   'mail.unsubscribe': undefined
   // Déplie ou replie la colonne des comptes et des boîtes de la page de
@@ -2271,6 +2274,11 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'mail.forward': {
     label: 'Mail : transférer',
     keywords: ['mail', 'faire suivre', 'envoyer', 'F'],
+    shortcuts: []
+  },
+  'mail.fileTo': {
+    label: 'Mail : classer dans un dossier…',
+    keywords: ['mail', 'dossier', 'libellé', 'label', 'classer', 'déplacer', 'ranger', 'V'],
     shortcuts: []
   },
   'mail.unsubscribe': {

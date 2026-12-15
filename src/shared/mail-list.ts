@@ -3,13 +3,19 @@
 
 // Sans import de valeur depuis ./mail : les tests chargent ce fichier
 // directement dans Node.
-import type { MailFolder, MailThread, MailThreadAction } from './mail'
+import type { MailBox, MailThread, MailThreadAction } from './mail'
 
 // Vrai si le fil a sa place dans la boîte : la boîte de réception ne garde
-// que ses fils hors corbeille, la corbeille que les siens ; les autres boîtes
-// tout ce qui n'est pas à la corbeille. Un fil lu reste dans « Non lus »
-// jusqu'au prochain chargement, comme dans Gmail.
-export function matchesFolder(thread: MailThread, folder: MailFolder): boolean {
+// que ses fils hors corbeille, la corbeille que les siens ; un dossier
+// (PLU-89), ceux qui y sont encore, hors corbeille ; les autres boîtes tout ce
+// qui n'est pas à la corbeille. Un fil lu reste dans « Non lus » jusqu'au
+// prochain chargement, comme dans Gmail.
+export function matchesFolder(thread: MailThread, folder: MailBox): boolean {
+  if (typeof folder !== 'string') {
+    return (
+      thread.accountId === folder.accountId && thread.folders.includes(folder.id) && !thread.inTrash
+    )
+  }
   if (folder === 'trash') return thread.inTrash
   if (folder === 'inbox') return thread.inInbox && !thread.inTrash
   return !thread.inTrash
@@ -51,6 +57,32 @@ export function applyThreadAction(thread: MailThread, action: MailThreadAction):
     case 'star':
     case 'unstar':
       return { ...thread, starred: action === 'star' }
+  }
+}
+
+// Le fil tel qu'il sera une fois classé (PLU-89) : libellés ajoutés et
+// retirés (Gmail ; INBOX parmi eux : remis dans la boîte de réception, ou
+// archivé), ou déplacé dans un dossier (hors de la boîte de réception), remis
+// dans la boîte de réception (move : 'inbox') ou archivé ('archive').
+export function applyFiling(
+  thread: MailThread,
+  request: { add: readonly string[]; remove: readonly string[] } | { move: string }
+): MailThread {
+  if ('move' in request) {
+    if (request.move === 'inbox') return { ...thread, folders: [], inInbox: true }
+    if (request.move === 'archive') return { ...thread, folders: [], inInbox: false }
+    return { ...thread, folders: [request.move], inInbox: false }
+  }
+  const isFolder = (id: string): boolean => id !== 'INBOX'
+  const folders = thread.folders.filter((id) => !request.remove.includes(id))
+  return {
+    ...thread,
+    folders: [...folders, ...request.add.filter((id) => isFolder(id) && !folders.includes(id))],
+    inInbox: request.add.includes('INBOX')
+      ? true
+      : request.remove.includes('INBOX')
+        ? false
+        : thread.inInbox
   }
 }
 
@@ -200,7 +232,8 @@ function combine(threads: readonly MailThread[]): MailThread {
     citedIds: oldest.citedIds,
     firstSender: oldest.firstSender,
     isForward: oldest.isForward,
-    forwardTo: oldest.forwardTo
+    forwardTo: oldest.forwardTo,
+    folders: unique(threads.flatMap(({ folders }) => folders))
   }
 }
 

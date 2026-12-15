@@ -22,7 +22,8 @@ const FOLDERS: OutlookFolders = {
   deleteditems: 'F-deleted',
   junkemail: 'F-junk',
   drafts: 'F-drafts',
-  archive: 'F-archive'
+  archive: 'F-archive',
+  outbox: 'F-outbox'
 }
 
 const ID = 'AAkALgAAAAAAHYQDEapmEc2byACqAC-EWg0Azu_ZG3n5RU2Zx-2bA=='

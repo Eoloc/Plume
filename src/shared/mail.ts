@@ -17,6 +17,14 @@ import {
   type MailOAuthService
 } from './mail-accounts'
 import type { MailProviderId } from './mail-providers'
+import {
+  isMailFolderId,
+  isMailFolderName,
+  isMailFolderRef,
+  type MailAccountFolders,
+  type MailFolderRef,
+  type MailUserFolder
+} from './mail-folders'
 import { isSignatureInput } from './mail-signature'
 import type { MailUnsubscribeOffer, MailUnsubscribeResult } from './mail-unsubscribe'
 
@@ -73,6 +81,8 @@ export * from './mail-accounts'
 export * from './mail-signature'
 // Se désabonner d'une lettre d'information (PLU-79) : src/shared/mail-unsubscribe.ts
 export * from './mail-unsubscribe'
+// Dossiers et libellés de chaque compte (PLU-89) : src/shared/mail-folders.ts
+export * from './mail-folders'
 
 // Comptes et réglages de Plume Mail, pour les interfaces (paramètres,
 // palette). hasClient : l'ID client et le code secret de Google sont
@@ -127,6 +137,12 @@ export type MailErrorKind =
   | 'rateLimited'
   | 'unavailable'
   | 'refused'
+  // Dossiers (PLU-89) : un dossier porte déjà ce nom ; le nom contient le
+  // séparateur des sous-dossiers du compte ; le dossier IMAP contient encore
+  // des mails (Plume ne le supprime pas avec eux).
+  | 'folderExists'
+  | 'folderName'
+  | 'folderNotEmpty'
   | 'unknown'
 
 export const MAIL_ERROR_MESSAGES: Readonly<Record<MailErrorKind, string>> = {
@@ -170,6 +186,10 @@ export const MAIL_ERROR_MESSAGES: Readonly<Record<MailErrorKind, string>> = {
   rateLimited: 'Le serveur de mail demande une pause : nouvel essai dans 30 s.',
   unavailable: 'Le serveur de mail ne répond pas pour l’instant.',
   refused: 'Le serveur de mail refuse cette demande.',
+  folderExists: 'Un dossier porte déjà ce nom à cet endroit.',
+  folderName: 'Ce nom contient un caractère que ce compte réserve aux sous-dossiers.',
+  folderNotEmpty:
+    'Ce dossier contient encore des mails ou des sous-dossiers : vide-le d’abord, puis supprime-le.',
   unknown: 'Le serveur de mail a répondu de travers. Le détail est dans le journal de Plume Mail.'
 }
 
@@ -232,14 +252,23 @@ export function isMailFolder(value: unknown): value is MailFolder {
   return typeof value === 'string' && (MAIL_FOLDERS as readonly string[]).includes(value)
 }
 
+// Boîte affichée (PLU-89) : une boîte fixe, ou un dossier d'un compte.
+export type MailBox = MailFolder | MailFolderRef
+
+export function sameBox(a: MailBox, b: MailBox): boolean {
+  if (typeof a === 'string' || typeof b === 'string') return a === b
+  return a.accountId === b.accountId && a.id === b.id
+}
+
 // Recherche avec la syntaxe de Gmail (from:, has:attachment…).
 export const MAX_MAIL_SEARCH_LENGTH = 512
 
 // Liste demandée par la page : un compte (null : toutes les boîtes), une
-// boîte et une recherche.
+// boîte et une recherche. Un dossier (PLU-89) n'est demandé qu'à son compte,
+// même dans « Toutes les boîtes ».
 export interface MailListQuery {
   accountId: MailAccountId | null
-  folder: MailFolder
+  folder: MailBox
   search: string
 }
 
@@ -248,7 +277,8 @@ export function isMailListQuery(value: unknown): value is MailListQuery {
   const { accountId, folder, search } = value as Record<string, unknown>
   return (
     (accountId === null || isMailAccountId(accountId)) &&
-    isMailFolder(folder) &&
+    (isMailFolder(folder) ||
+      (isMailFolderRef(folder) && (accountId === null || folder.accountId === accountId))) &&
     typeof search === 'string' &&
     search.length <= MAX_MAIL_SEARCH_LENGTH
   )
@@ -311,6 +341,9 @@ export interface MailThread {
   // destinataires (À, Cc, adresses complètes) de ce premier message.
   isForward: boolean
   forwardTo: string[]
+  // Dossiers du compte où sont ses messages (PLU-89) : libellés de
+  // l'utilisateur chez Gmail, dossier IMAP ou Outlook (leurs identifiants).
+  folders: string[]
 }
 
 // Liste affichée : les fils de tous les comptes demandés, du plus récent au
@@ -572,6 +605,65 @@ export function isMailMessageActionRequest(value: unknown): value is MailMessage
   )
 }
 
+// ----- Classer dans un dossier (PLU-89) -----
+
+// Classer des fils d'un même compte : chez Gmail, ajouter et retirer des
+// libellés (add, remove ; INBOX parmi eux : archiver ou désarchiver) ;
+// ailleurs, les déplacer (move : un dossier, ou 'inbox' et 'archive' pour les
+// remettre où ils étaient, « Annuler »).
+export type MailFileRequest =
+  | { accountId: MailAccountId; threadIds: string[]; add: string[]; remove: string[] }
+  | { accountId: MailAccountId; threadIds: string[]; move: string }
+
+const isFolderIds = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.length <= 100 && value.every(isMailFolderId)
+
+export function isMailFileRequest(value: unknown): value is MailFileRequest {
+  if (typeof value !== 'object' || value === null) return false
+  const request = value as Record<string, unknown>
+  const { accountId, threadIds } = request
+  const isTarget =
+    'move' in request
+      ? isMailFolderId(request['move'])
+      : isFolderIds(request['add']) &&
+        isFolderIds(request['remove']) &&
+        request['add'].length + request['remove'].length > 0
+  return (
+    isMailAccountId(accountId) &&
+    Array.isArray(threadIds) &&
+    threadIds.length > 0 &&
+    threadIds.length <= MAX_MAIL_SELECTION * MAX_CONVERSATION_THREADS &&
+    threadIds.every((id) => typeof id === 'string' && PIECE_ID_PATTERN.test(id)) &&
+    isTarget
+  )
+}
+
+// Créer, renommer ou supprimer un dossier. Créer : sous parentId (null : à la
+// racine) ; renommer : son nom seul, il reste à sa place.
+export type MailFolderRequest =
+  | { type: 'create'; accountId: MailAccountId; parentId: string | null; name: string }
+  | { type: 'rename'; folder: MailFolderRef; name: string }
+  | { type: 'delete'; folder: MailFolderRef }
+
+export function isMailFolderRequest(value: unknown): value is MailFolderRequest {
+  if (typeof value !== 'object' || value === null) return false
+  const request = value as Record<string, unknown>
+  switch (request['type']) {
+    case 'create':
+      return (
+        isMailAccountId(request['accountId']) &&
+        (request['parentId'] === null || isMailFolderId(request['parentId'])) &&
+        isMailFolderName(request['name'])
+      )
+    case 'rename':
+      return isMailFolderRef(request['folder']) && isMailFolderName(request['name'])
+    case 'delete':
+      return isMailFolderRef(request['folder'])
+    default:
+      return false
+  }
+}
+
 // ----- Écrire et envoyer -----
 
 // Le message part au bout de ce délai ; d'ici là, « Annuler » le retient.
@@ -745,6 +837,8 @@ export type MailPageCommand =
   | 'forward'
   | 'unsubscribe'
   | 'toggleNav'
+  // « Classer dans… » (PLU-89) : le sélecteur de dossiers, comme V.
+  | 'fileTo'
 
 // back : Alt+← (Cmd+[ sous macOS) dans la page, après avoir suivi un lien
 // entre un transfert et son original (PLU-67) : la conversation précédente.
@@ -843,4 +937,11 @@ export interface MailApi {
   // Se désabonne de la lettre d'information de ce message (PLU-79), après la
   // confirmation de la page ; le main choisit la méthode d'après ses en-têtes.
   unsubscribe: (ref: MailMessageRef) => Promise<MailUnsubscribeResult>
+  // Dossiers de chaque compte (PLU-89), relus chez les services ; force :
+  // sans attendre (sinon, une lecture récente sert encore).
+  folders: (force: boolean) => Promise<MailAccountFolders[]>
+  // Classe des fils dans des dossiers (libellés Gmail, ou déplacement).
+  fileThreads: (request: MailFileRequest) => Promise<MailResult<null>>
+  // Crée (renvoie le nouveau dossier), renomme ou supprime un dossier.
+  changeFolder: (request: MailFolderRequest) => Promise<MailResult<MailUserFolder | null>>
 }

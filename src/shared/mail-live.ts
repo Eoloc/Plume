@@ -4,7 +4,7 @@
 // notification. Le main s'en sert (src/main/mail/index.ts) ; testé par
 // src/main/mail/mail-live.test.ts.
 
-import type { MailFolder, MailThread } from './mail'
+import type { MailBox, MailThread } from './mail'
 import { threadOfPiece } from './mail-forward.ts'
 import { displayName, emailAddress, matchesFolder } from './mail-list.ts'
 
@@ -64,7 +64,7 @@ export function checkDelay(isShown: boolean, failures: number, isRateLimited = f
 // Boîtes dont Plume sait dire, d'après un résumé de fil, s'il en fait partie
 // (matchesFolder) : leur liste peut suivre les fils changés un par un, ou
 // s'afficher depuis le cache (PLU-70). Les autres sont relues chez Gmail.
-export function isTrackedFolder(folder: MailFolder): boolean {
+export function isTrackedFolder(folder: MailBox): folder is 'inbox' | 'trash' {
   return folder === 'inbox' || folder === 'trash'
 }
 
@@ -78,7 +78,7 @@ export function isTrackedFolder(folder: MailFolder): boolean {
 export function applyThreadChanges(
   listed: readonly MailThread[],
   changes: ReadonlyMap<string, readonly MailThread[] | null>,
-  folder: MailFolder,
+  folder: MailBox,
   isComplete: boolean
 ): MailThread[] {
   const known = new Set(listed.map(({ id }) => threadOfPiece(id)))

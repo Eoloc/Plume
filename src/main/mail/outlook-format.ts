@@ -82,16 +82,34 @@ export interface OutlookFolders {
   junkemail: string
   drafts: string
   archive: string
+  outbox: string
 }
+
+// Identifiants des dossiers connus (ceux qui ne sont pas des dossiers de
+// l'utilisateur, PLU-89).
+export const knownFolderIds = (folders: OutlookFolders): Set<string> =>
+  new Set(
+    [
+      folders.inbox,
+      folders.sentitems,
+      folders.deleteditems,
+      folders.junkemail,
+      folders.drafts,
+      folders.archive,
+      folders.outbox
+    ].filter((id) => id !== '')
+  )
 
 // Libellés Gmail d'un message : son dossier (boîte de réception, envoyés,
 // éléments supprimés, courrier indésirable, brouillons), lu ou non, et
 // l'indicateur de suivi (STARRED). Un message d'un autre dossier (Archive, ou
-// un dossier à soi) n'en a aucun : il est archivé.
+// un dossier à soi) n'en a aucun : il est archivé. Un dossier à soi (PLU-89)
+// ajoute son identifiant, qui lui sert de libellé.
 export function messageLabels(message: GraphMessage, folders: OutlookFolders): string[] {
   const folder = message.parentFolderId ?? ''
   const labels: string[] = []
   const isIn = (id: string): boolean => id !== '' && folder === id
+  if (folder !== '' && !knownFolderIds(folders).has(folder)) labels.push(folder)
   if (isIn(folders.inbox)) labels.push('INBOX')
   if (isIn(folders.sentitems)) labels.push('SENT')
   if (isIn(folders.deleteditems)) labels.push('TRASH')
