@@ -13,8 +13,8 @@ const at = (month: number, day: number, hour: number, minute = 0, year = 2026): 
 
 describe('dayLabel', () => {
   test("aujourd'hui, du matin au soir", () => {
-    assert.equal(dayLabel(at(11, 7, 0, 1), NOW), "Aujourd'hui")
-    assert.equal(dayLabel(at(11, 7, 23, 59), NOW), "Aujourd'hui")
+    assert.equal(dayLabel(at(11, 7, 0, 1), NOW), 'Aujourd’hui')
+    assert.equal(dayLabel(at(11, 7, 23, 59), NOW), 'Aujourd’hui')
   })
 
   test('hier, même au changement de mois', () => {

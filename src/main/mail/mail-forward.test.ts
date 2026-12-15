@@ -333,11 +333,11 @@ describe('forwardLineText', () => {
   test('par le compte : le nom entier d’un seul destinataire', () => {
     assert.equal(
       forwardLineText(true, 'moi', ['Paul Martin']),
-      'Vous avez transféré ce message à Paul Martin'
+      'Tu as transféré ce message à Paul Martin'
     )
     assert.equal(
       forwardLineText(true, 'moi', ['Paul Martin', 'Léa Durand']),
-      'Vous avez transféré ce message à Paul et Léa'
+      'Tu as transféré ce message à Paul et Léa'
     )
   })
 
@@ -349,6 +349,6 @@ describe('forwardLineText', () => {
   })
 
   test('sans destinataire visible (Cci)', () => {
-    assert.equal(forwardLineText(true, 'moi', []), 'Vous avez transféré ce message')
+    assert.equal(forwardLineText(true, 'moi', []), 'Tu as transféré ce message')
   })
 })

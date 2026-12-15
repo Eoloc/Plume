@@ -41,7 +41,7 @@ function setupExtensionsMenu(): void {
   const render = (): void => {
     const state = extensionsState
     profileName.textContent =
-      state?.profile === null || state?.profile === undefined ? '' : `Profil « ${state.profile} »`
+      state?.profile === null || state?.profile === undefined ? '' : `Profil « ${state.profile} »`
     const shown = actionExtensions(state)
     const pinnedCount = shown.filter(({ pinned }) => pinned).length
     const focusedId = document.activeElement?.closest<HTMLElement>('[data-id]')?.dataset['id']
@@ -90,8 +90,8 @@ function setupExtensionsMenu(): void {
       state?.available === false
         ? 'Les extensions ne fonctionnent pas en navigation privée.'
         : (state?.extensions.length ?? 0) > 0
-          ? "Aucune extension activée n'a de bouton dans ce profil."
-          : 'Aucune extension dans ce profil. Ajoutez-en depuis le Chrome Web Store.'
+          ? 'Tes extensions actives n’ont pas de bouton dans ce profil.'
+          : 'Pas encore d’extension dans ce profil : ajoute-en depuis le Chrome Web Store.'
   }
 
   // Comme le panneau du bloqueur : accroché au coin de la page le plus

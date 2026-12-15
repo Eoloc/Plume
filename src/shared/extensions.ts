@@ -75,7 +75,7 @@ export interface ExtensionInfo {
   enabled: boolean
   // Épinglée : son icône reste visible dans la barre, à côté du bouton Extensions.
   pinned: boolean
-  // Ce qu'elle peut faire, en clair (« Lire et modifier vos données sur tous
+  // Ce qu'elle peut faire, en clair (« Lire et modifier tes données sur tous
   // les sites »), d'après les autorisations de son manifeste.
   permissions: string[]
   // Vrai si elle a une page d'options.
@@ -105,30 +105,30 @@ export interface ExtensionsState {
 // qu'elles permettent, comme l'écran d'installation de Chrome. Les autres
 // (stockage, alarmes, menus…) ne donnent accès à rien de personnel.
 const PERMISSION_WARNINGS: Readonly<Record<string, string>> = {
-  tabs: 'Voir votre historique de navigation',
-  history: 'Lire et modifier votre historique de navigation',
-  webNavigation: 'Voir votre historique de navigation',
-  topSites: 'Voir la liste de vos sites les plus visités',
-  bookmarks: 'Lire et modifier vos favoris',
+  tabs: 'Voir ton historique de navigation',
+  history: 'Lire et modifier ton historique de navigation',
+  webNavigation: 'Voir ton historique de navigation',
+  topSites: 'Voir la liste de tes sites les plus visités',
+  bookmarks: 'Lire et modifier tes favoris',
   cookies: 'Lire et modifier les cookies des sites',
-  downloads: 'Gérer vos téléchargements',
-  clipboardRead: 'Lire ce que vous copiez',
-  clipboardWrite: 'Modifier ce que vous copiez',
+  downloads: 'Gérer tes téléchargements',
+  clipboardRead: 'Lire ce que tu copies',
+  clipboardWrite: 'Modifier ce que tu copies',
   notifications: 'Afficher des notifications',
-  geolocation: 'Connaître votre position',
-  nativeMessaging: 'Communiquer avec un programme installé sur votre PC',
-  management: 'Gérer vos autres extensions',
-  privacy: 'Modifier vos paramètres de confidentialité',
-  proxy: 'Lire et modifier tout ce que vous échangez avec les sites',
+  geolocation: 'Connaître ta position',
+  nativeMessaging: 'Communiquer avec un programme installé sur ton PC',
+  management: 'Gérer tes autres extensions',
+  privacy: 'Modifier tes paramètres de confidentialité',
+  proxy: 'Lire et modifier tout ce que tu échanges avec les sites',
   debugger: 'Accéder aux outils de développement des pages',
   declarativeNetRequest: 'Bloquer du contenu sur toutes les pages',
   declarativeNetRequestWithHostAccess: 'Bloquer du contenu sur les pages auxquelles elle accède',
   webRequestBlocking: 'Bloquer ou modifier ce que chargent les pages',
-  desktopCapture: "Faire des captures de l'écran",
+  desktopCapture: 'Faire des captures de l’écran',
   tabCapture: 'Capturer le contenu des onglets',
   pageCapture: 'Enregistrer des pages',
-  sessions: 'Voir vos onglets récemment fermés',
-  identity: 'Connaître votre compte Google'
+  sessions: 'Voir tes onglets récemment fermés',
+  identity: 'Connaître ton compte Google'
 }
 
 // Adresses (motifs de correspondance) qui désignent tous les sites.
@@ -176,7 +176,7 @@ export function permissionWarnings(manifest: ManifestPermissions): string[] {
 
   const warnings: string[] = []
   if (hosts.some((host) => ALL_SITES.has(host))) {
-    warnings.push('Lire et modifier vos données sur tous les sites')
+    warnings.push('Lire et modifier tes données sur tous les sites')
   } else {
     const sites = [
       ...new Set(hosts.map(siteOfPattern).filter((site): site is string => site !== null))
@@ -185,7 +185,7 @@ export function permissionWarnings(manifest: ManifestPermissions): string[] {
       const listed = sites.slice(0, MAX_LISTED_SITES).join(', ')
       const more = sites.length - MAX_LISTED_SITES
       warnings.push(
-        `Lire et modifier vos données sur ${listed}${more > 0 ? ` et ${String(more)} autre${more > 1 ? 's' : ''} site${more > 1 ? 's' : ''}` : ''}`
+        `Lire et modifier tes données sur ${listed}${more > 0 ? ` et ${String(more)} autre${more > 1 ? 's' : ''} site${more > 1 ? 's' : ''}` : ''}`
       )
     }
   }

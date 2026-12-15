@@ -111,7 +111,7 @@ export function setupNavigation(container: HTMLElement): void {
     const zoom = tab?.zoom ?? DEFAULT_ZOOM
     zoomButton.hidden = zoom === DEFAULT_ZOOM
     zoomButton.textContent = formatZoom(zoom)
-    zoomButton.title = `Zoom : ${formatZoom(zoom)}\n${commandTitle('zoom.reset')}`
+    zoomButton.title = `Zoom : ${formatZoom(zoom)}\n${commandTitle('zoom.reset')}`
 
     // Le bouclier n'apparaît que si le bloqueur a bloqué quelque chose sur la
     // page, ou s'il est désactivé pour ce site (barré, sans nombre).

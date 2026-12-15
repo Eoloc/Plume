@@ -130,46 +130,47 @@ export type MailErrorKind =
   | 'unknown'
 
 export const MAIL_ERROR_MESSAGES: Readonly<Record<MailErrorKind, string>> = {
-  offline: 'Hors ligne : Plume Mail se mettra à jour au retour du réseau.',
-  reconnect: 'La connexion de ce compte a expiré ou a été retirée : reconnectez-le.',
+  offline: 'Pas de réseau pour l’instant : Plume Mail se remet à jour dès qu’il revient.',
+  reconnect: 'La connexion de ce compte a expiré ou a été retirée : reconnecte-le.',
   adminPolicy:
-    "L'administrateur du domaine bloque Plume Mail. Il doit autoriser l'ID client de " +
-    "l'application (console d'administration > Sécurité > Contrôle des accès aux API).",
+    'L’administrateur du domaine bloque Plume Mail. Il doit autoriser l’ID client de ' +
+    'l’application (console d’administration > Sécurité > Contrôle des accès aux API).',
   accessDenied:
-    "Connexion refusée. Pour un compte professionnel, l'administrateur du domaine doit " +
-    "autoriser l'ID client de l'application (console d'administration > Sécurité > " +
+    'Connexion refusée. Pour un compte professionnel, l’administrateur du domaine doit ' +
+    'autoriser l’ID client de l’application (console d’administration > Sécurité > ' +
     'Contrôle des accès aux API).',
   adminConsent:
-    'Connexion refusée. Pour un compte professionnel ou scolaire, l’administrateur de votre ' +
+    'Connexion refusée. Pour un compte professionnel ou scolaire, l’administrateur de ton ' +
     'organisation doit d’abord approuver Plume Mail (Microsoft Entra > Applications ' +
-    'd’entreprise > Consentement administrateur) : transmettez-lui l’ID d’application.',
-  noClient: "Renseignez d'abord l'ID client et le code secret dans Paramètres > Mail.",
+    'd’entreprise > Consentement administrateur) : transmets-lui l’ID d’application.',
+  noClient: 'Il manque l’ID client et le code secret : renseigne-les dans Paramètres > Mail.',
   invalidClient:
-    "Google ne reconnaît pas l'ID client ou le code secret : vérifiez-les dans Paramètres > Mail.",
-  noOutlookClient: "Renseignez d'abord l'ID d'application de Microsoft dans Paramètres > Mail.",
+    'Google ne reconnaît pas l’ID client ou le code secret : vérifie-les dans Paramètres > Mail.',
+  noOutlookClient:
+    'Il manque l’ID d’application de Microsoft : renseigne-le dans Paramètres > Mail.',
   invalidOutlookClient:
-    "Microsoft ne reconnaît pas l'ID d'application : vérifiez-le dans Paramètres > Mail, ainsi " +
-    "que l'application dans Microsoft Entra (« Application de bureau », redirection " +
+    'Microsoft ne reconnaît pas l’ID d’application : vérifie-le dans Paramètres > Mail, ainsi ' +
+    'que l’application dans Microsoft Entra (« Application de bureau », redirection ' +
     'http://localhost, flux de clients publics autorisés).',
   encryption:
-    'Le chiffrement du système est indisponible : Plume ne peut pas enregistrer la connexion.',
-  badCredentials: 'Adresse ou mot de passe incorrect.',
+    'Le chiffrement du système est indisponible : Plume préfère ne pas garder la connexion en clair.',
+  badCredentials: 'L’adresse ou le mot de passe ne correspond pas : vérifie-les, puis réessaie.',
   appPassword:
-    'Ce service refuse votre mot de passe habituel : il faut un mot de passe pour les apps.',
+    'Ce service refuse ton mot de passe habituel : il lui faut un mot de passe pour les apps.',
   serverNotFound:
-    'Plume ne trouve pas le serveur de cette messagerie : vérifiez son nom dans les Paramètres avancés.',
-  insecureServer: "Ce serveur n'est pas sécurisé : Plume ne s'y connecte pas.",
+    'Plume ne trouve pas le serveur de cette messagerie : vérifie son nom dans les Paramètres avancés.',
+  insecureServer: 'Ce serveur n’est pas sécurisé : Plume ne s’y connecte pas.',
   badCertificate:
-    "Le certificat de sécurité de ce serveur n'est pas valide : Plume ne s'y connecte pas.",
+    'Le certificat de sécurité de ce serveur n’est pas valide : Plume ne s’y connecte pas.',
   oauthOnly:
-    "Ce serveur n'accepte pas de connexion par mot de passe : Plume ne peut pas s'y connecter.",
-  mailboxFull: 'Votre boîte mail est pleine : faites de la place pour continuer.',
-  sendRefused: "Le serveur d'envoi refuse ce message.",
+    'Ce serveur n’accepte pas de connexion par mot de passe : Plume ne peut pas s’y connecter.',
+  mailboxFull: 'Ta boîte mail est pleine : fais un peu de place pour continuer.',
+  sendRefused: 'Le serveur d’envoi refuse ce message.',
   // La liste est relue 30 s après (src/main/mail/index.ts, MAIL_RATE_LIMIT_RETRY_MS).
-  rateLimited: 'Le serveur de mail ralentit Plume Mail, nouvel essai dans 30 s.',
-  unavailable: 'Le serveur de mail ne répond pas pour le moment.',
+  rateLimited: 'Le serveur de mail demande une pause : nouvel essai dans 30 s.',
+  unavailable: 'Le serveur de mail ne répond pas pour l’instant.',
   refused: 'Le serveur de mail refuse cette demande.',
-  unknown: 'Le serveur de mail a répondu par une erreur.'
+  unknown: 'Le serveur de mail a répondu de travers. Le détail est dans le journal de Plume Mail.'
 }
 
 // Erreurs qui se règlent dans Paramètres > Mail (identifiants de l'application).
@@ -185,9 +186,9 @@ export function isMailClientError(kind: MailErrorKind): boolean {
 // Une action d'Alexandre (ouvrir, envoyer, ranger) n'est jamais refaite plus
 // tard : son message le dit autrement que celui de la liste.
 const MAIL_ACTION_ERROR_MESSAGES: Partial<Readonly<Record<MailErrorKind, string>>> = {
-  rateLimited: 'Le serveur de mail ralentit Plume Mail : réessayez dans 30 s.',
-  unavailable: 'Le serveur de mail ne répond pas pour le moment : réessayez dans un instant.',
-  unknown: 'Le serveur de mail a répondu par une erreur. Réessayez dans un instant.'
+  rateLimited: 'Le serveur de mail demande une pause : réessaie dans 30 s.',
+  unavailable: 'Le serveur de mail ne répond pas : réessaie dans un instant.',
+  unknown: 'Le serveur de mail a répondu de travers : réessaie dans un instant.'
 }
 
 export function mailActionErrorMessage(kind: MailErrorKind): string {
@@ -281,7 +282,7 @@ export interface MailThread {
   date: number
   firstDate: number
   messageCount: number
-  // Vrai : le dernier message vient du compte lui-même (« Vous : » dans la liste).
+  // Vrai : le dernier message vient du compte lui-même (« Toi : » dans la liste).
   lastIsOwn: boolean
   unread: boolean
   // Suivi (étoile de Gmail), dans la boîte de réception, dans la corbeille.
@@ -421,7 +422,7 @@ export interface MailMessage {
 }
 
 // Transfert d'un message de la conversation, devenu sa propre conversation
-// (PLU-67) : la ligne « Vous avez transféré ce message à Paul → » sous ce
+// (PLU-67) : la ligne « Tu as transféré ce message à Paul → » sous ce
 // message. messageId : le message transféré ; isOwn : transféré par le
 // compte, sinon by (nom de qui l'a transféré) ; to : noms des destinataires ;
 // target : la conversation du transfert, ouverte d'un clic.
@@ -714,9 +715,9 @@ export type MailSendResult =
     }
 
 export const MAIL_SEND_ERROR_MESSAGES = {
-  invalidRecipients: 'Une adresse est invalide : vérifiez les destinataires.',
+  invalidRecipients: 'Une adresse ne tient pas debout : vérifie les destinataires.',
   tooLarge:
-    'Le message est trop lourd : 25 Mo au plus avec Gmail, 3 Mo avec Outlook, ou la limite de votre serveur.'
+    'Le message est trop lourd : 25 Mo au plus avec Gmail, 3 Mo avec Outlook, ou la limite de ton serveur.'
 } as const
 
 // Nouveau message prérempli (lien mailto:).

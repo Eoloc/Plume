@@ -186,12 +186,12 @@ describe('startSend', () => {
     await settle()
     assert.deepEqual(cancelled, ['a'])
     assert.equal(status.isLate(), true)
-    assert.equal(shownText(status.line), 'Trop tard : le message est parti')
+    assert.equal(shownText(status.line), 'Trop tard : le message est parti')
     finish('a', { status: 'sent' })
     await status.result
     // Le message est parti : on ne dit pas « Envoyé » à la place.
-    assert.equal(shownText(status.line), 'Trop tard : le message est parti')
-    assert.equal(spokenText(status.line), 'Trop tard : le message est parti')
+    assert.equal(shownText(status.line), 'Trop tard : le message est parti')
+    assert.equal(spokenText(status.line), 'Trop tard : le message est parti')
   })
 
   test('erreur : la ligne laisse la place au message d’erreur de la bulle', async () => {

@@ -51,7 +51,7 @@ export function signaturePanel(account: MailAccount): HTMLElement {
   editor.setAttribute('role', 'textbox')
   editor.setAttribute('aria-multiline', 'true')
   editor.setAttribute('aria-label', `Signature de ${account.email}`)
-  editor.dataset['placeholder'] = 'Votre signature (vide : aucune)'
+  editor.dataset['placeholder'] = 'Ta signature (vide : aucune)'
   setEditorHtml(editor, account.signature.html)
 
   // Lien : l'adresse se tape dans une petite ligne sous l'éditeur.
@@ -104,7 +104,7 @@ export function signaturePanel(account: MailAccount): HTMLElement {
     const { html } = editorContent(editor)
     const isTooLong = html.length > MAX_MAIL_SIGNATURE_LENGTH
     error.hidden = !isTooLong
-    error.textContent = isTooLong ? 'Signature trop longue : elle n’est pas enregistrée.' : ''
+    error.textContent = isTooLong ? 'Signature trop longue : elle n’est pas enregistrée.' : ''
     if (isTooLong) return
     commands.run('mail.setSignature', {
       id: account.id,

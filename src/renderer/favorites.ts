@@ -432,7 +432,7 @@ export function setupFavorites(bar: HTMLElement): Favorites {
     list.className = 'favorite-folder__grid'
     const empty = document.createElement('p')
     empty.className = 'favorite-folder__empty'
-    empty.textContent = 'Dossier vide : glissez-y un favori ou un onglet'
+    empty.textContent = 'Dossier vide : glisse-y un favori ou un onglet'
     element.append(header, list, empty)
 
     back.addEventListener('click', () => {

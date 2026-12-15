@@ -323,7 +323,7 @@ export async function startAuthorization(
     const error = url.searchParams.get('error')
     const code = url.searchParams.get('code')
     if (error !== null || code === null) {
-      respond(response, 403, 'Connexion refusée', 'Revenez à Plume Mail pour en savoir plus.')
+      respond(response, 403, 'Connexion refusée', 'Reviens à Plume Mail pour en savoir plus.')
       const description = url.searchParams.get('error_description') ?? ''
       finish({ error: new MailFailure(server.errorKind(error, description)) })
       return
@@ -339,11 +339,16 @@ export async function startAuthorization(
       .then((data) => {
         const tokens = parseTokens(data)
         if (!tokens.refreshToken) throw new MailFailure('unknown', "pas de jeton d'actualisation")
-        respond(response, 200, 'Compte connecté', 'Vous pouvez fermer cet onglet.')
+        respond(response, 200, 'Compte connecté', 'Tu peux fermer cet onglet.')
         finish({ tokens })
       })
       .catch((exchangeError: unknown) => {
-        respond(response, 500, 'La connexion a échoué', 'Revenez à Plume Mail pour en savoir plus.')
+        respond(
+          response,
+          500,
+          'La connexion n’a pas abouti',
+          'Reviens à Plume Mail pour en savoir plus.'
+        )
         finish({ error: exchangeError })
       })
   })

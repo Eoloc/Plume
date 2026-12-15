@@ -14,11 +14,11 @@ import { IS_MAC } from './platform'
 function hintLabel(state: DefaultBrowserState): string {
   switch (state) {
     case 'default':
-      return 'Plume est votre navigateur par défaut : les liens ouverts dans les autres applications arrivent dans un nouvel onglet.'
+      return 'Plume est ton navigateur par défaut : les liens ouverts dans les autres applications arrivent dans un nouvel onglet.'
     case 'notDefault':
       return IS_MAC
         ? 'Ouvrir dans Plume les liens des autres applications (mail, messagerie, PDF).'
-        : 'Ouvrir dans Plume les liens des autres applications (mail, Teams, PDF). Dans les Paramètres de Windows, choisissez Plume pour HTTP et HTTPS.'
+        : 'Ouvrir dans Plume les liens des autres applications (mail, Teams, PDF). Dans les Paramètres de Windows, choisis Plume pour HTTP et HTTPS.'
     case 'unavailable':
       return 'Seule la version installée de Plume peut devenir le navigateur par défaut.'
   }

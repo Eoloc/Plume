@@ -80,13 +80,13 @@ export const MAIL_PROVIDERS: readonly MailProviderGuide[] = [
     // https://support.apple.com/102654
     intro: 'iCloud demande un mot de passe spécial pour les apps.',
     steps: [
-      'Ouvrez votre compte Apple.',
-      'Connexion et sécurité › Mots de passe pour les apps › créez-en un nommé « Plume ».',
-      'Collez-le ci-dessous.'
+      'Ouvre ton compte Apple.',
+      'Connexion et sécurité › Mots de passe pour les apps › crées-en un nommé « Plume ».',
+      'Colle-le ci-dessous.'
     ],
-    link: { url: 'https://account.apple.com', label: 'Ouvrir mon compte Apple' },
+    link: { url: 'https://account.apple.com', label: 'Ouvrir ton compte Apple' },
     passwordLabel: 'Mot de passe pour app',
-    refused: 'iCloud refuse votre mot de passe habituel : il faut un mot de passe pour les apps.'
+    refused: 'iCloud refuse ton mot de passe habituel : il lui faut un mot de passe pour les apps.'
   },
   {
     id: 'yahoo',
@@ -97,16 +97,16 @@ export const MAIL_PROVIDERS: readonly MailProviderGuide[] = [
     // https://help.yahoo.com/kb/SLN15241.html
     intro: 'Yahoo demande un mot de passe spécial pour les apps.',
     steps: [
-      'Ouvrez la sécurité de votre compte Yahoo.',
-      'Connexions externes › Créer un mot de passe d’application, nommé « Plume ».',
-      'Collez-le ci-dessous.'
+      'Ouvre la sécurité de ton compte Yahoo.',
+      'Connexions externes › Créer un mot de passe d’application, nommé « Plume ».',
+      'Colle-le ci-dessous.'
     ],
     link: {
       url: 'https://login.yahoo.com/myaccount/security/app-password',
       label: 'Ouvrir mon compte Yahoo'
     },
     passwordLabel: 'Mot de passe pour app',
-    refused: 'Yahoo refuse votre mot de passe habituel : il faut un mot de passe pour les apps.'
+    refused: 'Yahoo refuse ton mot de passe habituel : il lui faut un mot de passe pour les apps.'
   },
   {
     id: 'aol',
@@ -117,16 +117,16 @@ export const MAIL_PROVIDERS: readonly MailProviderGuide[] = [
     // https://help.aol.com/articles/Create-and-manage-app-password
     intro: 'AOL demande un mot de passe spécial pour les apps.',
     steps: [
-      'Ouvrez la sécurité de votre compte AOL.',
-      'Créez un mot de passe d’application nommé « Plume ».',
-      'Collez-le ci-dessous.'
+      'Ouvre la sécurité de ton compte AOL.',
+      'Crée un mot de passe d’application nommé « Plume ».',
+      'Colle-le ci-dessous.'
     ],
     link: {
       url: 'https://login.aol.com/myaccount/security/app-password',
       label: 'Ouvrir mon compte AOL'
     },
     passwordLabel: 'Mot de passe pour app',
-    refused: 'AOL refuse votre mot de passe habituel : il faut un mot de passe pour les apps.'
+    refused: 'AOL refuse ton mot de passe habituel : il lui faut un mot de passe pour les apps.'
   },
   {
     id: 'gmx',
@@ -135,14 +135,14 @@ export const MAIL_PROVIDERS: readonly MailProviderGuide[] = [
     domains: [anyTld('gmx'), /^gmx\.(?:net|de|at|ch|fr|com)$/],
     mx: [/\.gmx\.net$/],
     // https://support.gmx.com/pop-imap/toggle.html
-    intro: 'Activez d’abord l’accès IMAP dans les réglages de votre boîte GMX.',
+    intro: 'Active d’abord l’accès IMAP dans les réglages de ta boîte GMX.',
     steps: [
-      'Dans GMX : E-mail › Paramètres › POP3 & IMAP.',
-      'Cochez « Activer l’accès à ce compte via POP3 et IMAP », puis enregistrez.'
+      'Dans GMX : E-mail › Paramètres › POP3 & IMAP.',
+      'Coche « Activer l’accès à ce compte via POP3 et IMAP », puis enregistre.'
     ],
     link: { url: 'https://support.gmx.com/pop-imap/toggle.html', label: 'Ouvrir l’aide de GMX' },
     passwordLabel: 'Mot de passe',
-    refused: 'GMX refuse la connexion : vérifiez que l’accès IMAP est activé, puis le mot de passe.'
+    refused: 'GMX refuse la connexion : vérifie que l’accès IMAP est activé, puis le mot de passe.'
   },
   {
     id: 'webde',
@@ -151,10 +151,10 @@ export const MAIL_PROVIDERS: readonly MailProviderGuide[] = [
     domains: [/^web\.de$/],
     mx: [/\.web\.de$/],
     // https://hilfe.web.de/pop-imap/einschalten.html
-    intro: 'Activez d’abord l’accès IMAP dans les réglages de votre boîte WEB.DE.',
+    intro: 'Active d’abord l’accès IMAP dans les réglages de ta boîte WEB.DE.',
     steps: [
-      'Dans WEB.DE : E-Mail-Einstellungen › POP3/IMAP.',
-      'Activez « POP3- und IMAP-Zugriff erlauben ».'
+      'Dans WEB.DE : E-Mail-Einstellungen › POP3/IMAP.',
+      'Active « POP3- und IMAP-Zugriff erlauben ».'
     ],
     link: {
       url: 'https://hilfe.web.de/pop-imap/einschalten.html',
@@ -162,7 +162,7 @@ export const MAIL_PROVIDERS: readonly MailProviderGuide[] = [
     },
     passwordLabel: 'Mot de passe',
     refused:
-      'WEB.DE refuse la connexion : vérifiez que l’accès IMAP est activé, puis le mot de passe.'
+      'WEB.DE refuse la connexion : vérifie que l’accès IMAP est activé, puis le mot de passe.'
   },
   {
     id: 'proton',
@@ -173,13 +173,13 @@ export const MAIL_PROVIDERS: readonly MailProviderGuide[] = [
     // https://proton.me/mail/bridge (offres payantes seulement)
     intro: 'Proton Mail demande l’application Proton Mail Bridge (offres payantes).',
     steps: [
-      'Installez Proton Mail Bridge et ouvrez-le.',
-      'Copiez le mot de passe qu’il affiche pour votre adresse.',
-      'Collez-le ci-dessous.'
+      'Installe Proton Mail Bridge et ouvre-le.',
+      'Copie le mot de passe qu’il affiche pour ton adresse.',
+      'Colle-le ci-dessous.'
     ],
     link: { url: 'https://proton.me/mail/bridge', label: 'Télécharger Proton Mail Bridge' },
     passwordLabel: 'Mot de passe de Bridge',
-    refused: 'Proton Mail Bridge refuse ce mot de passe : copiez celui qu’affiche Bridge.'
+    refused: 'Proton Mail Bridge refuse ce mot de passe : copie celui qu’affiche Bridge.'
   }
 ]
 

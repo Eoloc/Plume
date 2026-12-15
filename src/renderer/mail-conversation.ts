@@ -43,7 +43,7 @@
 //   corbeille · Annuler » (PLU-72, mail-note.ts) ; « Annuler » fait revenir
 //   la bulle, et un refus de Gmail s'affiche sous elle.
 // - Transferts (PLU-67) : sous un message transféré à d'autres personnes,
-//   une ligne centrée « Vous avez transféré ce message à Paul → » ouvre la
+//   une ligne centrée « Tu as transféré ce message à Paul → » ouvre la
 //   conversation du transfert. Celle d'un transfert commence par une carte
 //   « Mail d'origine » (expéditeur, objet, date, début du texte) qui ouvre
 //   la conversation d'origine sur ce message, mis en surbrillance un instant ;
@@ -248,7 +248,7 @@ function extensionOf(part: MailPart): string {
 
 // Texte d'alerte d'un expéditeur que Google n'a pas pu vérifier (PLU-66).
 const unverifiedText = (message: MailMessage): string =>
-  `Expéditeur non vérifié : Google n'a pas pu confirmer que ce message vient de ${
+  `Expéditeur non vérifié : Google n’a pas pu confirmer que ce message vient de ${
     emailDomain(emailAddress(message.from)) || 'son expéditeur'
   }.`
 
@@ -260,7 +260,7 @@ function realAddress(from: string): HTMLElement | null {
   const span = document.createElement('span')
   span.className = 'mail-real-address'
   span.textContent = ` (${real})`
-  span.title = `Le nom affiché ressemble à une autre adresse : ce message vient de ${real}`
+  span.title = `Le nom affiché ressemble à une autre adresse : ce message vient de ${real}`
   return span
 }
 
@@ -511,7 +511,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
         offer.method === 'mailto'
           ? textSpan(`Un mail partira à ${offer.target}.`)
           : offer.method === 'link'
-            ? textSpan(`La page de ${offer.target} s'ouvrira dans un onglet.`)
+            ? textSpan(`La page de ${offer.target} s’ouvrira dans un onglet.`)
             : null
       detail?.classList.add('mail-unsubscribe__detail')
       const confirmButton = linkButton('Se désabonner', () => {
@@ -540,7 +540,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
       return
     }
     const done = textSpan(
-      step.method === 'link' ? 'Confirmez sur la page du site' : 'Désabonnement envoyé'
+      step.method === 'link' ? 'Confirme sur la page du site' : 'Désabonnement envoyé'
     )
     // Archiver aussi, tant que la conversation est dans la boîte de réception.
     const canArchive = thread !== null && thread.inInbox && !thread.inTrash
@@ -628,7 +628,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
     return conversation?.messages.find(({ id }) => id === shownId) ?? conversation?.messages.at(-1)
   }
 
-  // Nouveau sujet : les personnes de la conversation (soi-même pour la ligne « Vous »).
+  // Nouveau sujet : les personnes de la conversation (soi-même pour la ligne « Toi »).
   function peopleRecipients(account: MailAccount): string {
     const people = thread ? threadPeople(thread) : []
     if (people.length === 0) return account.email
@@ -1079,17 +1079,17 @@ export function setupConversation(host: ConversationHost): ConversationView {
     isNew: boolean
   ): string | null {
     const subject = message.subject || '(sans objet)'
-    if (previous === undefined) return byPeople ? `Objet : ${subject}` : null
+    if (previous === undefined) return byPeople ? `Objet : ${subject}` : null
     if (normalizeSubject(previous.subject) === normalizeSubject(message.subject)) return null
     if (isNew && (!byPeople || message.isReply)) {
-      const who = message.isOwn ? 'Vous avez' : `${firstName(senderName(message))} a`
-      return `${who} changé l'objet : « ${subject} »`
+      const who = message.isOwn ? 'Tu as' : `${firstName(senderName(message))} a`
+      return `${who} changé l’objet : « ${subject} »`
     }
-    return `Objet : ${subject}`
+    return `Objet : ${subject}`
   }
 
   // Ligne sous un message transféré (PLU-67), centrée comme un séparateur :
-  // « Vous avez transféré ce message à Paul Martin → ». Un clic ouvre la
+  // « Tu as transféré ce message à Paul Martin → ». Un clic ouvre la
   // conversation du transfert.
   function forwardLine(line: MailForwardLine): HTMLElement {
     const row = document.createElement('p')
@@ -1127,7 +1127,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
     const name = displayName(card.from) || '(expéditeur inconnu)'
     const label = document.createElement('span')
     label.className = 'mail-origin__label'
-    label.textContent = "Mail d'origine"
+    label.textContent = 'Mail d’origine'
     const head = document.createElement('span')
     head.className = 'mail-origin__head'
     const sender = document.createElement('span')
@@ -1154,13 +1154,13 @@ export function setupConversation(host: ConversationHost): ConversationView {
       item.append(excerpt)
     }
     if (link) {
-      item.title = "Ouvrir la conversation d'origine"
+      item.title = 'Ouvrir la conversation d’origine'
       item.addEventListener('click', () => {
         host.openLinked(link.thread, link.messageId)
       })
     } else {
       item.classList.add('is-missing')
-      item.title = "Mail d'origine absent de vos boîtes"
+      item.title = 'Mail d’origine absent de tes boîtes'
     }
     return item
   }
@@ -1170,7 +1170,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
     olderButton.textContent = isLoadingOlder
       ? 'Chargement…'
       : olderFailed
-        ? 'Messages plus anciens : réessayer'
+        ? 'Messages plus anciens : réessayer'
         : 'Messages plus anciens'
     olderButton.disabled = isLoadingOlder
     if (byPeople && hasOlder && conversation) {
@@ -1402,7 +1402,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
     headerAvatar.replaceChildren(peopleAvatar(people))
     peopleTitle.textContent = peopleText(people)
     peopleTitle.title = people
-      .map(({ name, email }) => (name === email || name === 'Vous' ? name : `${name} <${email}>`))
+      .map(({ name, email }) => (name === email || name === 'Toi' ? name : `${name} <${email}>`))
       .join(', ')
     const details = document.createElement('span')
     details.className = 'mail-pane-header__details'
@@ -1430,7 +1430,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
     const [before] = subjects.previous
     if (before === undefined) return
     previousSubject.hidden = false
-    previousSubject.textContent = `Auparavant : « ${before || '(sans objet)'} »`
+    previousSubject.textContent = `Auparavant : « ${before || '(sans objet)'} »`
     previousSubject.title = subjects.previous
       .map((subject) => `« ${subject || '(sans objet)'} »`)
       .join('\n')

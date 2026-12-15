@@ -162,8 +162,8 @@ function fold(doc: Document, nodes: readonly ChildNode[]): void {
   details.className = QUOTE_CLASS
   const summary = doc.createElement('summary')
   summary.textContent = '···'
-  summary.title = "Afficher l'historique"
-  summary.setAttribute('aria-label', "Afficher l'historique")
+  summary.title = 'Afficher l’historique'
+  summary.setAttribute('aria-label', 'Afficher l’historique')
   details.append(summary)
   first.before(details)
   details.append(...nodes)

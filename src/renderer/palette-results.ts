@@ -983,9 +983,9 @@ function buildExtensionInstallResults(text: string, current: CurrentState): Pale
       icon: COMMAND_ICONS['extensions.installFrom'],
       iconColor: null,
       favicon: null,
-      title: id === null ? text : "Installer l'extension",
+      title: id === null ? text : 'Installer l’extension',
       matches: [],
-      detail: id === null ? "Adresse non reconnue : collez celle de la page d'une extension" : id,
+      detail: id === null ? 'Adresse non reconnue : colle celle de la page d’une extension' : id,
       shortcut: [],
       badge: '',
       isCurrent: false
@@ -1068,7 +1068,7 @@ function tidyResult(source: ImportSource, matches: readonly number[] = []): Pale
     icon: ICON_FOLDER,
     iconColor: null,
     favicon: null,
-    title: `${source.browserName} : ranger ${formatBookmarkCount(source.gridBookmarkCount)}`,
+    title: `${source.browserName} : ranger ${formatBookmarkCount(source.gridBookmarkCount)}`,
     matches,
     detail: `${source.profileName} · dans leurs dossiers, hors de la grille`,
     shortcut: [],
@@ -1138,7 +1138,7 @@ function buildSitePasswordResults(
     const fill = passwordResult(entry, 'fill', `Remplir avec ${usernameLabel(entry.username)}`)
     return [
       isInsecure
-        ? { ...fill, detail: 'Page non chiffrée : le mot de passe peut être intercepté' }
+        ? { ...fill, detail: 'Page non chiffrée : le mot de passe peut être intercepté' }
         : fill,
       passwordResult(entry, 'copy', 'Copier le mot de passe', [])
     ]
@@ -1473,7 +1473,7 @@ function buildSiteGroupResults(text: string, groups: readonly SiteGroup[]): Pale
     icon: ICON_FOLDER,
     iconColor: null,
     favicon: null,
-    title: `Tout ranger : ${formatBookmarkCount(count)} dans ${folders}`,
+    title: `Tout ranger : ${formatBookmarkCount(count)} dans ${folders}`,
     matches: [],
     detail: `${String(count)} tuiles de la grille deviennent ${String(groups.length)}, rien n’est supprimé`,
     shortcut: [],
@@ -1558,7 +1558,7 @@ function buildEditResults(
       favicon: null,
       title: formatAddress(url),
       matches: [],
-      detail: "Changer l'adresse du favori",
+      detail: 'Changer l’adresse du favori',
       shortcut: [],
       badge: '',
       isCurrent: false
@@ -1650,7 +1650,7 @@ export function buildResults(
         favicon: null,
         title: formatAddress(address),
         matches: [],
-        detail: "Ouvrir l'adresse",
+        detail: 'Ouvrir l’adresse',
         shortcut: [],
         badge: '',
         isCurrent: false

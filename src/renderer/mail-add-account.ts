@@ -10,7 +10,7 @@
 //   (iCloud, Yahoo, GMX, Proton… src/shared/mail-providers.ts) affiche son
 //   étape guidée dès que l'adresse est reconnue, avant même le mot de passe,
 //   avec un bouton qui ouvre sa page dans un onglet de Plume.
-// - « Se connecter » attend les réglages (« Recherche des réglages de votre
+// - « Se connecter » attend les réglages (« Je cherche les réglages de ta
 //   messagerie… »), puis la connexion (« Connexion… ») : le main vérifie IMAP
 //   et SMTP avant d'enregistrer quoi que ce soit.
 // - Paramètres avancés, repliés : serveurs IMAP et SMTP, sécurité, nom
@@ -261,12 +261,12 @@ export function setupAddAccount(dialog: HTMLDialogElement): AddAccountDialog {
     }
     const address = email.value.trim()
     if (!isMailAddress(address)) {
-      setStatus('Saisissez votre adresse mail.', 'error')
+      setStatus('Il me faut ton adresse mail.', 'error')
       email.focus()
       return
     }
     if (password.value === '') {
-      setStatus(`Saisissez votre ${passwordLabel.textContent.toLowerCase()}.`, 'error')
+      setStatus(`Il me faut ton ${passwordLabel.textContent.toLowerCase()}.`, 'error')
       password.focus()
       return
     }
@@ -274,7 +274,7 @@ export function setupAddAccount(dialog: HTMLDialogElement): AddAccountDialog {
     try {
       let settings: MailServerSettings | null = null
       if (reconnect === null) {
-        setStatus('Recherche des réglages de votre messagerie…')
+        setStatus('Je cherche les réglages de ta messagerie…')
         const result =
           found ?? (await (startDiscovery() ?? Promise.resolve(null)).catch(() => null))
         if (result) applyDiscovery(result)
@@ -292,7 +292,7 @@ export function setupAddAccount(dialog: HTMLDialogElement): AddAccountDialog {
               ? MAIL_ERROR_MESSAGES.insecureServer
               : reason === 'oauthOnly'
                 ? MAIL_ERROR_MESSAGES.oauthOnly
-                : 'Renseignez les serveurs dans les Paramètres avancés.',
+                : 'Je n’ai pas trouvé ses serveurs : renseigne-les dans les Paramètres avancés.',
             'error'
           )
           return

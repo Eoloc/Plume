@@ -104,7 +104,9 @@ function rowDetail(download: Download): string {
     case 'cancelled':
       return `Annulé · ${site}`
     case 'interrupted':
-      return download.canResume ? `Interrompu · ${formatReceived(download)}` : `Échec · ${site}`
+      return download.canResume
+        ? `Interrompu · ${formatReceived(download)}`
+        : `Interrompu, sans reprise possible · ${site}`
   }
 }
 

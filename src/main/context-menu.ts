@@ -32,7 +32,7 @@ function quoteSelection(text: string): string {
     text.length > MAX_SELECTION_LABEL_LENGTH
       ? `${text.slice(0, MAX_SELECTION_LABEL_LENGTH).trimEnd()}…`
       : text
-  return `« ${short} »`
+  return `« ${short} »`
 }
 
 // Image qu'on peut enregistrer : une adresse web, ou une image intégrée à la page.
@@ -91,7 +91,7 @@ function buildMenu(
         })
       )
     }
-    if (suggestions.length === 0) spelling.push({ label: 'Aucune suggestion', enabled: false })
+    if (suggestions.length === 0) spelling.push({ label: 'Pas de suggestion', enabled: false })
     spelling.push(
       action('Ajouter au dictionnaire', () => {
         page.session.addWordToSpellCheckerDictionary(misspelledWord)
@@ -103,7 +103,7 @@ function buildMenu(
     ? [
         command('tab.openLink', { enabled: isWebUrl(linkURL) }, linkURL),
         command('preview.open', { enabled: isWebUrl(linkURL) }, linkURL),
-        action("Copier l'adresse du lien", () => {
+        action('Copier l’adresse du lien', () => {
           void clipboard.writeText(linkURL)
         })
       ]
@@ -115,14 +115,14 @@ function buildMenu(
     ? [
         command(
           'tab.openLink',
-          { label: "Ouvrir l'image dans un nouvel onglet", enabled: isWebUrl(srcURL) },
+          { label: 'Ouvrir l’image dans un nouvel onglet', enabled: isWebUrl(srcURL) },
           srcURL
         ),
-        action("Copier l'image", () => {
+        action('Copier l’image', () => {
           page.copyImageAt(params.x, params.y)
         }),
         action(
-          "Enregistrer l'image",
+          'Enregistrer l’image',
           () => {
             page.downloadURL(srcURL)
           },

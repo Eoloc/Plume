@@ -126,7 +126,7 @@ function createGroup(): HTMLElement {
 }
 
 // Infobulle d'un onglet dont la page a planté.
-const CRASHED_NOTE = "La page a planté : elle se rechargera quand vous afficherez l'onglet"
+const CRASHED_NOTE = 'La page a planté : elle se recharge dès que tu affiches l’onglet'
 
 function createTabItem(id: TabId): TabItem {
   const root = document.createElement('div')

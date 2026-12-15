@@ -15,6 +15,14 @@ export default tseslint.config(
       }
     }
   },
+  // Les textes de l'interface suivent la typographie française (docs/DA.md,
+  // « Le ton des textes ») : espaces insécables avant « : ; ? ! » et dans
+  // « », chaînes et gabarits compris. Ailleurs, elles restent interdites.
+  {
+    rules: {
+      'no-irregular-whitespace': ['error', { skipStrings: true, skipTemplates: true }]
+    }
+  },
   // Process principal, preload, config de build et scripts : environnement Node.
   {
     files: [

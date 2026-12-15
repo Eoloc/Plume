@@ -23,7 +23,7 @@ export function dayLabel(time: number, now: number): string {
   const date = new Date(time)
   const today = startOfDay(new Date(now))
   const day = startOfDay(date)
-  if (day.getTime() === today.getTime()) return "Aujourd'hui"
+  if (day.getTime() === today.getTime()) return 'Aujourd’hui'
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
   if (day.getTime() === yesterday.getTime()) return 'Hier'
   if (date.getFullYear() === today.getFullYear()) {

@@ -128,8 +128,8 @@ function setupPermissionPrompt(): void {
       shown = { type: 'password', prompt }
       icon.textContent = PASSWORD_ICON
       site.textContent = prompt.isUpdate
-        ? 'Mettre à jour le mot de passe ?'
-        : 'Enregistrer le mot de passe ?'
+        ? 'Mettre à jour le mot de passe ?'
+        : 'Enregistrer le mot de passe ?'
       site.title = ''
       // L'identifiant et le site viennent de la page : jamais interprétés comme du HTML.
       action.textContent = `${usernameLabel(prompt.username)} sur ${prompt.site}`

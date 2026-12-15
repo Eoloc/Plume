@@ -608,7 +608,7 @@ export async function importPasswordsCsv(window: Electron.BrowserWindow): Promis
   } catch {
     await dialog.showMessageBox(window, {
       type: 'error',
-      message: 'Impossible de lire ce fichier.',
+      message: 'Plume n’arrive pas à lire ce fichier.',
       noLink: true
     })
     return
@@ -617,7 +617,7 @@ export async function importPasswordsCsv(window: Electron.BrowserWindow): Promis
   if (!parsed) {
     await dialog.showMessageBox(window, {
       type: 'error',
-      message: "Ce fichier n'est pas un export de mots de passe.",
+      message: 'Ce fichier n’est pas un export de mots de passe.',
       detail:
         'Plume attend le fichier CSV exporté par Chrome, Brave ou Edge (colonnes name, url, username, password).',
       noLink: true
@@ -634,15 +634,15 @@ export async function importPasswordsCsv(window: Electron.BrowserWindow): Promis
   const added = await addPasswords(vault, encrypted)
   const kept = parsed.passwords.length - added
   const details = [
-    kept > 0 ? `Déjà enregistrés, gardés tels quels : ${String(kept)}.` : '',
+    kept > 0 ? `Déjà enregistrés, gardés tels quels : ${String(kept)}.` : '',
     parsed.skipped > 0
-      ? `Lignes ignorées (adresse qui n'est pas un site web, mot de passe vide) : ${String(parsed.skipped)}.`
+      ? `Lignes ignorées (adresse qui n’est pas un site web, mot de passe vide) : ${String(parsed.skipped)}.`
       : '',
-    `Pensez à supprimer « ${basename(path)} » : il contient vos mots de passe en clair.`
+    `Pense à supprimer « ${basename(path)} » : il contient tes mots de passe en clair.`
   ].filter((line) => line !== '')
   const { response } = await dialog.showMessageBox(window, {
     type: 'info',
-    message: `Mots de passe importés : ${String(added)}`,
+    message: `Mots de passe importés : ${String(added)}`,
     detail: details.join('\n'),
     buttons: ['OK', 'Afficher le fichier'],
     defaultId: 0,
@@ -658,9 +658,9 @@ export async function exportPasswordsCsv(window: Electron.BrowserWindow): Promis
   if (vault === null) return
   const { response } = await dialog.showMessageBox(window, {
     type: 'warning',
-    message: 'Exporter les mots de passe en clair ?',
+    message: 'Exporter les mots de passe en clair ?',
     detail:
-      "Le fichier contiendra tous les mots de passe de ce profil, sans chiffrement : toute personne ou tout programme qui y a accès pourra les lire. Supprimez-le dès qu'il ne sert plus.",
+      'Le fichier contiendra tous les mots de passe de ce profil, sans chiffrement : toute personne ou tout programme qui y a accès pourra les lire. Supprime-le dès qu’il ne sert plus.',
     buttons: ['Annuler', 'Exporter…'],
     defaultId: 0,
     cancelId: 0,
@@ -678,7 +678,7 @@ export async function exportPasswordsCsv(window: Electron.BrowserWindow): Promis
   } catch {
     await dialog.showMessageBox(window, {
       type: 'error',
-      message: "Impossible d'enregistrer le fichier.",
+      message: 'Plume n’a pas pu enregistrer le fichier.',
       noLink: true
     })
   }

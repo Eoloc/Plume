@@ -125,7 +125,7 @@ describe('pageErrorText', () => {
   })
 
   test('le site concerné est nommé', () => {
-    assert.match(pageErrorText('notFound', 'exemple.fr').message, /« exemple\.fr »/)
+    assert.match(pageErrorText('notFound', 'exemple.fr').message, /«\u00a0exemple\.fr\u00a0»/)
     assert.match(pageErrorText('unreachable', 'exemple.fr').message, /exemple\.fr/)
   })
 })
@@ -133,7 +133,7 @@ describe('pageErrorText', () => {
 describe('pageErrorActions', () => {
   test('site introuvable : rechercher, puis recharger', () => {
     const { primary, secondary } = pageErrorActions('notFound', 'exemple.fr', true, 'tab.close')
-    assert.deepEqual(primary, { command: 'page.searchAddress', label: 'Rechercher « exemple.fr »' })
+    assert.deepEqual(primary, { command: 'page.searchAddress', label: 'Rechercher « exemple.fr »' })
     assert.deepEqual(secondary, { command: 'navigation.reload', label: 'Recharger' })
   })
 

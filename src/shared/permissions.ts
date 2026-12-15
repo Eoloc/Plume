@@ -36,7 +36,7 @@ export const PERMISSION_LABELS: Readonly<Record<PermissionKind, string>> = {
 const PERMISSION_ACTIONS: Readonly<Record<PermissionKind, string>> = {
   camera: 'utiliser la caméra',
   microphone: 'utiliser le micro',
-  geolocation: 'connaître votre position',
+  geolocation: 'connaître ta position',
   notifications: 'afficher des notifications',
   clipboard: 'lire le presse-papiers',
   openExternal: 'ouvrir une application'
@@ -115,7 +115,7 @@ export function formatSite(origin: string): string {
   return origin.replace(/^https:\/\//, '')
 }
 
-// « utiliser la caméra et le micro », « connaître votre position ».
+// « utiliser la caméra et le micro », « connaître ta position ».
 export function permissionAction(kinds: readonly PermissionKind[]): string {
   if (kinds.includes('camera') && kinds.includes('microphone')) {
     return 'utiliser la caméra et le micro'

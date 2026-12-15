@@ -48,10 +48,10 @@ export type VaultStatus = 'ready' | 'noEncryption' | 'unreadable' | 'private'
 // Pourquoi le coffre n'est pas disponible, tel qu'on l'explique.
 export const VAULT_STATUS_MESSAGES: Readonly<Record<Exclude<VaultStatus, 'ready'>, string>> = {
   noEncryption:
-    "Windows ne fournit pas de chiffrement pour cette session : Plume n'enregistre aucun mot de passe plutôt que de les garder en clair.",
+    'Windows ne fournit pas de chiffrement pour cette session : plutôt que de garder tes mots de passe en clair, Plume n’en enregistre aucun.',
   unreadable:
-    "Le coffre de ce profil n'a pas pu être déchiffré (autre session Windows, ou fichier abîmé). Il est laissé intact.",
-  private: 'Les mots de passe ne sont pas disponibles en navigation privée.'
+    'Le coffre de ce profil n’a pas pu être déchiffré (autre session Windows, ou fichier abîmé). Il est laissé intact.',
+  private: 'Pas de mots de passe en navigation privée : rien n’y est retenu.'
 }
 
 // Coffre du profil de l'espace affiché, envoyé aux interfaces de la fenêtre.

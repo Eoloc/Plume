@@ -2,7 +2,7 @@
 // DOM), testées par npm test (src/main/mail/mail-forward.test.ts).
 //
 // Un transfert part à d'autres personnes : il forme sa propre conversation,
-// reliée à celle du message d'origine (« Vous avez transféré ce message à
+// reliée à celle du message d'origine (« Tu as transféré ce message à
 // Paul → » d'un côté, carte « Mail d'origine » de l'autre). Ce fichier :
 // - reconnaît un transfert, par son objet (« Fwd: », « TR: »…) ou par le bloc
 //   d'en-tête du message transféré (« ---------- Message transféré --------- »
@@ -351,12 +351,12 @@ export function threadOfPiece(id: string): string {
 
 // ----- Les liens entre les deux conversations -----
 
-// Ligne sous le message transféré : « Vous avez transféré ce message à Paul
+// Ligne sous le message transféré : « Tu as transféré ce message à Paul
 // Martin » (un seul destinataire : son nom entier), « Jean a transféré ce
 // message à Paul et Léa » (à plusieurs, les prénoms).
 export function forwardLineText(isOwn: boolean, by: string, recipients: readonly string[]): string {
   const names = recipients.length > 1 || !isOwn ? recipients.map(firstName) : recipients
-  const who = isOwn ? 'Vous avez' : `${firstName(by) || 'Quelqu’un'} a`
+  const who = isOwn ? 'Tu as' : `${firstName(by) || 'Quelqu’un'} a`
   const to = peopleLabel(names)
   return to === '' ? `${who} transféré ce message` : `${who} transféré ce message à ${to}`
 }

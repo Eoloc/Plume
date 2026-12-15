@@ -133,7 +133,7 @@ function setupAutofill(): void {
       const text = document.createElement('span')
       text.className = 'autofill-row__title'
       text.textContent = 'Page non chiffrée (http)'
-      warning.title = 'Page non chiffrée : le mot de passe peut être intercepté sur le réseau.'
+      warning.title = 'Page non chiffrée : le mot de passe peut être intercepté sur le réseau.'
       warning.append(icon, text)
       parts.push(warning)
     }
