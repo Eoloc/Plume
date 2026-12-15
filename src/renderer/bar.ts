@@ -1,7 +1,7 @@
 // Point d'entrée de la barre (bar.html) : contrôles de la fenêtre, navigation
 // et icône Mail, profil affiché, adresse (et boutons des extensions), favoris,
-// onglets (et glissement d'un profil à l'autre), téléchargements, mise à jour
-// de Plume et pastilles des profils. Le main l'affiche dans sa propre vue, sur le bord choisi.
+// onglets (et glissement d'un profil à l'autre), mini-lecteur du son qui joue,
+// téléchargements, mise à jour de Plume et pastilles des profils. Le main l'affiche dans sa propre vue, sur le bord choisi.
 
 import { setupBarAnchors } from './bar-anchors'
 import { setupBarLayout } from './bar-layout'
@@ -9,6 +9,7 @@ import { setupDownloadIndicator } from './download-indicator'
 import { setupExtensionButtons } from './extension-buttons'
 import { setupFavorites } from './favorites'
 import { setupMailButton } from './mail-button'
+import { setupMediaPlayer } from './media-player'
 import { setupNavigation } from './navigation'
 import { setupProfileSwitcher } from './profile-switcher'
 import { setupSpaceSwipe } from './space-swipe'
@@ -32,6 +33,7 @@ setupExtensionButtons(bar)
 const favorites = setupFavorites(bar)
 setupTabBar(bar, favorites.dropTarget)
 setupSpaceSwipe(bar)
+setupMediaPlayer(bar)
 setupDownloadIndicator(bar)
 setupUpdateIndicator(bar)
 setupSpaceSwitcher(bar)

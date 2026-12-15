@@ -18,6 +18,7 @@
     <link rel="stylesheet" href="./styles/tab-bar.css" />
     <link rel="stylesheet" href="./styles/favorites.css" />
     <link rel="stylesheet" href="./styles/bar-indicator.css" />
+    <link rel="stylesheet" href="./styles/media-player.css" />
     <link rel="stylesheet" href="./styles/extension-buttons.css" />
   </head>
   <body>
@@ -123,6 +124,10 @@
       <div class="bar__separator" role="separator"></div>
       <!-- Onglets ouverts, remplis par tab-bar.ts à partir de l'état du main. -->
       <div class="tab-list" role="tablist"></div>
+      <!-- Mini-lecteur (PLU-90), rempli par media-player.ts : la piste qui joue
+           (ou vient d'être mise en pause) dans un onglet de la fenêtre, quel que
+           soit l'espace affiché ; invisible quand rien n'a joué. -->
+      <div class="media-player" role="group" aria-label="Lecteur" hidden></div>
       <button class="bar__new-tab" type="button" data-tab-action="new">
         <span class="bar__new-tab-label">Nouvel onglet</span>
       </button>

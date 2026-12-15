@@ -311,6 +311,15 @@
   --tab-audio-enter-scale: 0.6;
   --tab-audio-badge-size: 14px;
   --font-size-tab-audio-badge: 8px;
+  /* Mini-lecteur (PLU-90, media-player.css) : pochette (réduite dans la
+     barre horizontale), boutons, point de l'espace d'origine, largeur du
+     titre dans la barre horizontale, taille de départ de son apparition. */
+  --media-player-art-size: 32px;
+  --media-player-art-size-compact: 20px;
+  --media-player-button-size: 24px;
+  --media-player-space-dot-size: 8px;
+  --media-player-title-max-width: 120px;
+  --media-player-enter-scale: 0.92;
 
   /* Favoris : tuiles de la grille de la barre latérale (au moins
      --favorite-min-width de large, soit quatre par ligne avec la largeur par
@@ -642,6 +651,9 @@
   --duree-joie: 1200ms;
   --duree-chute-plume: 1800ms;
   --duree-facteur: 2000ms;
+  /* Titre trop long du mini-lecteur (PLU-90) qui défile au survol : durée
+     ajoutée par pixel à parcourir, pour une vitesse douce et égale. */
+  --duree-defilement-pixel: 30ms;
 }
 
 /* Couleurs — thème clair */
@@ -765,6 +777,7 @@
     --tab-exit-scale: 1;
     --tab-drag-scale: 1;
     --tab-audio-enter-scale: 1;
+    --media-player-enter-scale: 1;
     --favorite-enter-scale: 1;
     --space-enter-offset: 0px;
     --profile-enter-offset: 0px;

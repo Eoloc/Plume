@@ -72,26 +72,29 @@ function createTrackView(className: string, withArtist: boolean): TrackView {
   root.className = className
   const { box, image } = createArt()
 
-  // Titre (et artiste) : un clic affiche l'onglet. Le titre trop long défile
-  // au survol (media-player.css).
+  // Pochette, titre (et artiste) : un clic affiche l'onglet. Le titre trop
+  // long défile au survol (media-player.css).
   const info = document.createElement('button')
   info.className = 'media-player__info'
   info.type = 'button'
+  const text = document.createElement('span')
+  text.className = 'media-player__text'
   const title = document.createElement('span')
   title.className = 'media-player__title'
   const titleText = document.createElement('span')
   titleText.className = 'media-player__title-text'
   title.append(titleText)
-  info.append(title)
+  text.append(title)
   let artist: HTMLElement | null = null
   if (withArtist) {
     artist = document.createElement('span')
     artist.className = 'media-player__artist'
-    info.append(artist)
+    text.append(artist)
   }
+  info.append(box, text)
 
   const playPause = createButton('media-player__play')
-  root.append(box, info, playPause)
+  root.append(info, playPause)
   return { root, art: image, artUrl: null, title, titleText, artist, info, playPause }
 }
 
@@ -111,7 +114,9 @@ function fillTrack(
     view.artist.textContent = track.artist
   }
   const showTab = commandTitle('media.showTab')
-  view.info.title = track.artist ? `${track.title}\n${track.artist}\n${showTab}` : `${track.title}\n${showTab}`
+  view.info.title = track.artist
+    ? `${track.title}\n${track.artist}\n${showTab}`
+    : `${track.title}\n${showTab}`
   view.info.setAttribute('aria-label', `${track.title}, ${track.artist}. ${showTab}`)
 
   // Point de l'espace d'origine, s'il n'est pas affiché.
@@ -273,9 +278,12 @@ export function setupMediaPlayer(bar: HTMLElement): void {
     }
     // Nouvelle piste en tête : son titre arrive en douceur.
     if (shownTabId !== null && shownTabId !== track.tabId) {
-      main.info.classList.remove('is-swapping')
-      void main.info.offsetWidth
       main.info.classList.add('is-swapping')
+      // Déjà jouée pour la piste précédente : elle repart du début.
+      for (const animation of main.info.getAnimations({ subtree: true })) {
+        animation.currentTime = 0
+        animation.play()
+      }
     }
     shownTabId = track.tabId
     fillTrack(main, track, isPlaying(track), shownSpaceId, spaceColor)
@@ -289,7 +297,10 @@ export function setupMediaPlayer(bar: HTMLElement): void {
 
     more.hidden = rest.length === 0
     more.textContent = `+${String(rest.length)}`
-    more.title = rest.length === 1 ? 'Un autre onglet joue du son' : `${String(rest.length)} autres onglets jouent du son`
+    more.title =
+      rest.length === 1
+        ? 'Un autre onglet joue du son'
+        : `${String(rest.length)} autres onglets jouent du son`
     if (rest.length === 0) setExpanded(false)
     renderOthers(rest)
   }
@@ -299,9 +310,8 @@ export function setupMediaPlayer(bar: HTMLElement): void {
     if (!(event.target instanceof Element)) return
     const info = event.target.closest('.media-player__info')
     const title = info?.querySelector<HTMLElement>('.media-player__title')
-    const text = title?.querySelector<HTMLElement>('.media-player__title-text')
-    if (!title || !text) return
-    const distance = text.scrollWidth - title.clientWidth
+    if (!title) return
+    const distance = title.scrollWidth - title.clientWidth
     title.classList.toggle('is-overflowing', distance > 0)
     title.style.setProperty('--media-title-distance', String(Math.max(0, distance)))
   })

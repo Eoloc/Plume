@@ -31,6 +31,11 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { MEDIA_PAGE_CHANNELS } from '../shared/media'
 
+// Les fonctions d'origine de la page (play, pause, setActionHandler…) sont
+// prises détachées de leur objet, puis toujours appelées avec Reflect.apply
+// sur le bon élément : la règle unbound-method n'a pas lieu d'être ici.
+/* eslint-disable @typescript-eslint/unbound-method */
+
 // Observateur ajouté à la page. Cette fonction est recopiée telle quelle dans
 // la page : elle ne doit rien utiliser d'extérieur. Elle reçoit la fonction
 // qui signale les changements, et renvoie celle qui exécute une commande.
@@ -227,7 +232,14 @@ function watchMedia(report: (state: unknown) => void): (action: unknown) => void
     () => {
       lastReport = ''
       try {
-        report({ isPlaying: false, canControl: false, title: '', artist: '', artwork: [], actions: [] })
+        report({
+          isPlaying: false,
+          canControl: false,
+          title: '',
+          artist: '',
+          artwork: [],
+          actions: []
+        })
       } catch {
         // Le main ne reçoit plus rien : la page est déjà partie.
       }
@@ -253,7 +265,7 @@ function watchMedia(report: (state: unknown) => void): (action: unknown) => void
         pausedByPlume = []
         for (const element of targets) {
           // La lecture peut être refusée (élément vidé entre-temps) : rien à faire.
-          apply(then, apply(play, element, []), [undefined, ignore])
+          void apply(then, apply(play, element, []), [undefined, ignore])
         }
       }
     } catch {
@@ -261,6 +273,8 @@ function watchMedia(report: (state: unknown) => void): (action: unknown) => void
     }
   }
 }
+
+/* eslint-enable @typescript-eslint/unbound-method */
 
 if (location.protocol === 'https:' || location.protocol === 'http:') {
   const run: unknown = contextBridge.executeInMainWorld({
@@ -272,6 +286,6 @@ if (location.protocol === 'https:' || location.protocol === 'http:') {
     ]
   })
   ipcRenderer.on(MEDIA_PAGE_CHANNELS.command, (_event, action: unknown) => {
-    if (typeof run === 'function') run(action)
+    if (typeof run === 'function') (run as (action: unknown) => void)(action)
   })
 }
