@@ -295,10 +295,17 @@
   width: calc(var(--control-size) - 2 * var(--tab-group-inset));
 }
 
-/* Onglet au milieu duquel l'onglet glissé formerait une vue partagée : un
-   contour et l'icône de la vue partagée (tab-drag.ts). */
+/* Onglet au milieu duquel l'onglet glissé s'est attardé : il formerait une
+   vue partagée avec lui (tab-drag.ts). Il s'illumine doucement, d'un contour
+   et de l'icône de la vue partagée. */
 .tab.is-split-target {
+  background: var(--color-control-hover);
   box-shadow: inset 0 0 0 var(--split-focus-width) var(--color-drop-indicator);
+  transition:
+    background-color var(--duree-court) var(--ease-pose),
+    box-shadow var(--duree-court) var(--ease-pose),
+    transform var(--duree-court) var(--ease-pose),
+    scale var(--duree-court) var(--ease-pose);
 }
 
 .tab__split-hint {
@@ -318,6 +325,68 @@
 
 .tab.is-split-target .tab__split-hint {
   display: grid;
+  animation: split-hint-enter var(--duree-court) var(--ease-ressort);
+}
+
+@keyframes split-hint-enter {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+
+@keyframes split-hint-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Cases « Épingler ici » et « Ajouter aux favoris » (drop-case.ts) : pendant
+   le glissement d'un onglet, elles s'ouvrent à la place d'une zone vide quand
+   la souris s'en approche, posées par-dessus la barre (elles ne poussent
+   rien). Fermées, elles restent invisibles dans la mise en page, mesurables. */
+.bar__drop-case {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--tab-height);
+  padding: 0 var(--space-3);
+  border: var(--border-width) dashed var(--color-drop-indicator);
+  border-radius: var(--radius-control);
+  background: var(--color-control-hover);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  scale: 0.9;
+  transform-origin: bottom center;
+  transition:
+    opacity var(--duree-court-sortie) var(--ease-envol),
+    scale var(--duree-court-sortie) var(--ease-envol);
+}
+
+/* Barre latérale : de la largeur de la liste des onglets. */
+:root[data-orientation='vertical'] .bar__drop-case {
+  right: var(--content-inset);
+  left: var(--content-inset);
+}
+
+:root[data-orientation='horizontal'] .bar__drop-case {
+  height: var(--control-size);
+  transform-origin: right center;
+}
+
+.bar__drop-case.is-open {
+  opacity: 1;
+  scale: 1;
+  transition:
+    opacity var(--duree-court) var(--ease-pose),
+    scale var(--duree-moyen) var(--ease-ressort);
 }
 
 /* L'onglet glissé (ou sa copie flottante) s'estompe au-dessus de cet onglet,
@@ -771,6 +840,16 @@
 
   .is-swipe-returning {
     transition: none;
+  }
+
+  /* Vue partagée proposée, cases des zones vides : un fondu seul. */
+  .tab.is-split-target .tab__split-hint {
+    animation-name: split-hint-fade;
+  }
+
+  .bar__drop-case,
+  .bar__drop-case.is-open {
+    scale: 1;
   }
 
   .is-space-entering.is-swiped {

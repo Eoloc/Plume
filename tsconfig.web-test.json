@@ -26,6 +26,7 @@
     "src/renderer/mail-send-status.ts",
     "src/renderer/mail-note.ts",
     "src/renderer/tab-changes.ts",
+    "src/renderer/tab-drop-intent.ts",
     "src/shared/mail-text.ts",
     "src/shared/mail-safety.ts"
   ]
