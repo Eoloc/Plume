@@ -1057,6 +1057,11 @@ button.mail-origin:focus-visible {
   cursor: default;
 }
 
+/* Pendant le chargement, la plume factrice prend la place du bouton (PLU-88). */
+.mail-older:has(> .mail-loader:not([hidden])) > .mail-link {
+  display: none;
+}
+
 /* Groupe : l'avatar dans la première colonne, aligné sur la dernière bulle ;
    les bulles dans la seconde, l'heure dessous. */
 .mail-group {
@@ -2850,6 +2855,19 @@ button.mail-origin:focus-visible {
 
 .mail-add__server legend {
   margin-bottom: var(--space-1);
+}
+
+/* Statut de la connexion, avec la plume factrice devant pendant la recherche
+   des réglages et la connexion (PLU-88) : la ligne garde sa hauteur. */
+.mail-add__progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--mail-loader-mini-height);
+}
+
+.mail-add__progress .mail-loader--mini {
+  padding: 0;
 }
 
 .mail-add__status {

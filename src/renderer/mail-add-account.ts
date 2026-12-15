@@ -37,6 +37,7 @@ import {
   providerOfDomain,
   type MailProviderGuide
 } from '../shared/mail-providers'
+import { createMailLoader } from './mail-loader'
 
 const { plumeMail } = window
 
@@ -72,6 +73,10 @@ export function setupAddAccount(dialog: HTMLDialogElement): AddAccountDialog {
   const advanced = element(dialog, '[data-add-advanced]') as HTMLDetailsElement
   const advancedNote = element(dialog, '[data-add-advanced-note]')
   const status = element(dialog, '[data-add-status]')
+  // Plume factrice (PLU-88), version d'une ligne, devant le statut pendant
+  // que Plume cherche les réglages puis se connecte.
+  const loader = createMailLoader('mini')
+  element(dialog, '[data-add-progress]').prepend(loader.element)
   const submit = element(dialog, '[data-add-submit]') as HTMLButtonElement
   const cancel = element(dialog, '[data-add-cancel]') as HTMLButtonElement
   const server = (
@@ -229,6 +234,8 @@ export function setupAddAccount(dialog: HTMLDialogElement): AddAccountDialog {
 
   const setBusy = (busy: boolean): void => {
     isBusy = busy
+    if (busy) loader.start()
+    else void loader.finish()
     for (const input of [email, password, submit, ...serviceButtons, ...advancedInputs]) {
       input.disabled = busy
     }
@@ -379,6 +386,7 @@ export function setupAddAccount(dialog: HTMLDialogElement): AddAccountDialog {
       advancedNote.hidden = true
       setStatus('')
       setBusy(false)
+      loader.cancel()
       title.textContent = account ? `Reconnecter ${account.email}` : 'Ajouter un compte mail'
       detectFromAddress()
       if (account) void startDiscovery()

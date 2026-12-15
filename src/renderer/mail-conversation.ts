@@ -115,6 +115,7 @@ import { renderLines, summarize, type MessageSummary } from './mail-content'
 import { frameDocument, type InlineImages } from './mail-frame'
 import { mailIcon, type MailIcon } from './mail-icons'
 import { conversationPeople, peopleAvatar, peopleText } from './mail-people'
+import { createMailLoader } from './mail-loader'
 import type { Note } from './mail-note'
 import { newSendId, sendErrorText, sendWithUndo } from './mail-send'
 import { readMotion } from './tab-motion'
@@ -377,12 +378,17 @@ export function setupConversation(host: ConversationHost): ConversationView {
   let isLoadingOlder = false
   // Le dernier chargement a échoué (hors ligne…) : on attend un clic pour réessayer.
   let olderFailed = false
-  const olderLine = document.createElement('p')
+  const olderLine = document.createElement('div')
   olderLine.className = 'mail-older'
   const olderButton = document.createElement('button')
   olderButton.type = 'button'
   olderButton.className = 'mail-link'
-  olderLine.append(olderButton)
+  // Plume factrice (PLU-88), version d'une ligne : à l'ouverture d'une
+  // conversation, et à la place du bouton pendant que les messages plus
+  // anciens arrivent.
+  const olderLoader = createMailLoader('mini', 'Je remonte le fil…')
+  const openLoader = createMailLoader('mini', 'Je vais chercher la conversation…')
+  olderLine.append(olderButton, olderLoader.element)
 
   // ----- Boutons du fil -----
 
@@ -1167,11 +1173,9 @@ export function setupConversation(host: ConversationHost): ConversationView {
 
   // Ligne « Messages plus anciens », en tête de la conversation « Par personne ».
   function renderOlder(): void {
-    olderButton.textContent = isLoadingOlder
-      ? 'Chargement…'
-      : olderFailed
-        ? 'Messages plus anciens : réessayer'
-        : 'Messages plus anciens'
+    olderButton.textContent = olderFailed
+      ? 'Messages plus anciens : réessayer'
+      : 'Messages plus anciens'
     olderButton.disabled = isLoadingOlder
     if (byPeople && hasOlder && conversation) {
       if (messagesBox.firstElementChild !== olderLine) messagesBox.prepend(olderLine)
@@ -1363,8 +1367,11 @@ export function setupConversation(host: ConversationHost): ConversationView {
     if (!byPeople || !hasOlder || isLoadingOlder || !conversation) return
     const id = readId
     isLoadingOlder = true
+    olderLoader.start()
     renderOlder()
     const result = await plumeMail.olderMessages()
+    if (id !== readId) return
+    await olderLoader.finish()
     if (id !== readId) return
     isLoadingOlder = false
     olderFailed = !result.ok
@@ -1522,6 +1529,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
     byPeople = options.byPeople ?? host.byPeople()
     hasOlder = false
     isLoadingOlder = false
+    olderLoader.cancel()
     olderFailed = false
     // Les réponses encore en cours d'envoi dans cette conversation reviennent.
     locals = outboundOf(next)
@@ -1536,14 +1544,19 @@ export function setupConversation(host: ConversationHost): ConversationView {
     pane.hidden = false
     renderHeader(next, next.messageCount)
     articles.clear()
-    messagesBox.replaceChildren(statusLine('Chargement…'))
+    messagesBox.replaceChildren(openLoader.element)
+    openLoader.start()
     const ref = {
       accountId: next.accountId,
       threadIds: next.threadIds.slice(0, MAX_CONVERSATION_THREADS),
       byPeople,
       keepOlder: false
     }
-    void plumeMail.conversation(ref).then((result) => {
+    void plumeMail.conversation(ref).then(async (result) => {
+      if (id !== readId) return
+      // Plume visible : la conversation attend qu'elle ait fait au moins un
+      // tour, puis arrive en fondu pendant qu'elle s'efface.
+      const wasWaiting = await openLoader.finish()
       if (id !== readId) return
       if (!result.ok) {
         messagesBox.replaceChildren(statusLine(mailActionErrorMessage(result.error)))
@@ -1557,9 +1570,9 @@ export function setupConversation(host: ConversationHost): ConversationView {
       refreshActions()
       renderHeader(next, result.value.messages.length)
       renderConversation(options.focusMessage ?? null)
-      // Les bulles arrivées après la fin du fondu croisé apparaissent aussi
-      // en fondu, plutôt que d'un coup après « Chargement… ».
-      if (isSwitching) fadeIn(messagesBox)
+      // Les bulles arrivées après la fin du fondu croisé, ou après la plume
+      // factrice, apparaissent aussi en fondu, plutôt que d'un coup.
+      if (isSwitching || wasWaiting) fadeIn(messagesBox)
       if (next.unread) host.onRead(next)
     })
   }
@@ -1647,6 +1660,8 @@ export function setupConversation(host: ConversationHost): ConversationView {
     conversation = null
     hasOlder = false
     isLoadingOlder = false
+    olderLoader.cancel()
+    openLoader.cancel()
     locals = []
     pendingReply = null
     app.classList.remove('is-reading')
