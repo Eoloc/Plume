@@ -15,6 +15,7 @@ import { setupProfileSwitcher } from './profile-switcher'
 import { setupSpaceSwipe } from './space-swipe'
 import { setupSpaceSwitcher } from './space-switcher'
 import { setupTabBar } from './tab-bar'
+import { setupTidyNotice } from './tidy-notice'
 import { setupUpdateIndicator } from './update-indicator'
 import { setupWindowControls } from './window-controls'
 
@@ -36,4 +37,5 @@ setupSpaceSwipe(bar)
 setupMediaPlayer(bar)
 setupDownloadIndicator(bar)
 setupUpdateIndicator(bar)
+setupTidyNotice(bar)
 setupSpaceSwitcher(bar)

@@ -6,7 +6,9 @@
 // de chaque profil) :
 //   { "version": 2,
 //     "profiles": [{ "id": 1, "name": "Perso", "color": "gray", "session": null }],
-//     "spaces": [{ "id": 1, "name": "Perso", "color": "gray", "profileId": 1 }] }
+//     "spaces": [{ "id": 1, "name": "Perso", "color": "gray", "profileId": 1,
+//                  "protection": "normal" }] }
+// « protection » (PLU-93) est absent des fichiers d'avant : « normal ».
 //
 // Version 1 (PLU-27 et PLU-43, sans champ « version ») : chaque espace portait
 // le nom de sa session (« profile », null pour la session par défaut) :
@@ -16,6 +18,7 @@
 // les onglets de session.json, enregistrés par espace, retrouvent le leur.
 
 import { isSpaceColorId, type SpaceColorId } from '../shared/space-colors'
+import { isSpaceProtection } from '../shared/tab-sleep'
 import {
   MAX_PROFILE_NAME_LENGTH,
   MAX_SPACE_NAME_LENGTH,
@@ -146,7 +149,8 @@ export function migrateVersion1(items: unknown): SpacesData | null {
       id,
       name,
       color,
-      profileId: profileOfKey.get(key) ?? 1
+      profileId: profileOfKey.get(key) ?? 1,
+      protection: 'normal'
     }))
   })
 }
@@ -179,13 +183,15 @@ function parseVersion2(data: Record<string, unknown>): SpacesData | null {
   const spaces = spaceItems.flatMap((item: unknown): SpaceState[] => {
     const space = parseSpaceFields(item, ids)
     if (!space) return []
-    const { profileId } = space.raw
+    const { profileId, protection } = space.raw
     return [
       {
         id: space.id,
         name: space.name,
         color: space.color,
-        profileId: isProfileId(profileId) && profileIds.has(profileId) ? profileId : firstProfile.id
+        profileId:
+          isProfileId(profileId) && profileIds.has(profileId) ? profileId : firstProfile.id,
+        protection: isSpaceProtection(protection) ? protection : 'normal'
       }
     ]
   })
@@ -196,7 +202,8 @@ function parseVersion2(data: Record<string, unknown>): SpacesData | null {
       id: nextSpaceId++,
       name: DEFAULT_NAME,
       color: profile.color,
-      profileId: profile.id
+      profileId: profile.id,
+      protection: 'normal'
     })
   }
   return orderByProfile({ profiles, spaces })

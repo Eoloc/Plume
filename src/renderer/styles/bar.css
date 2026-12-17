@@ -267,6 +267,29 @@
   display: none;
 }
 
+/* Espace protégé (PLU-93) : un petit cadenas après son nom, atténué quand
+   ses onglets ne sont jamais rangés, net quand ils ne sont jamais mis en
+   veille non plus. */
+.bar__space-protection {
+  margin-left: var(--space-1);
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-small);
+  opacity: var(--opacity-space-protection);
+}
+
+.bar__space-protection::before {
+  content: '\E72E';
+}
+
+.bar__space-protection[hidden] {
+  display: none;
+}
+
+.bar__space-protection[data-protection='noSleep'] {
+  color: var(--color-text);
+  opacity: 1;
+}
+
 /* Emplacements des favoris (favorites.css) et des onglets épinglés
    (tab-bar.css) : rien ne s'affiche tant qu'ils sont vides. */
 .bar__favorites {
@@ -351,6 +374,19 @@
 .space-dot:hover::before,
 .space-dot.is-active::before {
   opacity: 1;
+}
+
+/* Espace protégé (PLU-93) : un anneau autour de la pastille, fin quand ses
+   onglets ne sont jamais rangés, épais quand ils ne sont jamais mis en veille
+   non plus. */
+.space-dot[data-protection='noTidy']::before,
+.space-dot[data-protection='noSleep']::before {
+  outline: var(--border-width) solid var(--space-swatch);
+  outline-offset: var(--space-protection-ring-offset);
+}
+
+.space-dot[data-protection='noSleep']::before {
+  outline-width: var(--space-protection-ring-width);
 }
 
 .space-dot.is-active::before {

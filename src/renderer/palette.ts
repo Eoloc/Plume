@@ -81,7 +81,9 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   gridSites: 'Ranger la grille par site : choisir ce qui devient un dossier',
   splitWith: 'Diviser la vue avec…',
   archivedTabs: 'Onglets archivés',
-  archiveDelay: 'Archiver les onglets inactifs après…',
+  sleepDelay: 'Mettre en veille les onglets inactifs après…',
+  tidyDelay: 'Ranger les onglets en veille après…',
+  spaceProtection: 'Protection de l’espace : ses onglets inactifs…',
   adblockLevel: 'Niveau du bloqueur de publicités',
   devToolsDock: 'Position des outils de développement',
   mailGrouping: 'Plume Mail : regrouper les conversations…',
@@ -312,7 +314,8 @@ function setupPalette(): void {
     splits: [],
     spaceId: null,
     isMailShown: false,
-    media: []
+    media: [],
+    tidyNotice: null
   }
   let frameState: FrameState | null = null
   let settingsState: Settings | null = null

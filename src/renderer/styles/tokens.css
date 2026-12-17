@@ -226,6 +226,11 @@
   /* Opacités : barre quand la fenêtre est en arrière-plan, bouton désactivé. */
   --opacity-inactive: 0.5;
   --opacity-disabled: 0.35;
+  /* Onglet en veille (PLU-93) : icône et titre atténués, un peu moins au
+     survol (un clic le réveille). Signe d'un espace protégé, près de son nom. */
+  --opacity-tab-asleep: 0.45;
+  --opacity-tab-asleep-hover: 0.7;
+  --opacity-space-protection: 0.6;
   /* Teinte de l'espace posée sur Mica (Windows 11, PLU-86) : assez couvrante
      pour garder la couleur de l'espace, assez légère pour laisser deviner la
      matière. */
@@ -352,6 +357,10 @@
   --space-dot-size: 8px;
   --space-dot-inactive-scale: 0.75;
   --opacity-space-inactive: 0.45;
+  /* Anneau de la pastille d'un espace protégé (PLU-93) : écart, épaisseur
+     pour « Ne jamais mettre en veille ». */
+  --space-protection-ring-offset: 2px;
+  --space-protection-ring-width: 2px;
   --space-enter-offset: 24px;
   /* Profil affiché en haut de la barre : part de sa couleur qui teinte le
      fond du nom (au repos, au survol), largeur des flèches ‹ ›, largeur

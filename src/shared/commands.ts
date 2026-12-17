@@ -23,17 +23,19 @@ import type {
   PermissionSetting
 } from './permissions'
 import type {
-  ArchiveDelay,
   MailGrouping,
   MailRemoteImages,
   PaletteEnter,
   SearchEngineId,
+  SleepDelay,
   ThemeSetting,
+  TidyDelay,
   WindowControlsSetting
 } from './settings'
 import type { Shortcut } from './shortcuts'
 import type { SpaceColorId } from './space-colors'
 import type { ProfileId, SpaceId } from './spaces'
+import type { SpaceProtection } from './tab-sleep'
 
 // Argument attendu par chaque commande ; undefined : aucun ou facultatif.
 // Ce sont aussi les identifiants des commandes.
@@ -82,12 +84,30 @@ export interface CommandArgs {
   // Archive tout de suite les onglets non épinglés, sauf l'onglet actif (et
   // l'autre onglet de sa vue partagée).
   'archive.cleanTabs': undefined
-  // Ouvre la palette sur les délais d'archivage automatique.
+  // Onglets inactifs (PLU-93, src/shared/tab-sleep.ts). Ouvre la palette sur
+  // les délais de rangement des onglets en veille, comptés depuis leur mise
+  // en veille.
   'archive.delay': undefined
+  'archive.delay6h': undefined
   'archive.delay12h': undefined
   'archive.delay24h': undefined
+  'archive.delay3d': undefined
   'archive.delay7d': undefined
+  'archive.delay14d': undefined
+  'archive.delay30d': undefined
   'archive.delayNever': undefined
+  // « Annuler » de la notice des onglets tout juste rangés (TidyNotice.id) :
+  // ils reviennent à leur place, dans leur espace.
+  'archive.undoTidy': number
+  // Ouvre la palette sur les délais de mise en veille des onglets inactifs.
+  'sleep.delay': undefined
+  'sleep.delay1h': undefined
+  'sleep.delay3h': undefined
+  'sleep.delay6h': undefined
+  'sleep.delay12h': undefined
+  'sleep.delay24h': undefined
+  'sleep.delay3d': undefined
+  'sleep.delayNever': undefined
   // Lien à ouvrir dans un nouvel onglet en arrière-plan, juste après l'onglet
   // actif, comme un Ctrl+clic (menu du clic droit).
   'tab.openLink': string
@@ -466,6 +486,17 @@ export interface CommandArgs {
   'space.colorViolet': undefined
   'space.colorRose': undefined
   'space.colorAmber': undefined
+  // Onglets inactifs (PLU-93) : ouvre la palette sur la protection de
+  // l'espace affiché.
+  'space.protection': undefined
+  // Protection d'un espace, par défaut de l'espace affiché : réglages
+  // généraux, onglets jamais rangés, ou ni mis en veille ni rangés.
+  'space.protectionNormal': SpaceId | undefined
+  'space.protectionNoTidy': SpaceId | undefined
+  'space.protectionNoSleep': SpaceId | undefined
+  // Menu du clic droit sur un espace (sa pastille, son nom), au point donné
+  // dans la vue de la barre.
+  'space.menu': { id: SpaceId; x: number; y: number }
   // Profils (src/shared/spaces.ts) : une personne, ses comptes et ses
   // connexions ; chacun contient un ou plusieurs espaces.
   // Ouvre la palette pour nommer un nouveau profil, qui envoie ensuite profile.create.
@@ -602,7 +633,9 @@ export type PaletteMenu =
   | 'windowControlsStyle'
   | 'searchEngine'
   | 'historyClear'
-  | 'archiveDelay'
+  | 'sleepDelay'
+  | 'tidyDelay'
+  | 'spaceProtection'
   | 'adblockLevel'
   | 'devToolsDock'
   | 'mailGrouping'
@@ -619,7 +652,9 @@ export type CommandChoice =
   | { menu: 'windowControlsStyle'; value: WindowControlsSetting }
   | { menu: 'searchEngine'; value: SearchEngineId }
   | { menu: 'historyClear'; value: HistoryClearPeriod }
-  | { menu: 'archiveDelay'; value: ArchiveDelay }
+  | { menu: 'sleepDelay'; value: SleepDelay }
+  | { menu: 'tidyDelay'; value: TidyDelay }
+  | { menu: 'spaceProtection'; value: SpaceProtection }
   | { menu: 'adblockLevel'; value: AdblockLevel }
   | { menu: 'devToolsDock'; value: DevToolsDock }
   | { menu: 'mailGrouping'; value: MailGrouping }
@@ -779,34 +814,117 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['archiver', 'ranger', 'fermer', 'tout', 'vider', 'barre', 'propre', 'tab'],
     shortcuts: []
   },
+  // Onglets inactifs (PLU-93) : d'abord mis en veille (page déchargée de la
+  // mémoire, onglet grisé), puis rangés bien plus tard. Délais en temps
+  // d'usage : Plume fermé ou PC éteint, ils ne comptent pas.
+  // Onglets inactifs (PLU-93) : d'abord mis en veille (page déchargée de la
+  // mémoire, onglet grisé), puis rangés bien plus tard. Délais en temps
+  // d'usage : Plume fermé ou PC éteint, ils ne comptent pas.
   'archive.delay': {
-    label: 'Archivage automatique des onglets',
-    keywords: ['délai', 'inactifs', 'archiver', 'nettoyer', 'heures', 'jours', 'paramètres'],
+    label: 'Rangement des onglets en veille',
+    keywords: ['délai', 'inactifs', 'archiver', 'archivage', 'nettoyer', 'jours', 'paramètres'],
     shortcuts: []
   },
-  'archive.delay12h': {
-    label: 'Archiver les onglets après 12 heures',
-    keywords: ['archivage', 'délai', 'inactifs'],
+  'archive.delay6h': {
+    label: 'Ranger les onglets en veille après 6 heures',
+    keywords: ['archivage', 'archiver', 'délai', 'inactifs'],
     shortcuts: [],
-    choice: { menu: 'archiveDelay', value: '12h' }
+    choice: { menu: 'tidyDelay', value: '6h' }
+  },
+  'archive.delay12h': {
+    label: 'Ranger les onglets en veille après 12 heures',
+    keywords: ['archivage', 'archiver', 'délai', 'inactifs'],
+    shortcuts: [],
+    choice: { menu: 'tidyDelay', value: '12h' }
   },
   'archive.delay24h': {
-    label: 'Archiver les onglets après 24 heures',
-    keywords: ['archivage', 'délai', 'inactifs', 'jour'],
+    label: 'Ranger les onglets en veille après 24 heures',
+    keywords: ['archivage', 'archiver', 'délai', 'inactifs', 'jour'],
     shortcuts: [],
-    choice: { menu: 'archiveDelay', value: '24h' }
+    choice: { menu: 'tidyDelay', value: '24h' }
+  },
+  'archive.delay3d': {
+    label: 'Ranger les onglets en veille après 3 jours',
+    keywords: ['archivage', 'archiver', 'délai', 'inactifs'],
+    shortcuts: [],
+    choice: { menu: 'tidyDelay', value: '3d' }
   },
   'archive.delay7d': {
-    label: 'Archiver les onglets après 7 jours',
-    keywords: ['archivage', 'délai', 'inactifs', 'semaine'],
+    label: 'Ranger les onglets en veille après 7 jours',
+    keywords: ['archivage', 'archiver', 'délai', 'inactifs', 'semaine'],
     shortcuts: [],
-    choice: { menu: 'archiveDelay', value: '7d' }
+    choice: { menu: 'tidyDelay', value: '7d' }
+  },
+  'archive.delay14d': {
+    label: 'Ranger les onglets en veille après 14 jours',
+    keywords: ['archivage', 'archiver', 'délai', 'inactifs', 'semaines'],
+    shortcuts: [],
+    choice: { menu: 'tidyDelay', value: '14d' }
+  },
+  'archive.delay30d': {
+    label: 'Ranger les onglets en veille après 30 jours',
+    keywords: ['archivage', 'archiver', 'délai', 'inactifs', 'mois'],
+    shortcuts: [],
+    choice: { menu: 'tidyDelay', value: '30d' }
   },
   'archive.delayNever': {
-    label: 'Ne jamais archiver les onglets',
-    keywords: ['archivage', 'délai', 'désactiver', 'jamais'],
+    label: 'Ne jamais ranger les onglets',
+    keywords: ['archivage', 'archiver', 'délai', 'désactiver', 'jamais'],
     shortcuts: [],
-    choice: { menu: 'archiveDelay', value: 'never' }
+    choice: { menu: 'tidyDelay', value: 'never' }
+  },
+  'archive.undoTidy': {
+    label: 'Remettre les onglets rangés',
+    keywords: ['annuler', 'archive', 'restaurer', 'tab'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'sleep.delay': {
+    label: 'Mise en veille des onglets inactifs',
+    keywords: ['veille', 'inactifs', 'mémoire', 'décharger', 'délai', 'heures', 'paramètres'],
+    shortcuts: []
+  },
+  'sleep.delay1h': {
+    label: 'Mettre en veille les onglets après 1 heure',
+    keywords: ['veille', 'délai', 'inactifs', 'mémoire'],
+    shortcuts: [],
+    choice: { menu: 'sleepDelay', value: '1h' }
+  },
+  'sleep.delay3h': {
+    label: 'Mettre en veille les onglets après 3 heures',
+    keywords: ['veille', 'délai', 'inactifs', 'mémoire'],
+    shortcuts: [],
+    choice: { menu: 'sleepDelay', value: '3h' }
+  },
+  'sleep.delay6h': {
+    label: 'Mettre en veille les onglets après 6 heures',
+    keywords: ['veille', 'délai', 'inactifs', 'mémoire'],
+    shortcuts: [],
+    choice: { menu: 'sleepDelay', value: '6h' }
+  },
+  'sleep.delay12h': {
+    label: 'Mettre en veille les onglets après 12 heures',
+    keywords: ['veille', 'délai', 'inactifs', 'mémoire'],
+    shortcuts: [],
+    choice: { menu: 'sleepDelay', value: '12h' }
+  },
+  'sleep.delay24h': {
+    label: 'Mettre en veille les onglets après 24 heures',
+    keywords: ['veille', 'délai', 'inactifs', 'mémoire', 'jour'],
+    shortcuts: [],
+    choice: { menu: 'sleepDelay', value: '24h' }
+  },
+  'sleep.delay3d': {
+    label: 'Mettre en veille les onglets après 3 jours',
+    keywords: ['veille', 'délai', 'inactifs', 'mémoire'],
+    shortcuts: [],
+    choice: { menu: 'sleepDelay', value: '3d' }
+  },
+  'sleep.delayNever': {
+    label: 'Ne jamais mettre en veille les onglets',
+    keywords: ['veille', 'délai', 'désactiver', 'jamais', 'mémoire'],
+    shortcuts: [],
+    choice: { menu: 'sleepDelay', value: 'never' }
   },
   'tab.openLink': {
     label: 'Ouvrir le lien dans un nouvel onglet',
@@ -2033,6 +2151,36 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['teinte', 'espace', 'jaune', 'orange', 'sable'],
     shortcuts: [],
     choice: { menu: 'spaceColor', value: 'amber' }
+  },
+  // Espace protégé (PLU-93) : un espace « musique » garde ses pages vivantes.
+  'space.protection': {
+    label: 'Protection de l’espace',
+    keywords: ['protéger', 'garder', 'veille', 'ranger', 'archiver', 'inactifs', 'musique'],
+    shortcuts: []
+  },
+  'space.protectionNormal': {
+    label: 'Espace normal : veille et rangement selon les paramètres',
+    keywords: ['protection', 'espace', 'veille', 'ranger', 'défaut'],
+    shortcuts: [],
+    choice: { menu: 'spaceProtection', value: 'normal' }
+  },
+  'space.protectionNoTidy': {
+    label: 'Ne jamais ranger les onglets de cet espace',
+    keywords: ['protection', 'protéger', 'espace', 'archiver', 'garder', 'fermer'],
+    shortcuts: [],
+    choice: { menu: 'spaceProtection', value: 'noTidy' }
+  },
+  'space.protectionNoSleep': {
+    label: 'Ne jamais mettre en veille les onglets de cet espace',
+    keywords: ['protection', 'protéger', 'espace', 'veille', 'musique', 'vivant', 'garder'],
+    shortcuts: [],
+    choice: { menu: 'spaceProtection', value: 'noSleep' }
+  },
+  'space.menu': {
+    label: 'Menu de l’espace',
+    keywords: ['espace', 'clic droit'],
+    shortcuts: [],
+    hiddenInPalette: true
   },
   // Profils, comme dans Arc : une personne, ses comptes et ses connexions
   // aux sites (cookies, mots de passe, extensions). Chacun contient ses

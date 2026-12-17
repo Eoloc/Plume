@@ -17,12 +17,21 @@
 // Les onglets épinglés restent en tête de la liste, dans leur propre zone de
 // la barre. Ils ne se ferment pas : Ctrl+W les ramène à leur page d'origine.
 //
-// Archivage (src/main/archive.ts, comme dans Arc) : un onglet non épinglé
-// qu'on n'a pas affiché depuis le délai choisi dans les paramètres est fermé
-// et rangé dans les onglets archivés, d'où la palette le rouvre. Le temps
-// compte aussi Plume fermé : la date du dernier affichage est enregistrée
-// avec la session. Un onglet affiché, ou qui utilise la caméra, le micro ou
-// joue du son, n'est jamais archivé automatiquement.
+// Onglets inactifs (PLU-93, src/shared/tab-sleep.ts) : un onglet qu'on n'a
+// pas affiché depuis le délai « Mettre en veille les onglets après » est mis
+// en veille : sa page est déchargée de la mémoire (son historique est gardé,
+// comme celui d'un onglet rouvert au démarrage), il reste à sa place dans la
+// barre, grisé, et sa page se recharge dès qu'on l'affiche. Une page qui
+// retient son départ (formulaire en cours, beforeunload) ne se met pas en
+// veille. Après le délai « Ranger les onglets en veille après », compté
+// depuis sa mise en veille, l'onglet est fermé et rangé dans les onglets
+// archivés (src/main/archive.ts, comme dans Arc) avec son espace d'origine ;
+// la barre propose alors « Annuler » quelques secondes, qui le remet à sa
+// place. Les délais se comptent en temps d'usage (src/main/usage-clock.ts) :
+// Plume fermé ou PC en veille, rien ne change. Un onglet affiché, épinglé,
+// qui joue du son, a une session média, utilise la caméra ou le micro, ou a
+// ses outils de développement ouverts, n'est ni mis en veille ni rangé ; un
+// espace protégé garde ses onglets (jamais rangés, ou ni l'un ni l'autre).
 //
 // Dans une fenêtre privée (src/main/private-window.ts), les pages utilisent la
 // session privée de la fenêtre, et rien n'est enregistré : ni historique, ni
@@ -100,7 +109,8 @@ import {
   type SplitState,
   type TabId,
   type TabState,
-  type TabsState
+  type TabsState,
+  type TidyNotice
 } from '../shared/ipc'
 import {
   clampSplitRatio,
@@ -139,10 +149,12 @@ import {
   type SpaceState
 } from '../shared/spaces'
 import { DEFAULT_ZOOM } from '../shared/zoom'
+import type { ArchivedTabId } from '../shared/archive'
 import type { Point } from '../shared/motion-origin'
 import type { PageFrame } from '../shared/page-motion'
+import { sleepDelayMs, tabRest, tidyDelayMs, type RestDelays } from '../shared/tab-sleep'
 import { adblockLevelOf, blockedCounts, isAdblockPaused, isAdblockReplaced } from './adblock'
-import { archiveDelayMs, archiveTabs } from './archive'
+import { archiveTabs, takeArchivedTabs, type ArchiveEntry } from './archive'
 import { recordBookmarkFavicon } from './bookmarks'
 import {
   DevTools,
@@ -173,6 +185,7 @@ import {
   profileOfSessionKey,
   spaceSession
 } from './spaces'
+import { hasShortDelays, usageNow } from './usage-clock'
 import { profileSession, sessionProfileKey } from './web-session'
 import { siteZoom } from './zoom'
 
@@ -188,9 +201,15 @@ const MAX_ARCHIVED_IDS = 100
 // page. Une redirection automatique (connexion à un compte, par exemple)
 // reste dans l'onglet.
 const GESTURE_DELAY_MS = 1000
-// Intervalle entre deux recherches d'onglets à archiver : le délai le plus
-// court se compte en heures, une minute de précision suffit.
-const ARCHIVE_CHECK_INTERVAL_MS = 60 * 1000
+// Intervalle entre deux recherches d'onglets à mettre en veille ou à ranger :
+// le délai le plus court se compte en heures, une minute de précision suffit.
+// Délais raccourcis (développement, src/main/usage-clock.ts) : divisés par
+// SHORT_DELAYS_DIVISOR, cherchés toutes les 5 s.
+const REST_CHECK_INTERVAL_MS = 60 * 1000
+const SHORT_REST_CHECK_INTERVAL_MS = 5 * 1000
+const SHORT_DELAYS_DIVISOR = 60
+// Durée de la notice « 3 onglets inactifs rangés · Annuler » de la barre.
+const TIDY_NOTICE_MS = 10 * 1000
 
 interface Tab {
   id: TabId
@@ -217,9 +236,17 @@ interface Tab {
   // La page a obtenu la caméra, le micro.
   usesCamera: boolean
   usesMicrophone: boolean
-  // Dernière fois que l'onglet a été affiché, ou qu'il a cessé de l'être
-  // (Date.now()) : de là part le délai d'archivage.
+  // Dernière fois que l'onglet a été affiché, ou qu'il a cessé de l'être, sur
+  // l'horloge d'usage (src/main/usage-clock.ts) : de là part le délai de mise
+  // en veille. En heure réelle (Date.now()) pour lastSeenAt, que montre
+  // l'infobulle d'un onglet en veille.
   lastActiveAt: number
+  lastSeenAt: number
+  // Mise en veille, sur l'horloge d'usage : de là part le délai de
+  // rangement. null pour un onglet qui n'est pas en veille.
+  asleepAt: number | null
+  // La page est en train de se décharger (sa page décide si elle le permet).
+  isFallingAsleep: boolean
   // Outils de développement de la page, null s'ils sont fermés.
   devtools: DevTools | null
 }
@@ -259,6 +286,19 @@ interface ClosedTab {
   index: number
   history: SavedHistory
   favicon: string | null
+}
+
+// Onglets rangés automatiquement d'un coup (PLU-93) : de quoi les remettre à
+// leur place (« Annuler »), tant que la barre le propose.
+interface TidyBatch {
+  id: number
+  tabs: {
+    archivedId: ArchivedTabId
+    spaceId: SpaceId | null
+    // Position de l'onglet parmi les onglets non épinglés de son espace.
+    index: number
+  }[]
+  timer: NodeJS.Timeout
 }
 
 // Vue partagée : deux onglets affichés côte à côte.
@@ -318,6 +358,7 @@ type PageFocusTarget = (page: Electron.WebContents) => Electron.WebContents | nu
 
 // Compteur global : un identifiant n'est jamais réutilisé, même entre fenêtres.
 let nextTabId = 1
+let nextTidyBatchId = 1
 
 export class TabManager {
   private readonly window: BrowserWindow
@@ -365,6 +406,9 @@ export class TabManager {
   // du prochain onglet en pause à en retirer.
   private mediaQueue: MediaEntry[] = []
   private mediaTimer: NodeJS.Timeout | null = null
+  // Derniers onglets rangés automatiquement, tant que la barre propose
+  // « Annuler » (PLU-93).
+  private tidyBatch: TidyBatch | null = null
 
   constructor(window: BrowserWindow, onWebContents: WebContentsListener) {
     this.window = window
@@ -394,16 +438,21 @@ export class TabManager {
       this.sendPageLayout()
     })
 
-    // Les onglets inactifs sont archivés au fil du temps (sauf en navigation privée).
-    const archiveTimer = this.isPrivate
+    // Les onglets inactifs sont mis en veille, puis rangés, au fil du temps
+    // d'usage (sauf en navigation privée).
+    const restTimer = this.isPrivate
       ? null
-      : setInterval(() => {
-          this.archiveInactive()
-        }, ARCHIVE_CHECK_INTERVAL_MS)
+      : setInterval(
+          () => {
+            this.restInactive()
+          },
+          hasShortDelays() ? SHORT_REST_CHECK_INTERVAL_MS : REST_CHECK_INTERVAL_MS
+        )
 
     // Les pages ne sont pas détruites avec la fenêtre : on les ferme explicitement.
     window.on('closed', () => {
-      if (archiveTimer) clearInterval(archiveTimer)
+      if (restTimer) clearInterval(restTimer)
+      if (this.tidyBatch) clearTimeout(this.tidyBatch.timer)
       if (this.mediaTimer) clearTimeout(this.mediaTimer)
       stopWatchingSpaces?.()
       for (const group of this.groups) {
@@ -516,7 +565,8 @@ export class TabManager {
       splits: this.splits.map(({ tabIds: [left, right] }) => [left, right]),
       spaceId: this.current.spaceId,
       isMailShown: this.isMailShown,
-      media: this.mediaTracks()
+      media: this.mediaTracks(),
+      tidyNotice: this.tidyNotice()
     }
   }
 
@@ -559,6 +609,7 @@ export class TabManager {
   // l'instant de l'enregistrement.
   getSession(): SavedSession {
     const shown = this.selectedTabs()
+    const usage = usageNow()
     const now = Date.now()
     return {
       spaces: this.groups.flatMap(({ spaceId, tabs, activeTabId, splits }) => {
@@ -567,12 +618,17 @@ export class TabManager {
         return [
           {
             spaceId,
-            tabs: tabs.map((tab) => ({
-              history: getHistory(tab),
-              favicon: tab.favicon,
-              pinnedUrl: tab.pinnedUrl,
-              lastActiveAt: shown.includes(tab) ? now : tab.lastActiveAt
-            })),
+            tabs: tabs.map((tab) => {
+              const isShown = shown.includes(tab)
+              return {
+                history: getHistory(tab),
+                favicon: tab.favicon,
+                pinnedUrl: tab.pinnedUrl,
+                lastActiveAt: isShown ? usage : tab.lastActiveAt,
+                asleepAt: tab.asleepAt,
+                lastSeenAt: isShown ? now : tab.lastSeenAt
+              }
+            }),
             activeIndex: Math.max(0, indexOf(activeTabId)),
             // Chaque vue partagée désigne ses onglets par leur position dans la liste.
             splits: splits.map(({ tabIds: [left, right], ratio }) => ({
@@ -587,7 +643,8 @@ export class TabManager {
         profileId,
         spaceId
       })),
-      isMailShown: this.isMailShown
+      isMailShown: this.isMailShown,
+      usageClock: usage
     }
   }
 
@@ -595,8 +652,8 @@ export class TabManager {
   // affiche l'espace qui l'était. Seul son onglet actif charge sa page tout de
   // suite ; les autres affichent le titre et l'icône enregistrés et ne
   // chargent la leur qu'une fois affichés : le démarrage reste rapide, quel
-  // que soit le nombre d'onglets. Ceux qu'on n'a pas affichés depuis le délai
-  // d'archivage (Plume fermé compris) sont archivés aussitôt.
+  // que soit le nombre d'onglets. Les onglets en veille le restent ; aucun
+  // n'est mis en veille ni rangé à cause du temps passé Plume fermé (PLU-93).
   restore(session: SavedSession): void {
     if (this.isPrivate) return
     for (const saved of session.spaces) {
@@ -620,7 +677,6 @@ export class TabManager {
     if (active !== null) this.activate(active)
     // Plume Mail était affiché : il revient affiché, sans animation.
     if (session.isMailShown) this.showMail(false)
-    this.archiveInactive()
     this.scheduleNotify()
     if (isSpaceChanged) for (const listener of this.spaceListeners) listener()
   }
@@ -636,6 +692,8 @@ export class TabManager {
       tab.faviconPageUrl = currentUrl(history)
       tab.pinnedUrl = savedTab.pinnedUrl
       tab.lastActiveAt = savedTab.lastActiveAt
+      tab.lastSeenAt = savedTab.lastSeenAt
+      tab.asleepAt = savedTab.asleepAt
       return tab
     })
     // Les épinglés passent en tête, dans leur ordre (le tri garde l'ordre des égaux).
@@ -839,7 +897,6 @@ export class TabManager {
       getPageErrors(view.webContents)?.setShown(true)
       // Toutes les pages des onglets se cachent, celles qui viennent d'être
       // affichées comme celles d'un espace quitté pendant l'animation.
-      const now = Date.now()
       for (const tab of this.allTabs()) {
         const { webContents } = tab.view
         const isShown =
@@ -847,7 +904,7 @@ export class TabManager {
           hasPageError(webContents) ||
           (tab.devtools?.view.getVisible() ?? false)
         if (!isShown) continue
-        tab.lastActiveAt = now
+        markSeen(tab)
         tab.view.setVisible(false)
         getPageErrors(webContents)?.setShown(false)
         if (tab.devtools?.isDocked) tab.devtools.view.setVisible(false)
@@ -1354,14 +1411,45 @@ export class TabManager {
     this.activate(tab.id)
   }
 
-  // Rouvre un onglet archivé, en dernier de la liste, avec son historique.
-  openArchived(history: SavedHistory, favicon: string | null): void {
+  // Rouvre un onglet archivé, en dernier de la liste, avec son historique,
+  // dans son espace d'origine s'il existe encore (la fenêtre l'affiche),
+  // sinon dans l'espace affiché.
+  openArchived({ history, favicon, spaceId }: ArchiveEntry): void {
+    if (spaceId !== null) this.switchSpace(spaceId)
     this.activate(this.reopen(history, favicon).id)
+  }
+
+  // « Annuler » de la notice des onglets rangés (PLU-93) : chacun revient à
+  // sa place, dans son espace (affiché ou non), sans changer l'onglet actif.
+  // Ils restent en veille, et leur délai de rangement repart de maintenant.
+  undoTidy(id: number): void {
+    const batch = this.tidyBatch
+    if (!batch || batch.id !== id) return
+    this.clearTidyNotice()
+    const entries = takeArchivedTabs(batch.tabs.map(({ archivedId }) => archivedId))
+    const restored = batch.tabs
+      .map((tab, position) => ({ ...tab, entry: entries[position] ?? null }))
+      .sort((a, b) => a.index - b.index)
+    const usage = usageNow()
+    for (const { spaceId, index, entry } of restored) {
+      if (!entry) continue
+      const space = spaceId === null ? null : getSpace(spaceId)
+      const group = space ? this.groupFor(space) : this.current
+      const tab = this.reopenIn(group, entry.history, entry.favicon)
+      tab.asleepAt = usage
+      // Sa place parmi les onglets non épinglés, comme avant son rangement.
+      const pinnedCount = this.pinnedCount(group)
+      group.tabs.splice(group.tabs.indexOf(tab), 1)
+      group.tabs.splice(pinnedCount + Math.min(index, group.tabs.length - pinnedCount), 0, tab)
+      this.joinSplits(group)
+    }
+    this.scheduleNotify()
   }
 
   // « Nettoyer les onglets » : archive tout de suite les onglets non
   // épinglés, sauf ceux affichés (l'onglet actif et l'autre onglet de sa vue
-  // partagée, même cachés par Plume Mail). En navigation privée, rien n'est archivé.
+  // partagée, même cachés par Plume Mail), y compris dans un espace protégé.
+  // En navigation privée, rien n'est archivé.
   archiveAll(): void {
     if (this.isPrivate) return
     const shown = this.selectedTabs()
@@ -1605,39 +1693,130 @@ export class TabManager {
     this.getActiveTab()?.view.webContents.focus()
   }
 
-  // Archive les onglets non épinglés qu'on n'a pas affichés depuis le délai
-  // choisi dans les paramètres, dans tous les espaces. Un onglet affiché, ou
-  // dont la page utilise la caméra, le micro ou joue du son (un appel, de la
-  // musique), est épargné.
-  private archiveInactive(): void {
-    const delay = archiveDelayMs()
-    if (this.isPrivate || delay === null) return
-    const limit = Date.now() - delay
+  // Met en veille, puis range, les onglets inactifs de tous les espaces
+  // (src/shared/tab-sleep.ts), selon les délais choisis dans les paramètres
+  // et la protection de leur espace. Un onglet en veille qui ne doit plus
+  // l'être (épinglé, espace protégé entre-temps) redevient actif ; sa page
+  // ne se charge qu'à son affichage.
+  private restInactive(): void {
+    if (this.isPrivate) return
+    const { sleepDelay, tidyDelay } = getSettings()
+    const divisor = hasShortDelays() ? SHORT_DELAYS_DIVISOR : 1
+    const scale = (delay: number | null): number | null => (delay === null ? null : delay / divisor)
+    const delays: RestDelays = {
+      sleep: scale(sleepDelayMs(sleepDelay)),
+      tidy: scale(tidyDelayMs(tidyDelay))
+    }
+    const usage = usageNow()
     const shown = this.selectedTabs()
-    this.archive(
-      this.allTabs().filter(
-        (tab) =>
-          !isPinned(tab) &&
-          !shown.includes(tab) &&
-          tab.lastActiveAt < limit &&
-          !tab.usesCamera &&
-          !tab.usesMicrophone &&
-          !tab.view.webContents.isCurrentlyAudible()
-      )
-    )
+    const toTidy: Tab[] = []
+    let isChanged = false
+    for (const group of this.groups) {
+      const protection =
+        (group.spaceId === null ? null : getSpace(group.spaceId))?.protection ?? 'normal'
+      for (const tab of group.tabs) {
+        if (tab.isFallingAsleep) continue
+        const page = tab.view.webContents
+        const isLoaded = !tab.pendingHistory
+        const rest = tabRest(
+          {
+            usage,
+            lastActiveAt: tab.lastActiveAt,
+            asleepAt: tab.asleepAt,
+            isShown: shown.includes(tab),
+            isPinned: isPinned(tab),
+            isAudible: audioOf(tab).isAudible,
+            hasMedia:
+              this.mediaQueue.some(({ tabId }) => tabId === tab.id) ||
+              (isLoaded && pageMedia(page) !== null),
+            usesCamera: tab.usesCamera,
+            usesMicrophone: tab.usesMicrophone,
+            hasDevTools: tab.devtools !== null,
+            protection
+          },
+          delays
+        )
+        if (rest === 'tidy') {
+          toTidy.push(tab)
+        } else if (rest === 'asleep' && tab.asleepAt === null) {
+          this.sleep(tab, usage)
+        } else if (rest === 'awake' && tab.asleepAt !== null) {
+          tab.asleepAt = null
+          isChanged = true
+        }
+      }
+    }
+    this.archive(toTidy, true)
+    if (isChanged) this.scheduleNotify()
   }
 
-  // Range des onglets dans les onglets archivés, puis les ferme. Un onglet
-  // vide n'a rien à garder : il est simplement fermé. Les onglets archivés ne
-  // s'ajoutent pas aux onglets fermés (Ctrl+Maj+T) : on les retrouve dans la palette.
-  private archive(tabs: readonly Tab[]): void {
+  // Met un onglet en veille : sa page est déchargée de la mémoire, remplacée
+  // par une page vide qui rouvrira son historique à son prochain affichage,
+  // comme un onglet rouvert au démarrage. La page est fermée en lui laissant
+  // son mot à dire (beforeunload) : une page qui retient son départ (un
+  // formulaire en cours) reste chargée, et son délai de mise en veille repart
+  // de zéro. Un onglet dont la page n'est pas chargée est seulement marqué.
+  private sleep(tab: Tab, usage: number): void {
+    const history = tab.pendingHistory ? null : getHistory(tab)
+    const group = this.groupOfTab(tab.id)
+    if (!history || !group) {
+      tab.asleepAt = usage
+      this.scheduleNotify()
+      return
+    }
+    const old = tab.view
+    const page = old.webContents
+    const isMuted = page.isAudioMuted()
+    tab.isFallingAsleep = true
+    const onRefuse = (): void => {
+      tab.isFallingAsleep = false
+      tab.lastActiveAt = usageNow()
+    }
+    page.once('will-prevent-unload', onRefuse)
+    page.once('destroyed', () => {
+      page.off('will-prevent-unload', onRefuse)
+      tab.isFallingAsleep = false
+      // Onglet fermé, espace supprimé ou fenêtre fermée entre-temps : rien à remplacer.
+      if (this.window.isDestroyed() || tab.view !== old || !this.groupOfTab(tab.id)) return
+      this.replacePage(tab, group, history, isMuted)
+      this.window.contentView.removeChildView(old)
+      if (this.shownTabs().includes(tab)) {
+        // Affiché pendant qu'il se déchargeait : sa page se recharge aussitôt.
+        this.show([])
+        if (tab.id === this.activeTabId) this.focusActive()
+      } else {
+        tab.asleepAt = usageNow()
+      }
+      this.scheduleNotify()
+    })
+    page.close({ waitForBeforeUnload: true })
+  }
+
+  // Range des onglets dans les onglets archivés, avec leur espace, puis les
+  // ferme. Un onglet vide n'a rien à garder : il est simplement fermé. Les
+  // onglets archivés ne s'ajoutent pas aux onglets fermés (Ctrl+Maj+T) : on
+  // les retrouve dans la palette. isAuto : rangement automatique, que la
+  // barre propose d'annuler.
+  private archive(tabs: readonly Tab[], isAuto = false): void {
     if (tabs.length === 0) return
-    archiveTabs(
-      tabs.flatMap((tab) => {
-        const history = getHistory(tab)
-        return history ? [{ history, favicon: tab.favicon }] : []
-      })
-    )
+    const kept = tabs.flatMap((tab) => {
+      const history = getHistory(tab)
+      const group = this.groupOfTab(tab.id)
+      if (!history || !group) return []
+      const index = group.tabs.indexOf(tab) - this.pinnedCount(group)
+      const entry = { history, favicon: tab.favicon, spaceId: group.spaceId }
+      return [{ entry, index }]
+    })
+    const ids = archiveTabs(kept.map(({ entry }) => entry))
+    if (isAuto && kept.length > 0) {
+      this.showTidyNotice(
+        kept.map(({ entry, index }, position) => ({
+          archivedId: ids[position] ?? 0,
+          spaceId: entry.spaceId,
+          index
+        }))
+      )
+    }
     for (const tab of tabs) {
       const group = this.groupOfTab(tab.id)
       if (group) {
@@ -1648,14 +1827,48 @@ export class TabManager {
     }
   }
 
-  // Nouvel onglet, pas encore actif, qui rouvre un historique enregistré : la
-  // page n'est chargée qu'au premier affichage.
+  // La barre annonce les onglets qu'on vient de ranger, avec « Annuler »,
+  // pendant TIDY_NOTICE_MS. D'autres onglets rangés entre-temps s'y ajoutent.
+  private showTidyNotice(tabs: TidyBatch['tabs']): void {
+    const previous = this.tidyBatch
+    if (previous) clearTimeout(previous.timer)
+    const id = nextTidyBatchId++
+    this.tidyBatch = {
+      id,
+      tabs: [...(previous?.tabs ?? []), ...tabs],
+      timer: setTimeout(() => {
+        if (this.tidyBatch?.id === id) this.clearTidyNotice()
+      }, TIDY_NOTICE_MS)
+    }
+    this.scheduleNotify()
+  }
+
+  private clearTidyNotice(): void {
+    if (!this.tidyBatch) return
+    clearTimeout(this.tidyBatch.timer)
+    this.tidyBatch = null
+    this.scheduleNotify()
+  }
+
+  private tidyNotice(): TidyNotice | null {
+    const batch = this.tidyBatch
+    return batch ? { id: batch.id, count: batch.tabs.length } : null
+  }
+
+  // Nouvel onglet de l'espace affiché, pas encore actif, qui rouvre un
+  // historique enregistré : la page n'est chargée qu'au premier affichage.
   private reopen(history: SavedHistory, favicon: string | null): Tab {
-    const tab = this.create({ url: null, activate: false, openerId: null })
+    return this.reopenIn(this.current, history, favicon)
+  }
+
+  // De même, en dernier dans un espace, affiché ou non.
+  private reopenIn(group: SpaceTabs, history: SavedHistory, favicon: string | null): Tab {
+    const tab = this.addTab(this.createPage(group), null, group)
     tab.hasPage = true
     tab.pendingHistory = history
     tab.favicon = favicon
     tab.faviconPageUrl = currentUrl(history)
+    this.scheduleNotify()
     return tab
   }
 
@@ -1680,7 +1893,10 @@ export class TabManager {
       pinnedUrl: null,
       usesCamera: false,
       usesMicrophone: false,
-      lastActiveAt: Date.now(),
+      lastActiveAt: usageNow(),
+      lastSeenAt: Date.now(),
+      asleepAt: null,
+      isFallingAsleep: false,
       devtools: null
     }
     // Un onglet ouvert par un lien se place juste après celui qui l'a ouvert,
@@ -1727,9 +1943,9 @@ export class TabManager {
     if (!isMotion) this.finishPageMotion()
     const shown = this.shownTabs()
     // Les onglets qui s'affichent, comme ceux qui cessent de l'être, viennent
-    // d'être vus : le délai d'archivage repart de maintenant.
-    const now = Date.now()
-    for (const tab of [...before, ...shown]) tab.lastActiveAt = now
+    // d'être vus : un onglet en veille se réveille, et le délai de mise en
+    // veille repart de maintenant.
+    for (const tab of [...before, ...shown]) markSeen(tab)
     for (const tab of shown) {
       this.loadPendingHistory(tab)
       this.placeTab(tab)
@@ -2181,6 +2397,8 @@ export class TabManager {
     }
     // Le nom ou la couleur de l'espace affiché (ou de son profil) a pu changer.
     for (const listener of this.spaceListeners) listener()
+    // Sa protection aussi (PLU-93) : ses onglets en veille se réveillent tout de suite.
+    this.restInactive()
   }
 
   private removeGroup(group: SpaceTabs): void {
@@ -2192,10 +2410,11 @@ export class TabManager {
       if (!next) return
       this.showGroup(this.groupFor(next))
     }
+    // L'espace n'existe plus : ses onglets se rouvriront dans l'espace affiché.
     archiveTabs(
       group.tabs.flatMap((tab) => {
         const history = getHistory(tab)
-        return history ? [{ history, favicon: tab.favicon }] : []
+        return history ? [{ history, favicon: tab.favicon, spaceId: null }] : []
       })
     )
     for (const tab of group.tabs) {
@@ -2215,20 +2434,8 @@ export class TabManager {
     for (const tab of group.tabs) {
       // Les outils de développement de l'ancienne page se ferment avec elle.
       tab.devtools?.close()
-      const history = getHistory(tab)
       const old = tab.view
-      tab.view = this.createPage(group)
-      // Le son coupé suit l'onglet dans sa nouvelle page.
-      tab.view.webContents.setAudioMuted(old.webContents.isAudioMuted())
-      tab.view.setBorderRadius(CONTENT_RADIUS)
-      tab.view.setBounds(old.getBounds())
-      this.window.contentView.addChildView(tab.view, 0)
-      tab.hasPage = history !== null
-      tab.hasShownPage = false
-      tab.pendingHistory = history
-      tab.usesCamera = false
-      tab.usesMicrophone = false
-      this.watch(tab)
+      this.replacePage(tab, group, getHistory(tab), old.webContents.isAudioMuted())
       this.destroyPage(old)
     }
     if (isShown) {
@@ -2236,6 +2443,29 @@ export class TabManager {
       this.focusActive()
     }
     this.scheduleNotify()
+  }
+
+  // Donne à un onglet une nouvelle page, vide, qui rouvrira cet historique à
+  // son prochain affichage (comme au démarrage), à la place de l'ancienne, à
+  // retirer ensuite de la fenêtre. Le son coupé suit l'onglet (isMuted).
+  private replacePage(
+    tab: Tab,
+    group: SpaceTabs,
+    history: SavedHistory | null,
+    isMuted: boolean
+  ): void {
+    const old = tab.view
+    tab.view = this.createPage(group)
+    tab.view.webContents.setAudioMuted(isMuted)
+    tab.view.setBorderRadius(CONTENT_RADIUS)
+    tab.view.setBounds(old.getBounds())
+    this.window.contentView.addChildView(tab.view, 0)
+    tab.hasPage = history !== null
+    tab.hasShownPage = false
+    tab.pendingHistory = history
+    tab.usesCamera = false
+    tab.usesMicrophone = false
+    this.watch(tab)
   }
 
   private destroyPage(view: WebContentsView): void {
@@ -2307,7 +2537,9 @@ function getTabState(tab: Tab): TabState {
       adblockLevel: isReplaced ? null : adblockLevelOf(entry.url),
       adblockPaused: !isReplaced && isAdblockPaused(entry.url),
       isCrashed: false,
-      openerId: tab.openerId
+      openerId: tab.openerId,
+      isAsleep: tab.asleepAt !== null,
+      lastSeenAt: tab.lastSeenAt
     }
   }
 
@@ -2330,8 +2562,18 @@ function getTabState(tab: Tab): TabState {
     adblockLevel: isReplaced ? null : adblockLevelOf(url),
     adblockPaused: !isReplaced && isAdblockPaused(url),
     isCrashed: getPageErrors(webContents)?.isCrashed ?? false,
-    openerId: tab.openerId
+    openerId: tab.openerId,
+    isAsleep: tab.asleepAt !== null,
+    lastSeenAt: tab.lastSeenAt
   }
+}
+
+// L'onglet vient d'être vu (affiché, ou il cesse de l'être) : il n'est plus
+// en veille, et ses délais repartent de maintenant (PLU-93).
+function markSeen(tab: Tab): void {
+  tab.lastActiveAt = usageNow()
+  tab.lastSeenAt = Date.now()
+  tab.asleepAt = null
 }
 
 // Son d'un onglet : sa page en joue-t-elle, est-il coupé ? Un onglet

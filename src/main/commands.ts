@@ -53,9 +53,10 @@ import {
   isSiteOrigin,
   siteOrigin
 } from '../shared/permissions'
-import { isFirstName } from '../shared/settings'
+import { isFirstName, type SleepDelay, type TidyDelay } from '../shared/settings'
 import { SPACE_COLORS, type SpaceColorId } from '../shared/space-colors'
 import { sessionKey, type ProfileId, type SpaceId, type SpaceState } from '../shared/spaces'
+import type { SpaceProtection } from '../shared/tab-sleep'
 import { muteToggleLabel } from '../shared/tab-audio'
 import { RELEASES_URL } from '../shared/updates'
 import { DEFAULT_ZOOM, nextZoom } from '../shared/zoom'
@@ -266,6 +267,16 @@ function isPoint(arg: unknown): arg is { x: number; y: number } {
   if (typeof arg !== 'object' || arg === null) return false
   const { x, y } = arg as Record<string, unknown>
   return Number.isSafeInteger(x) && Number.isSafeInteger(y)
+}
+
+// Menu d'un espace : l'espace, et le point du clic dans la vue de la barre.
+function isSpaceMenuArg(arg: unknown): arg is CommandArgs['space.menu'] {
+  return isPoint(arg) && isSpaceId((arg as Record<string, unknown>)['id'])
+}
+
+// Notice des onglets rangés (TidyNotice.id).
+function isTidyNoticeId(arg: unknown): arg is number {
+  return Number.isSafeInteger(arg) && (arg as number) > 0
 }
 
 function isPermissionAnswerArg(arg: unknown): arg is CommandArgs['permissions.answer'] {
@@ -619,6 +630,37 @@ function goToNeighborProfile(step: 1 | -1): CommandHandler<undefined> {
 // Nouvelle couleur de l'espace affiché (la teinte du cadre).
 // Un espace encore sans page (qu'on vient de créer) ouvre ensuite la palette,
 // pour y saisir la première adresse.
+// Délais des onglets inactifs (PLU-93), communs à toutes les fenêtres.
+function setSleepDelay(sleepDelay: SleepDelay): CommandHandler<undefined> {
+  return {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ sleepDelay })
+    }
+  }
+}
+
+function setTidyDelay(tidyDelay: TidyDelay): CommandHandler<undefined> {
+  return {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ tidyDelay })
+    }
+  }
+}
+
+// Protection d'un espace (PLU-93), par défaut de l'espace affiché ;
+// enregistrée dans spaces.json, commune à toutes les fenêtres.
+function protectSpace(protection: SpaceProtection): CommandHandler<SpaceId | undefined> {
+  return {
+    isValidArg: optional(isSpaceId),
+    run: ({ tabs }, id) => {
+      const target = id ?? tabs.getSpace()?.id
+      if (target !== undefined) updateSpace(target, { protection })
+    }
+  }
+}
+
 function colorSpace({ tabs, palette }: CommandContext, color: SpaceColorId): void {
   const space = tabs.getSpace()
   if (!space) return
@@ -858,12 +900,21 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     }
   },
   // Les onglets archivés sont communs à toutes les fenêtres : celui-ci se
-  // rouvre dans la fenêtre d'où part la commande, et quitte la liste.
+  // rouvre dans la fenêtre d'où part la commande, dans son espace d'origine
+  // s'il existe encore, et quitte la liste.
   'archive.open': {
     isValidArg: isArchivedTabId,
-    run: ({ tabs }, id) => {
+    run: ({ tabs, preview }, id) => {
       const archived = takeArchivedTab(id)
-      if (archived) tabs.openArchived(archived.history, archived.favicon)
+      if (!archived) return
+      preview.close()
+      tabs.openArchived(archived)
+    }
+  },
+  'archive.undoTidy': {
+    isValidArg: isTidyNoticeId,
+    run: ({ tabs }, id) => {
+      tabs.undoTidy(id)
     }
   },
   'archive.cleanTabs': {
@@ -872,37 +923,35 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       tabs.archiveAll()
     }
   },
-  // Le délai d'archivage est commun à toutes les fenêtres.
+  // Les délais de mise en veille et de rangement des onglets inactifs
+  // (PLU-93) sont communs à toutes les fenêtres.
   'archive.delay': {
     isValidArg: isNothing,
     run: ({ palette }) => {
-      palette.toggle('archiveDelay')
+      palette.toggle('tidyDelay')
     }
   },
-  'archive.delay12h': {
+  'archive.delay6h': setTidyDelay('6h'),
+  'archive.delay12h': setTidyDelay('12h'),
+  'archive.delay24h': setTidyDelay('24h'),
+  'archive.delay3d': setTidyDelay('3d'),
+  'archive.delay7d': setTidyDelay('7d'),
+  'archive.delay14d': setTidyDelay('14d'),
+  'archive.delay30d': setTidyDelay('30d'),
+  'archive.delayNever': setTidyDelay('never'),
+  'sleep.delay': {
     isValidArg: isNothing,
-    run: () => {
-      updateSettings({ archiveDelay: '12h' })
+    run: ({ palette }) => {
+      palette.toggle('sleepDelay')
     }
   },
-  'archive.delay24h': {
-    isValidArg: isNothing,
-    run: () => {
-      updateSettings({ archiveDelay: '24h' })
-    }
-  },
-  'archive.delay7d': {
-    isValidArg: isNothing,
-    run: () => {
-      updateSettings({ archiveDelay: '7d' })
-    }
-  },
-  'archive.delayNever': {
-    isValidArg: isNothing,
-    run: () => {
-      updateSettings({ archiveDelay: 'never' })
-    }
-  },
+  'sleep.delay1h': setSleepDelay('1h'),
+  'sleep.delay3h': setSleepDelay('3h'),
+  'sleep.delay6h': setSleepDelay('6h'),
+  'sleep.delay12h': setSleepDelay('12h'),
+  'sleep.delay24h': setSleepDelay('24h'),
+  'sleep.delay3d': setSleepDelay('3d'),
+  'sleep.delayNever': setSleepDelay('never'),
   'tab.openLink': {
     isValidArg: isWebAddress,
     run: ({ tabs }, url) => {
@@ -2207,6 +2256,47 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isNothing,
     run: (context) => {
       colorSpace(context, 'amber')
+    }
+  },
+  'space.protection': {
+    isValidArg: isNothing,
+    run: ({ tabs, palette }) => {
+      if (tabs.getSpace()) palette.toggle('spaceProtection')
+    }
+  },
+  'space.protectionNormal': protectSpace('normal'),
+  'space.protectionNoTidy': protectSpace('noTidy'),
+  'space.protectionNoSleep': protectSpace('noSleep'),
+  // Menu natif, comme celui des profils : il s'affiche par-dessus les pages.
+  // La protection de l'espace (PLU-93), cochée à sa valeur actuelle.
+  'space.menu': {
+    isValidArg: isSpaceMenuArg,
+    run: ({ window, bar, palette }, { id, x, y }) => {
+      const space = getSpace(id)
+      if (!space) return
+      palette.requestClose()
+      const entry = (
+        commandId: 'space.protectionNormal' | 'space.protectionNoTidy' | 'space.protectionNoSleep'
+      ): Electron.MenuItemConstructorOptions => {
+        const { label, choice } = COMMANDS[commandId]
+        return {
+          label,
+          type: 'radio',
+          checked: choice?.value === space.protection,
+          click: () => {
+            if (!window.isDestroyed()) runCommand(window, commandId, id)
+          }
+        }
+      }
+      // Le point est donné dans la vue de la barre.
+      const origin = bar.bounds
+      Menu.buildFromTemplate([
+        { label: space.name, enabled: false },
+        { type: 'separator' },
+        entry('space.protectionNormal'),
+        entry('space.protectionNoTidy'),
+        entry('space.protectionNoSleep')
+      ]).popup({ window, x: Math.round(origin.x + x), y: Math.round(origin.y + y) })
     }
   },
   // « Nouveau profil » demande d'abord son nom : rien n'est créé si on ferme

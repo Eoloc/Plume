@@ -15,10 +15,13 @@
 // fond de l'onglet actif glisse d'un onglet à l'autre, un nouvel onglet sort
 // du bouton « + » ou de l'onglet qui l'a ouvert, un onglet fermé s'efface et
 // les autres remontent, un onglet épinglé vole jusqu'à sa nouvelle place.
+// Un onglet en veille (PLU-93) est grisé : son infobulle dit depuis quand on
+// ne l'a pas regardé ; un clic le réveille.
 
 import type { FrameState, TabId, TabState, TabsState } from '../shared/ipc'
 import type { SpaceId } from '../shared/spaces'
 import { muteToggleLabel, tabAudio, type TabAudio } from '../shared/tab-audio'
+import { asleepNote } from '../shared/tab-sleep'
 import { labelButton, withShortcut } from './commands'
 import { closeDropCase, dropCaseSize, openDropCase } from './drop-case'
 import { createFeather } from './feather'
@@ -62,6 +65,10 @@ interface TabItem {
   audio: HTMLButtonElement
   faviconUrl: string | null
   audioState: TabAudio
+  // Infobulle sans la mention de la mise en veille, et dernier affichage de
+  // l'onglet s'il est en veille (null sinon) : la durée se recalcule au survol.
+  tooltip: string
+  asleepSince: number | null
 }
 
 // Onglet déposé dans l'autre zone, en route vers sa nouvelle place : la copie
@@ -176,8 +183,13 @@ function createTabItem(id: TabId): TabItem {
     title,
     audio,
     faviconUrl: null,
-    audioState: null
+    audioState: null,
+    tooltip: '',
+    asleepSince: null
   }
+  root.addEventListener('pointerenter', () => {
+    updateTooltip(item)
+  })
 
   // L'icône du site n'apparaît qu'une fois chargée : en cas d'erreur, l'icône
   // par défaut reste affichée au lieu d'une image cassée.
@@ -198,6 +210,8 @@ function updateTabItem(item: TabItem, tab: TabState, isActive: boolean): void {
   // Page plantée (en arrière-plan) : une icône d'alerte à la place de celle
   // du site, jusqu'à ce qu'on l'affiche et qu'elle se recharge (PLU-74).
   root.classList.toggle('is-crashed', tab.isCrashed)
+  // En veille (PLU-93) : titre et icône atténués, la page est déchargée.
+  root.classList.toggle('is-asleep', tab.isAsleep)
   root.setAttribute('aria-selected', String(isActive))
   if (item.title.textContent !== tab.title) item.title.textContent = tab.title
   updateAudio(item, tabAudio(tab))
@@ -205,7 +219,9 @@ function updateTabItem(item: TabItem, tab: TabState, isActive: boolean): void {
   const notes = [mediaUsage(tab), tab.isCrashed ? CRASHED_NOTE : null].filter(
     (note): note is string => note !== null
   )
-  root.title = [tooltip, ...notes].join('\n')
+  item.tooltip = [tooltip, ...notes].join('\n')
+  item.asleepSince = tab.isAsleep ? tab.lastSeenAt : null
+  updateTooltip(item)
 
   if (tab.favicon !== item.faviconUrl) {
     item.faviconUrl = tab.favicon
@@ -215,6 +231,13 @@ function updateTabItem(item: TabItem, tab: TabState, isActive: boolean): void {
     // Déjà en cache (en revenant sur un espace) : tout de suite, sans clignotement.
     if (item.favicon.complete && item.favicon.naturalWidth > 0) root.classList.add('has-favicon')
   }
+}
+
+// Infobulle de l'onglet ; en veille, depuis quand on ne l'a pas regardé.
+function updateTooltip(item: TabItem): void {
+  const since = item.asleepSince
+  const title = since === null ? item.tooltip : `${item.tooltip}\n${asleepNote(since, Date.now())}`
+  if (item.root.title !== title) item.root.title = title
 }
 
 // Le haut-parleur apparaît en fondu (tab-bar.css) ; son infobulle dit ce que

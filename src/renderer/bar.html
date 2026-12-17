@@ -158,6 +158,13 @@
           <span class="bar-indicator__progress"></span>
         </span>
       </button>
+      <!-- Onglets inactifs tout juste rangés (PLU-93), remplie par tidy-notice.ts :
+           « 3 onglets inactifs rangés · Annuler », une dizaine de secondes. -->
+      <button class="bar-indicator tidy-notice" type="button" hidden>
+        <span class="bar-indicator__icon" aria-hidden="true"></span>
+        <span class="bar-indicator__label"></span>
+        <span class="bar-indicator__detail"></span>
+      </button>
       <!-- Une pastille par espace du profil affiché, remplie par
            space-switcher.ts ; invisible avec un seul espace. -->
       <div class="bar__spaces" role="tablist" aria-label="Espaces" hidden></div>
