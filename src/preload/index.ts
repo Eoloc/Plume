@@ -107,6 +107,15 @@ const api: PlumeApi = {
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.windowGetState) as Promise<WindowState>,
     onStateChange: (listener) => subscribe(IPC_CHANNELS.windowStateChanged, listener)
   },
+  haptics: {
+    // Hors de macOS, rien ne part : le main n'a pas de module natif à appeler.
+    perform:
+      process.platform === 'darwin'
+        ? (pattern) => {
+            ipcRenderer.send(IPC_CHANNELS.hapticsPerform, pattern)
+          }
+        : () => undefined
+  },
   commands: {
     // L'identifiant et l'argument sont vérifiés par le main avant d'agir.
     run: (id, ...args) => {

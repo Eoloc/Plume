@@ -1498,6 +1498,13 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       updateSettings({ restoreSession: !getSettings().restoreSession })
     }
   },
+  // Lu par src/main/haptics.ts à chaque retour demandé.
+  'trackpad.toggleHaptics': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ trackpadHaptics: !getSettings().trackpadHaptics })
+    }
+  },
   'defaultBrowser.set': {
     isValidArg: isNothing,
     run: ({ palette, panels }) => {

@@ -260,6 +260,9 @@ export interface CommandArgs {
   'search.text': string
   // Active ou désactive la réouverture des onglets au démarrage.
   'session.toggleRestore': undefined
+  // Active ou désactive le retour haptique du pavé tactile pendant un
+  // glisser (PLU-100, macOS seulement).
+  'trackpad.toggleHaptics': undefined
   // Fait de Plume le navigateur par défaut (PLU-75) : ouvre la page de Plume
   // dans les Paramètres de Windows, ou pose la question de macOS. Déjà par
   // défaut, ou hors version installée : ouvre la section « Général » des
@@ -690,6 +693,9 @@ export interface CommandInfo {
   // attend un argument (la palette la propose alors sous une autre forme, comme
   // un onglet ou une adresse) ou n'a pas de sens depuis la palette elle-même.
   hiddenInPalette?: boolean
+  // Vrai si la commande n'a de sens que sous macOS : ailleurs, ni la palette
+  // ni les paramètres ne la montrent.
+  macOnly?: boolean
   // Choix d'une liste de la palette. Sans texte saisi, la palette ne le montre
   // que dans sa liste ; une recherche le trouve partout.
   choice?: CommandChoice
@@ -1397,6 +1403,12 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     label: 'Activer / désactiver la restauration de session',
     keywords: ['démarrage', 'rouvrir', 'onglets', 'paramètres'],
     shortcuts: []
+  },
+  'trackpad.toggleHaptics': {
+    label: 'Activer / désactiver le retour haptique du pavé tactile',
+    keywords: ['trackpad', 'vibration', 'clic', 'glisser', 'onglets', 'force touch', 'paramètres'],
+    shortcuts: [],
+    macOnly: true
   },
   'defaultBrowser.set': {
     label: 'Définir Plume comme navigateur par défaut',

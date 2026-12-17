@@ -108,6 +108,7 @@ type SwitchSetting =
   | 'mailNewsletterSound'
   | 'mailNotifications'
   | 'mailBarIcon'
+  | 'trackpadHaptics'
 
 function isSwitchSetting(value: unknown): value is SwitchSetting {
   return (
@@ -118,7 +119,8 @@ function isSwitchSetting(value: unknown): value is SwitchSetting {
     value === 'mailSound' ||
     value === 'mailNewsletterSound' ||
     value === 'mailNotifications' ||
-    value === 'mailBarIcon'
+    value === 'mailBarIcon' ||
+    value === 'trackpadHaptics'
   )
 }
 
@@ -333,6 +335,10 @@ function setupSettings(): void {
   const paletteEnterHint = document.querySelector<HTMLElement>('[data-palette-enter-hint]')
   if (IS_MAC && paletteEnterHint) {
     paletteEnterHint.textContent = '⌘ Entrée fait l’inverse. Un onglet vide sert toujours lui-même.'
+  }
+  // Réglages propres à macOS (retour haptique du pavé tactile, PLU-100).
+  for (const setting of document.querySelectorAll<HTMLElement>('[data-mac-only]')) {
+    setting.hidden = !IS_MAC
   }
   const generalSettings = setupGeneralSettings(panel)
   const profileSettings = setupProfileSettings(panel)

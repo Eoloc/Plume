@@ -25,6 +25,7 @@ import { registerInterface } from './ipc-guard'
 import { attachPalette, getPalette, registerPalette } from './palette'
 import { loadSession, pinnedTabsOnly, watchSession } from './session-store'
 import { getSettings, setupSettings } from './settings'
+import { registerHaptics } from './haptics'
 import { setupHistory } from './history'
 import { attachPageDrop, registerPageDrop } from './page-drop'
 import { setupMail } from './mail'
@@ -375,6 +376,7 @@ void app.whenReady().then(async () => {
   setupTheme()
   setupMail()
   registerWindowControls()
+  registerHaptics()
   registerTabs()
   registerMedia()
   registerBar()

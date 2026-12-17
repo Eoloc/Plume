@@ -90,6 +90,7 @@ import {
 import { DEFAULT_ZOOM, nextZoom } from '../shared/zoom'
 import { commandShortcutKeys, spaceCommand } from './commands'
 import { fuzzyMatch } from './fuzzy'
+import { IS_MAC } from './platform'
 import type { IconName } from './icons'
 
 // Ce que fait un résultat quand on le choisit.
@@ -310,6 +311,7 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'search.engineEcosia': 'search',
   'search.text': 'search',
   'session.toggleRestore': 'arrow-counterclockwise',
+  'trackpad.toggleHaptics': 'cursor-click',
   // Globe : le web, ouvert dans Plume.
   'defaultBrowser.set': 'globe',
   'history.open': 'history',
@@ -1706,6 +1708,7 @@ export function buildResults(
   const commandIds = (Object.keys(COMMANDS) as CommandId[]).filter(
     (id) =>
       !COMMANDS[id].hiddenInPalette &&
+      (IS_MAC || !COMMANDS[id].macOnly) &&
       isAvailable(id, state, active, bookmarks, current) &&
       // Ouverte par « Nouvel onglet », la palette ne le propose pas une seconde fois.
       !(mode === 'newTab' && id === 'tab.new')
