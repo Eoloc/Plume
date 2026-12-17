@@ -36,6 +36,9 @@ export default defineConfig({
   renderer: {
     root: resolve(__dirname, 'src/renderer'),
     build: {
+      // Icônes SVG (src/renderer/icons, PLU-99) : toujours des fichiers, jamais
+      // des adresses data:, que la politique de sécurité des pages refuse.
+      assetsInlineLimit: (filePath) => (filePath.endsWith('.svg') ? false : undefined),
       rolldownOptions: {
         // Dix-sept pages : le cadre de la fenêtre, la barre, la palette de
         // commandes, la recherche dans la page, les demandes d'autorisation,

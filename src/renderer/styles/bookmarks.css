@@ -71,10 +71,14 @@
 }
 
 .bookmarks__search-icon::before {
+  display: block;
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-palette);
-  content: '\E721';
+  font-size: var(--icon-size-palette);
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/search.svg') center / contain no-repeat;
 }
 
 .bookmarks__input {
@@ -160,8 +164,7 @@
   width: var(--bookmarks-chevron-size);
   height: var(--bookmarks-chevron-size);
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-small);
+  font-size: var(--icon-size);
   transition: transform var(--duree-court) var(--ease-pose);
 }
 
@@ -176,8 +179,7 @@
   width: var(--tab-icon-size);
   height: var(--tab-icon-size);
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
+  font-size: var(--icon-size-navigation);
 }
 
 .bookmark-row__favicon {
@@ -242,8 +244,7 @@
   outline: none;
   background: transparent;
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon);
+  font-size: var(--icon-size);
   opacity: 0;
   transition:
     opacity var(--duree-instant) var(--ease-pose),

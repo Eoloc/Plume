@@ -64,29 +64,33 @@ body[data-mode='error'] {
   border-radius: var(--radius-panel);
   background: var(--color-field-bg);
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
   font-size: var(--font-size-error-icon);
 }
 
-/* Une icône par sorte d'erreur (police d'icônes de Windows). */
+/* Une icône par sorte d'erreur. */
 .error__icon::before {
-  content: '\E774';
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/globe.svg') center / contain no-repeat;
 }
 
 .error[data-kind='offline'] .error__icon::before {
-  content: '\E701';
+  mask-image: url('../icons/wifi-1.svg');
 }
 
 .error[data-kind='notFound'] .error__icon::before {
-  content: '\E721';
+  mask-image: url('../icons/search.svg');
 }
 
 .error[data-kind='timeout'] .error__icon::before {
-  content: '\E823';
+  mask-image: url('../icons/clock.svg');
 }
 
 .error[data-kind='redirects'] .error__icon::before {
-  content: '\E72C';
+  mask-image: url('../icons/arrow-clockwise.svg');
 }
 
 .error[data-kind='certificate'] .error__icon,
@@ -95,13 +99,13 @@ body[data-mode='error'] {
 }
 
 .error[data-kind='certificate'] .error__icon::before {
-  content: '\E72E';
+  mask-image: url('../icons/lock-closed.svg');
 }
 
 .error[data-kind='blocked'] .error__icon::before,
 .error[data-kind='crashed'] .error__icon::before,
 .error[data-kind='oom'] .error__icon::before {
-  content: '\E7BA';
+  mask-image: url('../icons/warning.svg');
 }
 
 /* Grand titre en Instrument Serif (PLU-86). */
@@ -252,10 +256,14 @@ body[data-mode='error'] {
 }
 
 .banner__icon::before {
+  display: block;
   color: var(--color-danger);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
-  content: '\E7BA';
+  font-size: var(--icon-size-navigation);
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/warning.svg') center / contain no-repeat;
 }
 
 .banner__text {

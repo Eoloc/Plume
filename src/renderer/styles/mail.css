@@ -478,7 +478,7 @@ button {
   left: 0;
   width: var(--mail-list-avatar-group-size);
   height: var(--mail-list-avatar-group-size);
-  font-size: var(--font-size-icon);
+  font-size: var(--font-size-mini);
 }
 
 .mail-avatar.is-group .mail-avatar__face + .mail-avatar__face {
@@ -1089,7 +1089,7 @@ button.mail-origin:focus-visible {
 }
 
 .mail-group__avatar .mail-avatar__face {
-  font-size: var(--font-size-icon);
+  font-size: var(--font-size-mini);
 }
 
 .mail-group__bubbles {
@@ -1437,7 +1437,7 @@ button.mail-origin:focus-visible {
   border-radius: var(--radius-small);
   background: var(--color-control-hover);
   color: var(--color-text-muted);
-  font-size: var(--font-size-icon);
+  font-size: var(--font-size-mini);
   font-weight: var(--font-weight-strong);
 }
 

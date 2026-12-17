@@ -58,16 +58,20 @@
   flex-shrink: 0;
   place-items: center;
   width: var(--tab-icon-size);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
+  font-size: var(--icon-size-navigation);
 }
 
-.download-indicator .bar-indicator__icon::before {
-  content: '\E896';
+.bar-indicator__icon::before {
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/arrow-download.svg') center / contain no-repeat;
 }
 
 .download-indicator[data-mode='done'] .bar-indicator__icon::before {
-  content: '\E73E';
+  mask-image: url('../icons/checkmark.svg');
 }
 
 .download-indicator[data-mode='failed'] .bar-indicator__icon {
@@ -75,11 +79,7 @@
 }
 
 .download-indicator[data-mode='failed'] .bar-indicator__icon::before {
-  content: '\E7BA';
-}
-
-.update-indicator .bar-indicator__icon::before {
-  content: '\E896';
+  mask-image: url('../icons/warning.svg');
 }
 
 .update-indicator[data-mode='ready'] .bar-indicator__icon {
@@ -87,12 +87,12 @@
 }
 
 .update-indicator[data-mode='ready'] .bar-indicator__icon::before {
-  content: '\E777';
+  mask-image: url('../icons/arrow-counterclockwise.svg');
 }
 
 /* Onglets inactifs rangés (PLU-93) : la boîte des onglets archivés. */
 .tidy-notice .bar-indicator__icon::before {
-  content: '\E7B8';
+  mask-image: url('../icons/archive.svg');
 }
 
 .bar-indicator__label {

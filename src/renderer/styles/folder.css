@@ -70,12 +70,16 @@
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
+  font-size: var(--icon-size-navigation);
 }
 
 .folder-panel__back::before {
-  content: '\E76B';
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/chevron-left.svg') center / contain no-repeat;
 }
 
 .folder-panel__back:hover {
@@ -125,8 +129,7 @@
   width: var(--tab-icon-size);
   height: var(--tab-icon-size);
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
+  font-size: var(--icon-size-navigation);
 }
 
 .folder-panel__icon img {

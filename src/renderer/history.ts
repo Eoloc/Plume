@@ -16,9 +16,10 @@ import type { HistoryEntry, HistoryList } from '../shared/history'
 import type { PanelRequest } from '../shared/ipc'
 import { commandTitle } from './commands'
 import { cancelExit, cascadeRows, playExit, setOrigin } from './panel-exit'
+import { setIcon } from './icons'
 
-const ICON_GLOBE = ''
-const ICON_DELETE = ''
+const ICON_GLOBE = 'globe'
+const ICON_DELETE = 'dismiss'
 
 // Distance au bas de la liste (en pixels) à partir de laquelle on charge la suite.
 const LOAD_MORE_MARGIN = 400
@@ -69,7 +70,7 @@ function renderRow(entry: HistoryEntry, index: number): HTMLElement {
   const icon = document.createElement('span')
   icon.className = 'history-row__icon'
   icon.setAttribute('aria-hidden', 'true')
-  icon.textContent = ICON_GLOBE
+  setIcon(icon, ICON_GLOBE)
   if (entry.favicon) {
     const favicon = document.createElement('img')
     favicon.className = 'history-row__favicon'
@@ -105,7 +106,7 @@ function renderRow(entry: HistoryEntry, index: number): HTMLElement {
   remove.className = 'history-row__delete'
   remove.type = 'button'
   remove.tabIndex = -1
-  remove.textContent = ICON_DELETE
+  setIcon(remove, ICON_DELETE)
   remove.setAttribute('aria-label', COMMANDS['history.deleteEntry'].label)
   remove.title = `${COMMANDS['history.deleteEntry'].label} (Maj+Suppr)`
 

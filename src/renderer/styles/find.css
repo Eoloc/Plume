@@ -63,10 +63,14 @@ body {
 }
 
 .find__icon::before {
+  display: block;
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
-  content: '\E721';
+  font-size: var(--icon-size-navigation);
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/search.svg') center / contain no-repeat;
 }
 
 .find__input {
@@ -124,8 +128,7 @@ body {
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--color-text);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
+  font-size: var(--icon-size-navigation);
   transition:
     background-color var(--duree-instant) var(--ease-pose),
     opacity var(--duree-instant) var(--ease-pose);
@@ -147,17 +150,22 @@ body {
   outline: var(--border-width) solid var(--color-focus-ring);
 }
 
-[data-find='previous']::before {
-  content: '\E70E';
+.find__button::before {
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/chevron-up.svg') center / contain no-repeat;
 }
 
 [data-find='next']::before {
-  content: '\E70D';
+  mask-image: url('../icons/chevron-down.svg');
 }
 
 [data-find='close']::before {
-  font-size: var(--font-size-icon);
-  content: '\E8BB';
+  font-size: var(--icon-size);
+  mask-image: url('../icons/dismiss.svg');
 }
 
 @keyframes find-enter {

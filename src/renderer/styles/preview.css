@@ -133,8 +133,7 @@ body {
   border: none;
   background: transparent;
   color: var(--color-text);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
+  font-size: var(--icon-size-navigation);
   transition: background-color var(--duree-instant) var(--ease-pose);
 }
 
@@ -151,13 +150,18 @@ body {
   outline-offset: calc(-1 * var(--border-width));
 }
 
-[data-preview='open-in-tab']::before {
-  content: '\E8A7';
+.preview__button::before {
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/open.svg') center / contain no-repeat;
 }
 
 [data-preview='close']::before {
-  font-size: var(--font-size-icon);
-  content: '\E8BB';
+  font-size: var(--icon-size);
+  mask-image: url('../icons/dismiss.svg');
 }
 
 /* Chargement de la page : une petite plume qui se balance, comme dans les

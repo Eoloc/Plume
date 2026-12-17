@@ -7,9 +7,9 @@
   width: var(--extensions-menu-width);
 }
 
-/* Pièce de puzzle de Segoe Fluent Icons, comme le bouton de la barre. */
+/* Pièce de puzzle, comme le bouton de la barre. */
 .adblock__icon.extensions__icon::before {
-  content: '\EA86';
+  mask-image: url('../icons/puzzle-piece.svg');
 }
 
 .extensions__list {
@@ -80,8 +80,7 @@
   outline: none;
   background: transparent;
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
+  font-size: var(--icon-size-navigation);
   opacity: 0;
   transition:
     background-color var(--duree-instant) var(--ease-pose),
@@ -90,11 +89,16 @@
 }
 
 .extensions__pin::before {
-  content: '\E718';
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/pin.svg') center / contain no-repeat;
 }
 
 .extensions__pin[aria-pressed='true']::before {
-  content: '\E840';
+  mask-image: url('../icons/pin-filled.svg');
 }
 
 .extensions__row:hover .extensions__pin,

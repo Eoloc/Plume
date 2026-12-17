@@ -2,12 +2,13 @@
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
-    <!-- Même politique de sécurité que les autres interfaces ; seule image
-         permise : la capture de la page de l'aperçu (fermeture, ouverture dans
-         un onglet), que le script reçoit du main et affiche par une adresse blob:. -->
+    <!-- Même politique de sécurité que les autres interfaces ; seules images
+         permises : les icônes de Plume ('self') et la capture de la page de
+         l'aperçu (fermeture, ouverture dans un onglet), que le script reçoit du
+         main et affiche par une adresse blob:. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src blob:; base-uri 'none'; form-action 'none'"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'"
     />
     <title>Aperçu du lien</title>
     <link rel="stylesheet" href="./styles/tokens.css" />

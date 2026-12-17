@@ -21,13 +21,14 @@ import {
 import { formatSite, isSiteOrigin } from '../shared/permissions'
 import { commandTitle } from './commands'
 import { IS_MAC } from './platform'
+import { setIcon, type IconName } from './icons'
 
-const ICON_SHOW = ''
-const ICON_HIDE = ''
-const ICON_COPY = ''
-const ICON_COPIED = ''
-const ICON_EDIT = ''
-const ICON_DELETE = ''
+const ICON_SHOW = 'eye'
+const ICON_HIDE = 'eye-off'
+const ICON_COPY = 'copy'
+const ICON_COPIED = 'checkmark'
+const ICON_EDIT = 'edit'
+const ICON_DELETE = 'delete'
 
 const MASKED_PASSWORD = '••••••••'
 // Durée de « Copié » sur le bouton, et délai pour confirmer une suppression.
@@ -59,12 +60,12 @@ interface Draft {
   password: string
 }
 
-function iconButton(action: PasswordAction, icon: string, label: string): HTMLButtonElement {
+function iconButton(action: PasswordAction, icon: IconName, label: string): HTMLButtonElement {
   const button = document.createElement('button')
   button.type = 'button'
   button.className = 'icon-action'
   button.dataset['passwordAction'] = action
-  button.textContent = icon
+  setIcon(button, icon)
   button.setAttribute('aria-label', label)
   button.title = label
   return button

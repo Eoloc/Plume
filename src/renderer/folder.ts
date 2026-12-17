@@ -27,9 +27,10 @@ import {
 } from '../shared/bookmarks'
 import type { FolderPanelRequest, PanelRequest } from '../shared/ipc'
 import { cancelExit, playExit, setOrigin } from './panel-exit'
+import { setIcon } from './icons'
 
-const ICON_GLOBE = ''
-const ICON_FOLDER = ''
+const ICON_GLOBE = 'globe'
+const ICON_FOLDER = 'folder'
 
 // Distance (px) à parcourir, bouton enfoncé, avant que le glissement commence.
 const DRAG_THRESHOLD = 4
@@ -58,11 +59,11 @@ function renderIcon(node: BookmarkNode): HTMLElement {
   icon.className = 'folder-panel__icon'
   icon.setAttribute('aria-hidden', 'true')
   if (isBookmarkFolder(node)) {
-    icon.textContent = ICON_FOLDER
+    setIcon(icon, ICON_FOLDER)
     return icon
   }
   // Comme dans la palette : l'icône du site remplace le globe une fois chargée.
-  icon.textContent = ICON_GLOBE
+  setIcon(icon, ICON_GLOBE)
   if (node.favicon) {
     const favicon = document.createElement('img')
     favicon.alt = ''

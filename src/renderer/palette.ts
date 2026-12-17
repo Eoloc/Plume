@@ -60,6 +60,7 @@ import {
   type BookmarkLists,
   type PaletteResult
 } from './palette-results'
+import { createIcon } from './icons'
 import { openTarget, type OpenTarget } from './palette-target'
 import { IS_MAC } from './platform'
 
@@ -214,7 +215,7 @@ function renderResult(result: PaletteResult, index: number): HTMLElement {
   if (result.favicon) {
     // Comme dans la barre d'onglets : l'icône du site remplace l'icône par
     // défaut une fois chargée, sinon l'icône par défaut reste.
-    icon.textContent = result.icon
+    icon.append(createIcon(result.icon))
     const favicon = document.createElement('img')
     favicon.className = 'palette-result__favicon'
     favicon.alt = ''
@@ -229,7 +230,7 @@ function renderResult(result: PaletteResult, index: number): HTMLElement {
       })
     }
   } else {
-    icon.textContent = result.icon
+    icon.append(createIcon(result.icon))
   }
 
   const text = document.createElement('span')

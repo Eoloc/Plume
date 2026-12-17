@@ -11,11 +11,12 @@
 import type { AutofillRequest } from '../shared/ipc'
 import { usernameLabel, type AutofillState, type PasswordId } from '../shared/passwords'
 import { cancelExit, playExit } from './panel-exit'
+import { setIcon, type IconName } from './icons'
 
-const ICON_KEY = ''
-const ICON_STRONG = ''
-const ICON_WARNING = ''
-const ICON_MANAGE = ''
+const ICON_KEY = 'key'
+const ICON_STRONG = 'lock-closed'
+const ICON_WARNING = 'warning'
+const ICON_MANAGE = 'settings'
 
 // Ce que fait une ligne : remplir avec un compte, avec le mot de passe fort
 // proposé, ou ouvrir les mots de passe dans les paramètres.
@@ -24,7 +25,7 @@ type AutofillChoice =
 
 function renderRow(
   choice: AutofillChoice,
-  icon: string,
+  icon: IconName,
   title: string,
   detail: string,
   index: number
@@ -39,7 +40,7 @@ function renderRow(
   const iconElement = document.createElement('span')
   iconElement.className = 'autofill-row__icon'
   iconElement.setAttribute('aria-hidden', 'true')
-  iconElement.textContent = icon
+  setIcon(iconElement, icon)
   // Identifiants et mot de passe proposé : jamais interprétés comme du HTML.
   const titleElement = document.createElement('span')
   titleElement.className = 'autofill-row__title'
@@ -129,7 +130,7 @@ function setupAutofill(): void {
       const icon = document.createElement('span')
       icon.className = 'autofill-row__icon'
       icon.setAttribute('aria-hidden', 'true')
-      icon.textContent = ICON_WARNING
+      setIcon(icon, ICON_WARNING)
       const text = document.createElement('span')
       text.className = 'autofill-row__title'
       text.textContent = 'Page non chiffrée (http)'

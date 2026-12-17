@@ -37,9 +37,14 @@
   }
 }
 
-/* Enveloppe de Segoe Fluent Icons, comme dans la palette. */
+/* Enveloppe, comme dans la palette. */
 .mail-button::before {
-  content: '\E715';
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/mail.svg') center / contain no-repeat;
 }
 
 /* Nouveau mail (PLU-85) : l'enveloppe frémit une fois, d'un petit angle de

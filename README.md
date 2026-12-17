@@ -65,6 +65,12 @@ désinstaller : Paramètres Windows > Applications > Plume (les données sont ga
   `build/icon.png` (Windows) et `build/icon.icns` (macOS).
 - **Police des grands titres** : Instrument Serif (licence SIL Open Font License 1.1,
   `src/renderer/fonts/OFL.txt`), embarquée dans Plume, jamais chargée depuis Internet.
+- **Icônes de l'interface** (PLU-99) : SVG de
+  [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) (Microsoft,
+  licence MIT, `src/renderer/icons/LICENSE.txt`), embarqués dans Plume, les mêmes sous Windows,
+  macOS et Linux (la police d'icônes de Windows s'affichait en carrés ailleurs). Mode d'emploi en
+  tête de `src/renderer/styles/icons.css` ; pour en ajouter une : `src/renderer/icons/SOURCE.md`.
+  `npm test` refuse tout retour à la police d'icônes.
 
 ## Installer Plume sur Mac
 
