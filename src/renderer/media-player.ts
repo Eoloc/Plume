@@ -16,6 +16,12 @@
 // au survol, son curseur de volume : une musique en pause se relance d'un
 // clic, sans changer d'espace, et passe alors en grand.
 //
+// Ligne des boutons stable (PLU-102) : lecture / pause et volume (de largeur
+// fixe) restent centrés sous le titre, seules les flèches vont et viennent
+// selon ce que propose la page : elles apparaissent et disparaissent en
+// fondu, et les autres boutons glissent vers leur nouvelle place. Sans piste
+// précédente, la flèche précédent revient au début de la piste.
+//
 // États d'un coup d'œil : un petit égaliseur sur la pochette de ce qui joue,
 // une pochette estompée pour ce qui est en pause, un bouton lecture mis en
 // avant pour ce qui n'a jamais été lancé. × (au survol) ou Suppr retire une
@@ -35,7 +41,7 @@ import type { SpaceId } from '../shared/spaces'
 import { muteToggleLabel, TAB_VOLUME_STEP, volumeIcon, volumeLabel } from '../shared/tab-audio'
 import { commandTitle, labelButton, withShortcut } from './commands'
 import { createMediaTimeline } from './media-timeline'
-import { leave, readMotion, slideFrom } from './tab-motion'
+import { leave, readMotion, slideFrom, type Motion } from './tab-motion'
 import type { VolumeBubble } from './volume-bubble'
 import { createVolumeSlider, createWheelSteps, type VolumeSlider } from './volume-slider'
 
@@ -239,7 +245,9 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
   labelButton(next, 'media.next')
   // Les boutons se rangent sous le titre dans la barre latérale, à sa
   // suite dans la barre horizontale (media-player.css).
-  // Haut-parleur et curseur du volume, au bout de la ligne des boutons.
+  // Haut-parleur et curseur du volume, au bout de la ligne des boutons ; ×
+  // (retirer la piste) au bout de la ligne du titre, pour que la ligne des
+  // boutons reste centrée.
   const setVolume = (tabId: TabId, level: number): void => {
     // Le curseur montre lui-même le niveau : pas de bulle.
     volume.quiet(tabId)
@@ -251,11 +259,11 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
   volumeGroup.append(mute, slider.root)
   const controls = document.createElement('div')
   controls.className = 'media-player__controls'
-  controls.append(previous, main.playPause, next, volumeGroup, main.dismiss)
+  controls.append(previous, main.playPause, next, volumeGroup)
   const timeline = createMediaTimeline((tabId, time) => {
     commands.run('media.seek', { id: tabId, time })
   })
-  main.root.append(more, timeline.root, controls)
+  main.root.append(main.dismiss, more, timeline.root, controls)
   player.append(others, main.root)
 
   let tracks: MediaTrack[] = []
@@ -295,6 +303,74 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
       player.classList.remove('is-leaving')
     }
   })
+
+  // Flèche affichée, ou qui arrive : pas une flèche cachée ni qui s'efface.
+  const isArrowShown = (arrow: HTMLButtonElement): boolean =>
+    !arrow.hidden && !arrow.classList.contains('is-leaving')
+
+  // Flèche qui s'efface : elle sort du flux là où on la voyait (rect), pour
+  // que les autres boutons glissent aussitôt vers leur place, puis se cache.
+  const fadeOut = (arrow: HTMLButtonElement, rect: DOMRect, motion: Motion): void => {
+    const box = controls.getBoundingClientRect()
+    arrow.classList.add('is-leaving')
+    arrow.style.left = `${String(rect.left - box.left)}px`
+    arrow.style.top = `${String(rect.top - box.top)}px`
+    const fade = arrow.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: motion.courtSortie,
+      easing: motion.envol,
+      fill: 'forwards'
+    })
+    fade.onfinish = () => {
+      fade.cancel()
+      arrow.hidden = true
+      arrow.classList.remove('is-leaving')
+      arrow.style.left = ''
+      arrow.style.top = ''
+    }
+  }
+
+  // Affiche ou cache les flèches précédent et suivant (PLU-102) : en fondu,
+  // les autres éléments du lecteur glissant vers leur nouvelle place (dans
+  // la barre horizontale, « +1 » et les autres pistes, à leur suite). En
+  // mouvements réduits, une flèche qui part disparaît aussitôt.
+  const setArrows = (canPrevious: boolean, canNext: boolean): void => {
+    const changes = new Map([
+      [previous, canPrevious],
+      [next, canNext]
+    ])
+    for (const [arrow, shown] of changes) if (isArrowShown(arrow) === shown) changes.delete(arrow)
+    if (changes.size === 0) return
+    const motion = readMotion()
+    // Éléments visibles avant et après : ils glissent.
+    const before = new Map<HTMLElement, DOMRect>()
+    for (const element of [...controls.children, more, others]) {
+      if (!(element instanceof HTMLElement) || element.classList.contains('is-leaving')) continue
+      const rect = element.getBoundingClientRect()
+      if (rect.width > 0) before.set(element, rect)
+    }
+    for (const [arrow, shown] of changes) {
+      const rect = before.get(arrow)
+      before.delete(arrow)
+      for (const animation of arrow.getAnimations()) animation.cancel()
+      if (shown) {
+        arrow.classList.remove('is-leaving')
+        arrow.style.left = ''
+        arrow.style.top = ''
+        arrow.hidden = false
+        if (!motion.still) {
+          arrow.animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: motion.court,
+            easing: motion.pose
+          })
+        }
+      } else if (rect && !motion.reduced && !motion.still) {
+        fadeOut(arrow, rect, motion)
+      } else {
+        arrow.hidden = true
+      }
+    }
+    slideFrom(before, motion)
+  }
 
   // Déploie la pile en liste, ou la replie.
   const setExpanded = (expanded: boolean): void => {
@@ -404,8 +480,9 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
     fillTrack(main, track, playing, shownSpaceId, spaceColor)
     timeline.update(track, playing)
 
-    previous.hidden = !track.canPrevious
-    next.hidden = !track.canNext
+    setArrows(track.canPrevious, track.canNext)
+    // Sans piste précédente, la flèche revient au début de la piste.
+    labelButton(previous, track.previousRestarts ? 'media.restart' : 'media.previous')
     mute.dataset['muted'] = String(track.isMuted)
     mute.dataset['volume'] = volumeIcon(track.isMuted, track.volume)
     const muteLabel = muteToggleLabel(track.isMuted)

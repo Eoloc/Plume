@@ -100,8 +100,12 @@ export interface MediaTrack {
   volume: number
   // Lecture / pause possible : la page a un gestionnaire, ou un élément à piloter.
   canPlayPause: boolean
+  // Flèches précédent et suivant affichées (mediaPreviousOf, holdMediaArrows).
   canPrevious: boolean
   canNext: boolean
+  // Précédent revient au début de la piste : la page ne propose pas de piste
+  // précédente, mais on peut aller à un autre moment (PLU-102).
+  previousRestarts: boolean
   // Position dans la piste, null sans durée connue (direct) : pas de barre de temps.
   position: MediaPosition | null
   // On peut aller à un autre moment de la piste (gestionnaire seekto de la
@@ -348,13 +352,77 @@ function parsePosition(value: unknown, at: number): MediaPosition | null {
   return { elapsed: Math.min(duration, Math.max(0, elapsed)), duration, rate, at }
 }
 
+// Ce que fait le bouton précédent (PLU-102), comme dans les lecteurs de
+// musique : la piste précédente de la page si elle en propose une (son
+// gestionnaire), sinon le retour au début de la piste si on peut s'y déplacer
+// (vidéo YouTube seule, simple <audio>…) ; null : pas de flèche.
+export function mediaPreviousOf(
+  actions: readonly MediaAction[],
+  canSeek: boolean
+): 'track' | 'restart' | null {
+  if (actions.includes('previoustrack')) return 'track'
+  return canSeek ? 'restart' : null
+}
+
+// Flèches gardées (PLU-102). YouTube retire ses gestionnaires « précédent »
+// et « suivant » à chaque nouvelle vidéo d'une playlist, le temps de la pub,
+// puis les remet. Les flèches qu'une page vient de retirer toutes les deux
+// restent donc dans le lecteur au plus ce délai (une ou deux pubs), au lieu
+// de disparaître puis de revenir. Une page qui n'en retire qu'une (fin de la
+// playlist) est crue sur parole.
+export const MEDIA_ARROWS_HOLD_MS = 60_000
+
+export interface MediaArrowsHold {
+  // Flèches gardées : previoustrack, nexttrack, ou les deux.
+  actions: MediaAction[]
+  // Moment où la page les a retirées.
+  since: number
+}
+
+function isArrow(action: MediaAction): boolean {
+  return action === 'previoustrack' || action === 'nexttrack'
+}
+
+// Flèches à garder après un nouveau rapport d'un document : before et after,
+// les actions de la page avant et après (sans les flèches gardées) ; hold,
+// celles qu'on gardait déjà. null : rien à garder (la page en propose de
+// nouveau, ou le délai est passé).
+export function holdMediaArrows(
+  hold: MediaArrowsHold | null,
+  before: readonly MediaAction[],
+  after: readonly MediaAction[],
+  now: number
+): MediaArrowsHold | null {
+  if (after.some(isArrow)) return null
+  if (hold) return now - hold.since < MEDIA_ARROWS_HOLD_MS ? hold : null
+  const lost = before.filter(isArrow)
+  return lost.length > 0 ? { actions: lost, since: now } : null
+}
+
+// Rapport d'un document avec les flèches qu'on garde (holdMediaArrows).
+export function withHeldArrows(report: MediaReport, hold: MediaArrowsHold | null): MediaReport {
+  if (!hold) return report
+  return {
+    ...report,
+    actions: MEDIA_ACTIONS.filter(
+      (action) => report.actions.includes(action) || hold.actions.includes(action)
+    )
+  }
+}
+
 // Commande à envoyer à la page pour un bouton du lecteur, d'après l'état de
-// sa piste ; null si la page ne la propose pas.
+// sa piste ; null si la page ne la propose pas, ou si précédent revient au
+// début de la piste (une commande seekto, envoyée à part).
 export function mediaActionFor(
-  track: Pick<MediaTrack, 'isPlaying' | 'canPlayPause' | 'canPrevious' | 'canNext'>,
+  track: Pick<
+    MediaTrack,
+    'isPlaying' | 'canPlayPause' | 'canPrevious' | 'canNext' | 'previousRestarts'
+  >,
   command: MediaCommand
 ): MediaAction | null {
-  if (command === 'previous') return track.canPrevious ? 'previoustrack' : null
+  if (command === 'previous') {
+    return track.canPrevious && !track.previousRestarts ? 'previoustrack' : null
+  }
   if (command === 'next') return track.canNext ? 'nexttrack' : null
   if (!track.canPlayPause) return null
   return track.isPlaying ? 'pause' : 'play'

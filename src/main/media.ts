@@ -12,14 +12,22 @@
 // Volume des onglets (PLU-96) : ce module retient le volume de chaque page,
 // le donne à chacun de ses documents qui le demande à son chargement, et
 // envoie chaque nouveau volume à tous.
+//
+// Flèches gardées (PLU-102, holdMediaArrows) : quand un document retire ses
+// gestionnaires précédent et suivant (YouTube, le temps d'une pub entre deux
+// vidéos d'une playlist), ses flèches restent au plus MEDIA_ARROWS_HOLD_MS.
 
 import { join } from 'node:path'
 import { ipcMain, type WebFrameMain } from 'electron'
 import {
   hasMediaSound,
+  holdMediaArrows,
+  MEDIA_ARROWS_HOLD_MS,
   MEDIA_PAGE_CHANNELS,
   parseMediaReport,
+  withHeldArrows,
   type MediaAction,
+  type MediaArrowsHold,
   type MediaReport
 } from '../shared/media'
 
@@ -31,6 +39,8 @@ const MEDIA_PAGE_PRELOAD = join(__dirname, '../preload/media-page.js')
 // document), du moins récent au plus récent à s'être mis à jouer.
 interface PageMedia {
   frames: Map<number, MediaReport>
+  // Flèches gardées de chaque document, avec le minuteur qui les retire.
+  holds: Map<number, { hold: MediaArrowsHold; timer: NodeJS.Timeout }>
   onChange: () => void
 }
 
@@ -71,13 +81,38 @@ export function watchPageMedia(page: Electron.WebContents, onChange: () => void)
     known.onChange = onChange
     return
   }
-  const media: PageMedia = { frames: new Map(), onChange }
+  const media: PageMedia = { frames: new Map(), holds: new Map(), onChange }
   pages.set(page, media)
   page.on('did-navigate', () => {
+    for (const id of [...media.holds.keys()]) setHold(media, id, null)
     if (media.frames.size === 0) return
     media.frames.clear()
     media.onChange()
   })
+  page.once('destroyed', () => {
+    for (const id of [...media.holds.keys()]) setHold(media, id, null)
+  })
+}
+
+// Garde (ou ne garde plus) les flèches d'un document. Le délai passé, elles
+// disparaissent d'elles-mêmes.
+function setHold(media: PageMedia, id: number, hold: MediaArrowsHold | null): void {
+  const known = media.holds.get(id)
+  if (known?.hold === hold) return
+  if (known) clearTimeout(known.timer)
+  if (!hold) {
+    media.holds.delete(id)
+    return
+  }
+  const timer = setTimeout(
+    () => {
+      if (media.holds.get(id)?.hold !== hold) return
+      media.holds.delete(id)
+      media.onChange()
+    },
+    Math.max(0, hold.since + MEDIA_ARROWS_HOLD_MS - Date.now())
+  )
+  media.holds.set(id, { hold, timer })
 }
 
 // Document qui reçoit les commandes : le dernier à s'être mis à jouer, sinon
@@ -89,9 +124,12 @@ function leadOf(page: Electron.WebContents): [WebFrameMain, MediaReport] | null 
   if (!media || page.isDestroyed()) return null
   const entries = [...media.frames].flatMap(([id, report]): [WebFrameMain, MediaReport][] => {
     const frame = frameOf(page, id)
-    if (frame && isAlive(frame)) return [[frame, report]]
+    if (frame && isAlive(frame)) {
+      return [[frame, withHeldArrows(report, media.holds.get(id)?.hold ?? null)]]
+    }
     // Iframe retirée de la page : elle ne joue plus rien.
     media.frames.delete(id)
+    setHold(media, id, null)
     return []
   })
   const isMain = ([frame]: [WebFrameMain, MediaReport]): boolean =>
@@ -148,10 +186,23 @@ export function registerMedia(): void {
     const media = pages.get(event.sender)
     const frame = event.senderFrame
     if (!media || !frame || !isAlive(frame) || !/^https?:/.test(frame.url)) return
-    const report = parseMediaReport(message, Date.now())
+    const now = Date.now()
+    const report = parseMediaReport(message, now)
     if (!report) return
     const id = frame.frameTreeNodeId
     const previous = media.frames.get(id)
+    setHold(
+      media,
+      id,
+      isEmpty(report)
+        ? null
+        : holdMediaArrows(
+            media.holds.get(id)?.hold ?? null,
+            previous?.actions ?? [],
+            report.actions,
+            now
+          )
+    )
     // Un document qui se met à jouer passe en dernier : c'est lui qu'on pilote.
     if (isEmpty(report) || (report.isPlaying === true && previous?.isPlaying !== true)) {
       media.frames.delete(id)
