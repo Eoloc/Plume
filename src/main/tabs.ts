@@ -131,6 +131,7 @@ import {
   hasMediaSound,
   mediaActionFor,
   mediaElapsed,
+  mediaPreviousOf,
   mediaSeekTarget,
   nextMediaExpiry,
   siteName,
@@ -1688,11 +1689,16 @@ export class TabManager {
 
   // Commande du mini-lecteur pour un onglet de la file (par défaut, celui
   // qu'il affiche) : lecture ou pause selon son état, piste précédente ou
-  // suivante quand la page les propose.
+  // suivante quand la page les propose. Sans piste précédente, précédent
+  // revient au début de la piste (PLU-102).
   controlMedia(id: TabId | undefined, command: MediaCommand): void {
     const track = this.getMediaTrack(id)
     const tab = track ? this.allTabs().find((other) => other.id === track.tabId) : undefined
     if (!track || !tab) return
+    if (command === 'previous' && track.previousRestarts) {
+      this.seekMedia(track.tabId, 'restart')
+      return
+    }
     const action = mediaActionFor(track, command)
     if (action) sendMediaAction(tab.view.webContents, action)
   }
@@ -2691,6 +2697,10 @@ function mediaTrackOf(tab: Tab, spaceId: SpaceId | null, hasStarted: boolean): M
   const actions = report?.actions ?? []
   const title = report?.title ?? ''
   const artist = report?.artist ?? ''
+  const position = report?.position ?? null
+  const canSeek = position !== null && (actions.includes('seekto') || (report?.canControl ?? false))
+  // Sans piste précédente, précédent revient au début (PLU-102).
+  const previous = mediaPreviousOf(actions, canSeek)
   return {
     tabId: tab.id,
     spaceId,
@@ -2703,12 +2713,11 @@ function mediaTrackOf(tab: Tab, spaceId: SpaceId | null, hasStarted: boolean): M
     volume: state.volume,
     canPlayPause:
       (report?.canControl ?? false) || actions.includes('play') || actions.includes('pause'),
-    canPrevious: actions.includes('previoustrack'),
+    canPrevious: previous !== null,
     canNext: actions.includes('nexttrack'),
-    position: report?.position ?? null,
-    canSeek:
-      (report?.position ?? null) !== null &&
-      (actions.includes('seekto') || (report?.canControl ?? false))
+    previousRestarts: previous === 'restart',
+    position,
+    canSeek
   }
 }
 

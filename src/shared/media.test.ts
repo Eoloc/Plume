@@ -8,18 +8,23 @@ import {
   dismissMedia,
   formatMediaTime,
   hasMediaSound,
+  holdMediaArrows,
   isSoundElement,
+  MEDIA_ARROWS_HOLD_MS,
   MEDIA_PAUSE_HIDE_MS,
   MIN_SOUND_DURATION_S,
   mediaActionFor,
   mediaElapsed,
+  mediaPreviousOf,
   mediaSeekTarget,
   nextMediaExpiry,
   parseMediaReport,
   pickArtwork,
   siteName,
   updateMediaQueue,
-  type MediaEntry
+  withHeldArrows,
+  type MediaEntry,
+  type MediaReport
 } from './media.ts'
 
 const playing = (id: number) => ({ id, isPlaying: true, isHeard: true, hasSound: true })
@@ -201,7 +206,13 @@ describe('nextMediaExpiry', () => {
 })
 
 describe('mediaActionFor', () => {
-  const track = { isPlaying: true, canPlayPause: true, canPrevious: false, canNext: true }
+  const track = {
+    isPlaying: true,
+    canPlayPause: true,
+    canPrevious: false,
+    canNext: true,
+    previousRestarts: false
+  }
 
   test('lecture / pause selon l’état de la piste', () => {
     assert.equal(mediaActionFor(track, 'playPause'), 'pause')
@@ -212,6 +223,86 @@ describe('mediaActionFor', () => {
     assert.equal(mediaActionFor(track, 'previous'), null)
     assert.equal(mediaActionFor(track, 'next'), 'nexttrack')
     assert.equal(mediaActionFor({ ...track, canPlayPause: false }, 'playPause'), null)
+  })
+
+  test('précédent : la piste précédente de la page, sauf retour au début', () => {
+    assert.equal(mediaActionFor({ ...track, canPrevious: true }, 'previous'), 'previoustrack')
+    const restarts = { ...track, canPrevious: true, previousRestarts: true }
+    assert.equal(mediaActionFor(restarts, 'previous'), null)
+  })
+})
+
+describe('mediaPreviousOf', () => {
+  test('le gestionnaire de la page d’abord, comme dans les lecteurs de musique', () => {
+    assert.equal(mediaPreviousOf(['play', 'previoustrack', 'seekto'], true), 'track')
+    assert.equal(mediaPreviousOf(['previoustrack'], false), 'track')
+  })
+
+  test('sans piste précédente, retour au début si on peut se déplacer dans la piste', () => {
+    // Vidéo YouTube seule : play, pause et seekto, ni précédent ni suivant.
+    assert.equal(mediaPreviousOf(['play', 'pause', 'seekto'], true), 'restart')
+    assert.equal(mediaPreviousOf([], true), 'restart')
+  })
+
+  test('pas de flèche pour un direct ou une piste sans position', () => {
+    assert.equal(mediaPreviousOf(['play', 'pause', 'nexttrack'], false), null)
+  })
+})
+
+describe('holdMediaArrows', () => {
+  const arrows = ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto'] as const
+  const plain = ['play', 'pause', 'seekto'] as const
+
+  test('les flèches que la page retire toutes les deux sont gardées', () => {
+    // Nouvelle vidéo d'une playlist YouTube : les gestionnaires partent le temps de la pub.
+    assert.deepEqual(holdMediaArrows(null, arrows, plain, 1000), {
+      actions: ['previoustrack', 'nexttrack'],
+      since: 1000
+    })
+  })
+
+  test('gardées pendant le délai, même si la page envoie d’autres rapports', () => {
+    const hold = { actions: ['nexttrack' as const], since: 1000 }
+    assert.equal(holdMediaArrows(hold, plain, plain, 1000 + MEDIA_ARROWS_HOLD_MS - 1), hold)
+  })
+
+  test('plus gardées une fois le délai passé', () => {
+    const hold = { actions: ['nexttrack' as const], since: 1000 }
+    assert.equal(holdMediaArrows(hold, plain, plain, 1000 + MEDIA_ARROWS_HOLD_MS), null)
+  })
+
+  test('la page les propose de nouveau : plus rien à garder', () => {
+    const hold = { actions: ['previoustrack' as const, 'nexttrack' as const], since: 1000 }
+    assert.equal(holdMediaArrows(hold, plain, arrows, 2000), null)
+  })
+
+  test('une page qui n’en retire qu’une est crue (fin de la playlist)', () => {
+    const last = ['play', 'pause', 'previoustrack'] as const
+    assert.equal(holdMediaArrows(null, arrows, last, 1000), null)
+  })
+
+  test('rien à garder pour une page qui n’a jamais eu de flèches', () => {
+    // Vidéo YouTube seule : nexttrack et previoustrack toujours à null.
+    assert.equal(holdMediaArrows(null, plain, plain, 1000), null)
+    assert.equal(holdMediaArrows(null, [], plain, 1000), null)
+  })
+})
+
+describe('withHeldArrows', () => {
+  test('les flèches gardées s’ajoutent aux actions de la page, dans l’ordre', () => {
+    const report: MediaReport = {
+      isPlaying: true,
+      canControl: true,
+      hasSoundElement: true,
+      title: '',
+      artist: '',
+      artwork: null,
+      actions: ['play', 'seekto'],
+      position: null
+    }
+    const held = withHeldArrows(report, { actions: ['nexttrack'], since: 0 })
+    assert.deepEqual(held.actions, ['play', 'nexttrack', 'seekto'])
+    assert.equal(withHeldArrows(report, null), report)
   })
 })
 

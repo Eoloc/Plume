@@ -55,25 +55,57 @@
   grid-area: more;
 }
 
+/* Retirer la piste (×) : au bout de la ligne du titre, par-dessus, pour que
+   la ligne des boutons reste centrée ; le titre lui laisse la place quand
+   elle apparaît. */
+.media-player__main > .media-player__dismiss {
+  z-index: 1;
+  grid-area: info;
+  justify-self: end;
+  margin-right: var(--space-1);
+}
+
+.media-player__main:is(.is-paused, .is-fresh):is(:hover, :focus-within) > .media-player__info {
+  padding-right: calc(var(--media-player-button-size) + var(--space-2));
+}
+
+/* Boutons centrés sous le titre (PLU-102) : précédent, lecture / pause,
+   suivant, puis le volume, de largeur fixe. Seules les flèches vont et
+   viennent selon ce que propose la page (en fondu, media-player.ts) ; les
+   autres boutons glissent alors vers leur nouvelle place. */
 .media-player__controls {
+  position: relative;
   display: flex;
   grid-area: controls;
+  justify-content: center;
   align-items: center;
   gap: var(--space-1);
 }
 
+/* Flèche qui s'efface : hors du flux, là où on la voyait. */
+.media-player__button.is-leaving {
+  position: absolute;
+  margin: 0;
+  pointer-events: none;
+}
+
 /* Haut-parleur et curseur du volume (PLU-96), au bout de la ligne ; quand
-   la barre est trop étroite, ils passent sur leur propre ligne, dessous. */
+   la barre est trop étroite, ils passent sur leur propre ligne, dessous,
+   toujours centrés. Le curseur garde sa largeur : il ne prend pas la place
+   laissée par des flèches absentes. */
 .media-player__controls {
   flex-wrap: wrap;
 }
 
 .media-player__volume {
   display: flex;
-  flex: 1 1 calc(var(--media-player-button-size) + var(--media-volume-min-width));
+  flex: 0 0 auto;
   align-items: center;
   gap: var(--space-1);
-  min-width: 0;
+}
+
+.media-player__volume > .media-volume {
+  flex: 0 0 var(--media-volume-width);
 }
 
 /* Curseur du volume (volume-slider.ts) : le trait de la barre de temps, sa
@@ -84,7 +116,6 @@
   display: flex;
   flex: 1;
   align-items: center;
-  min-width: var(--media-volume-min-width);
   height: var(--media-timeline-hit-height);
   margin-right: var(--space-1);
   outline: none;
@@ -667,6 +698,8 @@
 
 :root[data-orientation='horizontal'] .media-player__main > .media-player__info {
   flex-shrink: 1;
+  /* Pas de × dans la barre horizontale : le titre garde sa place. */
+  padding: 0 var(--space-1);
 }
 
 :root[data-orientation='horizontal'] .media-player__controls {
