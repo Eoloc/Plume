@@ -7,7 +7,9 @@
 // - une vérification (checkPermission), immédiate, quand un site veut savoir
 //   ce qu'il a le droit de faire (navigator.permissions, Notification.permission) :
 //   seul ce qui est autorisé répond oui.
-// Tout ce qui n'est pas explicitement autorisé est refusé.
+// Tout ce qui n'est pas explicitement autorisé est refusé, sauf ce que Chrome
+// accorde sans rien demander (src/shared/permission-defaults.ts) : plein
+// écran, bouton « Copier » et vidéos protégées (Widevine, PLU-94).
 //
 // Stockage : le fichier permissions.json du dossier de données de Plume
 // (%APPDATA%\Plume sous Windows). Seuls les choix « Toujours autoriser » et
@@ -34,7 +36,8 @@ import {
   type PermissionSetting,
   type SitePermissions
 } from '../shared/permissions'
-import { sendToInterfaces, windowFromEvent } from './ipc-guard'
+import { isGrantedWithoutAsking } from '../shared/permission-defaults'
+import { isInterface, sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { isPrivateSession } from './private-window'
 import { readSettings, writeSettings } from './settings-file'
 import { getTabManager, type TabManager } from './tabs'
@@ -42,10 +45,6 @@ import { getTabManager, type TabManager } from './tabs'
 const PERMISSIONS_FILE = 'permissions.json'
 // Version du format du fichier, enregistrée dans le fichier lui-même.
 const PERMISSIONS_VERSION = 1
-
-// Permissions accordées à tous les sites sans rien demander : le plein écran
-// d'une vidéo et l'écriture dans le presse-papiers (bouton « Copier »).
-const ALWAYS_ALLOWED = new Set<string>(['fullscreen', 'clipboard-sanitized-write'])
 
 // Nom donné par Chromium à chaque autorisation, sauf la caméra et le micro,
 // qu'il regroupe sous « media ». Les autres permissions (MIDI, USB, verrouillage
@@ -58,6 +57,13 @@ const CHROMIUM_PERMISSIONS: Readonly<Record<string, PermissionKind>> = {
 }
 
 type Decisions = Partial<Record<PermissionKind, PermissionDecision>>
+
+// Accordée sans rien demander (src/shared/permission-defaults.ts), mais
+// seulement aux pages web : jamais aux interfaces de Plume, qui utilisent la
+// session de leurs pages dans une fenêtre privée (src/main/interface-page.ts).
+function isGrantedToPage(page: Electron.WebContents | null, permission: string): boolean {
+  return isGrantedWithoutAsking(permission) && (page === null || !isInterface(page))
+}
 
 // Réponse retenue dans une fenêtre privée, où rien n'est mémorisé.
 const PRIVATE_ANSWERS: Readonly<Record<PermissionAnswer, PermissionAnswer>> = {
@@ -290,7 +296,7 @@ export function handlePermissionRequest(
     | Electron.MediaAccessPermissionRequest
     | Electron.OpenExternalPermissionRequest
 ): void {
-  if (ALWAYS_ALLOWED.has(permission)) {
+  if (isGrantedToPage(page, permission)) {
     callback(true)
     return
   }
@@ -334,7 +340,7 @@ export function checkPermission(
   requestingOrigin: string,
   details: Electron.PermissionCheckHandlerHandlerDetails
 ): boolean {
-  if (ALWAYS_ALLOWED.has(permission)) return true
+  if (isGrantedToPage(page, permission)) return true
   const kind =
     permission === 'media'
       ? details.mediaType === 'video'

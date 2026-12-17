@@ -451,6 +451,117 @@ présente donc comme Chrome, dans toutes les sessions (profils, navigation priv�
 
 À revérifier après chaque montée de version d'Electron : Google peut changer ses contrôles.
 
+## Vidéos protégées (Netflix, Widevine)
+
+Netflix, Prime Video, Disney+, Canal+, Spotify et la plupart des plateformes payantes chiffrent
+leurs vidéos ou leur musique (DRM) : pour les lire, le navigateur a besoin de **Widevine**, le
+module de déchiffrement de Google. L'Electron officiel ne le fournit pas (Netflix s'arrête sur
+l'erreur M7701-1003) : Plume utilise donc l'Electron de castlabs,
+[ECS](https://github.com/castlabs/electron-releases) (« Electron for Content Security »), le même
+Electron avec Widevine en plus (PLU-94).
+
+- **Installation de Widevine** : au premier lancement, Plume le télécharge depuis les serveurs de
+  Google, sans retarder l'ouverture de la fenêtre (une à deux secondes ; une page déjà ouverte le
+  trouve dès qu'il est là). Il se met ensuite à jour tout seul, comme dans Chrome. Sans réseau,
+  Plume réessaie de lui-même. Sa version est dans Paramètres > À propos (ligne « Widevine ») et
+  dans le journal du main (« Plume : Widevine prêt en … ms »).
+- **Autorisation** : les sites obtiennent les clés de déchiffrement sans rien demander, comme dans
+  Chrome (réglage « Contenu protégé »), dans tous les profils, espaces et fenêtres privées ;
+  jamais les interfaces de Plume ni Plume Mail (`src/shared/permission-defaults.ts`).
+- **Signature VMP** (Verified Media Path) : Netflix, Disney+ et Prime Video ne donnent la clé
+  d'une vidéo qu'à un navigateur signé, qui prouve qu'il n'a pas été modifié pour copier les
+  vidéos. Chaque version publiée de Plume est signée par **EVS**, le service gratuit de castlabs,
+  pendant sa construction (`scripts/vmp-sign.mjs`, appelé par electron-builder ; voir plus bas).
+
+### Ce qu'il faut faire une fois : le compte EVS
+
+C'est Alexandre qui crée le compte et le donne à GitHub ; aucun identifiant n'est jamais écrit
+dans le code, les journaux ou les tickets. **À faire avant de fusionner PLU-94** : sans ces
+secrets, la publication suivante échoue et sa release reste en brouillon (voulu : une version
+sans signature ne lirait plus Netflix).
+
+1. Installer le client EVS ([Python](https://www.python.org/downloads/) 3.7 ou plus récent) :
+
+   ```powershell
+   python -m pip install --upgrade castlabs-evs
+   ```
+
+2. Créer le compte (e-mail, nom, organisation : « Plume », nom de compte et mot de passe ; un
+   code de confirmation arrive par e-mail) :
+
+   ```powershell
+   python -m castlabs_evs.account signup
+   ```
+
+3. Donner le compte à GitHub : dépôt > **Settings** > **Secrets and variables** > **Actions** >
+   **New repository secret**, deux fois : `EVS_ACCOUNT_NAME` (le nom de compte) et `EVS_PASSWD`
+   (le mot de passe). Ou, avec GitHub CLI, qui demande chaque valeur sans l'afficher :
+
+   ```powershell
+   gh secret set EVS_ACCOUNT_NAME --repo Eoloc/Plume
+   gh secret set EVS_PASSWD --repo Eoloc/Plume
+   ```
+
+Les jetons d'EVS expirent environ tous les mois : la publication se reconnecte à chaque version
+(Windows dans `release.yml`, macOS dans `mac.yml`) et vérifie la signature (`verify-pkg`). Si
+elle échoue (« EVS refuse la connexion »), vérifier les deux secrets (mot de passe changé ?),
+puis **Re-run all jobs**. Mot de passe oublié : `python -m castlabs_evs.account reset` (ne pas
+créer un second compte).
+
+### Signer une construction locale
+
+`npm run build` reste utilisable sans compte : la signature est sautée avec un avertissement
+(« Signature VMP sautée »), et Plume lit alors Widevine en test (page de shaka-player) mais pas
+Netflix. Pour signer en local, se connecter une fois par mois :
+
+```powershell
+python -m castlabs_evs.account reauth
+npm run build
+```
+
+electron-builder signe alors `dist\win-unpacked\Plume.exe` avant de construire l'installeur. Pour
+signer à la main une construction déjà faite (l'installeur, lui, reste non signé) :
+
+```powershell
+python -m castlabs_evs.vmp sign-pkg dist\win-unpacked
+python -m castlabs_evs.vmp verify-pkg dist\win-unpacked
+.\dist\win-unpacked\Plume.exe
+```
+
+(`win-unpacked` utilise les données de la version installée, `%APPDATA%\Plume`.) En
+développement, `npm run dev` lance l'Electron de `node_modules`, signé pour le développement
+seulement : `python -m castlabs_evs.vmp sign-pkg node_modules\electron\dist` le signe pour de
+bon, à refaire après chaque `npm install` qui change Electron.
+
+### Vérifier
+
+- **[Widevine VMP Lab](https://castlabs.github.io/wv-vmp-lab/)** (castlabs) : **Load Content**,
+  puis lire le journal : `PLATFORM_SOFTWARE_VERIFIED` sur une version signée ;
+  `PLATFORM_TAMPERED` (signature cassée ou absente) ou `PLATFORM_UNVERIFIED` signalent un
+  problème.
+- **[Shaka Player](https://shaka-player-demo.appspot.com)** : un contenu « Widevine » se lit même
+  sans signature (serveur de test).
+- Netflix, Prime Video, Disney+, Spotify, un film loué sur YouTube, sur la version installée.
+
+### Limites
+
+- **Widevine logiciel (L3)**, comme Chrome sur ordinateur : ni 4K ni HDR ; la définition dépend
+  de chaque service et de ce qu'il accorde aux navigateurs (souvent 720p ou 1080p sur Netflix).
+  Plume ne fera pas mieux que Chrome.
+- **Sans signature VMP de production**, la plupart des services refusent la lecture, ou la
+  limitent à une basse définition : la signature n'est pas optionnelle pour Netflix.
+- **Fuses** : EVS ne signe qu'un jeu fixe de fuses, exactement celui d'`electron-builder.yml`.
+  En ajouter ou en changer un ferait refuser la signature (« Binary signature denied »).
+- **Un peu de retard sur Electron** : castlabs reprend chaque version d'Electron quelques jours à
+  quelques semaines après sa sortie ; les correctifs de sécurité de Chromium arrivent donc dans
+  Plume un peu plus tard qu'avec l'Electron officiel. « À propos » le signale (« castlabs ne l'a
+  pas encore repris »).
+- **Linux** (PLU-36) : Widevine y fonctionne sans VMP, mais Netflix peut refuser ; hors périmètre
+  pour l'instant.
+- **Electron 46** : ECS n'y installe plus Widevine qu'après `components.whenReady()` (ou
+  `components.start()`) ; Plume l'appelle déjà au démarrage (`src/main/widevine.ts`), à
+  revérifier lors de la montée.
+
 ## Plume Mail
 
 Plume Mail est une page de Plume qui réunit les boîtes de plusieurs comptes (Gmail, Outlook, et

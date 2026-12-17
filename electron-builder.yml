@@ -8,6 +8,21 @@
 appId: com.eoloc.plume
 productName: Plume
 
+# Electron de castlabs, avec Widevine pour les vidéos protégées (PLU-94) :
+# electron-builder télécharge celui de la version installée
+# (node_modules/electron, « 45.5.0+wvcus ») depuis les releases de castlabs,
+# pour chaque plateforme et architecture (les deux du .dmg universel).
+# L'adresse se termine par « download/ » : electron-builder y ajoute lui-même
+# « v<version>/electron-v<version>-<plateforme>-<architecture>.zip ».
+electronDownload:
+  mirror: https://github.com/castlabs/electron-releases/releases/download/
+
+# Signature VMP de Plume par EVS (castlabs), sans laquelle Netflix, Disney+ et
+# Prime Video refusent leurs vidéos : après la signature de code sous Windows,
+# avant elle sous macOS. Détails : scripts/vmp-sign.mjs.
+afterPack: ./scripts/vmp-sign.mjs
+afterSign: ./scripts/vmp-sign.mjs
+
 directories:
   output: dist
   # Icônes (build/icon.png pour Windows, build/icon.icns pour macOS), tirées
@@ -94,6 +109,8 @@ dmg:
 
 # Fuses d'Electron : des interrupteurs inscrits dans l'exécutable de Plume
 # lui-même (Plume.exe, Plume.app), impossibles à changer sans casser l'application.
+# EVS (signature VMP) n'accepte que ce jeu de fuses-là : n'en ajouter ou
+# n'en changer aucun sans vérifier la FAQ de castlabs (scripts/vmp-sign.mjs).
 electronFuses:
   # Plume.exe ne peut pas servir d'interpréteur Node (ELECTRON_RUN_AS_NODE).
   runAsNode: false

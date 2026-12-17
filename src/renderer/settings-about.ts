@@ -1,13 +1,15 @@
 // Section « À propos » de la page des paramètres (settings.ts) : versions de
-// Plume, d'Electron et de Chromium, la date de sortie de ce Chromium et si
-// Electron est à jour. La comparaison aux versions publiées est faite par le
-// main (src/main/about.ts) à chaque ouverture de la page, au plus une fois par heure.
+// Plume, d'Electron, de Chromium et de Widevine (vidéos protégées, PLU-94), la
+// date de sortie de ce Chromium et si Electron est à jour. La comparaison aux
+// versions publiées (Electron et castlabs) est faite par le main
+// (src/main/about.ts) à chaque ouverture de la page, au plus une fois par heure.
 // La section donne aussi l'état de la mise à jour de Plume (src/main/updates.ts).
 // En tête (PLU-86) : la plume, le nom de Plume en Instrument Serif et le
 // compteur du bloqueur de publicités pour le mois (src/main/adblock-stats.ts).
 
-import type { AboutCheck, AboutState } from '../shared/about'
+import type { AboutCheck, AboutState, WidevineState } from '../shared/about'
 import { blockedThisMonthLabel } from '../shared/adblock-stats'
+import { ecsInstallCommand } from '../shared/electron-releases'
 import type { UpdateFailure, UpdateState } from '../shared/updates'
 import { createFeather } from './feather'
 
@@ -30,6 +32,24 @@ function formatDate(date: string): string {
 function chromiumDateLabel(check: AboutCheck): string {
   if (check.status !== 'done' || check.chromiumDate === null) return 'Moteur de rendu'
   return `Sorti le ${formatDate(check.chromiumDate)}`
+}
+
+// Widevine : sa version, et une phrase sous son nom.
+function widevineLabels(widevine: WidevineState): { version: string; hint: string } {
+  switch (widevine.status) {
+    case 'installing':
+      return { version: 'Installation…', hint: 'Téléchargé depuis les serveurs de Google.' }
+    case 'ready':
+      return {
+        version: widevine.version ?? 'Installé',
+        hint: 'Lit les vidéos protégées : Netflix, Disney+, Spotify…'
+      }
+    case 'failed':
+      return {
+        version: 'Pas installé',
+        hint: 'Pas de réseau pour le télécharger : je réessaie dans quelques minutes.'
+      }
+  }
 }
 
 // Une mise à jour de Plume est-elle annoncée, en téléchargement ou prête ?
@@ -59,7 +79,7 @@ function statusLabel(
       outdated: false
     }
   }
-  const { patch, isSupported, latestMajor } = check.electron
+  const { patch, pending, isSupported, latestMajor } = check.electron
   const major = state.electron.split('.')[0] ?? state.electron
   if (!isSupported) {
     const latest = String(latestMajor)
@@ -70,7 +90,8 @@ function statusLabel(
     }
   }
   if (patch) {
-    const released = `Electron ${patch.version} est sorti le ${formatDate(patch.date)} (Chromium ${patch.chrome}) avec des correctifs de sécurité.`
+    const chromium = patch.chrome === '' ? '' : ` (Chromium ${patch.chrome})`
+    const released = `Electron ${patch.version} avec Widevine est sorti le ${formatDate(patch.date)}${chromium} avec des correctifs de sécurité.`
     if (hasPlumeUpdate(update)) {
       return {
         text: `${released} Installe la mise à jour de Plume ci-dessus : chaque nouvelle version embarque l’Electron le plus récent.`,
@@ -80,8 +101,16 @@ function statusLabel(
     }
     return {
       text: `${released} Il arrivera avec la prochaine version de Plume.`,
-      command:
-        update?.method === 'none' ? `npm install --save-dev electron@^${patch.version}` : null,
+      command: update?.method === 'none' ? ecsInstallCommand(patch.version) : null,
+      outdated: true
+    }
+  }
+  // Electron a publié une version corrective, castlabs pas encore : rien à
+  // installer pour l'instant.
+  if (pending) {
+    return {
+      text: `Electron ${pending.version} est sorti le ${formatDate(pending.date)} avec des correctifs de sécurité, mais castlabs ne l’a pas encore repris avec Widevine : il arrivera avec une prochaine version de Plume.`,
+      command: null,
       outdated: true
     }
   }
@@ -168,6 +197,8 @@ export function setupAboutSettings(panel: HTMLElement): AboutSettings {
   const electron = field('electron')
   const chromium = field('chromium')
   const chromiumDate = field('chromium-date')
+  const widevine = field('widevine')
+  const widevineHint = field('widevine-hint')
   const status = field('status')
   const blocked = field('blocked')
   field('feather').append(createFeather('about-hero__feather'))
@@ -210,6 +241,9 @@ export function setupAboutSettings(panel: HTMLElement): AboutSettings {
     electron.textContent = state.electron
     chromium.textContent = state.chromium
     chromiumDate.textContent = chromiumDateLabel(state.check)
+    const widevineLabel = widevineLabels(state.widevine)
+    widevine.textContent = widevineLabel.version
+    widevineHint.textContent = widevineLabel.hint
     const blockedLabel = blockedThisMonthLabel(state.blockedThisMonth)
     blocked.hidden = blockedLabel === null
     blocked.textContent = blockedLabel ?? ''

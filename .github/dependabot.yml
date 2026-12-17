@@ -1,9 +1,12 @@
 # Dependabot propose chaque semaine les mises à jour des dépendances.
-# Electron (et donc Chromium) a son propre groupe : sa montée de version arrive
-# seule, dans sa propre pull request, pour être testée à part (voir « Mettre à
-# jour Electron » dans CLAUDE.md). Les mises à jour de sécurité s'activent dans
-# les réglages du dépôt (Settings > Code security > Dependabot security updates) ;
-# elles suivent les mêmes groupes.
+# Electron n'en fait pas partie : Plume utilise l'Electron de castlabs, avec
+# Widevine (PLU-94), installé depuis GitHub et non depuis npm, que Dependabot
+# ne sait pas suivre (il proposerait l'Electron officiel, sans Widevine). La
+# veille Electron (.github/workflows/electron-watch.yml) ouvre une issue quand
+# castlabs publie une nouvelle version (voir « Mettre à jour Electron » dans
+# CLAUDE.md). Les mises à jour de sécurité s'activent dans les réglages du
+# dépôt (Settings > Code security > Dependabot security updates) ; elles
+# suivent les mêmes groupes.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -15,6 +18,7 @@ updates:
     open-pull-requests-limit: 10
     commit-message:
       prefix: deps
+    # Jamais proposé : electron (voir plus haut).
     # Montées de version majeure à ne pas proposer automatiquement :
     # - typescript : ce paquet reste en 6 pour ESLint, car typescript-eslint
     #   n'accepte pas encore TypeScript 7 (`npm ci` échoue sur le conflit, voir
@@ -23,6 +27,7 @@ updates:
     # - @types/node : ses types suivent la version majeure de Node utilisée par
     #   la CI (`node-version: 22` dans ci.yml) ; les deux se montent ensemble.
     ignore:
+      - dependency-name: electron
       - dependency-name: typescript
         update-types:
           - version-update:semver-major
@@ -30,32 +35,14 @@ updates:
         update-types:
           - version-update:semver-major
     groups:
-      # Versions correctives et mineures d'Electron ; une nouvelle version
-      # majeure arrive seule, dans sa propre pull request, et se traite dans
-      # un ticket à part.
-      electron:
-        applies-to: version-updates
-        patterns:
-          - electron
-        update-types:
-          - minor
-          - patch
-      electron-securite:
-        applies-to: security-updates
-        patterns:
-          - electron
       dependances:
         applies-to: version-updates
         patterns:
           - '*'
-        exclude-patterns:
-          - electron
       dependances-securite:
         applies-to: security-updates
         patterns:
           - '*'
-        exclude-patterns:
-          - electron
 
   # Les actions utilisées par les workflows (checkout, setup-node…).
   - package-ecosystem: github-actions

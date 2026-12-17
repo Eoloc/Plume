@@ -4,17 +4,20 @@
 // Compare la version d'Electron installée par Plume (package-lock.json) aux
 // versions publiées, et tient à jour une issue GitHub, sans doublon, pour
 // chacun des deux cas suivants :
-//   - patch : une version corrective de la même version majeure est sortie
-//     (souvent des correctifs de sécurité de Chromium) ;
+//   - patch : castlabs a publié une version corrective de la même version
+//     majeure (souvent des correctifs de sécurité de Chromium). Plume utilise
+//     l'Electron de castlabs, avec Widevine (ECS, PLU-94) : une version
+//     d'Electron sortie mais pas encore reprise par castlabs n'est pas encore
+//     installable, elle est seulement signalée dans le journal ;
 //   - support : la version majeure utilisée n'est plus maintenue (Electron ne
 //     maintient que ses trois dernières versions majeures).
 // Une issue déjà ouverte est mise à jour plutôt que recréée, et fermée quand
 // le cas ne se présente plus.
 //
 // Variables d'environnement : GH_TOKEN (fourni par le workflow) pour la
-// commande gh ; ELECTRON_VERSION pour vérifier une autre version que celle
-// du dépôt (test à la main, par exemple « 42.0.0 ») ; DRY_RUN=1 pour
-// seulement afficher ce qui serait fait.
+// commande gh et l'API GitHub (releases de castlabs) ; ELECTRON_VERSION pour
+// vérifier une autre version que celle du dépôt (test à la main, par exemple
+// « 42.0.0 ») ; DRY_RUN=1 pour seulement afficher ce qui serait fait.
 //
 // La logique de comparaison est celle de Plume (src/shared/electron-releases.ts),
 // lue directement par Node 24, qui sait retirer les types d'un fichier TypeScript.
@@ -23,18 +26,33 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import {
   checkElectron,
+  ECS_RELEASES_URL,
+  ECS_SUFFIX,
+  ecsInstallCommand,
   ELECTRON_RELEASES_URL,
+  parseEcsReleases,
   parseReleases,
-  SUPPORTED_MAJORS
+  SUPPORTED_MAJORS,
+  withoutEcsSuffix
 } from '../src/shared/electron-releases.ts'
 
 const LABEL = 'electron'
 const isDryRun = process.env.DRY_RUN === '1'
 
-// Version d'Electron réellement installée (et non la plage de package.json).
+// Version d'Electron réellement installée (« 45.5.0+wvcus » pour ECS), sans
+// le suffixe d'ECS.
 function installedVersion() {
   const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'))
-  return lock.packages['node_modules/electron'].version
+  return withoutEcsSuffix(lock.packages['node_modules/electron'].version)
+}
+
+// Réponse JSON d'une adresse ; l'API GitHub reçoit le jeton du workflow, s'il
+// y en a un (sans lui, les requêtes depuis GitHub Actions sont vite limitées).
+async function fetchJson(url, token) {
+  const headers = token ? { Authorization: `Bearer ${token}` } : {}
+  const response = await fetch(url, { headers })
+  if (!response.ok) throw new Error(`${url} : ${String(response.status)}`)
+  return response.json()
 }
 
 function gh(...args) {
@@ -52,22 +70,26 @@ function findings(version, check, releases) {
   if (check.patch) {
     const { patch } = check
     const current = releases.find((release) => release.version === version)
+    const tag = `v${patch.version}${ECS_SUFFIX}`
     result.push({
       kind: 'patch',
-      title: `Electron ${patch.version} est disponible (Plume utilise ${version})`,
+      title: `Electron ${patch.version} (castlabs) est disponible (Plume utilise ${version})`,
       body: [
-        `Une version corrective d'Electron ${String(major)} est sortie le ${patch.date} : ` +
-          `**${patch.version}**, avec Chromium ${patch.chrome}` +
+        `castlabs a publié le ${patch.date} une version corrective d'Electron ${String(major)} ` +
+          `avec Widevine : **${tag}**` +
+          (patch.chrome ? `, avec Chromium ${patch.chrome}` : '') +
           (current ? ` (Plume : Chromium ${current.chrome}).` : '.'),
         '',
         'Ces versions apportent souvent des correctifs de sécurité de Chromium : chaque faille ' +
           "corrigée dans Chrome reste ouverte dans Plume tant qu'on ne monte pas de version.",
         '',
-        `- Notes de version : https://releases.electronjs.org/release/v${patch.version}`,
-        '- Marche à suivre : section « Mettre à jour Electron » de `CLAUDE.md`.',
+        `- Version de castlabs : https://github.com/castlabs/electron-releases/releases/tag/${encodeURIComponent(tag)}`,
+        `- Notes de version d'Electron : https://releases.electronjs.org/release/v${patch.version}`,
+        '- Marche à suivre : section « Mettre à jour Electron » de `CLAUDE.md` (la signature ' +
+          'VMP est refaite par la publication, rien à signer à la main).',
         '',
         '```powershell',
-        `npm install --save-dev electron@^${patch.version}`,
+        ecsInstallCommand(patch.version),
         '```'
       ].join('\n')
     })
@@ -95,16 +117,25 @@ function findings(version, check, releases) {
 }
 
 async function main() {
-  const version = process.env.ELECTRON_VERSION?.trim() || installedVersion()
-  const response = await fetch(ELECTRON_RELEASES_URL)
-  if (!response.ok) throw new Error(`${ELECTRON_RELEASES_URL} : ${String(response.status)}`)
-  const releases = parseReleases(await response.json())
-  const check = checkElectron(version, releases)
+  const version = withoutEcsSuffix(process.env.ELECTRON_VERSION?.trim() || installedVersion())
+  const [official, ecs] = await Promise.all([
+    fetchJson(ELECTRON_RELEASES_URL),
+    fetchJson(ECS_RELEASES_URL, process.env.GH_TOKEN)
+  ])
+  const releases = parseReleases(official)
+  const check = checkElectron(version, releases, parseEcsReleases(ecs, releases))
   if (!check) throw new Error(`Version d'Electron invalide : ${version}`)
   console.log(
-    `Electron ${version} ; dernière version de la même majeure : ${check.patch?.version ?? version} ; ` +
-      `dernière majeure : ${String(check.latestMajor)} ; maintenue : ${check.isSupported ? 'oui' : 'non'}.`
+    `Electron ${version} ; dernière version de la même majeure chez castlabs : ` +
+      `${check.patch?.version ?? version} ; dernière majeure : ${String(check.latestMajor)} ; ` +
+      `maintenue : ${check.isSupported ? 'oui' : 'non'}.`
   )
+  if (check.pending) {
+    console.log(
+      `Electron ${check.pending.version} est sorti le ${check.pending.date}, ` +
+        'pas encore repris par castlabs : rien à installer pour l’instant.'
+    )
+  }
 
   const wanted = findings(version, check, releases)
   if (isDryRun) {
