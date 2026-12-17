@@ -342,6 +342,15 @@ pause ou jamais lancés.
 - Boutons : lecture / pause, précédent et suivant (seulement si la page les propose), couper le
   son. Un clic sur la pochette ou le titre affiche l'onglet, en changeant d'espace s'il le faut.
   Un titre trop long défile au survol.
+- **Lecture aléatoire et répétition** (PLU-103), quand le site les propose (Spotify, YouTube
+  Music, SoundCloud, Deezer…) : au survol de la piste en grand (ou au clavier, Tab depuis le
+  titre), une petite pilule sort de derrière la pochette, sans rien décaler ; un badge lavande
+  reste sur la pochette quand un mode est actif. La Media Session n'ayant pas ces actions, Plume
+  clique les boutons du site lui-même et suit leur cycle (Spotify : aléatoire activée,
+  intelligente, désactivée ; répétition tout, un titre, désactivée). Aussi dans la palette
+  (« Lecture aléatoire », « Répétition ») et au clic droit sur le lecteur. Boutons trouvés par
+  leur nom accessible, près des flèches du site, et par quelques sélecteurs connus
+  (`MEDIA_MODE_HINTS`, `src/shared/media-modes.ts`, à mettre à jour si un site change les siens).
 - **Barre de temps** sous le titre : temps écoulé et durée ; un clic ou un glissement sur la barre
   va à ce moment de la piste (← et → reculent ou avancent de 10 s, Début revient au début). Pas
   de barre pour un direct ; une page qui ne permet pas de se déplacer garde une barre sans

@@ -24,7 +24,9 @@
 //   pause() ou currentTime sur les éléments qui jouaient, ou sur l'élément
 //   principal ;
 // - applique le volume de l'onglet (PLU-96), que Chromium ne sait pas régler
-//   page par page.
+//   page par page ;
+// - lit et pilote la lecture aléatoire et la répétition du site (PLU-103),
+//   que la Media Session ignore : voir plus bas.
 //
 // Volume de l'onglet, de 0 à 1 :
 // - éléments audio et vidéo : la propriété volume est enveloppée. Le volume
@@ -43,6 +45,24 @@
 //   aller et retour très court au chargement de chaque document, le main
 //   répondant de mémoire. Les changements suivants arrivent par setVolume.
 //
+// Lecture aléatoire et répétition (PLU-103, src/shared/media-modes.ts) :
+// - dans un document qui a une Media Session (gestionnaires lecture,
+//   suivant…), l'observateur cherche les boutons du site : d'abord par les
+//   sélecteurs connus du site (MEDIA_MODE_HINTS), sinon parmi les boutons
+//   accessibles du document, ceux dont le nom parle d'aléatoire ou de
+//   répétition et qui sont tout près des flèches précédent / suivant du site
+//   (la barre de son lecteur, pas un bouton « Lecture aléatoire » en tête
+//   d'une playlist) ;
+// - un bouton caché ou désactivé ne compte pas ; leur état est lu par
+//   readModeButton (prêté par le preload, comme isSoundElement) ;
+// - un MutationObserver limité à ces boutons (leurs attributs) et à leur
+//   parent (un bouton remplacé) signale tout changement, un clic dans la page
+//   compris ; une recherche dans tout le document n'a lieu qu'au plus une
+//   fois par seconde, quand un bouton manque ou a disparu ;
+// - les commandes 'shuffle' et 'repeat' cliquent le bouton du site (click(),
+//   dans le monde de la page), puis l'état est relu : Plume suit le cycle du
+//   site. Un clic refusé ne change rien, l'état reste celui du site.
+//
 // Rien de ce que fait la page ne change : les fonctions d'origine sont
 // toujours appelées, avec les mêmes arguments, et leurs erreurs restent les
 // siennes ; une erreur de l'observateur, elle, ne sort jamais vers la page.
@@ -56,6 +76,7 @@
 
 import { contextBridge, ipcRenderer } from 'electron'
 import { isSoundElement, MEDIA_PAGE_CHANNELS, type MediaElementFacts } from '../shared/media'
+import { modeHintFor, readModeButton, type MediaModeKind } from '../shared/media-modes'
 
 // Les fonctions d'origine de la page (play, pause, setActionHandler…) sont
 // prises détachées de leur objet, puis toujours appelées avec Reflect.apply
@@ -64,15 +85,19 @@ import { isSoundElement, MEDIA_PAGE_CHANNELS, type MediaElementFacts } from '../
 
 // Observateur ajouté à la page. Cette fonction est recopiée telle quelle dans
 // la page : elle ne doit rien utiliser d'extérieur. Elle reçoit la fonction
-// qui signale les changements, le volume de l'onglet et la règle qui juge si
-// un élément est un vrai son (isSoundElement, exécutée par le preload), et
-// renvoie celle qui exécute une commande : une action du lecteur (value : le
-// moment où aller, pour seekto), ou 'volume' (value : le nouveau volume de
-// l'onglet).
+// qui signale les changements, le volume de l'onglet, la règle qui juge si
+// un élément est un vrai son (isSoundElement, exécutée par le preload), celle
+// qui lit l'état d'un bouton d'aléatoire ou de répétition (readModeButton) et
+// les sélecteurs connus du site (null sans), et renvoie celle qui exécute une
+// commande : une action du lecteur (value : le moment où aller, pour
+// seekto), 'shuffle' ou 'repeat' (cliquer le bouton du site), ou 'volume'
+// (value : le nouveau volume de l'onglet).
 function watchMedia(
   report: (state: unknown) => void,
   initialVolume: unknown,
-  judgeSound: unknown
+  judgeSound: unknown,
+  judgeMode: unknown,
+  modeHint: unknown
 ): (action: unknown, value?: unknown) => void {
   // Délai de regroupement des changements (une piste qui change déclenche
   // pause, emptied, métadonnées, play…) avant de les signaler.
@@ -107,6 +132,10 @@ function watchMedia(
   const boundsOf = Element.prototype.getBoundingClientRect
   const judge =
     typeof judgeSound === 'function' ? (judgeSound as (facts: unknown) => unknown) : null
+  const judgeButton =
+    typeof judgeMode === 'function'
+      ? (judgeMode as (facts: unknown, kind: unknown) => unknown)
+      : null
   const session = 'mediaSession' in navigator ? navigator.mediaSession : null
   const sessionProto = session ? MediaSession.prototype : null
   const metadataProperty = sessionProto ? describe(sessionProto, 'metadata') : undefined
@@ -230,7 +259,8 @@ function watchMedia(
         ? [...metadata.artwork].map(({ src, sizes }) => ({ src, sizes: sizes ?? '' }))
         : [],
       actions: ACTIONS.filter((action) => handlers.has(action)),
-      position: readPosition(isPlaying, lead)
+      position: readPosition(isPlaying, lead),
+      ...readModes()
     }
   }
 
@@ -441,6 +471,231 @@ function watchMedia(
     }
   }
 
+  // Lecture aléatoire et répétition du site (PLU-103, voir plus haut).
+  // Recherche dans tout le document au plus une fois par MODE_SCAN_MS ;
+  // sans bouton trouvé, nouvel essai toutes les MODE_RETRY_MS, MODE_RETRIES
+  // fois (la barre du lecteur du site arrive parfois après sa Media Session).
+  const MODE_SCAN_MS = 1000
+  const MODE_RETRY_MS = 2000
+  const MODE_RETRIES = 5
+  // État relu ce délai après un clic, si le site ne l'a pas encore signalé.
+  const MODE_SETTLE_MS = 600
+  // Boutons examinés au plus, et remontées au plus d'un bouton jusqu'à la
+  // barre du lecteur (l'élément qui contient aussi les flèches du site).
+  const MAX_MODE_CANDIDATES = 600
+  const MODE_BAR_DEPTH = 6
+  const MODE_BUTTONS =
+    'button, [role="button"], [role="checkbox"], [role="switch"], tp-yt-paper-icon-button'
+  // Flèches précédent / suivant du site : elles désignent la barre de son lecteur.
+  const ARROW_LABEL = /suivant|next|pr[ée]c[ée]dent|previous/i
+  const MODE_ATTRIBUTES = [
+    'aria-label',
+    'aria-checked',
+    'aria-pressed',
+    'aria-disabled',
+    'title',
+    'class',
+    'disabled',
+    'hidden'
+  ]
+  // Comme getElementsByTagName : la règle vise des signatures dépréciées,
+  // pas celles appelées ici (un sélecteur).
+  // eslint-disable-next-line @typescript-eslint/no-deprecated
+  const queryAll = Document.prototype.querySelectorAll
+  // eslint-disable-next-line @typescript-eslint/no-deprecated
+  const queryOne = Document.prototype.querySelector
+  const attributeOf = Element.prototype.getAttribute
+  const containsNode = Node.prototype.contains
+  const textOf = describe(Node.prototype, 'textContent')?.get
+  const clickElement = HTMLElement.prototype.click
+  const Observer = MutationObserver
+  const observe = Observer.prototype.observe
+  const unobserve = Observer.prototype.disconnect
+  const hint =
+    typeof modeHint === 'object' && modeHint !== null ? (modeHint as Record<string, unknown>) : null
+  type ModeKind = 'shuffle' | 'repeat'
+  const MODE_KINDS: ModeKind[] = ['shuffle', 'repeat']
+  const modeButtons: Record<ModeKind, HTMLElement | null> = { shuffle: null, repeat: null }
+  let modeScanAt = Number.NEGATIVE_INFINITY
+  let modeRetries = 0
+  let modeObserver: MutationObserver | null = null
+
+  const attr = (element: Element, name: string): string | null =>
+    apply<Element, [string], string | null>(attributeOf, element, [name])
+
+  // Nom accessible d'un bouton : aria-label, sinon title, sinon son texte.
+  const labelOf = (element: Element): string => {
+    const text = textOf ? (apply(textOf, element, []) as string | null) : null
+    const label = attr(element, 'aria-label') ?? attr(element, 'title') ?? text ?? ''
+    return label.replace(/\s+/g, ' ').trim().slice(0, 200)
+  }
+
+  // Un bouton qu'on voit et qu'on peut cliquer.
+  const isUsable = (element: HTMLElement): boolean => {
+    if (!element.isConnected) return false
+    if ((element as HTMLButtonElement).disabled || attr(element, 'aria-disabled') === 'true') {
+      return false
+    }
+    return typeof element.checkVisibility === 'function'
+      ? element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+      : element.getClientRects().length > 0
+  }
+
+  // État d'un bouton (readModeButton) : { kind, state }, null si ce n'en est pas un.
+  const readButton = (
+    element: HTMLElement,
+    kind: ModeKind | null
+  ): { kind: ModeKind; state: string } | null => {
+    if (!judgeButton) return null
+    try {
+      const result = judgeButton(
+        {
+          label: labelOf(element),
+          checked: attr(element, 'aria-checked'),
+          pressed: attr(element, 'aria-pressed'),
+          className: attr(element, 'class') ?? ''
+        },
+        kind
+      )
+      if (typeof result !== 'object' || result === null) return null
+      const { kind: found, state } = result as Record<string, unknown>
+      return (found === 'shuffle' || found === 'repeat') && typeof state === 'string'
+        ? { kind: found, state }
+        : null
+    } catch {
+      return null
+    }
+  }
+
+  // Barre du lecteur d'un bouton : son plus proche ancêtre qui contient
+  // aussi une flèche du site, au plus MODE_BAR_DEPTH remontées plus haut,
+  // rendue par sa profondeur dans le document (plus elle est profonde, plus
+  // la barre est resserrée autour des flèches). null au-delà, ou si c'est la
+  // page entière (un bouton « Lecture aléatoire » en tête d'une playlist).
+  const barDepth = (element: Element, arrows: readonly Element[]): number | null => {
+    let node = element.parentElement
+    for (let step = 1; node && step <= MODE_BAR_DEPTH; step += 1) {
+      const ancestor = node
+      if (arrows.some((arrow) => apply<Node, [Node], boolean>(containsNode, ancestor, [arrow]))) {
+        if (ancestor === document.body || ancestor === document.documentElement) return null
+        let depth = 0
+        for (let up = ancestor.parentElement; up; up = up.parentElement) depth += 1
+        return depth
+      }
+      node = node.parentElement
+    }
+    return null
+  }
+
+  // Suit les boutons trouvés : leurs attributs, et leur parent (un bouton
+  // remplacé par le site).
+  const watchModes = (): void => {
+    modeObserver ??= new Observer(changed)
+    apply(unobserve, modeObserver, [])
+    for (const kind of MODE_KINDS) {
+      const element = modeButtons[kind]
+      if (!element) continue
+      apply(observe, modeObserver, [
+        element,
+        { attributes: true, attributeFilter: MODE_ATTRIBUTES }
+      ])
+      if (element.parentElement) {
+        apply(observe, modeObserver, [element.parentElement, { childList: true }])
+      }
+    }
+  }
+
+  // Cherche les boutons du site : ses sélecteurs connus, puis les boutons
+  // accessibles du document, au plus près de ses flèches.
+  const findModes = (): void => {
+    modeScanAt = clock()
+    const found: Record<ModeKind, HTMLElement | null> = { shuffle: null, repeat: null }
+    for (const kind of MODE_KINDS) {
+      const selector = hint?.[kind]
+      if (typeof selector !== 'string') continue
+      try {
+        const element: unknown = apply(queryOne, document, [selector])
+        if (element instanceof HTMLElement && isUsable(element)) found[kind] = element
+      } catch {
+        // Sélecteur refusé : la recherche générique prend le relais.
+      }
+    }
+    if (!found.shuffle || !found.repeat) {
+      const buttons = [...(apply(queryAll, document, [MODE_BUTTONS]) as NodeListOf<Element>)]
+        .slice(0, MAX_MODE_CANDIDATES)
+        .filter((element): element is HTMLElement => element instanceof HTMLElement)
+      const arrows = buttons.filter(
+        (element) => ARROW_LABEL.test(labelOf(element)) && isUsable(element)
+      )
+      // Celui de la barre la plus resserrée autour des flèches, pour chaque
+      // genre que les indices du site n'ont pas trouvé.
+      const best: Record<ModeKind, number> = {
+        shuffle: found.shuffle ? Infinity : -1,
+        repeat: found.repeat ? Infinity : -1
+      }
+      for (const element of arrows.length > 0 ? buttons : []) {
+        const result = readButton(element, null)
+        if (!result) continue
+        const depth = barDepth(element, arrows)
+        if (depth === null || depth <= best[result.kind] || !isUsable(element)) continue
+        best[result.kind] = depth
+        found[result.kind] = element
+      }
+    }
+    const isSame = MODE_KINDS.every((kind) => found[kind] === modeButtons[kind])
+    modeButtons.shuffle = found.shuffle
+    modeButtons.repeat = found.repeat
+    if (found.shuffle || found.repeat) modeRetries = 0
+    if (!isSame) watchModes()
+  }
+
+  // État des boutons du site, pour le rapport : null pour un bouton absent,
+  // caché ou désactivé. Seuls les documents qui ont une Media Session les
+  // cherchent (une simple vidéo n'a ni aléatoire ni répétition).
+  const readModes = (): { shuffle: string | null; repeat: string | null } => {
+    const modes: { shuffle: string | null; repeat: string | null } = {
+      shuffle: null,
+      repeat: null
+    }
+    if (handlers.size === 0 || !judgeButton) return modes
+    const isStale = MODE_KINDS.some((kind) => {
+      const element = modeButtons[kind]
+      return !element || !isUsable(element)
+    })
+    if (isStale && clock() - modeScanAt >= MODE_SCAN_MS) findModes()
+    for (const kind of MODE_KINDS) {
+      const element = modeButtons[kind]
+      const result = element && isUsable(element) ? readButton(element, kind) : null
+      modes[kind] = result?.kind === kind ? result.state : null
+    }
+    if (!modes.shuffle && !modes.repeat && modeRetries < MODE_RETRIES) {
+      modeRetries += 1
+      schedule(changed, MODE_RETRY_MS)
+    }
+    return modes
+  }
+
+  const forgetModes = (): void => {
+    modeButtons.shuffle = null
+    modeButtons.repeat = null
+    modeScanAt = Number.NEGATIVE_INFINITY
+    modeRetries = 0
+    if (modeObserver) apply(unobserve, modeObserver, [])
+  }
+
+  // Clique le bouton du site (retrouvé s'il a disparu), puis relit son état :
+  // le site décide du nouvel état, Plume le suit.
+  const pressMode = (kind: ModeKind): void => {
+    let element = modeButtons[kind]
+    if (!element || !isUsable(element)) {
+      findModes()
+      element = modeButtons[kind]
+    }
+    if (element && isUsable(element)) apply(clickElement, element, [])
+    changed()
+    schedule(changed, MODE_SETTLE_MS)
+  }
+
   // Un élément commence ou cesse de jouer, change de volume…
   const update = (element: HTMLMediaElement): void => {
     if (!element.paused && !element.ended) {
@@ -598,6 +853,7 @@ function watchMedia(
     'pagehide',
     () => {
       lastReport = ''
+      forgetModes()
       try {
         report({
           isPlaying: false,
@@ -607,7 +863,9 @@ function watchMedia(
           artist: '',
           artwork: [],
           actions: [],
-          position: null
+          position: null,
+          shuffle: null,
+          repeat: null
         })
       } catch {
         // Le main ne reçoit plus rien : la page est déjà partie.
@@ -622,6 +880,10 @@ function watchMedia(
     try {
       if (action === 'volume') {
         changeVolume(time)
+        return
+      }
+      if (action === 'shuffle' || action === 'repeat') {
+        pressMode(action)
         return
       }
       if (typeof action !== 'string' || !ACTIONS.includes(action)) return
@@ -673,7 +935,27 @@ if (location.protocol === 'https:' || location.protocol === 'http:') {
       // La règle des vrais sons (src/shared/media.ts), appelée depuis la page
       // à travers le pont : ce qu'elle reçoit est recopié, elle ne voit rien
       // d'autre de la page.
-      (facts: MediaElementFacts) => isSoundElement(facts)
+      (facts: MediaElementFacts) => isSoundElement(facts),
+      // La lecture des boutons d'aléatoire et de répétition (PLU-103,
+      // src/shared/media-modes.ts), de même : ce que la page envoie est
+      // vérifié avant d'être lu.
+      (facts: unknown, kind: unknown) => {
+        if (typeof facts !== 'object' || facts === null) return null
+        const { label, checked, pressed, className } = facts as Record<string, unknown>
+        const text = (value: unknown): string | null =>
+          typeof value === 'string' ? value.slice(0, 300) : null
+        return readModeButton(
+          {
+            label: text(label) ?? '',
+            checked: text(checked),
+            pressed: text(pressed),
+            className: text(className) ?? ''
+          },
+          kind === 'shuffle' || kind === 'repeat' ? (kind satisfies MediaModeKind) : null
+        )
+      },
+      // Sélecteurs connus du site, recopiés dans la page.
+      modeHintFor(location.hostname)
     ]
   })
   const send = (action: unknown, value: unknown): void => {

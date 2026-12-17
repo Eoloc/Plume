@@ -18,6 +18,7 @@
 // temps que l'onglet est ouvert.
 
 import type { TabId } from './ipc'
+import { parseRepeat, parseShuffle, type MediaRepeat, type MediaShuffle } from './media-modes.ts'
 import type { SpaceId } from './spaces'
 
 // Messages entre le script des pages et le main, distincts de ceux des
@@ -77,6 +78,10 @@ export interface MediaReport {
   actions: MediaAction[]
   // Position dans la piste ; null pour un direct ou une durée inconnue.
   position: MediaPosition | null
+  // Lecture aléatoire et répétition, lues sur les boutons du site (PLU-103,
+  // src/shared/media-modes.ts) ; null : le site n'a pas ce bouton.
+  shuffle: MediaShuffle | null
+  repeat: MediaRepeat | null
 }
 
 // Piste d'un onglet en son, telle que l'affiche la barre.
@@ -111,6 +116,9 @@ export interface MediaTrack {
   // On peut aller à un autre moment de la piste (gestionnaire seekto de la
   // page, ou élément à piloter).
   canSeek: boolean
+  // Lecture aléatoire et répétition du site (PLU-103) ; null : pas de bouton.
+  shuffle: MediaShuffle | null
+  repeat: MediaRepeat | null
 }
 
 // Un onglet entendu dont la page n'a pas de son pilotable (Web Audio d'un
@@ -512,6 +520,8 @@ export function parseMediaReport(value: unknown, now: number): MediaReport | nul
     artist,
     artwork: pickArtwork(images),
     actions: MEDIA_ACTIONS.filter((action) => actions.includes(action)),
-    position: parsePosition(report['position'], now)
+    position: parsePosition(report['position'], now),
+    shuffle: parseShuffle(report['shuffle']),
+    repeat: parseRepeat(report['repeat'])
   }
 }
