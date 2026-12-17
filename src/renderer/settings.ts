@@ -40,12 +40,13 @@ import {
 } from '../shared/permissions'
 import {
   SEARCH_ENGINES,
-  type ArchiveDelay,
   type MailGrouping,
   type MailRemoteImages,
   type PaletteEnter,
   type Settings,
+  type SleepDelay,
   type ThemeSetting,
+  type TidyDelay,
   type WindowControlsSetting
 } from '../shared/settings'
 import { commandTitle } from './commands'
@@ -65,7 +66,8 @@ type SettingsMenu =
   | 'windowControlsStyle'
   | 'tabPosition'
   | 'searchEngine'
-  | 'archiveDelay'
+  | 'sleepDelay'
+  | 'tidyDelay'
   | 'adblockLevel'
   | 'devToolsDock'
   | 'mailGrouping'
@@ -77,7 +79,8 @@ const MENU_SETTINGS = {
   windowControlsStyle: 'windowControlsStyle',
   tabPosition: 'tabPosition',
   searchEngine: 'searchEngine',
-  archiveDelay: 'archiveDelay',
+  sleepDelay: 'sleepDelay',
+  tidyDelay: 'tidyDelay',
   adblockLevel: 'adblockLevel',
   devToolsDock: 'devToolsDock',
   mailGrouping: 'mailGrouping',
@@ -161,10 +164,26 @@ const MAIL_REMOTE_IMAGES_LABELS: Readonly<Record<MailRemoteImages, string>> = {
   ask: 'Demander'
 }
 
-const ARCHIVE_DELAY_LABELS: Readonly<Record<ArchiveDelay, string>> = {
-  '12h': '12 h',
-  '24h': '24 h',
-  '7d': '7 jours',
+// Délais des onglets inactifs (PLU-93) : abrégés, ils tiennent à huit dans
+// la ligne ; la palette les donne en toutes lettres.
+const SLEEP_DELAY_LABELS: Readonly<Record<SleepDelay, string>> = {
+  '1h': '1 h',
+  '3h': '3 h',
+  '6h': '6 h',
+  '12h': '12 h',
+  '24h': '24 h',
+  '3d': '3 j',
+  never: 'Jamais'
+}
+
+const TIDY_DELAY_LABELS: Readonly<Record<TidyDelay, string>> = {
+  '6h': '6 h',
+  '12h': '12 h',
+  '24h': '24 h',
+  '3d': '3 j',
+  '7d': '7 j',
+  '14d': '14 j',
+  '30d': '30 j',
   never: 'Jamais'
 }
 
@@ -183,8 +202,10 @@ function choiceLabel(choice: SettingsChoice): string {
       return TAB_POSITION_LABELS[choice.value]
     case 'searchEngine':
       return SEARCH_ENGINES[choice.value].name
-    case 'archiveDelay':
-      return ARCHIVE_DELAY_LABELS[choice.value]
+    case 'sleepDelay':
+      return SLEEP_DELAY_LABELS[choice.value]
+    case 'tidyDelay':
+      return TIDY_DELAY_LABELS[choice.value]
     case 'adblockLevel':
       return ADBLOCK_LEVEL_LABELS[choice.value]
     case 'devToolsDock':

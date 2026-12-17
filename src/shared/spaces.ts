@@ -10,6 +10,7 @@
 
 import { fold } from './fold'
 import type { SpaceColorId } from './space-colors'
+import type { SpaceProtection } from './tab-sleep'
 
 // Identifiants d'un espace et d'un profil, enregistrés avec eux : ils ne
 // changent jamais.
@@ -41,6 +42,10 @@ export interface SpaceState {
   color: SpaceColorId
   // Profil de l'espace : ses pages utilisent la session de ce profil.
   profileId: ProfileId
+  // Onglets inactifs (PLU-93, src/shared/tab-sleep.ts) : « normal », ou
+  // espace protégé, dont les onglets ne sont jamais rangés (« noTidy »), ou
+  // ni mis en veille ni rangés (« noSleep »).
+  protection: SpaceProtection
 }
 
 // Clé d'un nom de session : sans accents ni majuscules, réduit aux lettres,

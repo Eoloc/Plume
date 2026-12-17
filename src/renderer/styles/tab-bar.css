@@ -665,6 +665,28 @@
   white-space: nowrap;
 }
 
+/* Onglet en veille (PLU-93) : sa page est déchargée de la mémoire. L'icône
+   (en gris) et le titre s'atténuent en fondu, reviennent un peu au survol, et
+   tout à fait quand l'onglet s'affiche et se réveille. */
+.tab__icon,
+.tab__title {
+  transition: opacity var(--duree-court) var(--ease-pose);
+}
+
+.tab.is-asleep .tab__icon,
+.tab.is-asleep .tab__title {
+  opacity: var(--opacity-tab-asleep);
+}
+
+.tab.is-asleep:hover .tab__icon,
+.tab.is-asleep:hover .tab__title {
+  opacity: var(--opacity-tab-asleep-hover);
+}
+
+.tab.is-asleep .tab__favicon {
+  filter: grayscale(1);
+}
+
 /* Bouton fermer : visible au survol et sur l'onglet actif. */
 .tab__close {
   display: grid;

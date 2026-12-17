@@ -1,48 +1,49 @@
-// Onglets archivés (src/shared/archive.ts), comme dans Arc : un onglet non
-// épinglé qu'on n'a pas regardé depuis le délai choisi dans les paramètres
-// est fermé et rangé ici par son gestionnaire d'onglets (src/main/tabs.ts),
-// de même que ceux rangés d'un coup par « Nettoyer les onglets ». La palette
-// les propose ; la commande archive.open en rouvre un, avec son historique,
-// dans la fenêtre d'où elle part. La liste est commune à toutes les fenêtres
-// (les fenêtres privées n'archivent rien), et les interfaces la reçoivent
-// complète à chaque changement.
+// Onglets archivés (src/shared/archive.ts), comme dans Arc : un onglet en
+// veille qu'on n'a pas regardé depuis le délai de rangement choisi dans les
+// paramètres (PLU-93, src/shared/tab-sleep.ts) est fermé et rangé ici par son
+// gestionnaire d'onglets (src/main/tabs.ts), de même que ceux rangés d'un
+// coup par « Nettoyer les onglets ». Chacun garde son espace d'origine. La
+// palette les propose ; la commande archive.open en rouvre un, avec son
+// historique, dans son espace s'il existe encore (sinon dans l'espace
+// affiché), dans la fenêtre d'où elle part. La liste est commune à toutes
+// les fenêtres (les fenêtres privées n'archivent rien), et les interfaces la
+// reçoivent complète à chaque changement.
 //
 // Stockage : le fichier archive.json du dossier de données de Plume
 // (%APPDATA%\Plume sous Windows), réécrit en entier à chaque changement. Seuls
 // les MAX_ARCHIVED_TABS derniers onglets sont gardés, et une même page n'y
-// figure qu'une fois : le fichier reste petit.
+// figure qu'une fois : le fichier reste petit. La version 1, d'avant PLU-93,
+// ne gardait pas l'espace d'origine : ses onglets se rouvrent dans l'espace
+// affiché.
 
 import { BrowserWindow, ipcMain } from 'electron'
 import { isFaviconUrl } from '../shared/address'
 import type { ArchivedTab, ArchivedTabId } from '../shared/archive'
 import { IPC_CHANNELS } from '../shared/ipc'
-import type { ArchiveDelay } from '../shared/settings'
+import type { SpaceId } from '../shared/spaces'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { parseHistory, type SavedHistory } from './session-store'
 import { readSettings, writeSettings } from './settings-file'
-import { getSettings } from './settings'
+import { isSpaceId } from './spaces'
 
 const ARCHIVE_FILE = 'archive.json'
-// Version du format du fichier : un fichier d'un autre format est ignoré.
-const ARCHIVE_VERSION = 1
+// Version du format du fichier ; la version 1 reste lisible, un fichier d'un
+// autre format est ignoré.
+const ARCHIVE_VERSION = 2
 // Nombre d'onglets archivés gardés ; au-delà, les plus anciens sont oubliés.
 const MAX_ARCHIVED_TABS = 100
 
-const HOUR_MS = 60 * 60 * 1000
-
-// Durée de chaque délai d'archivage ; null : jamais.
-const ARCHIVE_DELAYS_MS: Readonly<Record<ArchiveDelay, number | null>> = {
-  '12h': 12 * HOUR_MS,
-  '24h': 24 * HOUR_MS,
-  '7d': 7 * 24 * HOUR_MS,
-  never: null
+// Onglet à archiver, ou à rouvrir : son historique, son icône et son espace
+// d'origine (null : inconnu).
+export interface ArchiveEntry {
+  history: SavedHistory
+  favicon: string | null
+  spaceId: SpaceId | null
 }
 
 // Onglet archivé, avec de quoi le rouvrir tel qu'il était.
-interface StoredTab {
+interface StoredTab extends ArchiveEntry {
   id: ArchivedTabId
-  history: SavedHistory
-  favicon: string | null
   archivedAt: number
 }
 
@@ -51,19 +52,14 @@ let archived: StoredTab[] = []
 // Compteur global : un identifiant n'est jamais réutilisé.
 let nextArchivedTabId = 1
 
-// Délai d'archivage choisi dans les paramètres, en millisecondes ; null : jamais.
-export function archiveDelayMs(): number | null {
-  return ARCHIVE_DELAYS_MS[getSettings().archiveDelay]
-}
-
 // Page affichée par l'onglet au moment de son archivage.
 function currentEntry(history: SavedHistory): { url: string; title: string } {
   return history.entries[history.index] ?? { url: '', title: '' }
 }
 
-function toState({ id, history, favicon, archivedAt }: StoredTab): ArchivedTab {
+function toState({ id, history, favicon, spaceId, archivedAt }: StoredTab): ArchivedTab {
   const { url, title } = currentEntry(history)
-  return { id, title: title || url, url, favicon, archivedAt }
+  return { id, title: title || url, url, favicon, spaceId, archivedAt }
 }
 
 export function getArchivedTabs(): ArchivedTab[] {
@@ -75,7 +71,12 @@ function commit(next: StoredTab[]): void {
   archived = next.slice(0, MAX_ARCHIVED_TABS)
   writeSettings(ARCHIVE_FILE, {
     version: ARCHIVE_VERSION,
-    tabs: archived.map(({ history, favicon, archivedAt }) => ({ history, favicon, archivedAt }))
+    tabs: archived.map(({ history, favicon, spaceId, archivedAt }) => ({
+      history,
+      favicon,
+      spaceId,
+      archivedAt
+    }))
   })
   const state = getArchivedTabs()
   for (const window of BrowserWindow.getAllWindows()) {
@@ -85,39 +86,50 @@ function commit(next: StoredTab[]): void {
 
 // Range des onglets fermés par leur gestionnaire, en tête de la liste. Une
 // page déjà archivée n'y reste qu'une fois : sa version la plus récente.
-export function archiveTabs(
-  tabs: readonly { history: SavedHistory; favicon: string | null }[]
-): void {
-  if (tabs.length === 0) return
+// Renvoie l'identifiant donné à chaque onglet, dans l'ordre : de quoi les
+// reprendre (« Annuler », PLU-93).
+export function archiveTabs(tabs: readonly ArchiveEntry[]): ArchivedTabId[] {
+  if (tabs.length === 0) return []
   const archivedAt = Date.now()
-  const added = tabs.map(({ history, favicon }) => ({
+  const added = tabs.map(({ history, favicon, spaceId }) => ({
     id: nextArchivedTabId++,
     history,
     favicon,
+    spaceId,
     archivedAt
   }))
   const urls = new Set(added.map(({ history }) => currentEntry(history).url))
   commit([...added, ...archived.filter(({ history }) => !urls.has(currentEntry(history).url))])
+  return added.map(({ id }) => id)
+}
+
+// Retire des onglets de la liste pour les rouvrir, en un seul enregistrement ;
+// null pour chacun de ceux qui n'y sont plus.
+export function takeArchivedTabs(ids: readonly ArchivedTabId[]): (ArchiveEntry | null)[] {
+  const taken = ids.map((id) => archived.find((other) => other.id === id) ?? null)
+  if (taken.some((tab) => tab !== null)) {
+    commit(archived.filter((other) => !taken.includes(other)))
+  }
+  return taken.map((tab) =>
+    tab ? { history: tab.history, favicon: tab.favicon, spaceId: tab.spaceId } : null
+  )
 }
 
 // Retire un onglet de la liste pour le rouvrir ; null s'il n'y est plus.
-export function takeArchivedTab(
-  id: ArchivedTabId
-): { history: SavedHistory; favicon: string | null } | null {
-  const tab = archived.find((other) => other.id === id)
-  if (!tab) return null
-  commit(archived.filter((other) => other !== tab))
-  return { history: tab.history, favicon: tab.favicon }
+export function takeArchivedTab(id: ArchivedTabId): ArchiveEntry | null {
+  return takeArchivedTabs([id])[0] ?? null
 }
 
-// Le fichier vient du disque : un onglet invalide est ignoré, les autres sont gardés.
+// Le fichier vient du disque : un onglet invalide est ignoré, les autres sont
+// gardés. La version 1 n'a pas d'espace d'origine.
 function loadArchive(): StoredTab[] {
   const data = readSettings(ARCHIVE_FILE)
-  const list = data?.['version'] === ARCHIVE_VERSION ? data['tabs'] : null
+  const version = data?.['version']
+  const list = version === ARCHIVE_VERSION || version === 1 ? data?.['tabs'] : null
   if (!Array.isArray(list)) return []
   return list.flatMap((item: unknown) => {
     if (typeof item !== 'object' || item === null) return []
-    const { history, favicon, archivedAt } = item as Record<string, unknown>
+    const { history, favicon, spaceId, archivedAt } = item as Record<string, unknown>
     const savedHistory = parseHistory(history)
     if (!savedHistory || typeof archivedAt !== 'number' || !Number.isFinite(archivedAt)) return []
     return [
@@ -125,6 +137,7 @@ function loadArchive(): StoredTab[] {
         id: nextArchivedTabId++,
         history: savedHistory,
         favicon: typeof favicon === 'string' && isFaviconUrl(favicon) ? favicon : null,
+        spaceId: isSpaceId(spaceId) ? spaceId : null,
         archivedAt
       }
     ]

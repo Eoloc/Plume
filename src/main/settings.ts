@@ -1,6 +1,6 @@
 // Réglages de Plume (src/shared/settings.ts) : moteur de recherche, thème,
 // style des contrôles de la fenêtre, position des onglets, restauration de la session, historique,
-// téléchargements, archivage des onglets, ce qu'ouvre Entrée dans la palette, niveau du bloqueur de publicités, mises à jour,
+// téléchargements, mise en veille et rangement des onglets inactifs, ce qu'ouvre Entrée dans la palette, niveau du bloqueur de publicités, mises à jour,
 // place des outils de développement. Ils sont enregistrés dans le fichier settings.json du
 // dossier de données de Plume (%APPDATA%\Plume sous Windows), communs à toutes
 // les fenêtres, et envoyés à toutes les interfaces à chaque changement. Les
@@ -14,18 +14,20 @@ import { IPC_CHANNELS } from '../shared/ipc'
 import { isDevToolsDock, isTabPosition } from '../shared/layout'
 import {
   DEFAULT_SETTINGS,
-  isArchiveDelay,
   isFirstName,
   isMailGrouping,
   isMailImageSender,
   isMailRemoteImages,
   isPaletteEnter,
   isSearchEngineId,
+  isSleepDelay,
   isThemeSetting,
+  isTidyDelay,
   isWindowControlsSetting,
   MAX_MAIL_IMAGE_SENDERS,
   type Settings
 } from '../shared/settings'
+import { tidyDelayFromArchiveDelay } from '../shared/tab-sleep'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { readSettings, writeSettings } from './settings-file'
 
@@ -53,6 +55,8 @@ function loadSettings(): Settings {
     recordHistory,
     downloadFolder,
     askDownloadLocation,
+    sleepDelay,
+    tidyDelay,
     archiveDelay,
     paletteEnter,
     adblockLevel,
@@ -84,7 +88,10 @@ function loadSettings(): Settings {
       typeof askDownloadLocation === 'boolean'
         ? askDownloadLocation
         : DEFAULT_SETTINGS.askDownloadLocation,
-    archiveDelay: isArchiveDelay(archiveDelay) ? archiveDelay : DEFAULT_SETTINGS.archiveDelay,
+    sleepDelay: isSleepDelay(sleepDelay) ? sleepDelay : DEFAULT_SETTINGS.sleepDelay,
+    // Avant PLU-93, un seul délai d'archivage (archiveDelay) : il devient le
+    // délai de rangement, au moins 7 jours (src/shared/tab-sleep.ts).
+    tidyDelay: isTidyDelay(tidyDelay) ? tidyDelay : tidyDelayFromArchiveDelay(archiveDelay),
     paletteEnter: isPaletteEnter(paletteEnter) ? paletteEnter : DEFAULT_SETTINGS.paletteEnter,
     adblockLevel: isAdblockLevel(adblockLevel) ? adblockLevel : DEFAULT_SETTINGS.adblockLevel,
     autoInstallUpdates:

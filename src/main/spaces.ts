@@ -89,7 +89,7 @@ export function setupSpaces(): void {
     const saved = readSettings(OLD_COLOR_FILE)?.['color']
     const color = isSpaceColorId(saved) ? saved : DEFAULT_SPACE_COLOR
     profiles = [{ id: 1, name: DEFAULT_NAME, color, session: null }]
-    spaces = [{ id: 1, name: DEFAULT_NAME, color, profileId: 1 }]
+    spaces = [{ id: 1, name: DEFAULT_NAME, color, profileId: 1, protection: 'normal' }]
   }
   nextProfileId = Math.max(...profiles.map(({ id }) => id)) + 1
   nextSpaceId = Math.max(...spaces.map(({ id }) => id)) + 1
@@ -129,7 +129,7 @@ export function profileOfSessionKey(key: string): ProfileState | null {
 }
 
 // Appelée à chaque changement des profils ou des espaces (créé, renommé,
-// supprimé, déplacé, nouvelle couleur) ; renvoie la fonction de désabonnement.
+// supprimé, déplacé, nouvelle couleur, nouvelle protection) ; renvoie la fonction de désabonnement.
 export function onSpacesChange(listener: () => void): () => void {
   listeners.add(listener)
   return () => {
@@ -175,7 +175,8 @@ export function createProfile(name: string): { profile: ProfileState; space: Spa
     id: nextSpaceId++,
     name: DEFAULT_NAME,
     color: profile.color,
-    profileId: profile.id
+    profileId: profile.id,
+    protection: 'normal'
   }
   profiles = [...profiles, profile]
   spaces = [...spaces, space]
@@ -219,22 +220,29 @@ export function createSpace(profileId: ProfileId, name: string): SpaceState | nu
     id: nextSpaceId++,
     name: name.trim(),
     color: freeColor(getProfileSpaces(profileId)),
-    profileId
+    profileId,
+    protection: 'normal'
   }
   spaces = [...spaces, space]
   commit()
   return space
 }
 
-// Change le nom ou la couleur d'un espace.
+// Change le nom, la couleur ou la protection (PLU-93) d'un espace.
 export function updateSpace(
   id: SpaceId,
-  changes: Partial<Pick<SpaceState, 'name' | 'color'>>
+  changes: Partial<Pick<SpaceState, 'name' | 'color' | 'protection'>>
 ): void {
   const space = getSpace(id)
   if (!space) return
   const next = { ...space, ...changes }
-  if (next.name === space.name && next.color === space.color) return
+  if (
+    next.name === space.name &&
+    next.color === space.color &&
+    next.protection === space.protection
+  ) {
+    return
+  }
   spaces = spaces.map((other) => (other.id === id ? next : other))
   commit()
 }

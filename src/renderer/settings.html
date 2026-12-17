@@ -198,11 +198,16 @@
           <div class="setting setting--inline">
             <div class="setting__text">
               <span class="setting__label" data-spaces-current></span>
-              <span class="setting__hint">Le supprimer archive ses onglets.</span>
+              <span class="setting__hint"
+                >Protégé, il garde ses onglets inactifs. Le supprimer archive ses onglets.</span
+              >
             </div>
             <div class="setting__actions">
               <button class="button" type="button" data-command="space.rename">Renommer</button>
               <button class="button" type="button" data-command="space.color">Couleur</button>
+              <button class="button" type="button" data-command="space.protection">
+                Protection…
+              </button>
               <button class="button" type="button" data-command="space.moveToProfile">
                 Déplacer…
               </button>
@@ -226,19 +231,42 @@
 
         <section class="settings__section" aria-labelledby="settings-tabs">
           <h2 class="settings__section-title" id="settings-tabs">Onglets</h2>
+          <!-- Onglets inactifs (PLU-93) : d'abord mis en veille, puis rangés bien plus tard. -->
           <div class="setting">
             <div class="setting__text">
-              <span class="setting__label" id="setting-archive-delay">Archivage automatique</span>
+              <span class="setting__label" id="setting-sleep-delay"
+                >Mettre en veille les onglets inactifs après</span
+              >
               <span class="setting__hint"
-                >Les onglets non épinglés que tu n’as pas regardés depuis ce délai sont rangés dans
-                les onglets archivés.</span
+                >Un onglet que tu n’as pas regardé depuis ce délai est grisé et sa page est
+                déchargée de la mémoire : il reste à sa place et se recharge dès que tu l’affiches.
+                Seul compte le temps où Plume est ouvert et le PC allumé.</span
               >
             </div>
             <div
               class="segmented"
               role="radiogroup"
-              aria-labelledby="setting-archive-delay"
-              data-menu="archiveDelay"
+              aria-labelledby="setting-sleep-delay"
+              data-menu="sleepDelay"
+            ></div>
+          </div>
+          <div class="setting">
+            <div class="setting__text">
+              <span class="setting__label" id="setting-tidy-delay"
+                >Ranger les onglets en veille après</span
+              >
+              <span class="setting__hint"
+                >Compté depuis sa mise en veille (depuis ton dernier passage si la mise en veille
+                est sur « Jamais »), l’onglet est fermé et rangé dans les onglets archivés ; «
+                Annuler » le remet aussitôt. Les épinglés, et ceux qui jouent du son ou utilisent la
+                caméra ou le micro, ne sont jamais touchés.</span
+              >
+            </div>
+            <div
+              class="segmented"
+              role="radiogroup"
+              aria-labelledby="setting-tidy-delay"
+              data-menu="tidyDelay"
             ></div>
           </div>
           <div class="setting setting--inline">

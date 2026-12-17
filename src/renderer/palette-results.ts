@@ -195,15 +195,29 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'media.restart': '',
   'media.seekBackward': '',
   'media.seekForward': '',
-  // Archivage : une boîte de rangement, un balai, une horloge pour le délai.
+  // Onglets inactifs (PLU-93) : une boîte de rangement, un balai, une
+  // horloge pour le délai de rangement, une lune pour la mise en veille.
   'archive.list': '',
   'archive.open': '',
   'archive.cleanTabs': '',
   'archive.delay': '',
+  'archive.delay6h': '',
   'archive.delay12h': '',
   'archive.delay24h': '',
+  'archive.delay3d': '',
   'archive.delay7d': '',
+  'archive.delay14d': '',
+  'archive.delay30d': '',
   'archive.delayNever': '',
+  'archive.undoTidy': '',
+  'sleep.delay': '',
+  'sleep.delay1h': '',
+  'sleep.delay3h': '',
+  'sleep.delay6h': '',
+  'sleep.delay12h': '',
+  'sleep.delay24h': '',
+  'sleep.delay3d': '',
+  'sleep.delayNever': '',
   'tab.openLink': '',
   'tab.openNext': '',
   // Aperçu d'un lien : un œil ; le garder en onglet, le fermer.
@@ -421,6 +435,12 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'space.colorViolet': '',
   'space.colorRose': '',
   'space.colorAmber': '',
+  // Protection de l'espace (PLU-93) : un cadenas.
+  'space.protection': '',
+  'space.protectionNormal': '',
+  'space.protectionNoTidy': '',
+  'space.protectionNoSleep': '',
+  'space.menu': '',
   'profile.new': ICON_PROFILE,
   'profile.create': ICON_PROFILE,
   'profile.list': ICON_PROFILE,
@@ -1211,7 +1231,9 @@ export function isMenu(mode: PaletteMode): mode is PaletteMenu {
     mode === 'windowControlsStyle' ||
     mode === 'searchEngine' ||
     mode === 'historyClear' ||
-    mode === 'archiveDelay' ||
+    mode === 'sleepDelay' ||
+    mode === 'tidyDelay' ||
+    mode === 'spaceProtection' ||
     mode === 'adblockLevel' ||
     mode === 'devToolsDock' ||
     mode === 'mailGrouping' ||
@@ -1258,8 +1280,12 @@ function isCurrentChoice(choice: CommandChoice | undefined, current: CurrentStat
       return choice.value === settings?.windowControlsStyle
     case 'searchEngine':
       return choice.value === settings?.searchEngine
-    case 'archiveDelay':
-      return choice.value === settings?.archiveDelay
+    case 'sleepDelay':
+      return choice.value === settings?.sleepDelay
+    case 'tidyDelay':
+      return choice.value === settings?.tidyDelay
+    case 'spaceProtection':
+      return choice.value === frame?.spaces.find(({ id }) => id === frame.activeSpaceId)?.protection
     case 'adblockLevel':
       return choice.value === settings?.adblockLevel
     case 'devToolsDock':
@@ -1331,7 +1357,15 @@ function closedTabResult(tab: ClosedTabState, matches: readonly number[]): Palet
   }
 }
 
-function archivedTabResult(tab: ArchivedTab, matches: readonly number[] = []): PaletteResult {
+// Un onglet archivé montre son espace d'origine (PLU-93), où il se rouvrira,
+// avant son adresse : « Musique · music.youtube.com ».
+function archivedTabResult(
+  tab: ArchivedTab,
+  frame: FrameState | null,
+  matches: readonly number[] = []
+): PaletteResult {
+  const space = frame?.spaces.find(({ id }) => id === tab.spaceId)
+  const address = formatAddress(tab.url)
   return {
     action: { type: 'archivedTab', id: tab.id },
     icon: ICON_ARCHIVE,
@@ -1339,7 +1373,7 @@ function archivedTabResult(tab: ArchivedTab, matches: readonly number[] = []): P
     favicon: tab.favicon,
     title: tab.title,
     matches,
-    detail: formatAddress(tab.url),
+    detail: space ? `${space.name} · ${address}` : address,
     shortcut: [],
     badge: 'Archivé',
     isCurrent: false
@@ -1522,8 +1556,14 @@ function buildSiteGroupResults(text: string, groups: readonly SiteGroup[]): Pale
 
 // « Onglets archivés » : du plus récemment archivé au plus ancien, ou ceux dont
 // le titre ou l'adresse contient le texte saisi.
-function buildArchivedResults(text: string, archived: readonly ArchivedTab[]): PaletteResult[] {
-  if (text === '') return archived.slice(0, MAX_RESULTS).map((tab) => archivedTabResult(tab))
+function buildArchivedResults(
+  text: string,
+  archived: readonly ArchivedTab[],
+  frame: FrameState | null
+): PaletteResult[] {
+  if (text === '') {
+    return archived.slice(0, MAX_RESULTS).map((tab) => archivedTabResult(tab, frame))
+  }
   const folded = fold(text)
   return archived
     .flatMap((tab) => {
@@ -1532,7 +1572,7 @@ function buildArchivedResults(text: string, archived: readonly ArchivedTab[]): P
       return [
         {
           score: match.score,
-          result: archivedTabResult(tab, titleMatches(match.positions, tab.title))
+          result: archivedTabResult(tab, frame, titleMatches(match.positions, tab.title))
         }
       ]
     })
@@ -1625,7 +1665,7 @@ export function buildResults(
   if (mode === 'bookmarkPinFolders') return buildFolderResults(text, bookmarks.folders, true)
   if (mode === 'gridSites') return buildSiteGroupResults(text, bookmarks.siteGroups)
   if (mode === 'tidySources') return buildTidyResults(text, importSources)
-  if (mode === 'archivedTabs') return buildArchivedResults(text, archived)
+  if (mode === 'archivedTabs') return buildArchivedResults(text, archived, current.frame)
   if (mode === 'splitWith') return buildSplitResults(text, state)
   if (mode === 'spaces') return buildSpaceResults(text, current)
   if (mode === 'spaceMove') return buildSpaceMoveResults(text, current.frame)
@@ -1798,7 +1838,7 @@ export function buildResults(
       archivedUrls.add(tab.url)
       scored.push({
         score: match.score,
-        result: archivedTabResult(tab, titleMatches(match.positions, tab.title))
+        result: archivedTabResult(tab, current.frame, titleMatches(match.positions, tab.title))
       })
     }
   }

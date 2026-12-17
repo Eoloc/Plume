@@ -10,6 +10,14 @@
 // Le fichier est réécrit peu après chaque changement des onglets, et une
 // dernière fois à la fermeture de la fenêtre : même après un plantage, la
 // session perdue se limite à la dernière seconde.
+//
+// Onglets inactifs (PLU-93, src/shared/tab-sleep.ts) : la session garde aussi
+// l'horloge d'usage (src/main/usage-clock.ts), le dernier affichage de chaque
+// onglet et sa mise en veille sur cette horloge, et son dernier affichage en
+// heure réelle. Au démarrage, l'horloge reprend où elle en était : le temps
+// passé Plume fermé ne compte pas. Une session d'avant PLU-93 (lastActiveAt
+// en heure réelle, sans horloge) est convertie sans rien mettre en veille ni
+// ranger : chaque onglet compte comme vu à l'instant.
 
 import { app, type BrowserWindow } from 'electron'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -19,8 +27,10 @@ import { clampSplitRatio } from '../shared/layout'
 import { isMailUrl, isTabUrl } from '../shared/mail'
 import { withoutMailTabs } from '../shared/mail-panel'
 import type { ProfileId, SpaceId } from '../shared/spaces'
+import { parseTabTimes } from '../shared/tab-sleep'
 import { getSpace, getSpaces, isProfileId, isSpaceId } from './spaces'
 import type { TabManager } from './tabs'
+import { startUsageClock } from './usage-clock'
 
 // Version du format du fichier. La version 1, d'avant les espaces, n'avait
 // que les onglets d'une fenêtre : ils reviennent dans le premier espace. Un
@@ -52,9 +62,15 @@ export interface SavedTab {
   favicon: string | null
   // Page d'origine d'un onglet épinglé, null pour un onglet qui ne l'est pas.
   pinnedUrl: string | null
-  // Dernière fois que l'onglet a été affiché (Date.now()) : au-delà du délai
-  // d'archivage, il est archivé (src/main/archive.ts).
+  // Dernière fois que l'onglet a été affiché, sur l'horloge d'usage : de là
+  // part le délai de mise en veille (PLU-93).
   lastActiveAt: number
+  // Mise en veille de l'onglet, sur l'horloge d'usage : de là part le délai
+  // de rangement. null pour un onglet qui n'est pas en veille.
+  asleepAt: number | null
+  // Dernière fois que l'onglet a été affiché, en heure réelle (Date.now()) :
+  // pour l'infobulle d'un onglet en veille.
+  lastSeenAt: number
 }
 
 // Vue partagée : la position de ses deux onglets dans la liste (gauche, puis
@@ -88,6 +104,9 @@ export interface SavedSession {
   // Plume Mail était affiché (PLU-82) : il se rouvre affiché. Absent des
   // sessions enregistrées avant.
   isMailShown: boolean
+  // Horloge d'usage (PLU-93), en millisecondes. Absente des sessions
+  // enregistrées avant.
+  usageClock: number
 }
 
 function sessionPath(): string {
@@ -108,11 +127,12 @@ export function loadSession(): SavedSession | null {
 // charge), sans vue partagée ni Plume Mail. L'espace affiché reste le même.
 export function pinnedTabsOnly(session: SavedSession): SavedSession {
   const spaces = session.spaces.flatMap(({ spaceId, tabs }) => {
-    const pinned = tabs.flatMap(({ history, favicon, pinnedUrl, lastActiveAt }) => {
+    const pinned = tabs.flatMap((tab) => {
+      const { history, pinnedUrl } = tab
       if (pinnedUrl === null) return []
       const title = history?.entries.find(({ url }) => url === pinnedUrl)?.title ?? ''
       const pinnedHistory = { entries: [{ url: pinnedUrl, title }], index: 0 }
-      return [{ history: pinnedHistory, favicon, pinnedUrl, lastActiveAt }]
+      return [{ ...tab, history: pinnedHistory }]
     })
     return pinned.length > 0 ? [{ spaceId, tabs: pinned, activeIndex: 0, splits: [] }] : []
   })
@@ -162,17 +182,21 @@ function writeSession(content: string): void {
 
 // Le fichier vient du disque : on vérifie chaque valeur avant de s'en servir.
 // Les onglets d'un espace qui n'existe plus sont ignorés ; l'espace affiché,
-// s'il n'existe plus, est remplacé par le premier.
+// s'il n'existe plus, est remplacé par le premier. L'horloge d'usage démarre
+// à la valeur enregistrée (à zéro pour une session d'avant PLU-93).
 function parseSession(data: unknown): SavedSession | null {
   if (!isRecord(data)) return null
   const firstSpaceId = getSpaces()[0]?.id ?? 1
+  const usage = isIndex(data['usageClock']) ? data['usageClock'] : null
+  startUsageClock(usage ?? 0)
   if (data['version'] === 1) {
-    const tabs = parseTabs(data)
+    const tabs = parseTabs(data, null)
     return {
       spaces: tabs ? [{ spaceId: firstSpaceId, ...tabs }] : [],
       activeSpaceId: firstSpaceId,
       activeSpaceByProfile: [],
-      isMailShown: false
+      isMailShown: false,
+      usageClock: 0
     }
   }
   if (data['version'] !== SESSION_VERSION || !Array.isArray(data['spaces'])) return null
@@ -181,7 +205,7 @@ function parseSession(data: unknown): SavedSession | null {
     if (!isRecord(saved)) return []
     const { spaceId } = saved
     if (!isSpaceId(spaceId) || ids.has(spaceId) || !getSpace(spaceId)) return []
-    const tabs = parseTabs(saved)
+    const tabs = parseTabs(saved, usage)
     if (!tabs) return []
     ids.add(spaceId)
     return [{ spaceId, ...tabs }]
@@ -192,7 +216,8 @@ function parseSession(data: unknown): SavedSession | null {
     activeSpaceId:
       isSpaceId(activeSpaceId) && getSpace(activeSpaceId) ? activeSpaceId : firstSpaceId,
     activeSpaceByProfile: parseActiveSpaces(data['activeSpaceByProfile']),
-    isMailShown: data['isMailShown'] === true
+    isMailShown: data['isMailShown'] === true,
+    usageClock: usage ?? 0
   }
 }
 
@@ -210,16 +235,17 @@ function parseActiveSpaces(data: unknown): SavedSession['activeSpaceByProfile'] 
 
 // Onglets d'un espace ; null s'il n'a aucun onglet valide. Un onglet invalide
 // est ignoré, les autres sont rouverts. L'onglet Plume Mail des sessions
-// d'avant PLU-82 aussi : Plume Mail n'est plus un onglet.
-function parseTabs(data: Record<string, unknown>): SavedTabs | null {
-  const tabs = parseAllTabs(data)
+// d'avant PLU-82 aussi : Plume Mail n'est plus un onglet. usage : l'horloge
+// d'usage enregistrée, null pour une session d'avant PLU-93.
+function parseTabs(data: Record<string, unknown>, usage: number | null): SavedTabs | null {
+  const tabs = parseAllTabs(data, usage)
   return tabs && withoutMailTabs(tabs, isMailUrl)
 }
 
-function parseAllTabs(data: Record<string, unknown>): SavedTabs | null {
+function parseAllTabs(data: Record<string, unknown>, usage: number | null): SavedTabs | null {
   const { tabs, activeIndex } = data
   if (!Array.isArray(tabs) || !isIndex(activeIndex)) return null
-  const parsedTabs = tabs.map(parseTab)
+  const parsedTabs = tabs.map((tab: unknown) => parseTab(tab, usage))
   const savedTabs = parsedTabs.filter((tab) => tab !== null)
   if (savedTabs.length === 0) return null
   // Position de chaque onglet du fichier dans la liste gardée ; null pour un
@@ -265,21 +291,17 @@ function parseSplits(
 // pinnedUrl est absent des sessions enregistrées avant les onglets épinglés :
 // ces onglets ne sont pas épinglés. Seul un onglet avec une page (web, ou
 // Plume Mail) s'épingle.
-// lastActiveAt est absent de celles enregistrées avant l'archivage des
-// onglets : l'onglet compte comme vu à l'instant, il n'est pas archivé
-// aussitôt. Une date dans le futur (horloge changée) est ramenée à maintenant.
-function parseTab(data: unknown): SavedTab | null {
+// Instants du dernier affichage et de la mise en veille : voir parseTabTimes
+// (src/shared/tab-sleep.ts).
+function parseTab(data: unknown, usage: number | null): SavedTab | null {
   if (!isRecord(data)) return null
-  const { history, favicon, pinnedUrl = null, lastActiveAt } = data
+  const { history, favicon, pinnedUrl = null } = data
   if (favicon !== null && !(typeof favicon === 'string' && isFaviconUrl(favicon))) return null
   if (pinnedUrl !== null && !(typeof pinnedUrl === 'string' && isTabUrl(pinnedUrl))) return null
-  const now = Date.now()
-  const seenAt = isIndex(lastActiveAt) ? Math.min(lastActiveAt, now) : now
-  if (history === null) {
-    return { history: null, favicon: null, pinnedUrl: null, lastActiveAt: seenAt }
-  }
+  const times = parseTabTimes(data, usage, Date.now())
+  if (history === null) return { history: null, favicon: null, pinnedUrl: null, ...times }
   const savedHistory = parseHistory(history)
-  return savedHistory ? { history: savedHistory, favicon, pinnedUrl, lastActiveAt: seenAt } : null
+  return savedHistory ? { history: savedHistory, favicon, pinnedUrl, ...times } : null
 }
 
 // Historique d'un onglet lu sur le disque (session, onglets archivés), null

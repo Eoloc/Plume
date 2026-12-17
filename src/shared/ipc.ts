@@ -238,6 +238,12 @@ export interface TabState {
   // Onglet dont un lien a ouvert celui-ci, null sinon : le nouvel onglet sort
   // de lui dans la barre (PLU-83).
   openerId: TabId | null
+  // Onglet en veille (PLU-93, src/shared/tab-sleep.ts) : sa page est
+  // déchargée de la mémoire, la barre le grise ; il se recharge à son affichage.
+  isAsleep: boolean
+  // Dernier affichage de l'onglet, en millisecondes depuis le 1er janvier
+  // 1970 (Date.now()) : l'infobulle d'un onglet en veille le rappelle.
+  lastSeenAt: number
 }
 
 // Onglet fermé que la commande « Rouvrir l'onglet fermé » peut rouvrir.
@@ -277,6 +283,16 @@ export interface TabsState {
   // récent au plus ancien : le mini-lecteur de la barre (PLU-90,
   // src/shared/media.ts) affiche le premier. Vide quand rien n'a joué.
   media: MediaTrack[]
+  // Onglets inactifs tout juste rangés automatiquement (PLU-93) : la barre
+  // l'annonce quelques secondes, avec « Annuler » ; null le reste du temps.
+  tidyNotice: TidyNotice | null
+}
+
+// Onglets rangés d'un coup par la mise en veille (PLU-93) : leur nombre, et
+// l'identifiant à passer à la commande archive.undoTidy pour les remettre.
+export interface TidyNotice {
+  id: number
+  count: number
 }
 
 // Deux onglets affichés côte à côte (vue partagée), de gauche à droite. Ils
