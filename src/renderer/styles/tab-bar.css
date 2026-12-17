@@ -344,7 +344,10 @@
 /* Cases « Épingler ici » et « Ajouter aux favoris » (drop-case.ts) : pendant
    le glissement d'un onglet, elles s'ouvrent à la place d'une zone vide quand
    la souris s'en approche, posées par-dessus la barre (elles ne poussent
-   rien). Fermées, elles restent invisibles dans la mise en page, mesurables. */
+   rien). Fermées, elles restent dans la mise en page, mesurables
+   (dropCaseSize lit leur taille), mais cachées (visibility, après le fondu
+   de sortie) : posées au-dessus de l'en-tête, elles y recouvraient les
+   boutons d'une zone de déplacement invisible (PLU-95, bar.css). */
 .bar__drop-case {
   position: absolute;
   z-index: 1;
@@ -363,11 +366,15 @@
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
+  visibility: hidden;
   scale: 0.9;
   transform-origin: bottom center;
+  /* Une cible de dépôt, pas une poignée pour déplacer la fenêtre. */
+  -webkit-app-region: no-drag;
   transition:
     opacity var(--duree-court-sortie) var(--ease-envol),
-    scale var(--duree-court-sortie) var(--ease-envol);
+    scale var(--duree-court-sortie) var(--ease-envol),
+    visibility 0s var(--duree-court-sortie);
 }
 
 /* Barre latérale : de la largeur de la liste des onglets. */
@@ -383,10 +390,12 @@
 
 .bar__drop-case.is-open {
   opacity: 1;
+  visibility: visible;
   scale: 1;
   transition:
     opacity var(--duree-court) var(--ease-pose),
-    scale var(--duree-moyen) var(--ease-ressort);
+    scale var(--duree-moyen) var(--ease-ressort),
+    visibility 0s;
 }
 
 /* L'onglet glissé (ou sa copie flottante) s'estompe au-dessus de cet onglet,

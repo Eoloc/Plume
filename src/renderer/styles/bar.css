@@ -9,7 +9,15 @@
   gap: var(--space-2);
   padding: var(--content-inset);
   /* Les espaces libres de la barre servent de poignée pour déplacer la fenêtre
-     (double-clic : agrandir). Boutons, adresse et onglets en sont exclus (no-drag). */
+     (double-clic : agrandir). Boutons, adresse et onglets en sont exclus (no-drag).
+     -webkit-app-region s'hérite : un élément sans valeur à lui prend ce drag.
+     Règle : tout élément posé par-dessus la barre (position absolute ou
+     fixed) déclare -webkit-app-region: no-drag, ou n'est pas affiché
+     (visibility: hidden, display: none) quand il est invisible. Ni opacity: 0
+     ni pointer-events: none n'y suffisent : Windows garde pour lui la souris
+     dans une zone de déplacement, et celle d'un élément posé recouvre les
+     boutons dessous (PLU-95). Le fond de la barre flottante (::before), posé
+     sous son contenu, peut garder le drag. */
   -webkit-app-region: drag;
   /* Le fond de la barre flottante (::before) reste derrière son contenu. */
   isolation: isolate;
@@ -455,16 +463,26 @@
   min-width: var(--control-min-width);
 }
 
-/* Contrôles de la fenêtre frameless : Fermer, Réduire, Agrandir, dans le
-   style du système (data-platform sur <html>, posé par window-controls.ts) :
-   boutons plats de Windows 11, boutons ronds gris de GNOME (Linux) ou
-   pastilles de macOS. Partout, le même code couleur pastel : rouge pour
-   Fermer, jaune pour Réduire, vert pour Agrandir. Le glyphe est dans ::after,
-   la pastille de macOS dans ::before. */
+/* Contrôles de la fenêtre frameless, dans le style du système (data-platform
+   sur <html>, posé par window-controls.ts) : boutons plats de Windows 11,
+   boutons ronds gris de GNOME (Linux) ou pastilles de macOS. Partout, le
+   même code couleur pastel : rouge pour Fermer, jaune pour Réduire, vert
+   pour Agrandir. Le glyphe est dans ::after, la pastille de macOS dans ::before.
+   En partant du bord de la fenêtre, l'ordre du système : Fermer, Agrandir,
+   Réduire sous Windows et Linux (GNOME, KDE), l'ordre de bar.html ; Fermer,
+   Réduire, Agrandir sous macOS. Changer le style change l'ordre tout de suite. */
 .window-controls {
   display: flex;
   flex-shrink: 0;
   align-items: center;
+}
+
+:root[data-platform='macos'] .window-controls__button[data-action='minimize'] {
+  order: 1;
+}
+
+:root[data-platform='macos'] .window-controls__button[data-action='toggle-maximize'] {
+  order: 2;
 }
 
 :root[data-orientation='horizontal'] .window-controls {
