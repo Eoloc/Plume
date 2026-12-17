@@ -57,7 +57,7 @@ import { isFirstName, type SleepDelay, type TidyDelay } from '../shared/settings
 import { SPACE_COLORS, type SpaceColorId } from '../shared/space-colors'
 import { sessionKey, type ProfileId, type SpaceId, type SpaceState } from '../shared/spaces'
 import type { SpaceProtection } from '../shared/tab-sleep'
-import { muteToggleLabel } from '../shared/tab-audio'
+import { muteToggleLabel, TAB_VOLUME_COMMAND_STEP } from '../shared/tab-audio'
 import { RELEASES_URL } from '../shared/updates'
 import { DEFAULT_ZOOM, nextZoom } from '../shared/zoom'
 import {
@@ -345,6 +345,18 @@ function isTabMove(arg: unknown): arg is CommandArgs['tab.move'] {
 
 // Moment où aller dans une piste du mini-lecteur : un nombre de secondes, et
 // l'onglet de la piste s'il est donné.
+// Un volume de 0 à 1, ou un pas de −1 à 1, pas les deux.
+function isVolumeChange(arg: unknown): arg is CommandArgs['tab.setVolume'] {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { id, volume, delta } = arg as Record<string, unknown>
+  if (!optional(isTabId)(id)) return false
+  const isBetween = (value: unknown, min: number, max: number): boolean =>
+    typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
+  return volume === undefined
+    ? isBetween(delta, -1, 1)
+    : delta === undefined && isBetween(volume, 0, 1)
+}
+
 function isMediaSeek(arg: unknown): arg is CommandArgs['media.seek'] {
   if (typeof arg !== 'object' || arg === null) return false
   const { id, time } = arg as Record<string, unknown>
@@ -798,6 +810,8 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
           | 'tab.togglePin'
           | 'tab.toggleMute'
           | 'tab.muteOthers'
+          | 'tab.volumeUp'
+          | 'tab.volumeDown'
           | 'tab.close',
         label = COMMANDS[commandId].label
       ): Electron.MenuItemConstructorOptions => ({
@@ -811,9 +825,13 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       const split: Electron.MenuItemConstructorOptions[] = tabs.isInSplit(id)
         ? [entry('split.swap'), entry('split.close'), { type: 'separator' }]
         : []
-      // « Couper le son des autres onglets » seulement si un autre onglet en joue.
+      // « Couper le son des autres onglets » seulement si un autre onglet en
+      // joue ; monter ou baisser le son seulement s'il reste de la marge (un
+      // onglet coupé peut toujours : son son revient).
       const audio: Electron.MenuItemConstructorOptions[] = [
         entry('tab.toggleMute', muteToggleLabel(state.isMuted)),
+        ...(state.isMuted || state.volume < 1 ? [entry('tab.volumeUp')] : []),
+        ...(state.isMuted || state.volume > 0 ? [entry('tab.volumeDown')] : []),
         ...(tabs.hasOtherAudibleTabs(id) ? [entry('tab.muteOthers')] : [])
       ]
       Menu.buildFromTemplate([
@@ -843,6 +861,27 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: optional(isTabId),
     run: ({ tabs }, id) => {
       tabs.muteOthers(id ?? tabs.getActiveTab()?.id ?? null)
+    }
+  },
+  'tab.volumeUp': {
+    isValidArg: optional(isTabId),
+    run: ({ tabs }, id) => {
+      const target = id ?? tabs.getActiveTab()?.id
+      if (target !== undefined) tabs.setVolume(target, { delta: TAB_VOLUME_COMMAND_STEP })
+    }
+  },
+  'tab.volumeDown': {
+    isValidArg: optional(isTabId),
+    run: ({ tabs }, id) => {
+      const target = id ?? tabs.getActiveTab()?.id
+      if (target !== undefined) tabs.setVolume(target, { delta: -TAB_VOLUME_COMMAND_STEP })
+    }
+  },
+  'tab.setVolume': {
+    isValidArg: isVolumeChange,
+    run: ({ tabs }, { id, ...change }) => {
+      const target = id ?? tabs.getActiveTab()?.id
+      if (target !== undefined) tabs.setVolume(target, change)
     }
   },
   'media.playPause': {

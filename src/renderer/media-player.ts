@@ -10,16 +10,26 @@
 // Plusieurs onglets en son : le plus récent est affiché, un « +1 » déroule
 // les autres (en liste dans la barre latérale, en pastilles dans la barre
 // horizontale). Sous le titre, la barre de temps (media-timeline.ts) : un
-// clic ou un glissement va à un autre moment de la piste. Le main tient la file (src/main/tabs.ts) ; un onglet en
-// pause la quitte au bout de 30 s, un onglet fermé aussitôt.
+// clic ou un glissement va à un autre moment de la piste. Le main tient la
+// file (src/main/tabs.ts) ; un onglet en pause la quitte au bout de 30 s, un
+// onglet fermé aussitôt.
+//
+// Volume de l'onglet (PLU-96) : dans la barre latérale, le curseur à côté du
+// haut-parleur (volume-slider.ts), qui passe sur sa propre ligne quand la
+// barre est trop étroite ; le haut-parleur montre le niveau, et la molette
+// dessus monte ou baisse le son. Dans la barre horizontale, où ni l'un ni
+// l'autre n'a la place, la molette sur le lecteur règle le volume et la
+// bulle du volume le montre (volume-bubble.ts).
 
 import type { FrameState, TabsState } from '../shared/ipc'
 import type { MediaTrack } from '../shared/media'
 import { SPACE_COLORS } from '../shared/space-colors'
 import type { SpaceId } from '../shared/spaces'
-import { muteToggleLabel } from '../shared/tab-audio'
-import { commandTitle, labelButton } from './commands'
+import { muteToggleLabel, TAB_VOLUME_STEP, volumeIcon, volumeLabel } from '../shared/tab-audio'
+import { commandTitle, labelButton, withShortcut } from './commands'
 import { createMediaTimeline } from './media-timeline'
+import type { VolumeBubble } from './volume-bubble'
+import { createVolumeSlider, createWheelSteps } from './volume-slider'
 
 // Le bouton lecture / pause change d'icône dès le clic : on garde ce choix
 // le temps que la page réponde, au plus ce délai, puis l'état du main reprend
@@ -145,7 +155,8 @@ function fillTrack(
   view.playPause.title = commandTitle('media.playPause')
 }
 
-export function setupMediaPlayer(bar: HTMLElement): void {
+// volume : la bulle du volume, pour la molette sur le lecteur de la barre horizontale.
+export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
   const { commands, frame, tabs } = window.plume
 
   const player = bar.querySelector<HTMLElement>('.media-player')
@@ -168,9 +179,18 @@ export function setupMediaPlayer(bar: HTMLElement): void {
   labelButton(next, 'media.next')
   // Les boutons se rangent sous le titre dans la barre latérale, à sa
   // suite dans la barre horizontale (media-player.css).
+  // Haut-parleur et curseur du volume, au bout de la ligne des boutons.
+  const slider = createVolumeSlider((tabId, level) => {
+    // Le curseur montre lui-même le niveau : pas de bulle.
+    volume.quiet(tabId)
+    commands.run('tab.setVolume', { id: tabId, volume: level })
+  })
+  const volumeGroup = document.createElement('div')
+  volumeGroup.className = 'media-player__volume'
+  volumeGroup.append(mute, slider.root)
   const controls = document.createElement('div')
   controls.className = 'media-player__controls'
-  controls.append(previous, main.playPause, next, mute)
+  controls.append(previous, main.playPause, next, volumeGroup)
   const timeline = createMediaTimeline((tabId, time) => {
     commands.run('media.seek', { id: tabId, time })
   })
@@ -275,6 +295,7 @@ export function setupMediaPlayer(bar: HTMLElement): void {
       setExpanded(false)
       hide()
       timeline.update(null, false)
+      slider.update(null, 1, false)
       shownTabId = null
       return
     }
@@ -298,9 +319,12 @@ export function setupMediaPlayer(bar: HTMLElement): void {
     previous.hidden = !track.canPrevious
     next.hidden = !track.canNext
     mute.dataset['muted'] = String(track.isMuted)
+    mute.dataset['volume'] = volumeIcon(track.isMuted, track.volume)
     const muteLabel = muteToggleLabel(track.isMuted)
-    mute.setAttribute('aria-label', muteLabel)
-    mute.title = muteLabel
+    const level = volumeLabel(track.volume)
+    mute.setAttribute('aria-label', `${muteLabel}. ${level}`)
+    mute.title = `${level}\n${withShortcut(muteLabel, 'tab.toggleMute')}`
+    slider.update(track.tabId, track.volume, track.isMuted)
 
     more.hidden = rest.length === 0
     more.textContent = `+${String(rest.length)}`
@@ -311,6 +335,28 @@ export function setupMediaPlayer(bar: HTMLElement): void {
     if (rest.length === 0) setExpanded(false)
     renderOthers(rest)
   }
+
+  // Molette (PLU-96) : ±5 % par cran, sur le haut-parleur dans la barre
+  // latérale (le curseur gère la sienne), sur tout le lecteur dans la barre
+  // horizontale, où la bulle du volume montre le niveau.
+  const wheelSteps = createWheelSteps()
+  main.root.addEventListener(
+    'wheel',
+    (event) => {
+      const track = tracks[0]
+      if (!track || !(event.target instanceof Element)) return
+      const isHorizontal = document.documentElement.dataset['orientation'] === 'horizontal'
+      if (!isHorizontal && !mute.contains(event.target)) return
+      event.preventDefault()
+      const steps = wheelSteps(event)
+      if (steps === 0) return
+      const delta = steps * TAB_VOLUME_STEP
+      if (isHorizontal) volume.step(track.tabId, delta)
+      else volume.quiet(track.tabId)
+      commands.run('tab.setVolume', { id: track.tabId, delta })
+    },
+    { passive: false }
+  )
 
   // Titre trop long : il défile au survol, sur la distance qui dépasse.
   player.addEventListener('pointerover', (event) => {

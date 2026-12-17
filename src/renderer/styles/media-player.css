@@ -55,9 +55,85 @@
   gap: var(--space-1);
 }
 
-/* Couper le son, au bout de la ligne. */
-.media-player__mute {
-  margin-left: auto;
+/* Haut-parleur et curseur du volume (PLU-96), au bout de la ligne ; quand
+   la barre est trop étroite, ils passent sur leur propre ligne, dessous. */
+.media-player__controls {
+  flex-wrap: wrap;
+}
+
+.media-player__volume {
+  display: flex;
+  flex: 1 1 calc(var(--media-player-button-size) + var(--media-volume-min-width));
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* Curseur du volume (volume-slider.ts) : le trait de la barre de temps, sa
+   poignée au survol, au clavier et pendant un glissement. Son coupé : le
+   trait se grise sans se vider. */
+.media-volume {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: var(--media-volume-min-width);
+  height: var(--media-timeline-hit-height);
+  margin-right: var(--space-1);
+  outline: none;
+  cursor: pointer;
+}
+
+.media-volume:focus-visible {
+  outline: var(--border-width) solid var(--color-focus-ring);
+  border-radius: var(--radius-small);
+}
+
+.media-volume__line {
+  width: 100%;
+  height: var(--media-timeline-height);
+  overflow: hidden;
+  border-radius: var(--media-timeline-height);
+  background: var(--color-progress-track);
+  transition: transform var(--duree-instant) var(--ease-pose);
+}
+
+.media-volume__fill {
+  display: block;
+  height: 100%;
+  background: var(--color-progress);
+  transform-origin: left;
+  transition: background-color var(--duree-instant) var(--ease-pose);
+}
+
+.media-volume__thumb {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--media-timeline-thumb-size) / -2);
+  width: var(--media-timeline-thumb-size);
+  height: var(--media-timeline-thumb-size);
+  margin-top: calc(var(--media-timeline-thumb-size) / -2);
+  border-radius: 50%;
+  background: var(--color-progress);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--duree-instant) var(--ease-pose),
+    background-color var(--duree-instant) var(--ease-pose);
+}
+
+.media-volume:hover .media-volume__line,
+.media-volume.is-dragging .media-volume__line {
+  transform: scaleY(var(--media-timeline-hover-scale));
+}
+
+.media-volume:is(:hover, :focus-visible) .media-volume__thumb,
+.media-volume.is-dragging .media-volume__thumb {
+  opacity: 1;
+}
+
+.media-volume.is-muted :is(.media-volume__fill, .media-volume__thumb) {
+  background: var(--color-progress-paused);
 }
 
 /* Pochette, titre et artiste : un bouton qui affiche l'onglet. */
@@ -229,11 +305,17 @@
   content: '\E893';
 }
 
+/* Haut-parleur selon le niveau (PLU-96) : deux ondes (son haut), une onde
+   (son bas), barré (son coupé ou 0 %). */
 .media-player__mute::before {
-  content: '\E767';
+  content: '\E994';
 }
 
-.media-player__mute[data-muted='true']::before {
+.media-player__mute[data-volume='low']::before {
+  content: '\E993';
+}
+
+.media-player__mute[data-volume='muted']::before {
   content: '\E74F';
 }
 
@@ -431,6 +513,12 @@
   display: none;
 }
 
+/* Barre horizontale : ni haut-parleur ni curseur, la molette sur le lecteur
+   règle le volume (media-player.ts). */
+:root[data-orientation='horizontal'] .media-player__volume {
+  display: none;
+}
+
 /* Barre horizontale : la barre de temps devient un trait fin le long du bas
    du lecteur, sans les temps (le moment s'affiche dans l'infobulle des
    lecteurs d'écran). */
@@ -512,7 +600,8 @@
 
 /* Mouvements réduits : le trait ne s'épaissit plus en s'animant. */
 @media (prefers-reduced-motion: reduce) {
-  .media-timeline__line {
+  .media-timeline__line,
+  .media-volume__line {
     transition: none;
   }
 }

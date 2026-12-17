@@ -24,7 +24,14 @@ export const MEDIA_PAGE_CHANNELS = {
   // que le main vérifie et met en forme (parseMediaReport).
   report: 'media-page:report',
   // Du main vers la page : MediaAction à exécuter.
-  command: 'media-page:command'
+  command: 'media-page:command',
+  // Volume de l'onglet (PLU-96, src/shared/tab-audio.ts), de 0 à 1. Chaque
+  // document le demande au main dès son chargement, par un message
+  // synchrone (getVolume) : il ne joue jamais un instant trop fort. Le main
+  // envoie ensuite chaque nouveau volume à tous les documents de la page
+  // (setVolume).
+  getVolume: 'media-page:get-volume',
+  setVolume: 'media-page:set-volume'
 } as const
 
 // Commandes du lecteur, aux noms des actions de la Media Session. seekto
@@ -79,6 +86,8 @@ export interface MediaTrack {
   artwork: string | null
   isPlaying: boolean
   isMuted: boolean
+  // Volume de l'onglet, de 0 à 1 (PLU-96) : le curseur du lecteur.
+  volume: number
   // Lecture / pause possible : la page a un gestionnaire, ou un élément à piloter.
   canPlayPause: boolean
   canPrevious: boolean

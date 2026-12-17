@@ -63,6 +63,13 @@ export interface CommandArgs {
   'tab.toggleMute': TabId | undefined
   // Coupe le son des autres onglets qui en jouent ; par défaut, de tous sauf l'onglet actif.
   'tab.muteOthers': TabId | undefined
+  // Volume d'un onglet (PLU-96) ; par défaut, l'onglet actif. Monter ou
+  // baisser le son de 10 %, ou le régler (curseur du mini-lecteur, molette
+  // sur un haut-parleur) : un volume de 0 à 1, ou un pas (delta, de −1 à 1).
+  // Régler le volume d'un onglet coupé rétablit son son.
+  'tab.volumeUp': TabId | undefined
+  'tab.volumeDown': TabId | undefined
+  'tab.setVolume': { id?: TabId; volume: number } | { id?: TabId; delta: number }
   // Mini-lecteur de la barre (PLU-90) : lecture ou pause, piste précédente ou
   // suivante d'un onglet en son, et affichage de cet onglet (dans son espace).
   // Par défaut, l'onglet qu'affiche le lecteur.
@@ -752,6 +759,24 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     label: 'Couper le son des autres onglets',
     keywords: ['son', 'muet', 'silence', 'audio', 'volume', 'bruit', 'tous', 'tab'],
     shortcuts: []
+  },
+  // Volume de l'onglet (PLU-96), par pas de 10 % : sans raccourci, les
+  // touches de volume du clavier réglant déjà celui de Windows.
+  'tab.volumeUp': {
+    label: 'Monter le son de l’onglet',
+    keywords: ['son', 'volume', 'audio', 'plus', 'fort', 'augmenter', 'monter', 'tab'],
+    shortcuts: []
+  },
+  'tab.volumeDown': {
+    label: 'Baisser le son de l’onglet',
+    keywords: ['son', 'volume', 'audio', 'moins', 'doux', 'diminuer', 'baisser', 'tab'],
+    shortcuts: []
+  },
+  'tab.setVolume': {
+    label: 'Régler le volume de l’onglet',
+    keywords: ['son', 'volume', 'audio', 'curseur', 'tab'],
+    shortcuts: [],
+    hiddenInPalette: true
   },
   // Mini-lecteur (PLU-90) : la palette les propose dès qu'un onglet joue du
   // son, quel que soit son espace. Les touches multimédia du clavier sont

@@ -17,6 +17,7 @@ import { setupSpaceSwitcher } from './space-switcher'
 import { setupTabBar } from './tab-bar'
 import { setupTidyNotice } from './tidy-notice'
 import { setupUpdateIndicator } from './update-indicator'
+import { setupVolumeBubble } from './volume-bubble'
 import { setupWindowControls } from './window-controls'
 
 const bar = document.querySelector<HTMLElement>('#bar')
@@ -32,9 +33,10 @@ setupBarAnchors(bar)
 setupProfileSwitcher(bar)
 setupExtensionButtons(bar)
 const favorites = setupFavorites(bar)
-setupTabBar(bar, favorites.dropTarget)
+const volumeBubble = setupVolumeBubble(bar)
+setupTabBar(bar, favorites.dropTarget, volumeBubble)
 setupSpaceSwipe(bar)
-setupMediaPlayer(bar)
+setupMediaPlayer(bar, volumeBubble)
 setupDownloadIndicator(bar)
 setupUpdateIndicator(bar)
 setupTidyNotice(bar)

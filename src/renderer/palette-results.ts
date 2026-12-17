@@ -185,6 +185,11 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   // Haut-parleur, barré pour couper le son des autres onglets.
   'tab.toggleMute': '',
   'tab.muteOthers': '',
+  // Volume de l'onglet (PLU-96) : haut-parleur à deux ondes, à une onde, et
+  // le curseur.
+  'tab.volumeUp': '',
+  'tab.volumeDown': '',
+  'tab.setVolume': '',
   // Mini-lecteur : lecture / pause, précédent, suivant, une note de musique.
   'media.playPause': '',
   'media.previous': '',
@@ -664,6 +669,12 @@ function isAvailable(
       return state.media[0]?.canNext ?? false
     case 'media.showTab':
       return state.media.length > 0
+    // Volume de l'onglet actif (PLU-96) : une page, et de la marge de ce côté
+    // (un onglet coupé peut toujours : son son revient).
+    case 'tab.volumeUp':
+      return active !== undefined && active.url !== '' && (active.isMuted || active.volume < 1)
+    case 'tab.volumeDown':
+      return active !== undefined && active.url !== '' && (active.isMuted || active.volume > 0)
     case 'media.seek':
     case 'media.restart':
     case 'media.seekBackward':

@@ -18,6 +18,9 @@
 // passé Plume fermé ne compte pas. Une session d'avant PLU-93 (lastActiveAt
 // en heure réelle, sans horloge) est convertie sans rien mettre en veille ni
 // ranger : chaque onglet compte comme vu à l'instant.
+//
+// Volume des onglets (PLU-96) : chaque onglet garde le sien ; une session
+// d'avant n'en a pas, ses onglets reviennent à 100 %.
 
 import { app, type BrowserWindow } from 'electron'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -27,6 +30,7 @@ import { clampSplitRatio } from '../shared/layout'
 import { isMailUrl, isTabUrl } from '../shared/mail'
 import { withoutMailTabs } from '../shared/mail-panel'
 import type { ProfileId, SpaceId } from '../shared/spaces'
+import { parseVolume } from '../shared/tab-audio'
 import { parseTabTimes } from '../shared/tab-sleep'
 import { getSpace, getSpaces, isProfileId, isSpaceId } from './spaces'
 import type { TabManager } from './tabs'
@@ -71,6 +75,9 @@ export interface SavedTab {
   // Dernière fois que l'onglet a été affiché, en heure réelle (Date.now()) :
   // pour l'infobulle d'un onglet en veille.
   lastSeenAt: number
+  // Volume de l'onglet, de 0 à 1 (PLU-96). Le son coupé, lui, n'est pas
+  // enregistré (PLU-77).
+  volume: number
 }
 
 // Vue partagée : la position de ses deux onglets dans la liste (gauche, puis
@@ -292,16 +299,19 @@ function parseSplits(
 // ces onglets ne sont pas épinglés. Seul un onglet avec une page (web, ou
 // Plume Mail) s'épingle.
 // Instants du dernier affichage et de la mise en veille : voir parseTabTimes
-// (src/shared/tab-sleep.ts).
+// (src/shared/tab-sleep.ts). Le volume est absent des sessions enregistrées
+// avant PLU-96 : ces onglets sont à 100 %, comme ceux dont le volume est
+// invalide (parseVolume).
 function parseTab(data: unknown, usage: number | null): SavedTab | null {
   if (!isRecord(data)) return null
   const { history, favicon, pinnedUrl = null } = data
   if (favicon !== null && !(typeof favicon === 'string' && isFaviconUrl(favicon))) return null
   if (pinnedUrl !== null && !(typeof pinnedUrl === 'string' && isTabUrl(pinnedUrl))) return null
   const times = parseTabTimes(data, usage, Date.now())
-  if (history === null) return { history: null, favicon: null, pinnedUrl: null, ...times }
+  const volume = parseVolume(data['volume'])
+  if (history === null) return { history: null, favicon: null, pinnedUrl: null, ...times, volume }
   const savedHistory = parseHistory(history)
-  return savedHistory ? { history: savedHistory, favicon, pinnedUrl, ...times } : null
+  return savedHistory ? { history: savedHistory, favicon, pinnedUrl, ...times, volume } : null
 }
 
 // Historique d'un onglet lu sur le disque (session, onglets archivés), null
