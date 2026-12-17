@@ -147,6 +147,9 @@ parce que seule la page affichée est redimensionnée pendant l'animation.
   titres (écran d'accueil, boîte de réception vide, titre des Paramètres, « À propos de Plume »,
   pages d'erreur), toujours en graisse normale. Tout le reste en Segoe UI Variable
   (`--font-family`).
+- **Icônes** (PLU-99) : Fluent UI System Icons, au trait fin (style « regular », grille de 16),
+  de la couleur du texte ; une icône pleine seulement pour un état (punaise d'une extension
+  épinglée, pastille de couleur). Tailles : jetons `--icon-size*` (`styles/icons.css`).
 
 ## La plume : les petits détails
 

@@ -44,21 +44,25 @@
 
 /* Haut-parleur selon le niveau, comme celui du lecteur. */
 .volume-bubble__icon {
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
+  font-size: var(--icon-size-navigation);
   color: var(--color-text-muted);
 }
 
 .volume-bubble__icon::before {
-  content: '\E994';
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/speaker-2.svg') center / contain no-repeat;
 }
 
 .volume-bubble[data-level='low'] .volume-bubble__icon::before {
-  content: '\E993';
+  mask-image: url('../icons/speaker-1.svg');
 }
 
 .volume-bubble[data-level='muted'] .volume-bubble__icon::before {
-  content: '\E74F';
+  mask-image: url('../icons/speaker-mute.svg');
 }
 
 .volume-bubble__gauge {

@@ -43,16 +43,20 @@
   display: grid;
   place-items: center;
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
+  font-size: var(--icon-size-navigation);
   transition:
     background-color var(--duree-instant) var(--ease-pose),
     color var(--duree-instant) var(--ease-pose);
 }
 
-/* Pièce de puzzle de Segoe Fluent Icons, comme dans Chrome. */
+/* Pièce de puzzle, comme dans Chrome. */
 .address__extensions-menu::before {
-  content: '\EA86';
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/puzzle-piece.svg') center / contain no-repeat;
 }
 
 .address__extension:hover,

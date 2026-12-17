@@ -54,7 +54,7 @@
   /* Contrôles de la fenêtre : rouge (Fermer), jaune (Réduire) et vert
      (Agrandir) pastel, quel que soit le style. Windows et Linux : fond du
      bouton survolé, version soutenue quand on appuie. macOS : pastille au
-     repos, version soutenue au survol. Glyphe foncé posé sur le pastel. */
+     repos, version soutenue au survol. Icône foncée posée sur le pastel. */
   --color-window-close: #f2a59d;
   --color-window-close-strong: #f08378;
   --color-window-minimize: #f2d48e;
@@ -198,25 +198,31 @@
   --font-weight-display: 400;
   /* Police à chasse fixe : mots de passe affichés, où chaque caractère compte. */
   --font-family-mono: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace;
-  /* Police d'icônes de Windows 11 (repli sur celle de Windows 10). */
-  --font-family-icons: 'Segoe Fluent Icons', 'Segoe MDL2 Assets';
   --font-size-base: 14px;
   --font-size-small: 12px;
   --font-size-address: 13px;
-  --font-size-icon: 10px;
-  /* Glyphes des contrôles de la fenêtre : Windows (même taille que les
-     boutons natifs), bouton rond de Linux, pastille de macOS. */
-  --font-size-icon-window-windows: 10px;
-  --font-size-icon-window-linux: 8px;
-  --font-size-icon-window-macos: 7px;
-  --font-size-icon-navigation: 12px;
+  /* Très petit texte de Plume Mail : initiales des avatars groupés, type
+     d'une pièce jointe. */
+  --font-size-mini: 10px;
   --font-size-tab: 13px;
   --font-size-palette-input: 16px;
-  --font-size-icon-palette: 14px;
   --font-size-title: 18px;
   /* Lettres trouvées par la recherche de la palette, domaine de la page. */
   --font-weight-strong: 600;
   --font-weight-medium: 500;
+
+  /* Tailles des icônes (styles/icons.css) : une icône mesure 1em, ces
+     jetons sont donc la font-size de son élément. Les SVG de Fluent gardent
+     une marge dans leur carré : un peu plus grands que les glyphes de Segoe
+     qu'ils remplacent (PLU-99), ils s'affichent à la même taille. */
+  --icon-size: 13px;
+  --icon-size-navigation: 15px;
+  --icon-size-palette: 16px;
+  /* Contrôles de la fenêtre : Windows (même taille que les boutons natifs),
+     bouton rond de Linux, pastille de macOS. */
+  --icon-size-window-windows: 15px;
+  --icon-size-window-linux: 12px;
+  --icon-size-window-macos: 10px;
 
   /* Espacements */
   --space-1: 4px;
@@ -319,7 +325,7 @@
      de la barre horizontale. */
   --tab-audio-enter-scale: 0.6;
   --tab-audio-badge-size: 14px;
-  --font-size-tab-audio-badge: 8px;
+  --font-size-tab-audio-badge: 10px;
   /* Mini-lecteur (PLU-90, media-player.css) : pochette (réduite dans la
      barre horizontale), boutons, point de l'espace d'origine, largeur du
      titre dans la barre horizontale, taille de départ de son apparition. */
@@ -428,7 +434,7 @@
      (src/shared/layout.ts). Son ombre est celle de la barre de recherche. */
   --error-page-width: 440px;
   --error-icon-size: 48px;
-  --font-size-error-icon: 22px;
+  --font-size-error-icon: 26px;
   --unresponsive-banner-width: 400px;
   --unresponsive-banner-height: 40px;
   --unresponsive-banner-gap: 8px;
@@ -491,7 +497,7 @@
      ouverture, avant toute capture de la page. */
   --mail-panel-icon-radius: 12px;
   --mail-button-enter-scale: 0.82;
-  --font-size-mail-panel-icon: 32px;
+  --font-size-mail-panel-icon: 40px;
 
   /* Extensions : icône d'un bouton (barre, menu), son badge, menu des
      extensions accroché au coin de la page (même écart que le bloqueur,

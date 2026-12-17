@@ -76,12 +76,16 @@
   height: var(--control-size);
   border-radius: var(--radius-control);
   background: var(--color-field-bg);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-palette);
+  font-size: var(--icon-size-palette);
 }
 
 .adblock__icon::before {
-  content: '\EA18';
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/shield.svg') center / contain no-repeat;
 }
 
 .adblock__heading {

@@ -23,6 +23,7 @@ import {
 import type { PanelRequest } from '../shared/ipc'
 import { commandTitle } from './commands'
 import { cancelExit, cascadeRows, playExit, setOrigin } from './panel-exit'
+import { setIcon, type IconName } from './icons'
 
 // Boutons d'une ligne : chacun lance la commande du même nom sur son fichier.
 type RowCommand =
@@ -42,16 +43,16 @@ function isRowCommand(value: unknown): value is RowCommand {
   )
 }
 
-// Icônes Segoe Fluent Icons.
-const ROW_ICONS: Readonly<Record<RowCommand, string>> = {
-  'download.pause': '',
-  'download.resume': '',
-  'download.cancel': '',
-  'download.showInFolder': '',
-  'download.remove': ''
+// Icônes des boutons d'une ligne.
+const ROW_ICONS: Readonly<Record<RowCommand, IconName>> = {
+  'download.pause': 'pause',
+  'download.resume': 'play',
+  'download.cancel': 'dismiss',
+  'download.showInFolder': 'folder-open',
+  'download.remove': 'dismiss'
 }
-const ICON_FILE = ''
-const ICON_FAILED = ''
+const ICON_FILE = 'document'
+const ICON_FAILED = 'warning'
 
 const TIME_FORMAT = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' })
 const DATE_FORMAT = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' })
@@ -166,7 +167,7 @@ function updateRow(row: Row, download: Download): void {
   root.classList.toggle('is-failed', isFailed)
   root.classList.toggle('is-indeterminate', downloadProgress(download) === null)
   const icon = isFailed ? ICON_FAILED : ICON_FILE
-  if (row.icon.textContent !== icon) row.icon.textContent = icon
+  setIcon(row.icon, icon)
   if (row.name.textContent !== download.filename) row.name.textContent = download.filename
   const detail = rowDetail(download)
   if (row.detail.textContent !== detail) row.detail.textContent = detail
@@ -184,7 +185,7 @@ function updateRow(row: Row, download: Download): void {
       button.type = 'button'
       button.tabIndex = -1
       button.dataset['command'] = id
-      button.textContent = ROW_ICONS[id]
+      setIcon(button, ROW_ICONS[id])
       button.setAttribute('aria-label', COMMANDS[id].label)
       button.title = COMMANDS[id].label
       return button

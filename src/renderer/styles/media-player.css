@@ -186,13 +186,17 @@
   border-radius: var(--radius-small);
   background: var(--color-control-hover);
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
+  font-size: var(--icon-size-navigation);
 }
 
 .media-player__art::before {
+  display: block;
   grid-area: 1 / 1;
-  content: '\E8D6';
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/music-note-2.svg') center / contain no-repeat;
 }
 
 .media-player__art img {
@@ -357,8 +361,8 @@
   animation: media-player-card-swap var(--duree-moyen) var(--ease-pose);
 }
 
-/* Boutons : précédent, lecture / pause, suivant, couper le son (glyphes
-   Segoe Fluent Icons). Lecture / pause un peu plus présent. */
+/* Boutons : précédent, lecture / pause, suivant, couper le son. Lecture /
+   pause un peu plus présent. */
 .media-player__button {
   display: grid;
   flex-shrink: 0;
@@ -370,8 +374,7 @@
   border-radius: var(--radius-small);
   background: transparent;
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
+  font-size: var(--icon-size-navigation);
   transition:
     background-color var(--duree-instant) var(--ease-pose),
     color var(--duree-instant) var(--ease-pose);
@@ -395,6 +398,18 @@
   color: var(--color-text);
 }
 
+/* Icône du bouton : chaque bouton donne la sienne (mask-image) plus bas. */
+.media-player__button::before {
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+}
+
 /* Piste jamais lancée : son bouton lecture, d'accent, invite à la lancer. */
 .is-fresh > .media-player__play,
 .is-fresh .media-player__controls > .media-player__play {
@@ -411,7 +426,7 @@
 /* Retirer la piste du lecteur : une croix, visible au survol (ou au clavier),
    seulement pour une piste qui ne joue pas. */
 .media-player__dismiss {
-  font-size: var(--font-size-icon);
+  font-size: var(--icon-size);
   opacity: 0;
   transition:
     opacity var(--duree-instant) var(--ease-pose),
@@ -420,7 +435,7 @@
 }
 
 .media-player__dismiss::before {
-  content: '\E711';
+  mask-image: url('../icons/dismiss.svg');
 }
 
 .media-player__row:is(:hover, :focus-within) > .media-player__dismiss,
@@ -430,33 +445,33 @@
 }
 
 .media-player__play::before {
-  content: '\E768';
+  mask-image: url('../icons/play.svg');
 }
 
 .is-playing .media-player__play::before {
-  content: '\E769';
+  mask-image: url('../icons/pause.svg');
 }
 
 .media-player__previous::before {
-  content: '\E892';
+  mask-image: url('../icons/previous.svg');
 }
 
 .media-player__next::before {
-  content: '\E893';
+  mask-image: url('../icons/next.svg');
 }
 
 /* Haut-parleur selon le niveau (PLU-96) : deux ondes (son haut), une onde
    (son bas), barré (son coupé ou 0 %). */
 .media-player__mute::before {
-  content: '\E994';
+  mask-image: url('../icons/speaker-2.svg');
 }
 
 .media-player__mute[data-volume='low']::before {
-  content: '\E993';
+  mask-image: url('../icons/speaker-1.svg');
 }
 
 .media-player__mute[data-volume='muted']::before {
-  content: '\E74F';
+  mask-image: url('../icons/speaker-mute.svg');
 }
 
 /* « +1 » : le nombre des autres sons, dans une petite pastille ; un clic

@@ -1,0 +1,447 @@
+/* Icônes de Plume (PLU-99) : SVG de Fluent UI System Icons (Microsoft,
+   licence MIT), embarqués dans src/renderer/icons (provenance : SOURCE.md).
+   Les mêmes sous Windows, macOS et Linux, à la place de la police d'icônes
+   de Windows (Segoe Fluent Icons), absente ailleurs.
+
+   Un seul moyen de les afficher, partout : le SVG sert de masque
+   (mask-image) à un carré de la couleur du texte (background-color:
+   currentColor). L'icône suit donc color, ses transitions et les thèmes
+   clair et sombre ; elle reste nette à toutes les échelles.
+   Elle mesure 1em : sa taille est la font-size de son élément, donnée par
+   les jetons --icon-size* de tokens.css.
+
+   - Dans une feuille de style, sur un pseudo-élément :
+       content: '';
+       display: block;
+       width: 1em;
+       height: 1em;
+       background-color: currentColor;
+       mask: url('../icons/globe.svg') center / contain no-repeat;
+     et, pour changer d'icône selon l'état : mask-image: url('../icons/…').
+   - Posée en TypeScript : createIcon('globe') ou setIcon(élément, 'globe')
+     (icons.ts) crée <span class="icon" data-icon="globe">, dessiné par les
+     règles ci-dessous.
+     La page charge alors cette feuille. */
+
+.icon {
+  display: block;
+  flex-shrink: 0;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+}
+
+.icon[data-icon='add'] {
+  mask-image: url('../icons/add.svg');
+}
+
+.icon[data-icon='alert'] {
+  mask-image: url('../icons/alert.svg');
+}
+
+.icon[data-icon='archive'] {
+  mask-image: url('../icons/archive.svg');
+}
+
+.icon[data-icon='arrow-clockwise'] {
+  mask-image: url('../icons/arrow-clockwise.svg');
+}
+
+.icon[data-icon='arrow-counterclockwise'] {
+  mask-image: url('../icons/arrow-counterclockwise.svg');
+}
+
+.icon[data-icon='arrow-download'] {
+  mask-image: url('../icons/arrow-download.svg');
+}
+
+.icon[data-icon='arrow-import'] {
+  mask-image: url('../icons/arrow-import.svg');
+}
+
+.icon[data-icon='arrow-left'] {
+  mask-image: url('../icons/arrow-left.svg');
+}
+
+.icon[data-icon='arrow-right'] {
+  mask-image: url('../icons/arrow-right.svg');
+}
+
+.icon[data-icon='arrow-sort'] {
+  mask-image: url('../icons/arrow-sort.svg');
+}
+
+.icon[data-icon='arrow-swap'] {
+  mask-image: url('../icons/arrow-swap.svg');
+}
+
+.icon[data-icon='arrow-sync'] {
+  mask-image: url('../icons/arrow-sync.svg');
+}
+
+.icon[data-icon='arrow-undo'] {
+  mask-image: url('../icons/arrow-undo.svg');
+}
+
+.icon[data-icon='arrow-upload'] {
+  mask-image: url('../icons/arrow-upload.svg');
+}
+
+.icon[data-icon='braces'] {
+  mask-image: url('../icons/braces.svg');
+}
+
+.icon[data-icon='chat'] {
+  mask-image: url('../icons/chat.svg');
+}
+
+.icon[data-icon='checkmark'] {
+  mask-image: url('../icons/checkmark.svg');
+}
+
+.icon[data-icon='chevron-down'] {
+  mask-image: url('../icons/chevron-down.svg');
+}
+
+.icon[data-icon='chevron-left'] {
+  mask-image: url('../icons/chevron-left.svg');
+}
+
+.icon[data-icon='chevron-right'] {
+  mask-image: url('../icons/chevron-right.svg');
+}
+
+.icon[data-icon='chevron-up'] {
+  mask-image: url('../icons/chevron-up.svg');
+}
+
+.icon[data-icon='circle'] {
+  mask-image: url('../icons/circle.svg');
+}
+
+.icon[data-icon='circle-filled'] {
+  mask-image: url('../icons/circle-filled.svg');
+}
+
+.icon[data-icon='clipboard-paste'] {
+  mask-image: url('../icons/clipboard-paste.svg');
+}
+
+.icon[data-icon='clock'] {
+  mask-image: url('../icons/clock.svg');
+}
+
+.icon[data-icon='color'] {
+  mask-image: url('../icons/color.svg');
+}
+
+.icon[data-icon='copy'] {
+  mask-image: url('../icons/copy.svg');
+}
+
+.icon[data-icon='cursor-click'] {
+  mask-image: url('../icons/cursor-click.svg');
+}
+
+.icon[data-icon='delete'] {
+  mask-image: url('../icons/delete.svg');
+}
+
+.icon[data-icon='dismiss'] {
+  mask-image: url('../icons/dismiss.svg');
+}
+
+.icon[data-icon='document'] {
+  mask-image: url('../icons/document.svg');
+}
+
+.icon[data-icon='document-arrow-right'] {
+  mask-image: url('../icons/document-arrow-right.svg');
+}
+
+.icon[data-icon='document-pdf'] {
+  mask-image: url('../icons/document-pdf.svg');
+}
+
+.icon[data-icon='edit'] {
+  mask-image: url('../icons/edit.svg');
+}
+
+.icon[data-icon='eraser'] {
+  mask-image: url('../icons/eraser.svg');
+}
+
+.icon[data-icon='eye'] {
+  mask-image: url('../icons/eye.svg');
+}
+
+.icon[data-icon='eye-off'] {
+  mask-image: url('../icons/eye-off.svg');
+}
+
+.icon[data-icon='folder'] {
+  mask-image: url('../icons/folder.svg');
+}
+
+.icon[data-icon='folder-add'] {
+  mask-image: url('../icons/folder-add.svg');
+}
+
+.icon[data-icon='folder-open'] {
+  mask-image: url('../icons/folder-open.svg');
+}
+
+.icon[data-icon='globe'] {
+  mask-image: url('../icons/globe.svg');
+}
+
+.icon[data-icon='grid'] {
+  mask-image: url('../icons/grid.svg');
+}
+
+.icon[data-icon='history'] {
+  mask-image: url('../icons/history.svg');
+}
+
+.icon[data-icon='image'] {
+  mask-image: url('../icons/image.svg');
+}
+
+.icon[data-icon='info'] {
+  mask-image: url('../icons/info.svg');
+}
+
+.icon[data-icon='key'] {
+  mask-image: url('../icons/key.svg');
+}
+
+.icon[data-icon='laptop'] {
+  mask-image: url('../icons/laptop.svg');
+}
+
+.icon[data-icon='link'] {
+  mask-image: url('../icons/link.svg');
+}
+
+.icon[data-icon='location'] {
+  mask-image: url('../icons/location.svg');
+}
+
+.icon[data-icon='lock-closed'] {
+  mask-image: url('../icons/lock-closed.svg');
+}
+
+.icon[data-icon='lock-open'] {
+  mask-image: url('../icons/lock-open.svg');
+}
+
+.icon[data-icon='mail'] {
+  mask-image: url('../icons/mail.svg');
+}
+
+.icon[data-icon='mail-arrow-double-back'] {
+  mask-image: url('../icons/mail-arrow-double-back.svg');
+}
+
+.icon[data-icon='mail-arrow-forward'] {
+  mask-image: url('../icons/mail-arrow-forward.svg');
+}
+
+.icon[data-icon='mail-arrow-up'] {
+  mask-image: url('../icons/mail-arrow-up.svg');
+}
+
+.icon[data-icon='mail-read'] {
+  mask-image: url('../icons/mail-read.svg');
+}
+
+.icon[data-icon='mic'] {
+  mask-image: url('../icons/mic.svg');
+}
+
+.icon[data-icon='more-horizontal'] {
+  mask-image: url('../icons/more-horizontal.svg');
+}
+
+.icon[data-icon='music-note-2'] {
+  mask-image: url('../icons/music-note-2.svg');
+}
+
+.icon[data-icon='next'] {
+  mask-image: url('../icons/next.svg');
+}
+
+.icon[data-icon='open'] {
+  mask-image: url('../icons/open.svg');
+}
+
+.icon[data-icon='paint-brush'] {
+  mask-image: url('../icons/paint-brush.svg');
+}
+
+.icon[data-icon='panel-left'] {
+  mask-image: url('../icons/panel-left.svg');
+}
+
+.icon[data-icon='pause'] {
+  mask-image: url('../icons/pause.svg');
+}
+
+.icon[data-icon='people'] {
+  mask-image: url('../icons/people.svg');
+}
+
+.icon[data-icon='person'] {
+  mask-image: url('../icons/person.svg');
+}
+
+.icon[data-icon='person-add'] {
+  mask-image: url('../icons/person-add.svg');
+}
+
+.icon[data-icon='person-prohibited'] {
+  mask-image: url('../icons/person-prohibited.svg');
+}
+
+.icon[data-icon='pin'] {
+  mask-image: url('../icons/pin.svg');
+}
+
+.icon[data-icon='pin-filled'] {
+  mask-image: url('../icons/pin-filled.svg');
+}
+
+.icon[data-icon='play'] {
+  mask-image: url('../icons/play.svg');
+}
+
+.icon[data-icon='previous'] {
+  mask-image: url('../icons/previous.svg');
+}
+
+.icon[data-icon='print'] {
+  mask-image: url('../icons/print.svg');
+}
+
+.icon[data-icon='puzzle-piece'] {
+  mask-image: url('../icons/puzzle-piece.svg');
+}
+
+.icon[data-icon='rename'] {
+  mask-image: url('../icons/rename.svg');
+}
+
+.icon[data-icon='save-edit'] {
+  mask-image: url('../icons/save-edit.svg');
+}
+
+.icon[data-icon='search'] {
+  mask-image: url('../icons/search.svg');
+}
+
+.icon[data-icon='settings'] {
+  mask-image: url('../icons/settings.svg');
+}
+
+.icon[data-icon='shield'] {
+  mask-image: url('../icons/shield.svg');
+}
+
+.icon[data-icon='shopping-bag'] {
+  mask-image: url('../icons/shopping-bag.svg');
+}
+
+.icon[data-icon='skip-back-10'] {
+  mask-image: url('../icons/skip-back-10.svg');
+}
+
+.icon[data-icon='skip-forward-30'] {
+  mask-image: url('../icons/skip-forward-30.svg');
+}
+
+.icon[data-icon='speaker-1'] {
+  mask-image: url('../icons/speaker-1.svg');
+}
+
+.icon[data-icon='speaker-2'] {
+  mask-image: url('../icons/speaker-2.svg');
+}
+
+.icon[data-icon='speaker-mute'] {
+  mask-image: url('../icons/speaker-mute.svg');
+}
+
+.icon[data-icon='split-vertical'] {
+  mask-image: url('../icons/split-vertical.svg');
+}
+
+.icon[data-icon='square'] {
+  mask-image: url('../icons/square.svg');
+}
+
+.icon[data-icon='square-multiple'] {
+  mask-image: url('../icons/square-multiple.svg');
+}
+
+.icon[data-icon='star'] {
+  mask-image: url('../icons/star.svg');
+}
+
+.icon[data-icon='star-line-horizontal-3'] {
+  mask-image: url('../icons/star-line-horizontal-3.svg');
+}
+
+.icon[data-icon='subtract'] {
+  mask-image: url('../icons/subtract.svg');
+}
+
+.icon[data-icon='text-bullet-list-ltr'] {
+  mask-image: url('../icons/text-bullet-list-ltr.svg');
+}
+
+.icon[data-icon='timer'] {
+  mask-image: url('../icons/timer.svg');
+}
+
+.icon[data-icon='video'] {
+  mask-image: url('../icons/video.svg');
+}
+
+.icon[data-icon='warning'] {
+  mask-image: url('../icons/warning.svg');
+}
+
+.icon[data-icon='weather-moon'] {
+  mask-image: url('../icons/weather-moon.svg');
+}
+
+.icon[data-icon='weather-sunny'] {
+  mask-image: url('../icons/weather-sunny.svg');
+}
+
+.icon[data-icon='wifi-1'] {
+  mask-image: url('../icons/wifi-1.svg');
+}
+
+.icon[data-icon='window-console'] {
+  mask-image: url('../icons/window-console.svg');
+}
+
+.icon[data-icon='wrench-screwdriver'] {
+  mask-image: url('../icons/wrench-screwdriver.svg');
+}
+
+.icon[data-icon='zoom-fit'] {
+  mask-image: url('../icons/zoom-fit.svg');
+}
+
+.icon[data-icon='zoom-in'] {
+  mask-image: url('../icons/zoom-in.svg');
+}
+
+.icon[data-icon='zoom-out'] {
+  mask-image: url('../icons/zoom-out.svg');
+}

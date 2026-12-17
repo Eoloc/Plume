@@ -25,22 +25,23 @@ import {
   type PermissionKind,
   type PermissionPromptState
 } from '../shared/permissions'
+import { setIcon, type IconName } from './icons'
 
 // Délai pendant lequel les boutons ignorent les clics, après l'apparition.
 const ARM_DELAY_MS = 500
 
-// Icônes Segoe Fluent Icons de chaque autorisation.
-const KIND_ICONS: Readonly<Record<PermissionKind, string>> = {
-  camera: '',
-  microphone: '',
-  geolocation: '',
-  notifications: '',
-  clipboard: '',
-  openExternal: ''
+// Icône de chaque autorisation.
+const KIND_ICONS: Readonly<Record<PermissionKind, IconName>> = {
+  camera: 'video',
+  microphone: 'mic',
+  geolocation: 'location',
+  notifications: 'alert',
+  clipboard: 'clipboard-paste',
+  openExternal: 'open'
 }
 
 // Clé : l'invite d'un mot de passe.
-const PASSWORD_ICON = ''
+const PASSWORD_ICON = 'key'
 
 // Les trois boutons, de gauche à droite (le dernier est le bouton principal),
 // pour une demande d'autorisation puis pour l'invite d'un mot de passe.
@@ -109,7 +110,7 @@ function setupPermissionPrompt(): void {
       const { prompt } = request
       shown = { type: 'permission', prompt }
       const [firstKind = 'camera'] = prompt.kinds
-      icon.textContent = KIND_ICONS[firstKind]
+      setIcon(icon, KIND_ICONS[firstKind])
       // Le nom du site vient du main (son origine) : jamais interprété comme du HTML.
       site.textContent = prompt.site
       site.title = prompt.site
@@ -126,7 +127,7 @@ function setupPermissionPrompt(): void {
     } else {
       const { prompt } = request
       shown = { type: 'password', prompt }
-      icon.textContent = PASSWORD_ICON
+      setIcon(icon, PASSWORD_ICON)
       site.textContent = prompt.isUpdate
         ? 'Mettre à jour le mot de passe ?'
         : 'Enregistrer le mot de passe ?'

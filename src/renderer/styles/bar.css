@@ -197,8 +197,7 @@
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon);
+  font-size: var(--icon-size);
   opacity: 0;
   -webkit-app-region: no-drag;
   transition:
@@ -233,13 +232,18 @@
   outline: var(--border-width) solid var(--color-focus-ring);
 }
 
-/* Chevrons Segoe Fluent Icons. */
-.profile__step[data-step='previous']::after {
-  content: '\E76B';
+/* Chevrons. */
+.profile__step::after {
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/chevron-left.svg') center / contain no-repeat;
 }
 
 .profile__step[data-step='next']::after {
-  content: '\E76C';
+  mask-image: url('../icons/chevron-right.svg');
 }
 
 /* Barre horizontale : le profil vient juste après les contrôles de la
@@ -279,14 +283,20 @@
    ses onglets ne sont jamais rangés, net quand ils ne sont jamais mis en
    veille non plus. */
 .bar__space-protection {
+  display: inline-block;
   margin-left: var(--space-1);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-small);
+  font-size: var(--icon-size);
+  vertical-align: middle;
   opacity: var(--opacity-space-protection);
 }
 
 .bar__space-protection::before {
-  content: '\E72E';
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/lock-closed.svg') center / contain no-repeat;
 }
 
 .bar__space-protection[hidden] {
@@ -423,8 +433,7 @@
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--color-text);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
+  font-size: var(--icon-size-navigation);
   -webkit-app-region: no-drag;
   transition:
     background-color var(--duree-instant) var(--ease-pose),
@@ -467,7 +476,7 @@
    sur <html>, posé par window-controls.ts) : boutons plats de Windows 11,
    boutons ronds gris de GNOME (Linux) ou pastilles de macOS. Partout, le
    même code couleur pastel : rouge pour Fermer, jaune pour Réduire, vert
-   pour Agrandir. Le glyphe est dans ::after, la pastille de macOS dans ::before.
+   pour Agrandir. L'icône est dans ::after, la pastille de macOS dans ::before.
    En partant du bord de la fenêtre, l'ordre du système : Fermer, Agrandir,
    Réduire sous Windows et Linux (GNOME, KDE), l'ordre de bar.html ; Fermer,
    Réduire, Agrandir sous macOS. Changer le style change l'ordre tout de suite. */
@@ -498,7 +507,6 @@
   border-radius: var(--radius-control);
   background: transparent;
   color: var(--color-text);
-  font-family: var(--font-family-icons);
   -webkit-app-region: no-drag;
   transition:
     background-color var(--duree-instant) var(--ease-pose),
@@ -529,10 +537,10 @@
   --window-control-color-strong: var(--color-window-maximize-strong);
 }
 
-/* Windows 11 : boutons rectangulaires plats, sans fond au repos, glyphes fins. */
+/* Windows 11 : boutons rectangulaires plats, sans fond au repos, icônes fines. */
 :root[data-platform='windows'] .window-controls__button {
   width: var(--window-control-windows-width);
-  font-size: var(--font-size-icon-window-windows);
+  font-size: var(--icon-size-window-windows);
 }
 
 /* Linux, style GNOME (Adwaita) : petits boutons ronds sur fond gris. */
@@ -545,11 +553,11 @@
   height: var(--window-control-linux-size);
   border-radius: 50%;
   background: var(--color-window-control-linux-bg);
-  font-size: var(--font-size-icon-window-linux);
+  font-size: var(--icon-size-window-linux);
 }
 
-/* Windows et Linux : au survol, fond pastel et glyphe foncé ; fond plus
-   soutenu quand on appuie. Fenêtre en arrière-plan : glyphes grisés. */
+/* Windows et Linux : au survol, fond pastel et icône foncée ; fond plus
+   soutenu quand on appuie. Fenêtre en arrière-plan : icônes grisées. */
 :root:is([data-platform='windows'], [data-platform='linux']) .window-controls__button:hover {
   background: var(--window-control-color);
   color: var(--color-window-control-icon);
@@ -566,14 +574,14 @@
 }
 
 /* macOS : pastilles pastel façon feux tricolores. Au survol, la pastille se
-   renforce et son glyphe apparaît ; fenêtre en arrière-plan, les pastilles
+   renforce et son icône apparaît ; fenêtre en arrière-plan, les pastilles
    passent en gris. Sous macOS lui-même, elles ne servent que là où les feux
    natifs n'ont pas leur place (voir plus bas). */
 :root[data-platform='macos'] .window-controls__button {
   --window-control-dot: var(--window-control-color);
 
   width: var(--window-control-macos-width);
-  font-size: var(--font-size-icon-window-macos);
+  font-size: var(--icon-size-window-macos);
 }
 
 :root[data-platform='macos'] .window-controls__button::before {
@@ -626,22 +634,27 @@
   display: none;
 }
 
-/* Glyphes Segoe Fluent Icons : ceux des boutons natifs de Windows 11 (trait,
-   carré, carré double pour Restaurer, croix). */
-[data-action='close']::after {
-  content: '\E8BB';
+/* Icônes des boutons natifs de Windows 11 : croix, trait, carré, carré
+   double pour Restaurer. */
+.window-controls__button::after {
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/dismiss.svg') center / contain no-repeat;
 }
 
 [data-action='minimize']::after {
-  content: '\E921';
+  mask-image: url('../icons/subtract.svg');
 }
 
 [data-action='toggle-maximize']::after {
-  content: '\E922';
+  mask-image: url('../icons/square.svg');
 }
 
 .is-window-maximized [data-action='toggle-maximize']::after {
-  content: '\E923';
+  mask-image: url('../icons/square-multiple.svg');
 }
 
 /* Poignée de redimensionnement : le bord de la barre latérale côté page.

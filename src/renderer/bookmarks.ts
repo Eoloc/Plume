@@ -38,13 +38,14 @@ import { commandShortcutText, commandTitle } from './commands'
 import { fuzzyMatch } from './fuzzy'
 import { cancelExit, playExit, setOrigin } from './panel-exit'
 import { fold } from '../shared/fold'
+import { setIcon } from './icons'
 
-const ICON_GLOBE = ''
-const ICON_STAR = ''
-const ICON_FOLDER = ''
-const ICON_CHEVRON = ''
-const ICON_RENAME = ''
-const ICON_DELETE = ''
+const ICON_GLOBE = 'globe'
+const ICON_STAR = 'star'
+const ICON_FOLDER = 'folder'
+const ICON_CHEVRON = 'chevron-right'
+const ICON_RENAME = 'rename'
+const ICON_DELETE = 'delete'
 
 // Clé de la ligne de la grille ; les autres lignes ont pour clé leur identifiant.
 const GRID_KEY = 'grid'
@@ -122,12 +123,12 @@ function renderIcon(row: Row): HTMLElement {
   icon.setAttribute('aria-hidden', 'true')
   const { node } = row
   if (node === null) {
-    icon.textContent = ICON_STAR
+    setIcon(icon, ICON_STAR)
   } else if (isBookmarkFolder(node)) {
-    icon.textContent = ICON_FOLDER
+    setIcon(icon, ICON_FOLDER)
   } else {
     // Comme dans la palette : l'icône du site remplace le globe une fois chargée.
-    icon.textContent = ICON_GLOBE
+    setIcon(icon, ICON_GLOBE)
     if (node.favicon) {
       const favicon = document.createElement('img')
       favicon.className = 'bookmark-row__favicon'
@@ -170,7 +171,7 @@ function renderRow(
   chevron.className = 'bookmark-row__chevron'
   chevron.setAttribute('aria-hidden', 'true')
   if (isContainer && !isSearch) {
-    chevron.textContent = ICON_CHEVRON
+    setIcon(chevron, ICON_CHEVRON)
     element.setAttribute('aria-expanded', String(isExpanded))
     element.classList.toggle('is-expanded', isExpanded)
   }
@@ -205,7 +206,7 @@ function renderRow(
     rename.className = 'bookmark-row__action bookmark-row__rename-button'
     rename.type = 'button'
     rename.tabIndex = -1
-    rename.textContent = ICON_RENAME
+    setIcon(rename, ICON_RENAME)
     const renameLabel = COMMANDS[isFolder ? 'bookmark.renameFolder' : 'bookmark.rename'].label
     rename.setAttribute('aria-label', renameLabel)
     rename.title = `${renameLabel} (F2)`
@@ -213,7 +214,7 @@ function renderRow(
     remove.className = 'bookmark-row__action bookmark-row__delete'
     remove.type = 'button'
     remove.tabIndex = -1
-    remove.textContent = ICON_DELETE
+    setIcon(remove, ICON_DELETE)
     const removeLabel = COMMANDS[isFolder ? 'bookmark.deleteFolder' : 'bookmark.remove'].label
     remove.setAttribute('aria-label', removeLabel)
     remove.title = `${removeLabel} (Maj+Suppr)`

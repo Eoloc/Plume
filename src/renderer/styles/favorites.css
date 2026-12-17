@@ -77,10 +77,14 @@
 }
 
 .favorite::before {
+  display: block;
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
-  content: '\E774';
+  font-size: var(--icon-size-navigation);
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/globe.svg') center / contain no-repeat;
 }
 
 .favorite.has-favicon::before {
@@ -127,7 +131,7 @@
 /* Dossier de la grille : les icônes de ses premiers favoris en miniature,
    deux par deux ; vide, une icône de dossier. Son nom s'affiche au survol. */
 .favorite--folder::before {
-  content: '\E8B7';
+  mask-image: url('../icons/folder.svg');
 }
 
 .favorite--folder.has-previews::before {
@@ -218,12 +222,16 @@
   border-radius: var(--radius-small);
   background: transparent;
   color: inherit;
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon);
+  font-size: var(--icon-size);
 }
 
 .favorite-folder__back::before {
-  content: '\E76B';
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/chevron-left.svg') center / contain no-repeat;
 }
 
 .favorite-folder__back:hover {

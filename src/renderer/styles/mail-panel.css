@@ -79,11 +79,15 @@ body {
   height: 100%;
 }
 
-/* Enveloppe de Segoe Fluent Icons, comme l'icône Mail de la barre. */
+/* Enveloppe, comme l'icône Mail de la barre. */
 .mail-panel__icon::before {
-  font-family: var(--font-family-icons);
+  display: block;
   font-size: var(--font-size-mail-panel-icon);
-  content: '\E715';
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/mail.svg') center / contain no-repeat;
 }
 
 .mail-panel__title {

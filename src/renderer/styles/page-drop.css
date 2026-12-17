@@ -107,10 +107,14 @@ body {
 
 /* Icône par défaut (globe) quand le site n'a pas fourni la sienne, comme dans la barre. */
 .page-drop__icon::before {
+  display: block;
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
-  content: '\E774';
+  font-size: var(--icon-size-navigation);
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/globe.svg') center / contain no-repeat;
 }
 
 .page-drop__ghost.has-favicon .page-drop__icon::before {

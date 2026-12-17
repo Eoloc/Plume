@@ -67,8 +67,7 @@ body {
   height: var(--control-size);
   border-radius: var(--radius-control);
   background: var(--color-field-bg);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-palette);
+  font-size: var(--icon-size-palette);
 }
 
 .permission__body {
@@ -171,15 +170,19 @@ body {
   border-radius: var(--radius-small);
   background: transparent;
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon);
+  font-size: var(--icon-size);
   transition:
     background-color var(--duree-instant) var(--ease-pose),
     color var(--duree-instant) var(--ease-pose);
 }
 
 .permission__dismiss::before {
-  content: '\E8BB';
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/dismiss.svg') center / contain no-repeat;
 }
 
 .permission__dismiss:hover {

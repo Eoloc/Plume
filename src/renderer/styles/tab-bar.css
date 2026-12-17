@@ -30,13 +30,14 @@
 }
 
 .bar__new-tab::before {
-  display: grid;
+  display: block;
   flex-shrink: 0;
-  place-items: center;
   width: var(--tab-icon-size);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
-  content: '\E710';
+  height: 1em;
+  background-color: currentColor;
+  font-size: var(--icon-size-navigation);
+  content: '';
+  mask: url('../icons/add.svg') center / contain no-repeat;
 }
 
 .bar__new-tab:hover {
@@ -315,12 +316,16 @@
   width: var(--tab-close-size);
   height: var(--tab-close-size);
   color: var(--color-text);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon);
+  font-size: var(--icon-size);
 }
 
 .tab__split-hint::before {
-  content: '\E89A';
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/split-vertical.svg') center / contain no-repeat;
 }
 
 .tab.is-split-target .tab__split-hint {
@@ -623,10 +628,14 @@
 
 /* Icône par défaut (globe) tant que le site n'a pas fourni la sienne. */
 .tab__icon::before {
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
-  content: '\E774';
+  font-size: var(--icon-size-navigation);
+  content: '';
+  mask: url('../icons/globe.svg') center / contain no-repeat;
 }
 
 .tab.has-favicon .tab__icon::before {
@@ -640,7 +649,7 @@
 
 .tab.is-crashed .tab__icon::before {
   color: var(--color-danger);
-  content: '\E7BA';
+  mask-image: url('../icons/warning.svg');
 }
 
 /* Chargement (PLU-86) : une petite plume qui se balance (styles/feather.css)
@@ -708,8 +717,7 @@
   border-radius: var(--radius-small);
   background: transparent;
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon);
+  font-size: var(--icon-size);
   opacity: 0;
   transition:
     background-color var(--duree-instant) var(--ease-pose),
@@ -718,7 +726,12 @@
 }
 
 .tab__close::before {
-  content: '\E8BB';
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/dismiss.svg') center / contain no-repeat;
 }
 
 .tab:hover .tab__close,
@@ -749,8 +762,7 @@
   border-radius: var(--radius-small);
   background: transparent;
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
+  font-size: var(--icon-size-navigation);
   transition:
     background-color var(--duree-instant) var(--ease-pose),
     color var(--duree-instant) var(--ease-pose);
@@ -762,17 +774,22 @@
 }
 
 /* Haut-parleur (deux ondes, une onde sous 50 % de volume, PLU-96) ou
-   haut-parleur barré (Mute) de Segoe Fluent Icons. */
-.tab[data-audio='playing'] .tab__audio::before {
-  content: '\E994';
+   haut-parleur barré. */
+.tab__audio::before {
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/speaker-2.svg') center / contain no-repeat;
 }
 
 .tab[data-audio='playing'][data-volume='low'] .tab__audio::before {
-  content: '\E993';
+  mask-image: url('../icons/speaker-1.svg');
 }
 
 .tab[data-audio='muted'] .tab__audio::before {
-  content: '\E74F';
+  mask-image: url('../icons/speaker-mute.svg');
 }
 
 .tab__audio:hover {

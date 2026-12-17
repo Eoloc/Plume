@@ -7,21 +7,26 @@
   transition: opacity var(--duree-instant) var(--ease-pose);
 }
 
-/* Icônes Segoe Fluent Icons, comme les boutons de la fenêtre. */
-[data-navigation='back']::before {
-  content: '\E72B';
+/* Icônes SVG (styles/icons.css), comme les boutons de la fenêtre. */
+[data-navigation]::before {
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/arrow-left.svg') center / contain no-repeat;
 }
 
 [data-navigation='forward']::before {
-  content: '\E72A';
+  mask-image: url('../icons/arrow-right.svg');
 }
 
 [data-navigation='reload']::before {
-  content: '\E72C';
+  mask-image: url('../icons/arrow-clockwise.svg');
 }
 
 [data-navigation='reload'].is-loading::before {
-  content: '\E711';
+  mask-image: url('../icons/dismiss.svg');
 }
 
 /* Adresse réduite au domaine de la page : un clic ouvre la palette (Ctrl+L),
@@ -68,8 +73,7 @@
   display: none;
   flex-shrink: 0;
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
+  font-size: var(--icon-size-navigation);
 }
 
 /* Une icône n'apparaît que quand elle apporte quelque chose : recherche sur
@@ -79,12 +83,17 @@
   display: block;
 }
 
-.address.is-empty .address__icon::before {
-  content: '\E721';
+.address__icon::before {
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/search.svg') center / contain no-repeat;
 }
 
 .address.is-insecure .address__icon::before {
-  content: '\E785';
+  mask-image: url('../icons/lock-open.svg');
 }
 
 .address__text {
@@ -126,8 +135,7 @@
   border-radius: var(--radius-small);
   background: transparent;
   color: var(--color-media-indicator);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
+  font-size: var(--icon-size-navigation);
   animation: zoom-badge-enter var(--duree-court) var(--ease-ressort);
   transition: background-color var(--duree-instant) var(--ease-pose);
 }
@@ -138,11 +146,16 @@
 
 /* Micro, ou caméra si elle est utilisée. */
 .address__media::before {
-  content: '\E720';
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/mic.svg') center / contain no-repeat;
 }
 
 .address__media.is-camera::before {
-  content: '\E714';
+  mask-image: url('../icons/video.svg');
 }
 
 .address__media:hover {
@@ -171,8 +184,7 @@
   border-radius: var(--radius-small);
   background: transparent;
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
+  font-size: var(--icon-size-navigation);
   animation: zoom-badge-enter var(--duree-court) var(--ease-ressort);
   transition:
     background-color var(--duree-instant) var(--ease-pose),
@@ -184,7 +196,12 @@
 }
 
 .address__passwords::before {
-  content: '\E8D7';
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/key.svg') center / contain no-repeat;
 }
 
 .address__passwords:hover {
@@ -231,12 +248,16 @@
 
 .address__adblock-icon {
   position: relative;
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
+  font-size: var(--icon-size-navigation);
 }
 
 .address__adblock-icon::before {
-  content: '\EA18';
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/shield.svg') center / contain no-repeat;
 }
 
 /* Bloqueur désactivé sur ce site : le bouclier barré, sans nombre. */
@@ -316,17 +337,21 @@
   height: var(--zoom-badge-height);
   margin-right: var(--space-1);
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
+  font-size: var(--icon-size-navigation);
 }
 
 :root[data-private] .address__private {
   display: grid;
 }
 
-/* Œil barré de Segoe Fluent Icons, comme dans la palette. */
+/* Œil barré, comme dans la palette. */
 .address__private::before {
-  content: '\ED1A';
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/eye-off.svg') center / contain no-repeat;
 }
 
 /* Mouvements réduits demandés par le système : la taille de départ

@@ -107,8 +107,7 @@ body {
   place-items: center;
   width: var(--tab-icon-size);
   color: var(--color-text-muted);
-  font-family: var(--font-family-icons);
-  font-size: var(--font-size-icon-navigation);
+  font-size: var(--icon-size-navigation);
 }
 
 .autofill__warning .autofill-row__icon {
