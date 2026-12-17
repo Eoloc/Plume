@@ -16,6 +16,7 @@
 import { join } from 'node:path'
 import { ipcMain, type WebFrameMain } from 'electron'
 import {
+  hasMediaSound,
   MEDIA_PAGE_CHANNELS,
   parseMediaReport,
   type MediaAction,
@@ -80,7 +81,9 @@ export function watchPageMedia(page: Electron.WebContents, onChange: () => void)
 }
 
 // Document qui reçoit les commandes : le dernier à s'être mis à jouer, sinon
-// le document principal s'il a de quoi être piloté, sinon le dernier signalé.
+// celui qui a un son pilotable (PLU-97 ; le document principal d'abord : une
+// vidéo de la page plutôt qu'une iframe), sinon le document principal s'il a
+// de quoi être piloté, sinon le dernier signalé.
 function leadOf(page: Electron.WebContents): [WebFrameMain, MediaReport] | null {
   const media = pages.get(page)
   if (!media || page.isDestroyed()) return null
@@ -91,9 +94,14 @@ function leadOf(page: Electron.WebContents): [WebFrameMain, MediaReport] | null 
     media.frames.delete(id)
     return []
   })
+  const isMain = ([frame]: [WebFrameMain, MediaReport]): boolean =>
+    frame.frameTreeNodeId === page.mainFrame.frameTreeNodeId
+  const sounding = entries.filter(([, report]) => hasMediaSound(report))
   return (
     entries.findLast(([, report]) => report.isPlaying === true) ??
-    entries.find(([frame]) => frame.frameTreeNodeId === page.mainFrame.frameTreeNodeId) ??
+    sounding.find(isMain) ??
+    sounding.at(-1) ??
+    entries.find(isMain) ??
     entries.at(-1) ??
     null
   )

@@ -190,10 +190,12 @@ const COMMAND_ICONS: Readonly<Record<CommandId, string>> = {
   'tab.volumeUp': '',
   'tab.volumeDown': '',
   'tab.setVolume': '',
-  // Mini-lecteur : lecture / pause, précédent, suivant, une note de musique.
+  // Mini-lecteur : lecture / pause, précédent, suivant, une croix pour retirer
+  // une piste, une note de musique.
   'media.playPause': '',
   'media.previous': '',
   'media.next': '',
+  'media.dismiss': '',
   'media.showTab': '',
   // Barre de temps : un chronomètre ; revenir au début, reculer, avancer.
   'media.seek': '',
@@ -669,6 +671,9 @@ function isAvailable(
       return state.media[0]?.canNext ?? false
     case 'media.showTab':
       return state.media.length > 0
+    // Une piste en pause ou jamais lancée : celle qui joue reste.
+    case 'media.dismiss':
+      return state.media[0] !== undefined && !state.media[0].isPlaying
     // Volume de l'onglet actif (PLU-96) : une page, et de la marge de ce côté
     // (un onglet coupé peut toujours : son son revient).
     case 'tab.volumeUp':

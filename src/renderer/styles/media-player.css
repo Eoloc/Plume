@@ -2,7 +2,14 @@
    onglet » dans la barre latérale, sur trois lignes (pochette, titre et
    artiste ; barre de temps ; boutons) ; à droite des onglets dans la barre
    horizontale, en une ligne compacte (pochette, titre, boutons). Il arrive
-   en rebondissant légèrement et s'envole quand plus rien ne joue. */
+   en rebondissant légèrement et s'envole quand il n'a plus aucun son.
+
+   Tous les sons (PLU-97) : les pochettes des autres pistes s'empilent
+   derrière celle en grand, comme des cartes ; la pile se déploie en liste
+   (trois lignes visibles, puis elle défile), la suivante juste au-dessus de
+   la piste en grand. Un égaliseur sur la pochette de ce qui joue, une
+   pochette estompée en pause, un bouton lecture d'accent pour ce qui n'a
+   jamais été lancé. */
 
 .media-player {
   display: flex;
@@ -221,6 +228,96 @@
   display: block;
 }
 
+/* Piste en pause : sa pochette s'estompe, sur un fond plein qui cache la
+   pile derrière elle. */
+.media-player__art.has-image {
+  background: var(--color-surface);
+}
+
+.media-player__art img {
+  transition: opacity var(--duree-court) var(--ease-pose);
+}
+
+.is-paused > .media-player__info .media-player__art img {
+  opacity: var(--media-player-paused-opacity);
+}
+
+/* Égaliseur d'une piste qui joue, dans le coin bas gauche de sa pochette :
+   trois barres qui montent et descendent chacune à son rythme (transform
+   seulement). Immobile en mouvements réduits, plus bas. */
+.media-player__equalizer {
+  position: absolute;
+  bottom: 1px;
+  left: 1px;
+  display: none;
+  align-items: flex-end;
+  gap: 1px;
+  height: calc(var(--media-equalizer-height) + 2px);
+  padding: 1px;
+  border-radius: var(--radius-small);
+  background: var(--color-media-equalizer-bg);
+}
+
+.is-playing > .media-player__info .media-player__equalizer {
+  display: flex;
+}
+
+.media-player__equalizer > span {
+  width: var(--media-equalizer-bar-width);
+  height: 100%;
+  border-radius: var(--media-equalizer-bar-width);
+  background: var(--color-media-equalizer);
+  transform: scaleY(0.6);
+  transform-origin: bottom;
+}
+
+/* Pile : les pochettes des pistes suivantes, derrière celle en grand, chacune
+   un peu plus petite et plus haute que la précédente. */
+.media-player__cover {
+  display: grid;
+  flex-shrink: 0;
+  isolation: isolate;
+}
+
+.media-player__cover > * {
+  grid-area: 1 / 1;
+}
+
+.media-player__card {
+  --media-card-depth: 1;
+
+  display: grid;
+  width: var(--media-player-art-size);
+  height: var(--media-player-art-size);
+  overflow: hidden;
+  border-radius: var(--radius-small);
+  background: var(--color-control-pressed);
+  box-shadow: 0 0 0 var(--border-width) var(--color-field-bg-hover);
+  opacity: calc(1 - var(--media-card-depth) * 0.3);
+  transform: translateY(calc(var(--media-player-stack-offset) * var(--media-card-depth) * -1))
+    scale(calc(1 - var(--media-player-stack-shrink) * var(--media-card-depth)));
+  transform-origin: top center;
+}
+
+.media-player__card:first-child {
+  --media-card-depth: 2;
+}
+
+.media-player__card[hidden] {
+  display: none;
+}
+
+.media-player__card img {
+  display: none;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.media-player__card.has-image img {
+  display: block;
+}
+
 .media-player__text {
   display: flex;
   flex: 1;
@@ -246,9 +343,18 @@
   white-space: nowrap;
 }
 
-/* Une autre piste passe en tête : son texte arrive en glissant. */
+/* Une autre piste passe en grand : sa pochette quitte la pile pour se poser
+   devant, l'ancienne repart dessous, son texte arrive en glissant. */
 .media-player__info.is-swapping .media-player__text {
   animation: media-player-swap var(--duree-court) var(--ease-pose);
+}
+
+.media-player__info.is-swapping .media-player__art {
+  animation: media-player-art-swap var(--duree-moyen) var(--ease-pose);
+}
+
+.media-player__info.is-swapping .media-player__card:not(:first-child) {
+  animation: media-player-card-swap var(--duree-moyen) var(--ease-pose);
 }
 
 /* Boutons : précédent, lecture / pause, suivant, couper le son (glyphes
@@ -289,6 +395,40 @@
   color: var(--color-text);
 }
 
+/* Piste jamais lancée : son bouton lecture, d'accent, invite à la lancer. */
+.is-fresh > .media-player__play,
+.is-fresh .media-player__controls > .media-player__play {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.is-fresh > .media-player__play:hover,
+.is-fresh .media-player__controls > .media-player__play:hover {
+  background: var(--color-button-primary-bg);
+  color: var(--color-button-primary-text);
+}
+
+/* Retirer la piste du lecteur : une croix, visible au survol (ou au clavier),
+   seulement pour une piste qui ne joue pas. */
+.media-player__dismiss {
+  font-size: var(--font-size-icon);
+  opacity: 0;
+  transition:
+    opacity var(--duree-instant) var(--ease-pose),
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose);
+}
+
+.media-player__dismiss::before {
+  content: '\E711';
+}
+
+.media-player__row:is(:hover, :focus-within) > .media-player__dismiss,
+.media-player__main:is(:hover, :focus-within) .media-player__dismiss,
+.media-player__dismiss:focus-visible {
+  opacity: 1;
+}
+
 .media-player__play::before {
   content: '\E768';
 }
@@ -319,7 +459,8 @@
   content: '\E74F';
 }
 
-/* « +1 » : les autres onglets qui jouent, dans une petite pastille. */
+/* « +1 » : le nombre des autres sons, dans une petite pastille ; un clic
+   déploie la pile. */
 .media-player__more {
   height: var(--media-player-button-size);
   padding: 0 var(--space-2);
@@ -341,12 +482,17 @@
   color: var(--color-text);
 }
 
-/* Autres pistes : une ligne chacune, au-dessus de la piste affichée ; elles
-   arrivent l'une après l'autre. */
+/* Autres pistes : une ligne chacune, au-dessus de la piste en grand, la
+   suivante juste au-dessus d'elle ; elles arrivent l'une après l'autre. Trois
+   lignes visibles au plus, puis la liste défile. */
 .media-player__others {
+  position: relative;
   display: flex;
-  flex-direction: column;
+  flex-direction: column-reverse;
   gap: var(--space-1);
+  max-height: var(--media-player-others-max-height);
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .media-player__others[hidden] {
@@ -358,21 +504,50 @@
   animation: media-player-others-leave var(--duree-court-sortie) var(--ease-envol) forwards;
 }
 
+/* Ligne : pochette, titre et site (le curseur de volume prend la place du
+   site au survol), lecture / pause, ×. */
 .media-player__row {
-  display: flex;
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-1);
   animation: media-player-row-enter var(--duree-court) var(--ease-pose) backwards;
   animation-delay: calc(var(--media-row-index, 0) * var(--cascade));
 }
 
-.media-player__row .media-player__info {
-  flex: 1;
+.media-player__row > .media-player__info {
+  grid-area: 1 / 1;
 }
 
 .media-player__row .media-player__art {
-  width: var(--media-player-art-size-compact);
-  height: var(--media-player-art-size-compact);
+  width: var(--media-player-art-size-row);
+  height: var(--media-player-art-size-row);
+}
+
+.media-player__row > .media-volume {
+  grid-area: 1 / 1;
+  align-self: end;
+  min-width: 0;
+  height: var(--media-timeline-hit-height-compact);
+  margin: 0 var(--space-2) var(--space-1)
+    calc(var(--space-1) + var(--media-player-art-size-row) + var(--space-2));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duree-instant) var(--ease-pose);
+}
+
+.media-player__row .media-player__artist {
+  transition: opacity var(--duree-instant) var(--ease-pose);
+}
+
+.media-player__row:is(:hover, :focus-within) > .media-volume {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.media-player__row:is(:hover, :focus-within) .media-player__artist {
+  opacity: 0;
 }
 
 /* Barre de temps (media-timeline.ts) : temps écoulé, trait de progression,
@@ -490,6 +665,25 @@
 :root[data-orientation='horizontal'] .media-player__others {
   flex-direction: row;
   order: 3;
+  max-height: none;
+  overflow: visible;
+}
+
+/* Barre horizontale : chaque autre son est une pastille (pochette et
+   lecture / pause), sans pile derrière la pochette en grand ; Suppr et la
+   palette retirent une piste. */
+:root[data-orientation='horizontal'] .media-player__row {
+  display: flex;
+}
+
+:root[data-orientation='horizontal'] .media-player {
+  --media-equalizer-height: var(--media-equalizer-height-compact);
+}
+
+:root[data-orientation='horizontal'] .media-player__card,
+:root[data-orientation='horizontal'] .media-player__dismiss,
+:root[data-orientation='horizontal'] .media-player__row > .media-volume {
+  display: none;
 }
 
 :root[data-orientation='horizontal'] .media-player__info {
@@ -579,6 +773,49 @@
   }
 }
 
+@keyframes media-player-art-swap {
+  from {
+    opacity: 0.7;
+    transform: translateY(calc(var(--media-player-stack-offset) * -1))
+      scale(calc(1 - var(--media-player-stack-shrink)));
+  }
+}
+
+@keyframes media-player-card-swap {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Égaliseur : chaque barre monte et descend à son rythme. */
+@media (prefers-reduced-motion: no-preference) {
+  .media-player__equalizer > span {
+    animation: media-player-equalizer var(--duree-egaliseur) var(--ease-balancement) infinite
+      alternate;
+  }
+
+  .media-player__equalizer > span:nth-child(2) {
+    animation-duration: calc(var(--duree-egaliseur) * 0.7);
+    animation-delay: calc(var(--duree-egaliseur) * -0.4);
+  }
+
+  .media-player__equalizer > span:nth-child(3) {
+    animation-duration: calc(var(--duree-egaliseur) * 1.3);
+    animation-delay: calc(var(--duree-egaliseur) * -0.9);
+  }
+}
+
+@keyframes media-player-equalizer {
+  from {
+    transform: scaleY(0.25);
+  }
+
+  to {
+    transform: scaleY(1);
+  }
+}
+
 @keyframes media-player-row-enter {
   from {
     opacity: 0;
@@ -598,10 +835,34 @@
   }
 }
 
-/* Mouvements réduits : le trait ne s'épaissit plus en s'animant. */
+/* Mouvements réduits : le trait ne s'épaissit plus en s'animant, la piste qui
+   passe en grand arrive en fondu, sans quitter la pile, et l'égaliseur reste
+   immobile, ses barres à des hauteurs différentes. */
 @media (prefers-reduced-motion: reduce) {
   .media-timeline__line,
   .media-volume__line {
     transition: none;
+  }
+
+  .media-player__info.is-swapping .media-player__art {
+    animation-name: media-player-fade-swap;
+  }
+
+  .media-player__info.is-swapping .media-player__card:not(:first-child) {
+    animation: none;
+  }
+
+  .media-player__equalizer > span:nth-child(2) {
+    transform: scaleY(1);
+  }
+
+  .media-player__equalizer > span:nth-child(3) {
+    transform: scaleY(0.4);
+  }
+}
+
+@keyframes media-player-fade-swap {
+  from {
+    opacity: 0;
   }
 }

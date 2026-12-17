@@ -5,8 +5,12 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { COMMANDS } from './commands.ts'
 import {
+  dismissMedia,
   formatMediaTime,
+  hasMediaSound,
+  isSoundElement,
   MEDIA_PAUSE_HIDE_MS,
+  MIN_SOUND_DURATION_S,
   mediaActionFor,
   mediaElapsed,
   mediaSeekTarget,
@@ -18,88 +22,181 @@ import {
   type MediaEntry
 } from './media.ts'
 
-const playing = (id: number) => ({ id, isPlaying: true, isHeard: true })
-const silent = (id: number) => ({ id, isPlaying: false, isHeard: false })
+const playing = (id: number) => ({ id, isPlaying: true, isHeard: true, hasSound: true })
+const paused = (id: number) => ({ id, isPlaying: false, isHeard: false, hasSound: true })
+const silent = (id: number) => ({ id, isPlaying: false, isHeard: false, hasSound: false })
+// Un onglet entendu sans son pilotable (Web Audio d'un jeu, bruit court).
+const noise = (id: number) => ({ id, isPlaying: false, isHeard: true, hasSound: false })
+
+// Entrée de la file : par défaut, un onglet chargé à 0 sans être lancé.
+const entry = (tabId: number, fields: Partial<MediaEntry> = {}): MediaEntry => ({
+  tabId,
+  addedAt: 0,
+  startedAt: null,
+  heardAt: null,
+  leavesAt: null,
+  isDismissed: false,
+  ...fields
+})
+
+const ids = (queue: readonly MediaEntry[]): number[] => queue.map(({ tabId }) => tabId)
+
+describe('isSoundElement', () => {
+  const video = {
+    hasSource: true,
+    duration: 240,
+    isMuted: false,
+    isLooping: false,
+    hasControls: false,
+    wasHeard: false
+  }
+
+  test('une vidéo ou une musique jamais lancée est un son', () => {
+    assert.equal(isSoundElement(video), true)
+  })
+
+  test('un direct (radio) ou une durée encore inconnue aussi', () => {
+    assert.equal(isSoundElement({ ...video, duration: Infinity }), true)
+    assert.equal(isSoundElement({ ...video, duration: Number.NaN }), true)
+  })
+
+  test('rien sans source', () => {
+    assert.equal(isSoundElement({ ...video, hasSource: false }), false)
+  })
+
+  test('les vidéos décoratives ne comptent pas', () => {
+    // Muette par la page (fond de page, aperçu au survol, pub muette).
+    assert.equal(isSoundElement({ ...video, isMuted: true }), false)
+    // En boucle sans contrôles (fond de page d'un site vitrine).
+    assert.equal(isSoundElement({ ...video, isLooping: true }), false)
+    assert.equal(isSoundElement({ ...video, isLooping: true, hasControls: true }), true)
+    // Très courte : un bruit d'interface, même entendu.
+    assert.equal(isSoundElement({ ...video, duration: MIN_SOUND_DURATION_S - 1 }), false)
+    assert.equal(isSoundElement({ ...video, duration: 2, wasHeard: true }), false)
+  })
+
+  test('un son déjà entendu reste un son, même coupé ensuite sur le site', () => {
+    assert.equal(isSoundElement({ ...video, isMuted: true, wasHeard: true }), true)
+  })
+})
+
+describe('hasMediaSound', () => {
+  const report = { hasSoundElement: false, title: '', actions: [] }
+
+  test('un vrai son, ou une Media Session qui annonce une piste ou la lecture', () => {
+    assert.equal(hasMediaSound(report), false)
+    assert.equal(hasMediaSound({ ...report, hasSoundElement: true }), true)
+    assert.equal(hasMediaSound({ ...report, title: 'Clair de lune' }), true)
+    assert.equal(hasMediaSound({ ...report, actions: ['play'] }), true)
+    assert.equal(hasMediaSound({ ...report, actions: ['nexttrack'] }), false)
+  })
+})
 
 describe('updateMediaQueue', () => {
-  test('rien ne s’affiche tant qu’aucun onglet n’a joué de son', () => {
+  test('rien ne s’affiche sans onglet en son', () => {
     assert.deepEqual(updateMediaQueue([], [silent(1), silent(2)], 0), [])
   })
 
-  test('un onglet qu’on entend entre dans le lecteur', () => {
-    assert.deepEqual(updateMediaQueue([], [silent(1), playing(2)], 0), [
-      { tabId: 2, pausedAt: null }
+  test('un onglet qu’on entend entre dans le lecteur, en lecture', () => {
+    assert.deepEqual(updateMediaQueue([], [silent(1), playing(2)], 5), [
+      entry(2, { addedAt: 5, startedAt: 5, heardAt: 5 })
     ])
   })
 
-  test('une page qui joue sans qu’on l’entende (vidéo muette) n’entre pas', () => {
-    assert.deepEqual(updateMediaQueue([], [{ id: 1, isPlaying: true, isHeard: false }], 0), [])
+  test('une page chargée avec un son jamais lancé entre aussi, sans être lancée', () => {
+    assert.deepEqual(updateMediaQueue([], [paused(1)], 5), [entry(1, { addedAt: 5 })])
   })
 
-  test('le dernier onglet à se mettre à jouer passe en tête', () => {
+  test('une page qui joue sans qu’on l’entende ni avoir de son (vidéo muette) n’entre pas', () => {
+    const muted = { id: 1, isPlaying: true, isHeard: false, hasSound: false }
+    assert.deepEqual(updateMediaQueue([], [muted], 0), [])
+  })
+
+  test('ce qui joue d’abord, le plus récemment lancé en tête', () => {
     const first = updateMediaQueue([], [playing(1), silent(2)], 0)
+    assert.deepEqual(ids(updateMediaQueue(first, [playing(1), playing(2)], 10)), [2, 1])
+  })
+
+  test('une page chargée ne passe pas devant ce qui joue ou est en pause', () => {
+    const queue = [entry(1, { startedAt: 0, heardAt: 0 }), entry(2, { heardAt: 5 })]
     assert.deepEqual(
-      updateMediaQueue(first, [playing(1), playing(2)], 10).map(({ tabId }) => tabId),
-      [2, 1]
+      ids(updateMediaQueue(queue, [playing(1), paused(2), paused(3)], 10)),
+      [1, 2, 3]
     )
   })
 
-  test('un onglet qui reprend après une pause repasse en tête', () => {
-    const queue: MediaEntry[] = [
-      { tabId: 2, pausedAt: null },
-      { tabId: 1, pausedAt: 5 }
-    ]
-    assert.deepEqual(updateMediaQueue(queue, [playing(1), playing(2)], 10), [
-      { tabId: 1, pausedAt: null },
-      { tabId: 2, pausedAt: null }
-    ])
+  test('en pause : du plus récemment entendu au plus ancien', () => {
+    // La musique (1) mise en pause, puis la vidéo (2) lancée et mise en pause.
+    let queue = updateMediaQueue([], [playing(1), silent(2)], 0)
+    queue = updateMediaQueue(queue, [paused(1), silent(2)], 10)
+    queue = updateMediaQueue(queue, [paused(1), playing(2)], 20)
+    queue = updateMediaQueue(queue, [paused(1), paused(2)], 30)
+    assert.deepEqual(ids(queue), [2, 1])
+    assert.deepEqual(
+      queue.map(({ heardAt }) => heardAt),
+      [30, 10]
+    )
+    // La musique relancée depuis le lecteur repasse en tête.
+    assert.deepEqual(ids(updateMediaQueue(queue, [playing(1), paused(2)], 40)), [1, 2])
   })
 
-  test('un onglet en pause garde sa place et retient le moment de sa pause', () => {
-    const queue: MediaEntry[] = [
-      { tabId: 1, pausedAt: null },
-      { tabId: 2, pausedAt: null }
-    ]
-    assert.deepEqual(updateMediaQueue(queue, [silent(1), playing(2)], 100), [
-      { tabId: 1, pausedAt: 100 },
-      { tabId: 2, pausedAt: null }
-    ])
-    // Le moment de la pause ne bouge plus ensuite.
-    assert.deepEqual(updateMediaQueue([{ tabId: 1, pausedAt: 100 }], [silent(1)], 200), [
-      { tabId: 1, pausedAt: 100 }
-    ])
+  test('jamais lancés : du plus récemment chargé au plus ancien', () => {
+    let queue = updateMediaQueue([], [paused(1)], 0)
+    queue = updateMediaQueue(queue, [paused(1), paused(2)], 10)
+    assert.deepEqual(ids(queue), [2, 1])
   })
 
-  test('un onglet en pause depuis 30 s quitte le lecteur', () => {
-    const queue: MediaEntry[] = [{ tabId: 1, pausedAt: 0 }]
-    assert.equal(updateMediaQueue(queue, [silent(1)], MEDIA_PAUSE_HIDE_MS - 1).length, 1)
-    assert.deepEqual(updateMediaQueue(queue, [silent(1)], MEDIA_PAUSE_HIDE_MS), [])
+  test('un onglet en pause avec un son pilotable reste, même après des heures', () => {
+    const queue = [entry(1, { heardAt: 0 })]
+    assert.deepEqual(updateMediaQueue(queue, [paused(1)], 10 * 60 * 60 * 1000), queue)
+  })
+
+  test('un onglet entendu sans son pilotable part 30 s après s’être tu', () => {
+    let queue = updateMediaQueue([], [noise(1)], 0)
+    queue = updateMediaQueue(queue, [silent(1)], 100)
+    assert.equal(queue[0]?.leavesAt, 100 + MEDIA_PAUSE_HIDE_MS)
+    assert.equal(updateMediaQueue(queue, [silent(1)], 100 + MEDIA_PAUSE_HIDE_MS - 1).length, 1)
+    assert.deepEqual(updateMediaQueue(queue, [silent(1)], 100 + MEDIA_PAUSE_HIDE_MS), [])
+  })
+
+  test('une page jamais lancée qui n’a plus de son part aussitôt', () => {
+    assert.deepEqual(updateMediaQueue([entry(1)], [silent(1)], 10), [])
   })
 
   test('un onglet fermé quitte le lecteur aussitôt, même en lecture', () => {
-    const queue: MediaEntry[] = [
-      { tabId: 1, pausedAt: null },
-      { tabId: 2, pausedAt: null }
-    ]
-    assert.deepEqual(updateMediaQueue(queue, [playing(2)], 0), [{ tabId: 2, pausedAt: null }])
+    const queue = [entry(1, { startedAt: 0, heardAt: 0 }), entry(2, { startedAt: 0, heardAt: 0 })]
+    assert.deepEqual(ids(updateMediaQueue(queue, [playing(2)], 0)), [2])
+  })
+
+  test('une piste retirée le reste en pause, et revient quand elle rejoue', () => {
+    const queue = dismissMedia([entry(1, { heardAt: 0 }), entry(2)], 1)
+    assert.equal(queue[0]?.isDismissed, true)
+    assert.equal(queue[1]?.isDismissed, false)
+    const still = updateMediaQueue(queue, [paused(1), paused(2)], 10)
+    assert.equal(still.find(({ tabId }) => tabId === 1)?.isDismissed, true)
+    const back = updateMediaQueue(still, [playing(1), paused(2)], 20)
+    assert.deepEqual(
+      back.map(({ tabId, isDismissed }) => [tabId, isDismissed]),
+      [
+        [1, false],
+        [2, false]
+      ]
+    )
   })
 })
 
 describe('nextMediaExpiry', () => {
-  test('aucun onglet en pause : rien à prévoir', () => {
-    assert.equal(nextMediaExpiry([{ tabId: 1, pausedAt: null }], 0), null)
+  test('aucun onglet sur le départ : rien à prévoir', () => {
+    assert.equal(nextMediaExpiry([entry(1, { startedAt: 0 }), entry(2, { heardAt: 0 })], 0), null)
   })
 
-  test('délai jusqu’au retrait du premier onglet en pause', () => {
-    const queue: MediaEntry[] = [
-      { tabId: 1, pausedAt: 1000 },
-      { tabId: 2, pausedAt: 500 }
-    ]
-    assert.equal(nextMediaExpiry(queue, 2000), MEDIA_PAUSE_HIDE_MS - 1500)
+  test('délai jusqu’au départ du premier', () => {
+    const queue = [entry(1, { leavesAt: 5000 }), entry(2, { leavesAt: 3000 })]
+    assert.equal(nextMediaExpiry(queue, 2000), 1000)
   })
 
   test('un délai déjà passé vaut zéro', () => {
-    assert.equal(nextMediaExpiry([{ tabId: 1, pausedAt: 0 }], MEDIA_PAUSE_HIDE_MS * 2), 0)
+    assert.equal(nextMediaExpiry([entry(1, { leavesAt: 0 })], 5000), 0)
   })
 })
 
@@ -202,6 +299,7 @@ describe('parseMediaReport', () => {
   const report = {
     isPlaying: true,
     canControl: true,
+    hasSoundElement: true,
     title: '  Clair   de lune ',
     artist: 'Debussy',
     artwork: [{ src: 'https://a.fr/96.jpg', sizes: '96x96' }],
@@ -213,6 +311,7 @@ describe('parseMediaReport', () => {
     assert.deepEqual(parseMediaReport(report, 0), {
       isPlaying: true,
       canControl: true,
+      hasSoundElement: true,
       title: 'Clair de lune',
       artist: 'Debussy',
       artwork: 'https://a.fr/96.jpg',
@@ -236,6 +335,10 @@ describe('parseMediaReport', () => {
     assert.equal(positionOf({ elapsed: 90, duration: 60, rate: 1 })?.elapsed, 60)
   })
 
+  test('pas de vrai son sans élément à piloter', () => {
+    assert.equal(parseMediaReport({ ...report, canControl: false }, 0)?.hasSoundElement, false)
+  })
+
   test('une page qui ne sait pas si elle joue', () => {
     assert.equal(parseMediaReport({ ...report, isPlaying: null }, 0)?.isPlaying, null)
   })
@@ -248,6 +351,7 @@ describe('parseMediaReport', () => {
     assert.equal(parseMediaReport(null, 0), null)
     assert.equal(parseMediaReport('lecture', 0), null)
     assert.equal(parseMediaReport({ ...report, isPlaying: 'oui' }, 0), null)
+    assert.equal(parseMediaReport({ ...report, hasSoundElement: undefined }, 0), null)
     assert.equal(parseMediaReport({ ...report, title: 42 }, 0), null)
     assert.equal(parseMediaReport({ ...report, actions: 'play' }, 0), null)
     assert.equal(parseMediaReport({ ...report, artwork: 'https://a.fr/a.jpg' }, 0), null)
@@ -261,6 +365,7 @@ describe('commandes du mini-lecteur', () => {
       'media.previous',
       'media.next',
       'media.showTab',
+      'media.dismiss',
       'media.restart',
       'media.seekBackward',
       'media.seekForward'
