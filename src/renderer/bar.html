@@ -26,7 +26,8 @@
          Libellés et infobulles des boutons : tirés du registre de commandes. -->
     <div class="bar" id="bar">
       <!-- En-tête : contrôles de la fenêtre à gauche, comme sous macOS et dans Arc
-           (Fermer, Réduire, Agrandir, en partant du bord), navigation à droite,
+           (Fermer, Agrandir, Réduire, en partant du bord, comme sous Windows ;
+           bar.css remet Réduire avant Agrandir en style macOS), navigation à droite,
            puis l'icône Mail (PLU-69, mail-button.ts) : sa pastille donne le nombre
            de conversations non lues, ou un point orange pour un compte à
            reconnecter. Masquable (réglage), absente d'une fenêtre privée. -->
@@ -44,17 +45,17 @@
             class="window-controls__button"
             type="button"
             tabindex="-1"
-            data-action="minimize"
-            aria-label="Réduire"
-            title="Réduire"
+            data-action="toggle-maximize"
+            aria-label="Agrandir"
+            title="Agrandir"
           ></button>
           <button
             class="window-controls__button"
             type="button"
             tabindex="-1"
-            data-action="toggle-maximize"
-            aria-label="Agrandir"
-            title="Agrandir"
+            data-action="minimize"
+            aria-label="Réduire"
+            title="Réduire"
           ></button>
         </div>
         <nav class="navigation" aria-label="Navigation">
