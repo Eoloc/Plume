@@ -1,0 +1,117 @@
+/* Bulle du volume (PLU-96, volume-bubble.ts) : haut-parleur, jauge et
+   pourcentage, posés par-dessus la barre à côté de l'onglet dont on règle
+   le volume (ou du lecteur). Elle sort de ce qu'elle désigne en flottant,
+   suit chaque cran sans rebondir de nouveau, puis s'efface en fondu.
+   Posée en position fixed : elle ne prend pas la souris et déclare
+   no-drag, et disparaît tout à fait (hidden) une fois effacée (PLU-95,
+   bar.css). Sa place est calculée en JavaScript (translate) ; l'apparition
+   n'anime que scale et opacity. */
+
+.volume-bubble {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--color-palette-bg);
+  box-shadow: var(--shadow-autofill);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  -webkit-app-region: no-drag;
+  /* Elle grandit depuis ce qu'elle désigne (volume-bubble.ts). */
+  transform-origin: var(--volume-bubble-origin, center);
+}
+
+.volume-bubble[hidden] {
+  display: none;
+}
+
+.volume-bubble.is-entering {
+  animation: volume-bubble-enter var(--duree-court) var(--ease-pose);
+}
+
+.volume-bubble.is-leaving {
+  animation: volume-bubble-leave var(--duree-court-sortie) var(--ease-envol) forwards;
+}
+
+/* Haut-parleur selon le niveau, comme celui du lecteur. */
+.volume-bubble__icon {
+  font-family: var(--font-family-icons);
+  font-size: var(--font-size-icon-navigation);
+  color: var(--color-text-muted);
+}
+
+.volume-bubble__icon::before {
+  content: '\E994';
+}
+
+.volume-bubble[data-level='low'] .volume-bubble__icon::before {
+  content: '\E993';
+}
+
+.volume-bubble[data-level='muted'] .volume-bubble__icon::before {
+  content: '\E74F';
+}
+
+.volume-bubble__gauge {
+  width: var(--volume-bubble-gauge-width);
+  height: var(--volume-bubble-gauge-height);
+  overflow: hidden;
+  border-radius: var(--volume-bubble-gauge-height);
+  background: var(--color-progress-track);
+}
+
+.volume-bubble__fill {
+  display: block;
+  height: 100%;
+  background: var(--color-progress);
+  transform-origin: left;
+  transition: transform var(--duree-instant) var(--ease-pose);
+}
+
+.volume-bubble[data-level='muted'] .volume-bubble__fill {
+  background: var(--color-progress-paused);
+}
+
+/* Texte affiché (« 60 % ») : les lecteurs d'écran lisent la phrase entière. */
+.volume-bubble__text {
+  min-width: 4ch;
+  text-align: right;
+}
+
+.volume-bubble__spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@keyframes volume-bubble-enter {
+  from {
+    opacity: 0;
+    scale: var(--volume-bubble-enter-scale);
+  }
+}
+
+@keyframes volume-bubble-leave {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Mouvements réduits : la jauge change sans glisser. */
+@media (prefers-reduced-motion: reduce) {
+  .volume-bubble__fill {
+    transition: none;
+  }
+}

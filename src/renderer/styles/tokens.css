@@ -332,6 +332,13 @@
   --media-timeline-hit-height: 14px;
   --media-timeline-hit-height-compact: 8px;
   --media-timeline-thumb-size: 10px;
+  /* Volume de l'onglet (PLU-96) : curseur du mini-lecteur (même trait que la
+     barre de temps, largeur la plus petite avant de passer à la ligne), et
+     bulle du volume (largeur de sa jauge, taille de départ de son apparition). */
+  --media-volume-min-width: 56px;
+  --volume-bubble-gauge-width: 64px;
+  --volume-bubble-gauge-height: 4px;
+  --volume-bubble-enter-scale: 0.9;
 
   /* Favoris : tuiles de la grille de la barre latérale (au moins
      --favorite-min-width de large, soit quatre par ligne avec la largeur par
@@ -794,6 +801,7 @@
     --tab-drag-scale: 1;
     --tab-audio-enter-scale: 1;
     --media-player-enter-scale: 1;
+    --volume-bubble-enter-scale: 1;
     --favorite-enter-scale: 1;
     --space-enter-offset: 0px;
     --profile-enter-offset: 0px;

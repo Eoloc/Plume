@@ -222,6 +222,9 @@ export interface TabState {
   // l'onglet de Plume Mail.
   isAudible: boolean
   isMuted: boolean
+  // Volume de l'onglet, de 0 à 1 (PLU-96, src/shared/tab-audio.ts) ; il
+  // garde sa valeur quand le son est coupé.
+  volume: number
   // Éléments bloqués sur la page par le bloqueur de publicités, par catégorie,
   // depuis son chargement (src/main/adblock.ts).
   blocked: BlockedCounts

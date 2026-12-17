@@ -8,6 +8,10 @@
 // sont écoutées : ni les interfaces de Plume, ni Plume Mail (sa propre
 // session, sans ce script), ni les fenêtres surgissantes. Tout reste en
 // mémoire : une page rechargée, ou qui change de site, repart de zéro.
+//
+// Volume des onglets (PLU-96) : ce module retient le volume de chaque page,
+// le donne à chacun de ses documents qui le demande à son chargement, et
+// envoie chaque nouveau volume à tous.
 
 import { join } from 'node:path'
 import { ipcMain, type WebFrameMain } from 'electron'
@@ -30,6 +34,9 @@ interface PageMedia {
 }
 
 const pages = new WeakMap<Electron.WebContents, PageMedia>()
+// Volume de l'onglet de chaque page (PLU-96), de 0 à 1 ; 1 pour une page
+// absente (fenêtre surgissante, page d'un onglet pas encore réglé).
+const volumes = new WeakMap<Electron.WebContents, number>()
 
 // Ajoute le script des pages à une session de pages (src/main/web-session.ts).
 export function addMediaScript(webSession: Electron.Session): void {
@@ -109,8 +116,26 @@ export function sendMediaAction(
   frame.send(MEDIA_PAGE_CHANNELS.command, action, time)
 }
 
+// Volume de l'onglet d'une page (PLU-96), appliqué par le script des pages
+// dans chacun de ses documents (la page et ses iframes). Chaque nouveau
+// document le demande lui-même au main dès son chargement : à régler dès la
+// création de la page, avant qu'elle ne charge quoi que ce soit.
+export function setPageVolume(page: Electron.WebContents, volume: number): void {
+  if (volumes.get(page) === volume) return
+  volumes.set(page, volume)
+  if (page.isDestroyed()) return
+  for (const frame of page.mainFrame.framesInSubtree) {
+    // Documents sans script (pages internes, about:blank) : le message se perd.
+    if (isAlive(frame)) frame.send(MEDIA_PAGE_CHANNELS.setVolume, volume)
+  }
+}
+
 // À appeler une seule fois au démarrage : le canal est commun à toutes les pages.
 export function registerMedia(): void {
+  // Message synchrone : la page attend la réponse, qui doit toujours partir.
+  ipcMain.on(MEDIA_PAGE_CHANNELS.getVolume, (event) => {
+    event.returnValue = volumes.get(event.sender) ?? 1
+  })
   ipcMain.on(MEDIA_PAGE_CHANNELS.report, (event, message: unknown) => {
     const media = pages.get(event.sender)
     const frame = event.senderFrame

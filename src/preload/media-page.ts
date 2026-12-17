@@ -16,7 +16,26 @@
 // - signale tout changement au main, au plus toutes les REPORT_DELAY_MS ;
 // - exécute les commandes du lecteur : le gestionnaire de la page s'il y en
 //   a un (comme le font les touches multimédia dans Chrome), sinon play(),
-//   pause() ou currentTime sur les éléments qui jouaient.
+//   pause() ou currentTime sur les éléments qui jouaient ;
+// - applique le volume de l'onglet (PLU-96), que Chromium ne sait pas régler
+//   page par page.
+//
+// Volume de l'onglet, de 0 à 1 :
+// - éléments audio et vidéo : la propriété volume est enveloppée. Le volume
+//   que demande la page est gardé à part ; l'élément joue au volume de la
+//   page multiplié par celui de l'onglet, et la page relit toujours le sien
+//   (le curseur de YouTube ou de Spotify ne bouge pas tout seul) ;
+// - Web Audio (jeux, certains lecteurs) : ce que la page relie à la sortie
+//   d'un AudioContext (destination) passe par un nœud de gain, un par
+//   contexte, réglé au volume de l'onglet. destination reste la vraie : la
+//   page y lit ce qu'elle veut (maxChannelCount…). Un élément dont le son
+//   part dans Web Audio (createMediaElementSource) n'est réglé qu'une fois,
+//   par ce gain ;
+// - le volume arrive avec le script, demandé au main par un message
+//   synchrone avant tout script de la page (MEDIA_PAGE_CHANNELS.getVolume) :
+//   un nouveau document ne joue jamais un instant à 100 %. Il ne coûte qu'un
+//   aller et retour très court au chargement de chaque document, le main
+//   répondant de mémoire. Les changements suivants arrivent par setVolume.
 //
 // Rien de ce que fait la page ne change : les fonctions d'origine sont
 // toujours appelées, avec les mêmes arguments, et leurs erreurs restent les
@@ -39,8 +58,13 @@ import { MEDIA_PAGE_CHANNELS } from '../shared/media'
 
 // Observateur ajouté à la page. Cette fonction est recopiée telle quelle dans
 // la page : elle ne doit rien utiliser d'extérieur. Elle reçoit la fonction
-// qui signale les changements, et renvoie celle qui exécute une commande.
-function watchMedia(report: (state: unknown) => void): (action: unknown, time?: unknown) => void {
+// qui signale les changements et le volume de l'onglet, et renvoie celle qui
+// exécute une commande : une action du lecteur (value : le moment où aller,
+// pour seekto), ou 'volume' (value : le nouveau volume de l'onglet).
+function watchMedia(
+  report: (state: unknown) => void,
+  initialVolume: unknown
+): (action: unknown, value?: unknown) => void {
   // Délai de regroupement des changements (une piste qui change déclenche
   // pause, emptied, métadonnées, play…) avant de les signaler.
   const REPORT_DELAY_MS = 150
@@ -60,6 +84,10 @@ function watchMedia(report: (state: unknown) => void): (action: unknown, time?: 
   const mediaProto = HTMLMediaElement.prototype
   const play = mediaProto.play
   const pause = mediaProto.pause
+  const volumeProperty = describe(mediaProto, 'volume')
+  const getVolume = volumeProperty?.get
+  const setVolume = volumeProperty?.set
+  const WeakReference = WeakRef
   const session = 'mediaSession' in navigator ? navigator.mediaSession : null
   const sessionProto = session ? MediaSession.prototype : null
   const metadataProperty = sessionProto ? describe(sessionProto, 'metadata') : undefined
@@ -161,6 +189,194 @@ function watchMedia(report: (state: unknown) => void): (action: unknown, time?: 
     schedule(flush, REPORT_DELAY_MS)
   }
 
+  // Volume de l'onglet (PLU-96), et volume demandé par la page pour chaque
+  // élément réglé (pour les autres, c'est leur volume réel).
+  const clamp = (value: unknown): number =>
+    typeof value === 'number' && isFiniteNumber(value) ? Math.min(1, Math.max(0, value)) : 1
+  let tabVolume = clamp(initialVolume)
+  const pageVolumes = new WeakMap<HTMLMediaElement, number>()
+  // Éléments dont le son part dans Web Audio : le gain du contexte les règle.
+  const routed = new WeakSet<HTMLMediaElement>()
+  // Éléments à régler de nouveau quand le volume de l'onglet change, sans
+  // les retenir : une page peut créer des milliers de new Audio().
+  const adopted = new WeakSet<HTMLMediaElement>()
+  const volumeTargets = new Set<WeakRef<HTMLMediaElement>>()
+  const PRUNE_ABOVE = 256
+
+  // Donne à un élément le volume de la page multiplié par celui de l'onglet.
+  const applyVolume = (element: HTMLMediaElement): void => {
+    if (!getVolume || !setVolume) return
+    const real = apply(getVolume, element, []) as number
+    const wanted = pageVolumes.get(element) ?? real
+    pageVolumes.set(element, wanted)
+    const target = routed.has(element) ? wanted : wanted * tabVolume
+    if (real !== target) apply(setVolume, element, [target])
+  }
+
+  // Règle un élément, maintenant et à chaque changement du volume de l'onglet.
+  const adoptVolume = (element: HTMLMediaElement): void => {
+    if (!adopted.has(element)) {
+      adopted.add(element)
+      if (volumeTargets.size >= PRUNE_ABOVE) {
+        for (const ref of volumeTargets) if (!ref.deref()) volumeTargets.delete(ref)
+      }
+      volumeTargets.add(new WeakReference(element))
+    }
+    applyVolume(element)
+  }
+
+  if (volumeProperty && getVolume && setVolume) {
+    define(mediaProto, 'volume', {
+      ...volumeProperty,
+      get: {
+        volume(this: HTMLMediaElement) {
+          // L'appel d'origine d'abord : sur un objet qui n'est pas un
+          // élément, il lève son erreur habituelle.
+          const real: unknown = apply(getVolume, this, [])
+          return pageVolumes.get(this) ?? real
+        }
+      }.volume,
+      set: {
+        volume(this: HTMLMediaElement, value: unknown) {
+          // Un nombre valide : l'élément passe directement au volume réel.
+          if (typeof value === 'number' && value >= 0 && value <= 1) {
+            // Sur un objet qui n'est pas un élément, l'erreur habituelle.
+            apply(getVolume, this, [])
+            const previous = pageVolumes.get(this)
+            pageVolumes.set(this, value)
+            try {
+              adoptVolume(this)
+              return
+            } catch {
+              if (previous === undefined) pageVolumes.delete(this)
+              else pageVolumes.set(this, previous)
+            }
+          }
+          // Sinon le réglage d'origine, qui convertit la valeur ou lève son
+          // erreur habituelle (hors de 0..1), puis le volume de l'onglet.
+          apply(setVolume, this, [value])
+          pageVolumes.delete(this)
+          try {
+            adoptVolume(this)
+          } catch {
+            // L'élément garde le volume de la page.
+          }
+        }
+      }.volume
+    })
+  }
+
+  // Web Audio : un gain par contexte, entre ce que la page relie à la sortie
+  // et la vraie sortie. Les contextes hors ligne (OfflineAudioContext)
+  // calculent un son sans le jouer : rien à régler.
+  const hasWebAudio =
+    typeof AudioContext === 'function' &&
+    typeof AudioNode === 'function' &&
+    typeof AudioDestinationNode === 'function'
+  const nodeProto = hasWebAudio ? AudioNode.prototype : null
+  const contextProto = hasWebAudio ? AudioContext.prototype : null
+  const connect = nodeProto?.connect
+  const disconnect = nodeProto?.disconnect
+  const contextOf = nodeProto ? describe(nodeProto, 'context')?.get : undefined
+  const createGain = contextProto?.createGain
+  const createSource = contextProto?.createMediaElementSource
+  const gainOf = hasWebAudio ? describe(GainNode.prototype, 'gain')?.get : undefined
+  const setParam = hasWebAudio ? describe(AudioParam.prototype, 'value')?.set : undefined
+  const gains = new WeakMap<AudioDestinationNode, GainNode>()
+  const gainTargets = new Set<WeakRef<GainNode>>()
+
+  const setGain = (gain: GainNode): void => {
+    if (gainOf && setParam) apply(setParam, apply(gainOf, gain, []), [tabVolume])
+  }
+
+  // Nœud à relier à la place d'une sortie : son gain, créé à la première
+  // connexion. Tout autre nœud reste tel quel.
+  const outputFor = (target: unknown): unknown => {
+    if (!hasWebAudio || !(target instanceof AudioDestinationNode)) return target
+    const known = gains.get(target)
+    if (known) return known
+    if (!contextOf || !createGain || !connect) return target
+    const context: unknown = apply(contextOf, target, [])
+    if (!(context instanceof AudioContext)) return target
+    const gain = apply<AudioContext, [], GainNode>(createGain, context, [])
+    apply(connect, gain, [target])
+    setGain(gain)
+    gains.set(target, gain)
+    gainTargets.add(new WeakReference(gain))
+    return gain
+  }
+
+  if (nodeProto && connect && disconnect) {
+    define(nodeProto, 'connect', {
+      ...describe(nodeProto, 'connect'),
+      value: {
+        connect(this: AudioNode) {
+          // eslint-disable-next-line prefer-rest-params -- mêmes arguments, sauf la sortie
+          const args: unknown[] = [...arguments]
+          const destination = args[0]
+          try {
+            args[0] = outputFor(destination)
+          } catch {
+            // Le son part directement vers la sortie, sans le volume de l'onglet.
+          }
+          const result: unknown = apply(connect, this, args)
+          // Comme l'original : ce qu'on a relié, pour enchaîner les appels.
+          return args[0] === destination ? result : destination
+        }
+      }.connect
+    })
+    define(nodeProto, 'disconnect', {
+      ...describe(nodeProto, 'disconnect'),
+      value: {
+        disconnect(this: AudioNode) {
+          // eslint-disable-next-line prefer-rest-params -- mêmes arguments, sauf la sortie
+          const args: unknown[] = [...arguments]
+          const gain = args[0] instanceof AudioDestinationNode ? gains.get(args[0]) : undefined
+          if (gain) args[0] = gain
+          return apply(disconnect, this, args) as unknown
+        }
+      }.disconnect
+    })
+  }
+
+  // Élément dont le son part dans Web Audio : il ne prend plus le volume de
+  // l'onglet lui-même, le gain du contexte s'en charge.
+  if (contextProto && createSource) {
+    define(contextProto, 'createMediaElementSource', {
+      ...describe(contextProto, 'createMediaElementSource'),
+      value: {
+        createMediaElementSource(this: AudioContext, element: unknown) {
+          // eslint-disable-next-line prefer-rest-params -- mêmes arguments, tels quels
+          const source: unknown = apply(createSource, this, arguments)
+          try {
+            if (element instanceof HTMLMediaElement) {
+              routed.add(element)
+              adoptVolume(element)
+            }
+          } catch {
+            // Le volume de l'élément reste tel quel.
+          }
+          return source
+        }
+      }.createMediaElementSource
+    })
+  }
+
+  // Nouveau volume de l'onglet : chaque élément réglé et chaque gain le prend.
+  const changeVolume = (value: unknown): void => {
+    tabVolume = clamp(value)
+    for (const ref of volumeTargets) {
+      const element = ref.deref()
+      if (element) applyVolume(element)
+      else volumeTargets.delete(ref)
+    }
+    for (const ref of gainTargets) {
+      const gain = ref.deref()
+      if (gain) setGain(gain)
+      else gainTargets.delete(ref)
+    }
+  }
+
   // Un élément commence ou cesse de jouer, change de volume…
   const update = (element: HTMLMediaElement): void => {
     if (!element.paused && !element.ended) {
@@ -182,6 +398,13 @@ function watchMedia(report: (state: unknown) => void): (action: unknown, time?: 
   const track = (element: HTMLMediaElement): void => {
     if (known.has(element)) return
     known.add(element)
+    // Il prend le volume de l'onglet avant de jouer (play()), ou dès son
+    // premier événement (lecture automatique).
+    try {
+      adoptVolume(element)
+    } catch {
+      // Il joue au volume de la page.
+    }
     // La position n'est signalée qu'à ses sauts (lecture, pause, déplacement,
     // nouvelle durée, autre vitesse) : la barre la fait avancer elle-même.
     for (const type of [
@@ -210,6 +433,19 @@ function watchMedia(report: (state: unknown) => void): (action: unknown, time?: 
   for (const type of ['play', 'playing', 'volumechange']) {
     apply(listen, window, [type, onDocumentMedia, true])
   }
+  // Un élément de la page prend le volume de l'onglet dès qu'il commence à
+  // charger : bien avant de jouer, même en lecture automatique.
+  apply(listen, window, [
+    'loadstart',
+    (event: Event) => {
+      try {
+        if (event.target instanceof HTMLMediaElement) adoptVolume(event.target)
+      } catch {
+        // Il jouera au volume de la page, jusqu'à ce qu'on l'entende.
+      }
+    },
+    true
+  ])
 
   // Éléments hors de la page (new Audio()) : on les découvre quand la page
   // les lance. play() reste celle d'origine, appelée de la même façon.
@@ -325,9 +561,14 @@ function watchMedia(report: (state: unknown) => void): (action: unknown, time?: 
   ])
   apply(listen, window, ['pageshow', changed])
 
-  // Commande du lecteur ; time : le moment où aller (seekto), en secondes.
+  // Commande du lecteur ; time : le moment où aller (seekto), en secondes,
+  // ou le nouveau volume de l'onglet ('volume').
   return (action: unknown, time?: unknown): void => {
     try {
+      if (action === 'volume') {
+        changeVolume(time)
+        return
+      }
       if (typeof action !== 'string' || !ACTIONS.includes(action)) return
       if (action === 'seekto' && (typeof time !== 'number' || !isFiniteNumber(time))) return
       const handler = handlers.get(action)
@@ -360,15 +601,25 @@ function watchMedia(report: (state: unknown) => void): (action: unknown, time?: 
 /* eslint-enable @typescript-eslint/unbound-method */
 
 if (location.protocol === 'https:' || location.protocol === 'http:') {
+  // Volume de l'onglet, avant tout script de la page (voir plus haut).
+  const volume: unknown = ipcRenderer.sendSync(MEDIA_PAGE_CHANNELS.getVolume)
   const run: unknown = contextBridge.executeInMainWorld({
     func: watchMedia,
     args: [
       (state: unknown) => {
         ipcRenderer.send(MEDIA_PAGE_CHANNELS.report, state)
-      }
+      },
+      volume
     ]
   })
+  const send = (action: unknown, value: unknown): void => {
+    if (typeof run === 'function') (run as (action: unknown, value: unknown) => void)(action, value)
+  }
   ipcRenderer.on(MEDIA_PAGE_CHANNELS.command, (_event, action: unknown, time: unknown) => {
-    if (typeof run === 'function') (run as (action: unknown, time: unknown) => void)(action, time)
+    // Le volume n'arrive que par son propre canal.
+    if (action !== 'volume') send(action, time)
+  })
+  ipcRenderer.on(MEDIA_PAGE_CHANNELS.setVolume, (_event, value: unknown) => {
+    send('volume', value)
   })
 }

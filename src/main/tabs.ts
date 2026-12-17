@@ -137,7 +137,7 @@ import {
   type MediaTabSound,
   type MediaTrack
 } from '../shared/media'
-import { tabsToMute } from '../shared/tab-audio'
+import { clampVolume, stepVolume, TAB_VOLUME_MAX, tabsToMute } from '../shared/tab-audio'
 import { isSameSite, isWebUrl, resolveAddress } from '../shared/address'
 import { faviconAfterNavigation, faviconAfterUpdate } from '../shared/favicon'
 import { isMailUrl, isTabUrl, MAIL_TITLE, MAIL_URL } from '../shared/mail'
@@ -168,7 +168,7 @@ import { selectExtensionTab, trackExtensionTab } from './extensions'
 import { getPageErrors, hasPageError, watchPageErrors } from './page-errors'
 import { recordFavicon, recordTitle, recordVisit } from './history'
 import { registerMailPage, sendToInterfaces, windowFromEvent } from './ipc-guard'
-import { pageMedia, sendMediaAction, watchPageMedia } from './media'
+import { pageMedia, sendMediaAction, setPageVolume, watchPageMedia } from './media'
 import { isMailtoUrl, openMailto } from './mail/mailto'
 import { mailPreferences, watchMailView } from './mail/session'
 import { isPopup, watchPopups } from './popup-window'
@@ -247,6 +247,9 @@ interface Tab {
   asleepAt: number | null
   // La page est en train de se décharger (sa page décide si elle le permet).
   isFallingAsleep: boolean
+  // Volume de l'onglet, de 0 à 1 (PLU-96) : il suit l'onglet, d'une page à
+  // l'autre, et il est enregistré avec lui.
+  volume: number
   // Outils de développement de la page, null s'ils sont fermés.
   devtools: DevTools | null
 }
@@ -278,6 +281,13 @@ export interface PageAnimator {
   cancel: () => void
 }
 
+// De quoi rouvrir un onglet fermé ou archivé tel qu'il était.
+interface ReopenedTab {
+  history: SavedHistory
+  favicon: string | null
+  volume: number
+}
+
 // Onglet fermé, de quoi le rouvrir tel qu'il était.
 interface ClosedTab {
   // Identifiant qu'avait l'onglet ; l'onglet rouvert en reçoit un nouveau.
@@ -286,6 +296,7 @@ interface ClosedTab {
   index: number
   history: SavedHistory
   favicon: string | null
+  volume: number
 }
 
 // Onglets rangés automatiquement d'un coup (PLU-93) : de quoi les remettre à
@@ -626,7 +637,8 @@ export class TabManager {
                 pinnedUrl: tab.pinnedUrl,
                 lastActiveAt: isShown ? usage : tab.lastActiveAt,
                 asleepAt: tab.asleepAt,
-                lastSeenAt: isShown ? now : tab.lastSeenAt
+                lastSeenAt: isShown ? now : tab.lastSeenAt,
+                volume: tab.volume
               }
             }),
             activeIndex: Math.max(0, indexOf(activeTabId)),
@@ -694,6 +706,7 @@ export class TabManager {
       tab.lastActiveAt = savedTab.lastActiveAt
       tab.lastSeenAt = savedTab.lastSeenAt
       tab.asleepAt = savedTab.asleepAt
+      this.applyVolume(tab, savedTab.volume)
       return tab
     })
     // Les épinglés passent en tête, dans leur ordre (le tri garde l'ordre des égaux).
@@ -1404,7 +1417,7 @@ export class TabManager {
     if (!closed) return
     this.closedTabs.splice(position, 1)
 
-    const tab = this.reopen(closed.history, closed.favicon)
+    const tab = this.reopen(closed)
     // Les onglets fermés après lui ne sont pas encore revenus : sa position
     // d'origine est la bonne, sauf si la liste a raccourci depuis.
     this.move(tab.id, closed.index, false)
@@ -1414,9 +1427,9 @@ export class TabManager {
   // Rouvre un onglet archivé, en dernier de la liste, avec son historique,
   // dans son espace d'origine s'il existe encore (la fenêtre l'affiche),
   // sinon dans l'espace affiché.
-  openArchived({ history, favicon, spaceId }: ArchiveEntry): void {
-    if (spaceId !== null) this.switchSpace(spaceId)
-    this.activate(this.reopen(history, favicon).id)
+  openArchived(entry: ArchiveEntry): void {
+    if (entry.spaceId !== null) this.switchSpace(entry.spaceId)
+    this.activate(this.reopen(entry).id)
   }
 
   // « Annuler » de la notice des onglets rangés (PLU-93) : chacun revient à
@@ -1435,7 +1448,7 @@ export class TabManager {
       if (!entry) continue
       const space = spaceId === null ? null : getSpace(spaceId)
       const group = space ? this.groupFor(space) : this.current
-      const tab = this.reopenIn(group, entry.history, entry.favicon)
+      const tab = this.reopenIn(group, entry)
       tab.asleepAt = usage
       // Sa place parmi les onglets non épinglés, comme avant son rangement.
       const pinnedCount = this.pinnedCount(group)
@@ -1580,6 +1593,23 @@ export class TabManager {
     if (!tab) return
     const page = tab.view.webContents
     page.setAudioMuted(!page.isAudioMuted())
+    this.scheduleNotify()
+  }
+
+  // Règle le volume d'un onglet (PLU-96), quel que soit son espace : un
+  // volume de 0 à 1, ou un pas (delta : +0,05, −0,1…) depuis son volume
+  // actuel. Comme sur YouTube, régler le volume d'un onglet coupé rétablit
+  // son son. Le volume suit l'onglet, navigation comprise, et il est
+  // enregistré avec lui.
+  setVolume(id: TabId, change: { volume: number } | { delta: number }): void {
+    const tab = this.allTabs().find((other) => other.id === id)
+    if (!tab) return
+    const page = tab.view.webContents
+    const volume =
+      'volume' in change ? clampVolume(change.volume) : stepVolume(tab.volume, change.delta)
+    if (volume === tab.volume && !page.isAudioMuted()) return
+    this.applyVolume(tab, volume)
+    if (page.isAudioMuted()) page.setAudioMuted(false)
     this.scheduleNotify()
   }
 
@@ -1804,7 +1834,7 @@ export class TabManager {
       const group = this.groupOfTab(tab.id)
       if (!history || !group) return []
       const index = group.tabs.indexOf(tab) - this.pinnedCount(group)
-      const entry = { history, favicon: tab.favicon, spaceId: group.spaceId }
+      const entry = { history, favicon: tab.favicon, spaceId: group.spaceId, volume: tab.volume }
       return [{ entry, index }]
     })
     const ids = archiveTabs(kept.map(({ entry }) => entry))
@@ -1856,20 +1886,28 @@ export class TabManager {
   }
 
   // Nouvel onglet de l'espace affiché, pas encore actif, qui rouvre un
-  // historique enregistré : la page n'est chargée qu'au premier affichage.
-  private reopen(history: SavedHistory, favicon: string | null): Tab {
-    return this.reopenIn(this.current, history, favicon)
+  // historique enregistré, avec son icône et son volume : la page n'est
+  // chargée qu'au premier affichage.
+  private reopen(saved: ReopenedTab): Tab {
+    return this.reopenIn(this.current, saved)
   }
 
   // De même, en dernier dans un espace, affiché ou non.
-  private reopenIn(group: SpaceTabs, history: SavedHistory, favicon: string | null): Tab {
+  private reopenIn(group: SpaceTabs, { history, favicon, volume }: ReopenedTab): Tab {
     const tab = this.addTab(this.createPage(group), null, group)
     tab.hasPage = true
     tab.pendingHistory = history
     tab.favicon = favicon
     tab.faviconPageUrl = currentUrl(history)
+    this.applyVolume(tab, volume)
     this.scheduleNotify()
     return tab
+  }
+
+  // Donne son volume à l'onglet et à sa page (PLU-96).
+  private applyVolume(tab: Tab, volume: number): void {
+    tab.volume = clampVolume(volume)
+    setPageVolume(tab.view.webContents, tab.volume)
   }
 
   // Ajoute un onglet à un espace, pour une page créée par createPage().
@@ -1897,6 +1935,7 @@ export class TabManager {
       lastSeenAt: Date.now(),
       asleepAt: null,
       isFallingAsleep: false,
+      volume: TAB_VOLUME_MAX,
       devtools: null
     }
     // Un onglet ouvert par un lien se place juste après celui qui l'a ouvert,
@@ -2334,7 +2373,7 @@ export class TabManager {
     if (this.isPrivate) return
     const history = getHistory(tab)
     if (!history) return
-    group.closedTabs.push({ id: tab.id, index, history, favicon: tab.favicon })
+    group.closedTabs.push({ id: tab.id, index, history, favicon: tab.favicon, volume: tab.volume })
     if (group.closedTabs.length > MAX_CLOSED_TABS) group.closedTabs.shift()
   }
 
@@ -2414,7 +2453,7 @@ export class TabManager {
     archiveTabs(
       group.tabs.flatMap((tab) => {
         const history = getHistory(tab)
-        return history ? [{ history, favicon: tab.favicon, spaceId: null }] : []
+        return history ? [{ history, favicon: tab.favicon, spaceId: null, volume: tab.volume }] : []
       })
     )
     for (const tab of group.tabs) {
@@ -2447,7 +2486,8 @@ export class TabManager {
 
   // Donne à un onglet une nouvelle page, vide, qui rouvrira cet historique à
   // son prochain affichage (comme au démarrage), à la place de l'ancienne, à
-  // retirer ensuite de la fenêtre. Le son coupé suit l'onglet (isMuted).
+  // retirer ensuite de la fenêtre. Le son coupé suit l'onglet (isMuted), son
+  // volume aussi.
   private replacePage(
     tab: Tab,
     group: SpaceTabs,
@@ -2457,6 +2497,8 @@ export class TabManager {
     const old = tab.view
     tab.view = this.createPage(group)
     tab.view.webContents.setAudioMuted(isMuted)
+    // Le volume aussi, avant que la nouvelle page ne charge quoi que ce soit.
+    setPageVolume(tab.view.webContents, tab.volume)
     tab.view.setBorderRadius(CONTENT_RADIUS)
     tab.view.setBounds(old.getBounds())
     this.window.contentView.addChildView(tab.view, 0)
@@ -2576,20 +2618,21 @@ function markSeen(tab: Tab): void {
   tab.asleepAt = null
 }
 
-// Son d'un onglet : sa page en joue-t-elle, est-il coupé ? Un onglet
-// rouvert dont la page n'est pas encore chargée est silencieux, mais il a pu
-// être coupé.
-function audioOf(tab: Tab): Pick<TabState, 'isAudible' | 'isMuted'> {
+// Son d'un onglet : sa page en joue-t-elle, est-il coupé, à quel volume ?
+// Un onglet rouvert dont la page n'est pas encore chargée est silencieux,
+// mais il a pu être coupé.
+function audioOf(tab: Tab): Pick<TabState, 'isAudible' | 'isMuted' | 'volume'> {
   const { webContents } = tab.view
   return {
     isAudible: !tab.pendingHistory && webContents.isCurrentlyAudible(),
-    isMuted: webContents.isAudioMuted()
+    isMuted: webContents.isAudioMuted(),
+    volume: tab.volume
   }
 }
 
 // Son d'un onglet pour le mini-lecteur (PLU-90) : ce qu'en dit le script de
-// sa page, sinon ce qu'en entend Chromium. Un onglet coupé qui joue compte
-// comme entendu : le lecteur reste là pour rétablir son son.
+// sa page, sinon ce qu'en entend Chromium. Un onglet coupé (ou réglé à 0 %)
+// qui joue compte comme entendu : le lecteur reste là pour rétablir son son.
 function mediaOf(tab: Tab): { sound: MediaTabSound; report: MediaReport | null } {
   const page = tab.view.webContents
   if (tab.pendingHistory) {
@@ -2599,7 +2642,11 @@ function mediaOf(tab: Tab): { sound: MediaTabSound; report: MediaReport | null }
   const isAudible = page.isCurrentlyAudible()
   const isPlaying = report?.isPlaying ?? isAudible
   return {
-    sound: { id: tab.id, isPlaying, isHeard: isAudible || (isPlaying && page.isAudioMuted()) },
+    sound: {
+      id: tab.id,
+      isPlaying,
+      isHeard: isAudible || (isPlaying && (page.isAudioMuted() || tab.volume <= 0))
+    },
     report
   }
 }
@@ -2620,6 +2667,7 @@ function mediaTrackOf(tab: Tab, spaceId: SpaceId | null): MediaTrack {
     artwork: report?.artwork ?? state.favicon,
     isPlaying: sound.isPlaying,
     isMuted: state.isMuted,
+    volume: state.volume,
     canPlayPause:
       (report?.canControl ?? false) || actions.includes('play') || actions.includes('pause'),
     canPrevious: actions.includes('previoustrack'),

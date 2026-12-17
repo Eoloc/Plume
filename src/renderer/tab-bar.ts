@@ -10,7 +10,9 @@
 // partagée n'occupent qu'une place, côte à côte dans un même cadre, comme dans Arc.
 // Un onglet glissé sur la page affichée forme une vue partagée avec elle.
 // Un onglet qui joue du son affiche un haut-parleur (barré s'il est coupé) :
-// un clic dessus coupe ou rétablit le son, sans afficher l'onglet (PLU-77).
+// un clic dessus coupe ou rétablit le son, sans afficher l'onglet (PLU-77) ;
+// la molette dessus monte ou baisse le son de l'onglet de 5 %, sans faire
+// défiler la liste, et la bulle du volume le montre (PLU-96, volume-bubble.ts).
 // Tout ce qui change dans la barre est animé (PLU-83, tab-motion.ts) : le
 // fond de l'onglet actif glisse d'un onglet à l'autre, un nouvel onglet sort
 // du bouton « + » ou de l'onglet qui l'a ouvert, un onglet fermé s'efface et
@@ -20,13 +22,21 @@
 
 import type { FrameState, TabId, TabState, TabsState } from '../shared/ipc'
 import type { SpaceId } from '../shared/spaces'
-import { muteToggleLabel, tabAudio, type TabAudio } from '../shared/tab-audio'
+import {
+  muteToggleLabel,
+  TAB_VOLUME_STEP,
+  tabAudio,
+  volumeIcon,
+  volumeLabel
+} from '../shared/tab-audio'
 import { asleepNote } from '../shared/tab-sleep'
 import { labelButton, withShortcut } from './commands'
 import { closeDropCase, dropCaseSize, openDropCase } from './drop-case'
 import { createFeather } from './feather'
 import { mediaUsage } from './navigation'
 import { createPageDropTarget } from './page-drop-target'
+import type { VolumeBubble } from './volume-bubble'
+import { createWheelSteps } from './volume-slider'
 import { tabChanges } from './tab-changes'
 import {
   archiveDuration,
@@ -64,7 +74,9 @@ interface TabItem {
   title: HTMLElement
   audio: HTMLButtonElement
   faviconUrl: string | null
-  audioState: TabAudio
+  // Haut-parleur affiché (son, coupé, volume), pour ne le mettre à jour qu'à
+  // un changement.
+  audioKey: string
   // Infobulle sans la mention de la mise en veille, et dernier affichage de
   // l'onglet s'il est en veille (null sinon) : la durée se recalcule au survol.
   tooltip: string
@@ -183,7 +195,7 @@ function createTabItem(id: TabId): TabItem {
     title,
     audio,
     faviconUrl: null,
-    audioState: null,
+    audioKey: '',
     tooltip: '',
     asleepSince: null
   }
@@ -214,7 +226,7 @@ function updateTabItem(item: TabItem, tab: TabState, isActive: boolean): void {
   root.classList.toggle('is-asleep', tab.isAsleep)
   root.setAttribute('aria-selected', String(isActive))
   if (item.title.textContent !== tab.title) item.title.textContent = tab.title
-  updateAudio(item, tabAudio(tab))
+  updateAudio(item, tab)
   const tooltip = tab.url === '' ? tab.title : `${tab.title}\n${tab.url}`
   const notes = [mediaUsage(tab), tab.isCrashed ? CRASHED_NOTE : null].filter(
     (note): note is string => note !== null
@@ -240,19 +252,24 @@ function updateTooltip(item: TabItem): void {
   if (item.root.title !== title) item.root.title = title
 }
 
-// Le haut-parleur apparaît en fondu (tab-bar.css) ; son infobulle dit ce que
-// fera le clic, avec le raccourci.
-function updateAudio(item: TabItem, audio: TabAudio): void {
-  if (audio === item.audioState) return
-  item.audioState = audio
+// Le haut-parleur apparaît en fondu (tab-bar.css), avec une ou deux ondes
+// selon le volume (PLU-96) ; son infobulle dit le volume et ce que fera le
+// clic, avec le raccourci.
+function updateAudio(item: TabItem, tab: TabState): void {
+  const audio = tabAudio(tab)
+  const key = `${audio ?? ''}:${String(tab.isMuted)}:${String(tab.volume)}`
+  if (key === item.audioKey) return
+  item.audioKey = key
   if (audio === null) {
     delete item.root.dataset['audio']
     return
   }
   item.root.dataset['audio'] = audio
-  const label = muteToggleLabel(audio === 'muted')
-  item.audio.setAttribute('aria-label', label)
-  item.audio.title = withShortcut(label, 'tab.toggleMute')
+  item.root.dataset['volume'] = volumeIcon(tab.isMuted, tab.volume)
+  const label = muteToggleLabel(tab.isMuted)
+  const volume = volumeLabel(tab.volume)
+  item.audio.setAttribute('aria-label', `${label}. ${volume}`)
+  item.audio.title = `${volume}\n${withShortcut(label, 'tab.toggleMute')}\nMolette : régler le volume`
 }
 
 function isSameOrder(a: readonly string[], b: readonly string[]): boolean {
@@ -299,7 +316,12 @@ export function barZonesOf(bar: HTMLElement): { list: number; pinned: number } {
 }
 
 // favorites : la grille des favoris, où l'on peut glisser un onglet.
-export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
+// volume : la bulle du volume, que montre la molette sur un haut-parleur.
+export function setupTabBar(
+  bar: HTMLElement,
+  favorites: TabDropTarget,
+  volume: VolumeBubble
+): void {
   const { commands, frame, tabs } = window.plume
 
   const spaceName = bar.querySelector<HTMLElement>('.bar__space-name')
@@ -758,6 +780,31 @@ export function setupTabBar(bar: HTMLElement, favorites: TabDropTarget): void {
   newTabButton.addEventListener('click', () => {
     commands.run('tab.new')
   })
+
+  // Molette sur le haut-parleur d'un onglet (PLU-96) : ±5 % par cran, sans
+  // faire défiler la liste ni changer d'espace. En phase de capture : avant
+  // le défilement des onglets en ligne (plus bas) et le changement d'espace
+  // (space-swipe.ts).
+  const wheelSteps = createWheelSteps()
+  for (const zone of [pinnedZone, list]) {
+    zone.addEventListener(
+      'wheel',
+      (event) => {
+        if (!isOnButton(event, '.tab[data-audio] .tab__audio')) return
+        if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) return
+        const id = tabIdFromEvent(event)
+        if (id === null) return
+        event.preventDefault()
+        event.stopPropagation()
+        const steps = wheelSteps(event)
+        if (steps === 0) return
+        const delta = steps * TAB_VOLUME_STEP
+        volume.step(id, delta)
+        commands.run('tab.setVolume', { id, delta })
+      },
+      { capture: true, passive: false }
+    )
+  }
 
   // Onglets en ligne : la molette les fait défiler de gauche à droite.
   list.addEventListener(

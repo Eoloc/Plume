@@ -761,9 +761,14 @@
   display: grid;
 }
 
-/* Haut-parleur (Volume) ou haut-parleur barré (Mute) de Segoe Fluent Icons. */
+/* Haut-parleur (deux ondes, une onde sous 50 % de volume, PLU-96) ou
+   haut-parleur barré (Mute) de Segoe Fluent Icons. */
 .tab[data-audio='playing'] .tab__audio::before {
-  content: '\E767';
+  content: '\E994';
+}
+
+.tab[data-audio='playing'][data-volume='low'] .tab__audio::before {
+  content: '\E993';
 }
 
 .tab[data-audio='muted'] .tab__audio::before {

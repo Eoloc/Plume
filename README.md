@@ -270,6 +270,23 @@ en pastille dans le coin de celle-ci.
   onglets épinglés.
 - Plume Mail n'est pas un onglet : le son des nouveaux mails a son propre réglage.
 
+**Volume de l'onglet** (PLU-96), de 0 à 100 %, sans toucher au réglage du site :
+
+- Curseur à côté du haut-parleur du mini-lecteur (barre latérale) : glisser, cliquer sur le trait,
+  molette (±5 %), flèches (±5 %), Début / Fin (0 / 100 %). Il garde sa position quand on coupe le
+  son ; le bouger rétablit le son, comme sur YouTube.
+- **Molette sur le haut-parleur d'un onglet** (ou sur le lecteur de la barre horizontale) : ±5 %
+  par cran, sans faire défiler la liste. Une petite bulle à côté de l'onglet montre la jauge et le
+  pourcentage, puis s'efface ; elle apparaît aussi pour les commandes de la palette.
+- Palette et menu de l'onglet : « Monter le son de l'onglet », « Baisser le son de l'onglet »
+  (±10 %). Pas de raccourci : les touches de volume du clavier règlent celui de Windows.
+- Le haut-parleur montre le niveau : deux ondes, une onde sous 50 %, barré à 0 % ou son coupé.
+- Le volume suit l'onglet (navigation, mise en veille) et il est **enregistré avec lui** :
+  redémarrage, onglet fermé puis rouvert, archivé puis rouvert. Le son coupé, lui, ne l'est pas.
+- Chromium n'a pas de volume par page : le script des pages (`src/preload/media-page.ts`)
+  multiplie le volume que demande la page (éléments audio et vidéo, iframes comprises) et fait
+  passer le son Web Audio par un gain. Le curseur du site ne bouge pas.
+
 ### Mini-lecteur
 
 Comme dans Arc (PLU-90) : dès qu'un onglet de la fenêtre joue du son, un petit lecteur apparaît
