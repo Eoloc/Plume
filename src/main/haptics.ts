@@ -4,14 +4,21 @@
 // limite la cadence, puis le joue par le module natif
 // (native/haptics/haptics.m).
 //
-// Le module natif n'existe que sous macOS : il n'est chargé qu'à la première
-// demande (rien au démarrage), et jamais ailleurs. S'il manque (outils de
-// Xcode absents au « npm install »), Plume marche sans retour haptique.
+// Le même module signale aussi quand les doigts se posent sur le pavé tactile
+// pour défiler (PLU-101) : la barre y reconnaît le début d'un nouveau
+// glissement à deux doigts, même pendant l'inertie du précédent
+// (src/renderer/swipe-gesture.ts).
+//
+// Le module natif n'existe que sous macOS : il n'est chargé qu'à l'ouverture
+// de la première fenêtre (rien avant), et jamais ailleurs. S'il manque
+// (outils de Xcode absents au « npm install »), Plume marche sans retour
+// haptique, et la barre reconnaît les nouveaux gestes à leur seul mouvement.
 
-import { app, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain } from 'electron'
 import { join } from 'node:path'
 import { createHapticThrottle, isHapticPattern, type HapticPattern } from '../shared/haptics'
 import { IPC_CHANNELS } from '../shared/ipc'
+import { getBar } from './bar'
 import { windowFromEvent } from './ipc-guard'
 import { getSettings } from './settings'
 
@@ -22,6 +29,8 @@ const NATIVE_FILE = 'plume_haptics.node'
 
 interface NativeHaptics {
   perform: (pattern: HapticPattern) => void
+  // Absent d'un module compilé avant PLU-101 (relancer « npm install »).
+  onScrollBegan?: (listener: () => void) => void
 }
 
 // undefined : pas encore chargé ; null : absent ou illisible.
@@ -37,9 +46,15 @@ function nativeHaptics(): NativeHaptics | null {
   try {
     const module = { exports: {} }
     process.dlopen(module, file)
-    // Ce que le module exporte n'est pas typé : on vérifie qu'il a perform.
+    // Ce que le module exporte n'est pas typé : on vérifie ses fonctions.
     const exports = module.exports as Partial<NativeHaptics>
-    if (typeof exports.perform === 'function') native = { perform: exports.perform }
+    if (typeof exports.perform === 'function') {
+      native = {
+        perform: exports.perform,
+        onScrollBegan:
+          typeof exports.onScrollBegan === 'function' ? exports.onScrollBegan : undefined
+      }
+    }
   } catch (error) {
     console.warn(`Plume : retour haptique indisponible (${file})`, error)
   }
@@ -54,5 +69,18 @@ export function registerHaptics(): void {
     if (!windowFromEvent(event) || !isHapticPattern(pattern)) return
     if (!getSettings().trackpadHaptics || !canPerform(performance.now())) return
     nativeHaptics()?.perform(pattern)
+  })
+  // Doigts posés pour défiler, dans n'importe quelle fenêtre de Plume : la
+  // barre de chaque fenêtre en est prévenue (seule celle sous les doigts
+  // est en train de glisser).
+  app.once('browser-window-created', () => {
+    nativeHaptics()?.onScrollBegan?.(() => {
+      for (const window of BrowserWindow.getAllWindows()) {
+        const bar = getBar(window)
+        if (bar && !bar.webContents.isDestroyed()) {
+          bar.webContents.send(IPC_CHANNELS.trackpadScrollBegan, null)
+        }
+      }
+    })
   })
 }

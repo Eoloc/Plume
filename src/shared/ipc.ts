@@ -33,6 +33,8 @@ export const IPC_CHANNELS = {
   windowStateChanged: 'window:state-changed',
   // Retour haptique du pavé tactile, macOS seulement (PLU-100).
   hapticsPerform: 'haptics:perform',
+  // Doigts posés sur le pavé tactile pour défiler, macOS seulement (PLU-101).
+  trackpadScrollBegan: 'trackpad:scroll-began',
   commandsRun: 'commands:run',
   tabsGetState: 'tabs:get-state',
   tabsStateChanged: 'tabs:state-changed',
@@ -193,6 +195,13 @@ export interface WindowControlsApi {
 // main vérifie le motif et limite la cadence.
 export interface HapticsApi {
   perform: (pattern: HapticPattern) => void
+}
+
+// Pavé tactile sous macOS (PLU-101) : les doigts se posent pour défiler, ce
+// qui commence un nouveau glissement à deux doigts (src/renderer/swipe-gesture.ts),
+// même si l'inertie du précédent continue. Rien n'arrive ailleurs.
+export interface TrackpadApi {
+  onScrollBegan: (listener: () => void) => () => void
 }
 
 // Commandes du registre (src/shared/commands.ts), exposées au renderer par le
@@ -878,6 +887,7 @@ export interface MailAccountsApi {
 export interface PlumeApi {
   windowControls: WindowControlsApi
   haptics: HapticsApi
+  trackpad: TrackpadApi
   commands: CommandsApi
   tabs: TabsApi
   palette: PaletteApi

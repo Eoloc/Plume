@@ -46,6 +46,7 @@ import type { UpdateState } from '../shared/updates'
 // Donnée transportée par chaque message envoyé du main vers l'interface.
 interface MainEvents {
   [IPC_CHANNELS.windowStateChanged]: WindowState
+  [IPC_CHANNELS.trackpadScrollBegan]: null
   [IPC_CHANNELS.tabsStateChanged]: TabsState
   [IPC_CHANNELS.paletteRequest]: PaletteRequest
   [IPC_CHANNELS.frameStateChanged]: FrameState
@@ -115,6 +116,9 @@ const api: PlumeApi = {
             ipcRenderer.send(IPC_CHANNELS.hapticsPerform, pattern)
           }
         : () => undefined
+  },
+  trackpad: {
+    onScrollBegan: (listener) => subscribe(IPC_CHANNELS.trackpadScrollBegan, listener)
   },
   commands: {
     // L'identifiant et l'argument sont vérifiés par le main avant d'agir.
