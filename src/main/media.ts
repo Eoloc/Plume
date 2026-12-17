@@ -16,6 +16,11 @@
 // Flèches gardées (PLU-102, holdMediaArrows) : quand un document retire ses
 // gestionnaires précédent et suivant (YouTube, le temps d'une pub entre deux
 // vidéos d'une playlist), ses flèches restent au plus MEDIA_ARROWS_HOLD_MS.
+//
+// Lecture aléatoire et répétition (PLU-103, src/shared/media-modes.ts) : lues
+// sur les boutons du site par le script du document qui joue, sinon par
+// celui d'un autre document de la page qui les a (le lecteur d'un site dans
+// une iframe) ; c'est à ce document qu'on demande de cliquer.
 
 import { join } from 'node:path'
 import { ipcMain, type WebFrameMain } from 'electron'
@@ -30,6 +35,7 @@ import {
   type MediaArrowsHold,
   type MediaReport
 } from '../shared/media'
+import type { MediaModeKind } from '../shared/media-modes'
 
 // Script des pages (src/preload/media-page.ts).
 const MEDIA_PAGE_PRELOAD = join(__dirname, '../preload/media-page.js')
@@ -145,9 +151,40 @@ function leadOf(page: Electron.WebContents): [WebFrameMain, MediaReport] | null 
   )
 }
 
+// Document qui a le bouton d'aléatoire ou de répétition du site : celui qui
+// joue, sinon un autre document de la page qui l'a.
+function modeFrameOf(
+  page: Electron.WebContents,
+  kind: MediaModeKind
+): [WebFrameMain, MediaReport] | null {
+  const lead = leadOf(page)
+  if (!lead) return null
+  if (lead[1][kind] !== null) return lead
+  const media = pages.get(page)
+  for (const [id, report] of media?.frames ?? []) {
+    if (report[kind] === null) continue
+    const frame = frameOf(page, id)
+    if (frame && isAlive(frame)) return [frame, report]
+  }
+  return null
+}
+
 // Ce que joue la page (son document qui joue), null si elle n'a rien signalé.
 export function pageMedia(page: Electron.WebContents): MediaReport | null {
-  return leadOf(page)?.[1] ?? null
+  const report = leadOf(page)?.[1]
+  if (!report) return null
+  return {
+    ...report,
+    shuffle: modeFrameOf(page, 'shuffle')?.[1].shuffle ?? null,
+    repeat: modeFrameOf(page, 'repeat')?.[1].repeat ?? null
+  }
+}
+
+// Clique le bouton d'aléatoire ou de répétition du site (PLU-103), dans le
+// document qui l'a ; rien s'il n'y en a pas.
+export function sendMediaMode(page: Electron.WebContents, kind: MediaModeKind): void {
+  if (page.isDestroyed()) return
+  modeFrameOf(page, kind)?.[0].send(MEDIA_PAGE_CHANNELS.command, kind)
 }
 
 // Envoie une commande du lecteur au document qui joue (à défaut, à la page) ;

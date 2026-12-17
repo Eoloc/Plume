@@ -203,6 +203,10 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'media.restart': 'arrow-clockwise',
   'media.seekBackward': 'skip-back-10',
   'media.seekForward': 'skip-forward-30',
+  // Lecture aléatoire, répétition (PLU-103), menu du lecteur.
+  'media.shuffle': 'arrow-shuffle',
+  'media.repeat': 'arrow-repeat-all',
+  'media.menu': 'more-horizontal',
   // Onglets inactifs (PLU-93) : une boîte de rangement, un balai, une
   // horloge pour le délai de rangement, une lune pour la mise en veille.
   'archive.list': 'archive',
@@ -687,6 +691,11 @@ function isAvailable(
     case 'media.seekBackward':
     case 'media.seekForward':
       return state.media[0]?.canSeek ?? false
+    // Le site a ce bouton (PLU-103).
+    case 'media.shuffle':
+      return (state.media[0]?.shuffle ?? null) !== null
+    case 'media.repeat':
+      return (state.media[0]?.repeat ?? null) !== null
     case 'tab.next':
     case 'tab.previous':
       return state.tabs.length > 1

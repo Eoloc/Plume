@@ -34,6 +34,7 @@ import {
   WEB_STORE_URL
 } from '../shared/extensions'
 import type { HistoryEntryId } from '../shared/history'
+import { repeatLabel, shuffleLabel } from '../shared/media-modes'
 import {
   isMailAccountColor,
   isMailAccountId,
@@ -936,6 +937,64 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isNothing,
     run: ({ tabs }) => {
       tabs.seekMedia(undefined, 'forward')
+    }
+  },
+  'media.shuffle': {
+    isValidArg: optional(isTabId),
+    run: ({ tabs }, id) => {
+      tabs.toggleMediaMode(id, 'shuffle')
+    }
+  },
+  'media.repeat': {
+    isValidArg: optional(isTabId),
+    run: ({ tabs }, id) => {
+      tabs.toggleMediaMode(id, 'repeat')
+    }
+  },
+  // Menu natif d'une piste du lecteur (PLU-103), comme celui d'un onglet :
+  // lecture aléatoire et répétition (cochées si actives, avec leur état),
+  // quand le site les a, puis l'onglet et le retrait de la piste.
+  'media.menu': {
+    isValidArg: optional(isTabId),
+    run: ({ window, tabs }, id) => {
+      const track = tabs.getMediaTrack(id)
+      if (!track) return
+      const entry = (
+        commandId: 'media.shuffle' | 'media.repeat' | 'media.showTab' | 'media.dismiss',
+        options: Electron.MenuItemConstructorOptions = {}
+      ): Electron.MenuItemConstructorOptions => ({
+        label: COMMANDS[commandId].label,
+        ...options,
+        click: () => {
+          if (!window.isDestroyed()) runCommand(window, commandId, track.tabId)
+        }
+      })
+      const modes: Electron.MenuItemConstructorOptions[] = []
+      if (track.shuffle !== null) {
+        modes.push(
+          entry('media.shuffle', {
+            label: shuffleLabel(track.shuffle).state,
+            type: 'checkbox',
+            checked: track.shuffle !== 'off'
+          })
+        )
+      }
+      if (track.repeat !== null) {
+        modes.push(
+          entry('media.repeat', {
+            label: repeatLabel(track.repeat).state,
+            type: 'checkbox',
+            checked: track.repeat !== 'off'
+          })
+        )
+      }
+      Menu.buildFromTemplate([
+        ...modes,
+        ...(modes.length > 0 ? [{ type: 'separator' as const }] : []),
+        entry('media.showTab'),
+        // Ce qui joue reste dans le lecteur : on le met d'abord en pause.
+        ...(track.isPlaying ? [] : [entry('media.dismiss')])
+      ]).popup({ window })
     }
   },
   'archive.list': {

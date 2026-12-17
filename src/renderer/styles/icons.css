@@ -66,8 +66,20 @@
   mask-image: url('../icons/arrow-left.svg');
 }
 
+.icon[data-icon='arrow-repeat-1'] {
+  mask-image: url('../icons/arrow-repeat-1.svg');
+}
+
+.icon[data-icon='arrow-repeat-all'] {
+  mask-image: url('../icons/arrow-repeat-all.svg');
+}
+
 .icon[data-icon='arrow-right'] {
   mask-image: url('../icons/arrow-right.svg');
+}
+
+.icon[data-icon='arrow-shuffle'] {
+  mask-image: url('../icons/arrow-shuffle.svg');
 }
 
 .icon[data-icon='arrow-sort'] {
@@ -360,6 +372,10 @@
 
 .icon[data-icon='skip-forward-30'] {
   mask-image: url('../icons/skip-forward-30.svg');
+}
+
+.icon[data-icon='sparkle'] {
+  mask-image: url('../icons/sparkle.svg');
 }
 
 .icon[data-icon='speaker-1'] {

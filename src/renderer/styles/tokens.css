@@ -363,6 +363,18 @@
   --volume-bubble-gauge-width: 64px;
   --volume-bubble-gauge-height: 4px;
   --volume-bubble-enter-scale: 0.9;
+  /* Lecture aléatoire et répétition (PLU-103) : pilule qui sort de derrière
+     la pochette (taille de départ, balancement de la plume qui se pose,
+     part glissée derrière la pochette), ses petits boutons et le point d'un
+     mode actif, badge de la pochette, mélange des flèches au clic. */
+  --media-modes-enter-scale: 0.5;
+  --media-modes-sway-angle: 5deg;
+  --media-modes-overlap: 6px;
+  --media-modes-button-size: 22px;
+  --media-modes-dot-size: 3px;
+  --media-modes-badge-icon-size: 9px;
+  --media-modes-shuffle-offset: 2px;
+  --media-modes-shuffle-angle: 12deg;
 
   /* Favoris : tuiles de la grille de la barre latérale (au moins
      --favorite-min-width de large, soit quatre par ligne avec la largeur par
@@ -829,6 +841,8 @@
     --tab-audio-enter-scale: 1;
     --media-player-enter-scale: 1;
     --volume-bubble-enter-scale: 1;
+    --media-modes-enter-scale: 1;
+    --media-modes-sway-angle: 0deg;
     --favorite-enter-scale: 1;
     --space-enter-offset: 0px;
     --profile-enter-offset: 0px;

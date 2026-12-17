@@ -19,7 +19,10 @@ l'ajouter à cette liste, à `ICON_NAMES` (src/renderer/icons.ts) et à
 | `arrow-download.svg`         | `arrow_download_16_regular.svg`         |
 | `arrow-import.svg`           | `arrow_import_16_regular.svg`           |
 | `arrow-left.svg`             | `arrow_left_16_regular.svg`             |
+| `arrow-repeat-1.svg`         | `arrow_repeat_1_16_regular.svg`         |
+| `arrow-repeat-all.svg`       | `arrow_repeat_all_16_regular.svg`       |
 | `arrow-right.svg`            | `arrow_right_16_regular.svg`            |
+| `arrow-shuffle.svg`          | `arrow_shuffle_16_regular.svg`          |
 | `arrow-sort.svg`             | `arrow_sort_16_regular.svg`             |
 | `arrow-swap.svg`             | `arrow_swap_16_regular.svg`             |
 | `arrow-sync.svg`             | `arrow_sync_16_regular.svg`             |
@@ -93,6 +96,7 @@ l'ajouter à cette liste, à `ICON_NAMES` (src/renderer/icons.ts) et à
 | `shopping-bag.svg`           | `shopping_bag_16_regular.svg`           |
 | `skip-back-10.svg`           | `skip_back_10_20_regular.svg`           |
 | `skip-forward-30.svg`        | `skip_forward_30_20_regular.svg`        |
+| `sparkle.svg`                | `sparkle_16_regular.svg`                |
 | `speaker-1.svg`              | `speaker_1_16_regular.svg`              |
 | `speaker-2.svg`              | `speaker_2_16_regular.svg`              |
 | `speaker-mute.svg`           | `speaker_mute_16_regular.svg`           |

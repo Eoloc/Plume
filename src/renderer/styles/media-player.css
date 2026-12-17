@@ -914,3 +914,269 @@
     opacity: 0;
   }
 }
+
+/* Lecture aléatoire et répétition (PLU-103, media-mode-pill.ts) : une petite
+   pilule qui sort de derrière la pochette au survol de la piste en grand,
+   posée par-dessus la barre (position fixed, place calculée en JavaScript :
+   au-dessus de la pochette, sinon dessous, sinon à côté), comme une plume
+   qui se pose : elle glisse hors de la pochette avec un léger balancement,
+   ses boutons arrivent l'un après l'autre ; elle s'y replie en partant.
+   Elle déclare no-drag (PLU-95, bar.css) et disparaît tout à fait (hidden)
+   une fois repliée. En mouvements réduits, un fondu seulement. */
+.media-modes {
+  --media-modes-from-x: 0px;
+  --media-modes-from-y: var(--glisse-moyen);
+
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9;
+  display: flex;
+  gap: var(--space-1);
+  padding: 2px;
+  border-radius: var(--media-modes-button-size);
+  background: var(--color-palette-bg);
+  box-shadow: var(--shadow-autofill);
+  -webkit-app-region: no-drag;
+  transform-origin: left bottom;
+  animation: media-modes-enter var(--duree-long) var(--ease-pose);
+}
+
+.media-modes[hidden] {
+  display: none;
+}
+
+/* Elle sort de la pochette : vers le haut, le bas, ou sur le côté. */
+.media-modes[data-side='down'] {
+  --media-modes-from-y: calc(var(--glisse-moyen) * -1);
+
+  transform-origin: left top;
+}
+
+.media-modes[data-side='left'] {
+  --media-modes-from-x: var(--glisse-moyen);
+  --media-modes-from-y: 0px;
+
+  transform-origin: right center;
+}
+
+.media-modes[data-side='right'] {
+  --media-modes-from-x: calc(var(--glisse-moyen) * -1);
+  --media-modes-from-y: 0px;
+
+  transform-origin: left center;
+}
+
+.media-modes.is-leaving {
+  pointer-events: none;
+  animation: media-modes-leave var(--duree-court-sortie) var(--ease-envol) forwards;
+}
+
+/* Bouton d'un mode : rond, l'icône du mode ; lavande quand il est actif,
+   avec un petit point dessous, ou une étincelle pour l'aléatoire
+   intelligent ; flèches « 1 » pour la répétition d'un titre. */
+.media-modes__button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--media-modes-button-size);
+  height: var(--media-modes-button-size);
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--icon-size);
+  transition:
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose);
+  animation: media-modes-button-enter var(--duree-court) var(--ease-pose) backwards;
+  animation-delay: calc(var(--duree-instant) + var(--media-modes-index, 0) * var(--cascade) * 3);
+}
+
+.media-modes__button[hidden] {
+  display: none;
+}
+
+.media-modes__button:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.media-modes__button:active {
+  background: var(--color-control-pressed);
+}
+
+.media-modes__button:focus-visible {
+  outline: var(--border-width) solid var(--color-focus-ring);
+}
+
+.media-modes__button:not([data-state='off']) {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.media-modes__icon {
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  mask: url('../icons/arrow-shuffle.svg') center / contain no-repeat;
+}
+
+.media-modes__button[data-mode='repeat'] .media-modes__icon {
+  mask-image: url('../icons/arrow-repeat-all.svg');
+}
+
+.media-modes__button[data-mode='repeat'][data-state='one'] .media-modes__icon {
+  mask-image: url('../icons/arrow-repeat-1.svg');
+}
+
+.media-modes__button::after {
+  position: absolute;
+  bottom: 1px;
+  left: 50%;
+  width: var(--media-modes-dot-size);
+  height: var(--media-modes-dot-size);
+  margin-left: calc(var(--media-modes-dot-size) / -2);
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+  opacity: 0;
+  transform: scale(0);
+  transition:
+    opacity var(--duree-court) var(--ease-pose),
+    transform var(--duree-court) var(--ease-ressort);
+}
+
+.media-modes__button:not([data-state='off'])::after {
+  opacity: 1;
+  transform: none;
+}
+
+/* Aléatoire intelligent : une étincelle dans le coin, à la place du point. */
+.media-modes__button[data-state='smart']::after {
+  top: 1px;
+  right: 1px;
+  bottom: auto;
+  left: auto;
+  width: var(--media-modes-badge-icon-size);
+  height: var(--media-modes-badge-icon-size);
+  margin: 0;
+  border-radius: 0;
+  mask: url('../icons/sparkle.svg') center / contain no-repeat;
+}
+
+/* Badge de la pochette en grand : un mode actif reste visible sans survol.
+   Une pastille lavande dans le coin haut, détachée par un liseré de la
+   couleur du cadre, avec une icône minuscule par mode actif (étincelle pour
+   l'aléatoire intelligent, « 1 » pour la répétition d'un titre). */
+.media-modes-badge {
+  position: absolute;
+  top: calc(var(--media-player-space-dot-size) / -3);
+  right: calc(var(--media-player-space-dot-size) / -3);
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 1px 2px;
+  border: var(--border-width) solid var(--color-frame);
+  border-radius: var(--media-modes-button-size);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  pointer-events: none;
+  animation: media-modes-badge-enter var(--duree-court) var(--ease-ressort);
+}
+
+.media-modes-badge[hidden],
+.media-modes-badge__icon[hidden] {
+  display: none;
+}
+
+.media-modes-badge__icon {
+  display: block;
+  width: var(--media-modes-badge-icon-size);
+  height: var(--media-modes-badge-icon-size);
+  background-color: currentColor;
+  mask: url('../icons/arrow-shuffle.svg') center / contain no-repeat;
+}
+
+.media-modes-badge__icon[data-mode='shuffle'][data-state='smart'] {
+  mask-image: url('../icons/sparkle.svg');
+}
+
+.media-modes-badge__icon[data-mode='repeat'] {
+  mask-image: url('../icons/arrow-repeat-all.svg');
+}
+
+/* Répéter un titre : un « 1 » plutôt qu'une icône illisible à cette taille. */
+.media-modes-badge__icon[data-mode='repeat'][data-state='one'] {
+  width: auto;
+  background: none;
+  font-family: var(--font-family);
+  font-size: var(--media-modes-badge-icon-size);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--media-modes-badge-icon-size);
+  mask: none;
+}
+
+.media-modes-badge__icon[data-mode='repeat'][data-state='one']::before {
+  content: '1';
+}
+
+/* Barre horizontale : la pochette est réduite, le badge n'est qu'un point. */
+:root[data-orientation='horizontal'] .media-modes-badge {
+  width: var(--media-player-space-dot-size);
+  height: var(--media-player-space-dot-size);
+  padding: 0;
+}
+
+:root[data-orientation='horizontal'] .media-modes-badge__icon {
+  display: none;
+}
+
+@keyframes media-modes-enter {
+  from {
+    opacity: 0;
+    transform: translate(var(--media-modes-from-x), var(--media-modes-from-y))
+      scale(var(--media-modes-enter-scale)) rotate(calc(var(--media-modes-sway-angle) * -1));
+  }
+
+  55% {
+    opacity: 1;
+    transform: rotate(calc(var(--media-modes-sway-angle) * 0.6));
+  }
+
+  80% {
+    transform: rotate(calc(var(--media-modes-sway-angle) * -0.25));
+  }
+}
+
+@keyframes media-modes-leave {
+  to {
+    opacity: 0;
+    transform: translate(var(--media-modes-from-x), var(--media-modes-from-y))
+      scale(var(--media-modes-enter-scale));
+  }
+}
+
+@keyframes media-modes-button-enter {
+  from {
+    opacity: 0;
+    transform: scale(var(--media-modes-enter-scale));
+  }
+}
+
+@keyframes media-modes-badge-enter {
+  from {
+    opacity: 0;
+    transform: scale(var(--media-modes-enter-scale));
+  }
+}
+
+/* Mouvements réduits : le point d'un mode actif apparaît en fondu. */
+@media (prefers-reduced-motion: reduce) {
+  .media-modes__button::after,
+  .media-modes__button:not([data-state='off'])::after {
+    transform: none;
+  }
+}

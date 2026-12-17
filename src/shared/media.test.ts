@@ -298,7 +298,9 @@ describe('withHeldArrows', () => {
       artist: '',
       artwork: null,
       actions: ['play', 'seekto'],
-      position: null
+      position: null,
+      shuffle: null,
+      repeat: null
     }
     const held = withHeldArrows(report, { actions: ['nexttrack'], since: 0 })
     assert.deepEqual(held.actions, ['play', 'nexttrack', 'seekto'])
@@ -395,7 +397,9 @@ describe('parseMediaReport', () => {
     artist: 'Debussy',
     artwork: [{ src: 'https://a.fr/96.jpg', sizes: '96x96' }],
     actions: ['play', 'pause', 'nexttrack', 'seekto', 'stop'],
-    position: { elapsed: 12.5, duration: 240, rate: 1 }
+    position: { elapsed: 12.5, duration: 240, rate: 1 },
+    shuffle: 'smart',
+    repeat: 'one'
   }
 
   test('garde ce qui a la bonne forme', () => {
@@ -407,8 +411,18 @@ describe('parseMediaReport', () => {
       artist: 'Debussy',
       artwork: 'https://a.fr/96.jpg',
       actions: ['play', 'pause', 'nexttrack', 'seekto'],
-      position: { elapsed: 12.5, duration: 240, rate: 1, at: 0 }
+      position: { elapsed: 12.5, duration: 240, rate: 1, at: 0 },
+      shuffle: 'smart',
+      repeat: 'one'
     })
+  })
+
+  test('aléatoire et répétition : null sans bouton, ou pour un état inconnu (PLU-103)', () => {
+    const parsed = parseMediaReport({ ...report, shuffle: undefined, repeat: 'toujours' }, 0)
+    assert.equal(parsed?.shuffle, null)
+    assert.equal(parsed.repeat, null)
+    assert.equal(parseMediaReport({ ...report, shuffle: 'on', repeat: 'off' }, 0)?.shuffle, 'on')
+    assert.equal(parseMediaReport({ ...report, shuffle: 'on', repeat: 'all' }, 0)?.repeat, 'all')
   })
 
   test('la position est datée de sa réception', () => {

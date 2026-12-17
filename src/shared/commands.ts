@@ -87,6 +87,13 @@ export interface CommandArgs {
   'media.restart': undefined
   'media.seekBackward': undefined
   'media.seekForward': undefined
+  // Lecture aléatoire et répétition du site (PLU-103) : le lecteur clique le
+  // bouton du site, qui passe à son état suivant. Par défaut, l'onglet
+  // qu'affiche le lecteur.
+  'media.shuffle': TabId | undefined
+  'media.repeat': TabId | undefined
+  // Menu du mini-lecteur (clic droit sur une piste), affiché par le main.
+  'media.menu': TabId | undefined
   // Ouvre la palette sur les onglets archivés.
   'archive.list': undefined
   // Onglet archivé à rouvrir, avec son historique.
@@ -835,6 +842,22 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     label: 'Avancer de 10 secondes',
     keywords: ['musique', 'vidéo', 'lecteur', 'avance', 'avant', 'temps', 'forward'],
     shortcuts: []
+  },
+  'media.shuffle': {
+    label: 'Lecture aléatoire',
+    keywords: ['musique', 'lecteur', 'aléatoire', 'mélanger', 'hasard', 'intelligente', 'shuffle'],
+    shortcuts: []
+  },
+  'media.repeat': {
+    label: 'Répétition',
+    keywords: ['musique', 'lecteur', 'répéter', 'boucle', 'titre', 'playlist', 'repeat', 'loop'],
+    shortcuts: []
+  },
+  'media.menu': {
+    label: 'Menu du lecteur',
+    keywords: ['lecteur', 'musique', 'clic droit'],
+    shortcuts: [],
+    hiddenInPalette: true
   },
   // Archivage des onglets, comme dans Arc : la barre reste propre toute seule.
   'archive.list': {

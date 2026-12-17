@@ -142,6 +142,7 @@ import {
   type MediaTabSound,
   type MediaTrack
 } from '../shared/media'
+import type { MediaModeKind } from '../shared/media-modes'
 import { clampVolume, stepVolume, TAB_VOLUME_MAX, tabsToMute } from '../shared/tab-audio'
 import { isSameSite, isWebUrl, resolveAddress } from '../shared/address'
 import { faviconAfterNavigation, faviconAfterUpdate } from '../shared/favicon'
@@ -173,7 +174,7 @@ import { selectExtensionTab, trackExtensionTab } from './extensions'
 import { getPageErrors, hasPageError, watchPageErrors } from './page-errors'
 import { recordFavicon, recordTitle, recordVisit } from './history'
 import { registerMailPage, sendToInterfaces, windowFromEvent } from './ipc-guard'
-import { pageMedia, sendMediaAction, setPageVolume, watchPageMedia } from './media'
+import { pageMedia, sendMediaAction, sendMediaMode, setPageVolume, watchPageMedia } from './media'
 import { isMailtoUrl, openMailto } from './mail/mailto'
 import { mailPreferences, watchMailView } from './mail/session'
 import { isPopup, watchPopups } from './popup-window'
@@ -1703,6 +1704,16 @@ export class TabManager {
     if (action) sendMediaAction(tab.view.webContents, action)
   }
 
+  // Lecture aléatoire ou répétition d'un onglet de la file (par défaut, celui
+  // qu'affiche le lecteur), PLU-103 : le script de sa page clique le bouton
+  // du site, qui décide du nouvel état. Seulement si le site a ce bouton.
+  toggleMediaMode(id: TabId | undefined, kind: MediaModeKind): void {
+    const track = this.getMediaTrack(id)
+    const tab = track ? this.allTabs().find((other) => other.id === track.tabId) : undefined
+    if (!track || !tab || track[kind] === null) return
+    sendMediaMode(tab.view.webContents, kind)
+  }
+
   // Va à un moment de la piste d'un onglet de la file (par défaut, celle
   // qu'affiche le lecteur) : un moment précis en secondes (barre de temps),
   // ou le début, 10 s plus tôt, 10 s plus loin. Seulement si la page le permet.
@@ -2717,7 +2728,9 @@ function mediaTrackOf(tab: Tab, spaceId: SpaceId | null, hasStarted: boolean): M
     canNext: actions.includes('nexttrack'),
     previousRestarts: previous === 'restart',
     position,
-    canSeek
+    canSeek,
+    shuffle: report?.shuffle ?? null,
+    repeat: report?.repeat ?? null
   }
 }
 

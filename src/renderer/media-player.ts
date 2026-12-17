@@ -33,6 +33,12 @@
 // dessus monte ou baisse le son. Dans la barre horizontale, où ni l'un ni
 // l'autre n'a la place, la molette sur le lecteur règle le volume et la
 // bulle du volume le montre (volume-bubble.ts).
+//
+// Lecture aléatoire et répétition (PLU-103) : quand le site les propose, une
+// petite pilule sort de derrière la pochette au survol de la piste en grand,
+// et un badge sur la pochette montre un mode actif (media-mode-pill.ts) ;
+// rien ne change de place dans le lecteur. Clic droit sur une piste : les
+// mêmes réglages dans un menu (commande media.menu).
 
 import type { FrameState, TabId, TabsState } from '../shared/ipc'
 import type { MediaTrack } from '../shared/media'
@@ -40,6 +46,7 @@ import { SPACE_COLORS } from '../shared/space-colors'
 import type { SpaceId } from '../shared/spaces'
 import { muteToggleLabel, TAB_VOLUME_STEP, volumeIcon, volumeLabel } from '../shared/tab-audio'
 import { commandTitle, labelButton, withShortcut } from './commands'
+import { createModePill } from './media-mode-pill'
 import { createMediaTimeline } from './media-timeline'
 import { leave, readMotion, slideFrom, type Motion } from './tab-motion'
 import type { VolumeBubble } from './volume-bubble'
@@ -265,6 +272,16 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
   })
   main.root.append(main.dismiss, more, timeline.root, controls)
   player.append(others, main.root)
+  // Pilule de l'aléatoire et de la répétition, rangée après le titre (Tab
+  // y entre), et badge sur la pochette en grand.
+  const modes = createModePill(
+    main.root,
+    main.art.parentElement ?? main.info,
+    main.info,
+    (kind, tabId) => {
+      commands.run(kind === 'shuffle' ? 'media.shuffle' : 'media.repeat', tabId)
+    }
+  )
 
   let tracks: MediaTrack[] = []
   let shownSpaceId: SpaceId | null = null
@@ -455,6 +472,7 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
       hide()
       timeline.update(null, false)
       slider.update(null, 1, false)
+      modes.update(null)
       shownTabId = null
       return
     }
@@ -479,6 +497,7 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
     const playing = isPlaying(track)
     fillTrack(main, track, playing, shownSpaceId, spaceColor)
     timeline.update(track, playing)
+    modes.update(track)
 
     setArrows(track.canPrevious, track.canNext)
     // Sans piste précédente, la flèche revient au début de la piste.
@@ -591,6 +610,16 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
     } else if (button === mute) {
       commands.run('tab.toggleMute', track.tabId)
     }
+  })
+
+  // Clic droit sur une piste : son menu (aléatoire, répétition…), affiché
+  // par le main.
+  player.addEventListener('contextmenu', (event) => {
+    if (!(event.target instanceof Element)) return
+    const track = trackOf(event.target)
+    if (!track) return
+    event.preventDefault()
+    commands.run('media.menu', track.tabId)
   })
 
   // Suppr sur une piste (son titre a le focus) : elle quitte le lecteur.
