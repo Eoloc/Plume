@@ -1,6 +1,7 @@
 # Version automatique : chaque fusion sur main qui change l'application publie
 # une nouvelle version de Plume, une fois la CI passée. Aucune commande locale,
-# aucun secret (le GITHUB_TOKEN suffit), aucun commit sur main :
+# aucun commit sur main ; seuls les secrets d'EVS (signature VMP, PLU-94) sont
+# transmis à la publication :
 #   1. la CI (ci.yml) d'un push sur main se termine en succès ;
 #   2. ce workflow regarde si l'application a changé depuis la dernière
 #      release (src/, build/, resources/, package.json, package-lock.json,
@@ -139,3 +140,8 @@ jobs:
     uses: ./.github/workflows/release.yml
     with:
       version: ${{ needs.tag.outputs.version }}
+    # Un workflow appelé ne reçoit pas les secrets du dépôt sans cette ligne :
+    # la publication a besoin d'EVS_ACCOUNT_NAME et EVS_PASSWD pour la
+    # signature VMP (PLU-94), sinon l'installeur Windows échoue sur « Secrets
+    # absents » et la release reste en brouillon.
+    secrets: inherit
