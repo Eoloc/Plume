@@ -32,6 +32,14 @@
 # Une fois la release publiée, les autres brouillons du même tag (créés par
 # erreur) sont supprimés.
 #
+# Signature VMP (PLU-94) : sans elle, Netflix, Disney+ et Prime Video
+# refusent les vidéos de Plume. Les deux constructions (Windows ici, macOS dans
+# mac.yml) se connectent à EVS, le service de castlabs, avec les secrets du
+# dépôt EVS_ACCOUNT_NAME et EVS_PASSWD, puis electron-builder signe Plume
+# (scripts/vmp-sign.mjs, PLUME_VMP_OBLIGATOIRE=1). Secrets absents, connexion
+# refusée ou signature invalide : la construction échoue et la release reste
+# en brouillon. Voir « Vidéos protégées » dans le README.
+#
 # Linux (PLU-36) : pas encore de paquet. Le jour venu, un job sur
 # ubuntu-latest (electron-builder --linux --publish always) ajoutera l'AppImage
 # et son latest-linux.yml à la même release.
@@ -167,12 +175,44 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
 
+      # Client Python d'EVS, pour la signature VMP (scripts/vmp-sign.mjs).
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Client EVS
+        run: python -m pip install --upgrade castlabs-evs
+
+      # Ses jetons expirent environ tous les mois : nouvelle connexion à
+      # chaque publication, sans question (--no-ask).
+      - name: Connexion à EVS
+        shell: bash
+        run: |
+          if [ -z "$EVS_ACCOUNT_NAME" ] || [ -z "$EVS_PASSWD" ]; then
+            echo "::error::Secrets EVS_ACCOUNT_NAME et EVS_PASSWD absents (Settings > Secrets and variables > Actions) : sans signature VMP, Netflix refuserait les vidéos de cette version. Voir « Vidéos protégées » dans le README."
+            exit 1
+          fi
+          if ! python -m castlabs_evs.account --no-ask reauth; then
+            echo "::error::EVS refuse la connexion : vérifier les secrets EVS_ACCOUNT_NAME et EVS_PASSWD (mot de passe changé ?). Voir « Vidéos protégées » dans le README."
+            exit 1
+          fi
+        env:
+          EVS_ACCOUNT_NAME: ${{ secrets.EVS_ACCOUNT_NAME }}
+          EVS_PASSWD: ${{ secrets.EVS_PASSWD }}
+
       - name: Build et publication
         run: |
           npm run compile
           npx electron-builder --win --publish always
         env:
           GH_TOKEN: ${{ github.token }}
+          PLUME_VMP_OBLIGATOIRE: '1'
+
+      # Dernière vérification, sur Plume tel que l'installeur l'a emporté. Si
+      # elle échoue, l'installeur est déjà dans le brouillon, mais la release
+      # n'est pas publiée (« Publier la release » attend ce job).
+      - name: Vérifier la signature VMP
+        run: python -m castlabs_evs.vmp --no-ask verify-pkg dist/win-unpacked
 
   mac:
     name: Image disque macOS
@@ -180,6 +220,8 @@ jobs:
     uses: ./.github/workflows/mac.yml
     with:
       version: ${{ needs.version.outputs.version }}
+    # Les secrets d'EVS, pour la signature VMP.
+    secrets: inherit
 
   publish:
     name: Publier la release

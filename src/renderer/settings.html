@@ -881,6 +881,13 @@
             </div>
             <span class="setting__hint about__version" data-about="chromium"></span>
           </div>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label">Widevine</span>
+              <span class="setting__hint" data-about="widevine-hint"></span>
+            </div>
+            <span class="setting__hint about__version" data-about="widevine"></span>
+          </div>
           <p
             class="setting__hint settings__notice about__status"
             role="status"
@@ -889,8 +896,10 @@
           <p class="setting__hint settings__notice">
             Plume embarque le Chromium de sa version d’Electron : les failles corrigées dans Chrome
             ne le sont dans Plume qu’après une mise à jour de Plume, construite avec un Electron
-            plus récent. Pour le vérifier, Plume consulte releases.electronjs.org à l’ouverture des
-            paramètres (au plus une fois par heure).
+            plus récent. Cet Electron est celui de castlabs, qui ajoute Widevine pour les vidéos
+            protégées et reprend chaque version d’Electron avec un peu de retard. Pour le vérifier,
+            Plume consulte releases.electronjs.org et les versions de castlabs sur GitHub à
+            l’ouverture des paramètres (au plus une fois par heure).
           </p>
         </section>
 

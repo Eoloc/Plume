@@ -12,6 +12,11 @@
 #   une fois fusionnée dans main ;
 # - pour une nouvelle version (appelé par release.yml, avec la version : le
 #   tag v<version> est construit, et ce numéro inscrit dans package.json).
+#
+# Signature VMP (PLU-94, sans elle Netflix refuse les vidéos) : obligatoire
+# pour une version publiée, faite aussi à la demande (Run workflow) pour
+# tester le .dmg ; sautée dans les autres cas (pull request, push sur main),
+# avec un avertissement. Voir « Signature VMP » dans release.yml.
 name: macOS
 
 on:
@@ -75,21 +80,52 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
 
+      # Client Python d'EVS et connexion, pour la signature VMP
+      # (scripts/vmp-sign.mjs) ; ses jetons expirent environ tous les mois.
+      - uses: actions/setup-python@v7
+        if: inputs.version != '' || github.event_name == 'workflow_dispatch'
+        with:
+          python-version: '3.13'
+
+      - name: Connexion à EVS
+        if: inputs.version != '' || github.event_name == 'workflow_dispatch'
+        run: |
+          python3 -m pip install --upgrade castlabs-evs
+          if [ -z "$EVS_ACCOUNT_NAME" ] || [ -z "$EVS_PASSWD" ]; then
+            echo "::error::Secrets EVS_ACCOUNT_NAME et EVS_PASSWD absents (Settings > Secrets and variables > Actions) : sans signature VMP, Netflix refuserait les vidéos de Plume. Voir « Vidéos protégées » dans le README."
+            exit 1
+          fi
+          if ! python3 -m castlabs_evs.account --no-ask reauth; then
+            echo "::error::EVS refuse la connexion : vérifier les secrets EVS_ACCOUNT_NAME et EVS_PASSWD (mot de passe changé ?). Voir « Vidéos protégées » dans le README."
+            exit 1
+          fi
+        env:
+          EVS_ACCOUNT_NAME: ${{ secrets.EVS_ACCOUNT_NAME }}
+          EVS_PASSWD: ${{ secrets.EVS_PASSWD }}
+
       # Pas de certificat Apple : Plume est signé « ad hoc » (electron-builder.yml).
       # electron-builder ne signe pas dans une pull request, sauf si on le lui
       # demande : sans signature, un Mac à puce Apple refuserait de lancer
       # Plume. Aucun secret n'est en jeu, la signature ad hoc n'en a pas.
+      # La signature VMP se fait pendant la construction, avant la signature
+      # ad hoc : obligatoire quand Plume s'est connecté à EVS.
       - name: Build et image disque
         run: npm run build:mac
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
           CSC_FOR_PULL_REQUEST: true
+          PLUME_VMP_OBLIGATOIRE: ${{ (inputs.version != '' || github.event_name == 'workflow_dispatch') && '1' || '' }}
 
       # L'application doit être signée (ad hoc) et contenir les deux processeurs.
       - name: Vérifier la signature et les architectures
         run: |
           codesign --verify --deep --strict --verbose=2 dist/mac-universal/Plume.app
           lipo -archs dist/mac-universal/Plume.app/Contents/MacOS/Plume
+
+      # La signature VMP doit rester valide après la signature ad hoc.
+      - name: Vérifier la signature VMP
+        if: inputs.version != '' || github.event_name == 'workflow_dispatch'
+        run: python3 -m castlabs_evs.vmp --no-ask verify-pkg dist/mac-universal
 
       # Le .dmg n'est gardé qu'une semaine (celui d'une version publiée reste
       # dans sa release), sans recompression (une image disque est déjà

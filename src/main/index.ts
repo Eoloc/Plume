@@ -44,6 +44,7 @@ import { extractLaunchUrls, parseLaunchUrl } from '../shared/launch-urls'
 import { updateWindowBackground } from './space-color'
 import { setupSpaces } from './spaces'
 import { setupTheme } from './theme'
+import { setupWidevine } from './widevine'
 import {
   createPrivateSession,
   endPrivateSession,
@@ -350,6 +351,9 @@ app.on('second-instance', (_event, argv) => {
 void app.whenReady().then(async () => {
   // Une autre instance tourne déjà : celle-ci se ferme sans rien ouvrir.
   if (!isFirstInstance) return
+  // Widevine (vidéos protégées) s'installe ou se vérifie en parallèle du
+  // démarrage, sans le retarder : lancé le plus tôt possible.
+  setupWidevine()
   setupSettings()
   isUpdateRestart = consumeUpdateRestart()
   setupAbout()
