@@ -7,11 +7,11 @@
   "author": "Alexandre",
   "main": "./out/main/index.js",
   "scripts": {
-    "postinstall": "install-electron",
+    "postinstall": "install-electron && node scripts/build-haptics.mjs",
     "dev": "electron-vite dev",
     "compile": "electron-vite build",
     "build": "electron-vite build && electron-builder --win --publish never",
-    "build:mac": "electron-vite build && electron-builder --mac --publish never",
+    "build:mac": "node scripts/build-haptics.mjs --required && electron-vite build && electron-builder --mac --publish never",
     "preview": "electron-vite preview",
     "lint": "eslint .",
     "test": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"src/**/*.test.ts\" \"scripts/**/*.test.mjs\"",

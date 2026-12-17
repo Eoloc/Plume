@@ -26,6 +26,7 @@ import {
   type BookmarksState
 } from '../shared/bookmarks'
 import type { FolderPanelRequest, PanelRequest } from '../shared/ipc'
+import { hapticCue } from './haptics'
 import { cancelExit, playExit, setOrigin } from './panel-exit'
 import { setIcon } from './icons'
 
@@ -267,7 +268,21 @@ function setupFolderPanel(): void {
     return { type: 'move', index: index + (side === 'after' ? 1 : 0), row, side }
   }
 
+  // Sous macOS, un petit « clic » du pavé tactile (PLU-100) quand la marque
+  // change de place. Le trait après une ligne et celui avant la suivante sont
+  // la même place.
+  const dropCue = hapticCue()
   const markDrop = (drop: Drop | null): void => {
+    dropCue(
+      drop === null
+        ? null
+        : drop.type === 'move'
+          ? drop.index
+          : drop.type === 'into'
+            ? drop.row
+            : 'out',
+      drop?.type
+    )
     for (const element of list.querySelectorAll('.is-drop-before, .is-drop-after, .is-drop-into')) {
       element.classList.remove('is-drop-before', 'is-drop-after', 'is-drop-into')
     }

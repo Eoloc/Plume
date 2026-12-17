@@ -33,6 +33,7 @@ import { asleepNote } from '../shared/tab-sleep'
 import { labelButton, withShortcut } from './commands'
 import { closeDropCase, dropCaseSize, openDropCase } from './drop-case'
 import { createFeather } from './feather'
+import { hapticCue } from './haptics'
 import { mediaUsage } from './navigation'
 import { createPageDropTarget } from './page-drop-target'
 import type { VolumeBubble } from './volume-bubble'
@@ -380,12 +381,16 @@ export function setupTabBar(
   // sera placé ; une liste vide le montre en soulignant le séparateur, une
   // zone des épinglés vide en ouvrant sa case « Épingler ici ». Si la souris
   // s'attarde au milieu d'un onglet, celui-ci est mis en évidence : l'onglet
-  // déposé formera une vue partagée avec lui, et prendra sa zone.
+  // déposé formera une vue partagée avec lui, et prendra sa zone. Sous
+  // macOS, le pavé tactile fait un petit « clic » (PLU-100) quand le trait
+  // change de place ou qu'un onglet s'illumine.
   const createZoneTarget = (zone: HTMLElement, pinned: boolean): TabDropTarget => {
     // Place avant laquelle l'onglet sera déposé.
     let dropSlot = 0
     let mark: HTMLElement | null = null
     let splitWith: HTMLElement | null = null
+    const placeCue = hapticCue('alignment')
+    const splitCue = hapticCue('levelChange')
     const setMark = (element: HTMLElement | null, isAfter: boolean): void => {
       if (mark && mark !== element) mark.classList.remove('is-drop-before', 'is-drop-after')
       mark = element
@@ -396,6 +401,7 @@ export function setupTabBar(
       if (splitWith && splitWith !== element) splitWith.classList.remove('is-split-target')
       splitWith = element
       element?.classList.add('is-split-target')
+      splitCue(element)
     }
     const target: TabDropTarget = {
       ghostClass: pinned ? 'tab-ghost--pinned' : 'tab-ghost--tab',
@@ -420,12 +426,14 @@ export function setupTabBar(
         setSplit(over ?? null)
         if (over) {
           setMark(null, false)
+          placeCue(null)
           separator.classList.remove('is-drop-target')
           return true
         }
         // L'onglet se placera avant la première place dont le milieu suit la souris.
         const index = elements.findIndex((element) => middle(element, axis) > pointer)
         dropSlot = index === -1 ? elements.length : index
+        placeCue(dropSlot)
         setMark(elements[dropSlot] ?? elements[elements.length - 1] ?? null, index === -1)
         const isEmpty = elements.length === 0
         if (pinned && isEmpty) openDropCase(bar, 'pin', zones.list)
@@ -434,6 +442,7 @@ export function setupTabBar(
       },
       leave: () => {
         setMark(null, false)
+        placeCue(null)
         setSplit(null)
         separator.classList.remove('is-drop-target')
         if (pinned) closeDropCase(bar, 'pin')

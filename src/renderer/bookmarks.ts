@@ -36,6 +36,7 @@ import { COMMANDS } from '../shared/commands'
 import type { PanelRequest } from '../shared/ipc'
 import { commandShortcutText, commandTitle } from './commands'
 import { fuzzyMatch } from './fuzzy'
+import { hapticCue } from './haptics'
 import { cancelExit, playExit, setOrigin } from './panel-exit'
 import { fold } from '../shared/fold'
 import { setIcon } from './icons'
@@ -569,7 +570,14 @@ function setupBookmarks(): void {
     }
   }
 
+  // Sous macOS, un petit « clic » du pavé tactile (PLU-100) quand la marque
+  // change de place : une autre position dans un dossier, ou un autre
+  // dossier où entrer.
+  const dropCue = hapticCue()
   const markDrop = (drop: Drop | null): void => {
+    if (drop === null) dropCue(null)
+    else if (drop.position === 'inside') dropCue(drop.rowIndex, 'inside')
+    else dropCue(drop.parent, drop.index)
     for (const element of tree.querySelectorAll(
       '.is-drop-before, .is-drop-after, .is-drop-inside'
     )) {

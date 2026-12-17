@@ -10,6 +10,7 @@ import type { ImportSource } from './browser-import'
 import type { CommandId, CommandRunArgs, PaletteMenu } from './commands'
 import type { Download } from './downloads'
 import type { ExtensionsState } from './extensions'
+import type { HapticPattern } from './haptics'
 import type { HistoryEntry, HistoryList, HistoryListQuery } from './history'
 import type { MailAccountsState } from './mail'
 import type { MediaTrack } from './media'
@@ -30,6 +31,8 @@ export const IPC_CHANNELS = {
   windowClose: 'window:close',
   windowGetState: 'window:get-state',
   windowStateChanged: 'window:state-changed',
+  // Retour haptique du pavé tactile, macOS seulement (PLU-100).
+  hapticsPerform: 'haptics:perform',
   commandsRun: 'commands:run',
   tabsGetState: 'tabs:get-state',
   tabsStateChanged: 'tabs:state-changed',
@@ -183,6 +186,13 @@ export interface WindowControlsApi {
   getState: () => Promise<WindowState>
   // Renvoie une fonction qui annule l'abonnement.
   onStateChange: (listener: (state: WindowState) => void) => () => void
+}
+
+// Retour haptique du pavé tactile (PLU-100, src/shared/haptics.ts), pendant
+// un glisser. Ne fait rien hors de macOS, ni quand le réglage est coupé ; le
+// main vérifie le motif et limite la cadence.
+export interface HapticsApi {
+  perform: (pattern: HapticPattern) => void
 }
 
 // Commandes du registre (src/shared/commands.ts), exposées au renderer par le
@@ -867,6 +877,7 @@ export interface MailAccountsApi {
 // API complète disponible dans le renderer sous `window.plume`.
 export interface PlumeApi {
   windowControls: WindowControlsApi
+  haptics: HapticsApi
   commands: CommandsApi
   tabs: TabsApi
   palette: PaletteApi

@@ -4,3 +4,5 @@ dist/
 *.log
 .DS_Store
 *.tsbuildinfo
+# Module natif du retour haptique, compilé sous macOS (scripts/build-haptics.mjs).
+native/haptics/build/

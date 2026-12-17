@@ -18,7 +18,9 @@
 // dossier survolé un moment pendant le glissement s'ouvre, pour choisir la
 // place. Un favori glissé hors du cadre d'un dossier ouvert en sort, vers la
 // grille. Un onglet glissé dans la grille devient un favori (ou entre dans
-// le dossier sur lequel on le lâche).
+// le dossier sur lequel on le lâche). Sous macOS, comme pour les onglets, le
+// pavé tactile fait un petit « clic » (PLU-100) quand les tuiles s'écartent
+// pour une nouvelle place ou que la marque passe à une autre tuile.
 //
 // Comme pour les onglets, le main reste la seule source de vérité : chaque
 // geste devient une commande du registre, et la grille attend le nouvel état
@@ -43,6 +45,7 @@ import {
 } from '../shared/bookmarks'
 import type { TabId, TabsState } from '../shared/ipc'
 import { closeDropCase, openDropCase } from './drop-case'
+import { haptic, hapticCue } from './haptics'
 import { barZonesOf } from './tab-bar'
 import { listAxis, type TabDropTarget } from './tab-drag'
 
@@ -313,6 +316,7 @@ export function setupFavorites(bar: HTMLElement): Favorites {
   let awaitedFolderAfter: BookmarkId | null = null
   // Tuile marquée pendant un glissement (trait, dossier ou favori visé).
   let marked: HTMLElement | null = null
+  const markCue = hapticCue()
   // Dossier fermé survolé pendant un glissement, et le moment où il s'ouvrira.
   let openTimer: { id: BookmarkId; timer: number } | null = null
   // Dernier geste dans le cadre d'un dossier (voir FRAME_BLUR_GRACE_MS).
@@ -615,6 +619,7 @@ export function setupFavorites(bar: HTMLElement): Favorites {
       marked.classList.remove('is-drop-before', 'is-drop-after', 'is-drop-into', 'is-group-target')
     }
     marked = kind === null ? null : element
+    markCue(marked, kind)
     if (!element || kind === null) return
     for (const name of ['is-drop-before', 'is-drop-after', 'is-drop-into', 'is-group-target']) {
       element.classList.toggle(name, name === kind)
@@ -753,6 +758,7 @@ export function setupFavorites(bar: HTMLElement): Favorites {
       watchOpen(null, () => undefined)
       if (slot !== current.to) {
         current.to = slot
+        haptic('alignment')
         const { from, to } = current
         zone.tiles.forEach((element, index) => {
           if (element === current.item) return

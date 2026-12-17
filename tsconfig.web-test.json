@@ -25,6 +25,7 @@
     "src/renderer/mail-loader-timer.ts",
     "src/renderer/mail-send-status.ts",
     "src/renderer/mail-note.ts",
+    "src/renderer/haptic-cue.ts",
     "src/renderer/icons.ts",
     "src/renderer/palette-target.ts",
     "src/renderer/tab-changes.ts",

@@ -35,6 +35,12 @@
 // L'onglet saisi se soulève légèrement (tab-bar.css) ; lâché, il se pose avec
 // un léger rebond (.is-dropped, tab-motion.ts), à sa nouvelle place ou à
 // l'ancienne.
+//
+// Sous macOS, comme dans Dia, le pavé tactile fait un petit « clic » sous le
+// doigt (PLU-100, haptics.ts) chaque fois que les autres onglets s'écartent
+// pour une nouvelle place, qu'un onglet d'une vue partagée passe de l'autre
+// côté, ou qu'un onglet s'illumine pour une vue partagée. Rien tant que la
+// place ne change pas, ni au début ni à la fin du glisser.
 
 import type { TabId } from '../shared/ipc'
 import {
@@ -44,6 +50,7 @@ import {
   type DropSlot,
   type Dwell
 } from './tab-drop-intent'
+import { haptic } from './haptics'
 import { finishSlides } from './tab-motion'
 
 // Direction de la liste : x pour une ligne d'onglets, y pour une colonne.
@@ -282,6 +289,8 @@ function markSplit(current: Drag, element: HTMLElement | null): void {
   current.splitWith?.classList.remove('is-split-target')
   element?.classList.add('is-split-target')
   current.splitWith = element
+  // Un cran : l'onglet formerait une vue partagée.
+  if (element) haptic('levelChange')
 }
 
 // targets : les cibles hors de la liste, par ordre de priorité. ownTarget :
@@ -341,6 +350,7 @@ export function setupTabDrag(
     const isSwapped = Math.abs(offset) > Math.abs(distance) / 2
     if (isSwapped === swap.isSwapped) return
     swap.isSwapped = isSwapped
+    haptic('alignment')
     translate(swap.other, isSwapped ? -distance : 0, 'x')
   }
 
@@ -399,6 +409,7 @@ export function setupTabDrag(
     if (intent.kind === 'split' || intent.index === current.to) return
     const to = intent.index
     current.to = to
+    haptic('alignment')
     // Chaque place quitte sa position de départ pour celle de la liste
     // affichée : sans l'élément saisi, et la place ouverte avant la place `to`.
     current.others.forEach((item, index) => {

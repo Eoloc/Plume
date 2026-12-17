@@ -270,6 +270,28 @@
               data-menu="tidyDelay"
             ></div>
           </div>
+          <!-- Retour haptique (PLU-100) : macOS seulement, settings.ts l'affiche. -->
+          <div class="setting setting--inline" data-mac-only hidden>
+            <div class="setting__text">
+              <span class="setting__label" id="setting-trackpad-haptics"
+                >Retour haptique du pavé tactile</span
+              >
+              <span class="setting__hint"
+                >Un petit clic sous le doigt quand un onglet glissé change de place. Pavé tactile
+                Force Touch seulement ; le réglage « Retour haptique » de macOS s’applique
+                aussi.</span
+              >
+            </div>
+            <button
+              class="switch"
+              type="button"
+              role="switch"
+              aria-checked="false"
+              aria-labelledby="setting-trackpad-haptics"
+              data-command="trackpad.toggleHaptics"
+              data-setting="trackpadHaptics"
+            ></button>
+          </div>
           <div class="setting setting--inline">
             <div class="setting__text">
               <span class="setting__label">Onglets archivés</span>

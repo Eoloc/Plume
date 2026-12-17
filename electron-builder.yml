@@ -79,6 +79,17 @@ mac:
       arch: universal
   icon: build/icon.icns
   category: public.app-category.productivity
+  # Retour haptique du pavé tactile (PLU-100) : module natif compilé par
+  # scripts/build-haptics.mjs, copié dans Plume.app/Contents/Resources, hors
+  # de app.asar (un module natif doit être un vrai fichier pour être chargé,
+  # src/main/haptics.ts). Il contient déjà les deux processeurs (arm64 et
+  # x86_64) : identique dans les deux moitiés de l'application universelle,
+  # @electron/universal le garde tel quel au lieu de les fusionner
+  # (x64ArchFiles), et n'a donc rien à recompiler pour l'autre architecture.
+  extraResources:
+    - from: native/haptics/build/plume_haptics.node
+      to: plume_haptics.node
+  x64ArchFiles: Contents/Resources/plume_haptics.node
   # Plume sait ouvrir les liens http et https (PLU-75) : inscrit dans
   # Info.plist, il peut devenir le navigateur par défaut de macOS. Sous
   # Windows, c'est build/installer.nsh qui s'en charge.
