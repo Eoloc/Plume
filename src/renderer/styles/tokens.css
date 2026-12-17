@@ -123,6 +123,10 @@
   --color-progress: var(--color-accent);
   --color-progress-paused: #8f8a9e;
   --color-progress-track: rgb(255 255 255 / 10%);
+  /* Égaliseur posé sur la pochette d'une piste qui joue (PLU-97) : barres
+     d'accent sur une pastille de la couleur de la surface. */
+  --color-media-equalizer: var(--color-accent);
+  --color-media-equalizer-bg: color-mix(in srgb, var(--color-surface) 82%, transparent);
   /* Téléchargement en échec ; page non chiffrée (liste des comptes). */
   --color-danger: #ff8a80;
   /* Plume Mail : bulles des autres (gris plein, texte secondaire, pastilles)
@@ -325,6 +329,19 @@
   --media-player-space-dot-size: 8px;
   --media-player-title-max-width: 120px;
   --media-player-enter-scale: 0.92;
+  /* Tous les sons (PLU-97) : pochette d'une ligne de la liste, hauteur de la
+     liste (trois lignes, puis elle défile), pile de pochettes derrière la
+     piste en grand (décalage et rétrécissement de chaque carte), pochette
+     estompée d'une piste en pause, égaliseur d'une piste qui joue (réduit
+     dans la barre horizontale). */
+  --media-player-art-size-row: 28px;
+  --media-player-others-max-height: 120px;
+  --media-player-stack-offset: 3px;
+  --media-player-stack-shrink: 0.12;
+  --media-player-paused-opacity: 0.55;
+  --media-equalizer-height: 8px;
+  --media-equalizer-height-compact: 5px;
+  --media-equalizer-bar-width: 2px;
   /* Barre de temps du mini-lecteur : épaisseur du trait (épaissi au survol),
      hauteur de la zone de clic (réduite dans la barre horizontale), poignée. */
   --media-timeline-height: 3px;
@@ -677,6 +694,9 @@
   /* Titre trop long du mini-lecteur (PLU-90) qui défile au survol : durée
      ajoutée par pixel à parcourir, pour une vitesse douce et égale. */
   --duree-defilement-pixel: 30ms;
+  /* Égaliseur d'une piste qui joue dans le mini-lecteur (PLU-97) : une
+     montée ou une descente d'une barre. */
+  --duree-egaliseur: 450ms;
 }
 
 /* Couleurs — thème clair */

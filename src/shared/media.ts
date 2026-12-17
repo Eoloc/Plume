@@ -10,8 +10,12 @@
 //   d'onglets tient la file des onglets en son (MediaEntry) et envoie à la
 //   barre leurs pistes (MediaTrack), dans l'état des onglets.
 //
+// Qui est dans le lecteur (PLU-97) : tout onglet dont la page a un son
+// pilotable (hasMediaSound), même en pause ou jamais lancé, et tout onglet
+// qu'on entend. Les vidéos décoratives (isSoundElement) n'y entrent pas.
+//
 // Rien de tout cela n'est enregistré : les métadonnées restent en mémoire, le
-// temps que l'onglet joue.
+// temps que l'onglet est ouvert.
 
 import type { TabId } from './ipc'
 import type { SpaceId } from './spaces'
@@ -58,9 +62,12 @@ export interface MediaReport {
   // page dit de sa lecture dans sa Media Session ; null si elle n'en dit rien
   // (Chromium en juge alors, d'après le son qu'il entend).
   isPlaying: boolean | null
-  // Le document a un élément entendu, que le lecteur peut lancer ou arrêter
-  // lui-même quand la page n'a pas de gestionnaire.
+  // Le document a un élément (entendu, ou son jamais lancé) que le lecteur
+  // peut lancer ou arrêter lui-même quand la page n'a pas de gestionnaire.
   canControl: boolean
+  // Cet élément est un vrai son (isSoundElement), pas une vidéo décorative
+  // ni un petit bruit d'interface (PLU-97).
+  hasSoundElement: boolean
   // Media Session (navigator.mediaSession.metadata), vide si la page n'en dit rien.
   title: string
   artist: string
@@ -85,6 +92,9 @@ export interface MediaTrack {
   // Pochette, sinon l'icône du site ; null sans l'une ni l'autre.
   artwork: string | null
   isPlaying: boolean
+  // L'onglet a joué depuis son entrée dans le lecteur ; false : chargé sans
+  // jamais être lancé (PLU-97), son bouton lecture est mis en avant.
+  hasStarted: boolean
   isMuted: boolean
   // Volume de l'onglet, de 0 à 1 (PLU-96) : le curseur du lecteur.
   volume: number
@@ -99,9 +109,61 @@ export interface MediaTrack {
   canSeek: boolean
 }
 
-// Un onglet en son disparaît du lecteur ce délai après sa mise en pause, s'il
-// n'a pas repris entre-temps.
+// Un onglet entendu dont la page n'a pas de son pilotable (Web Audio d'un
+// jeu, son d'une page sans élément audio ni Media Session) quitte le lecteur
+// ce délai après s'être tu. Un onglet qui a un son pilotable, lui, y reste
+// tant qu'il est ouvert sur la même page (PLU-97).
 export const MEDIA_PAUSE_HIDE_MS = 30_000
+
+// Plus courte durée d'un son, en secondes : en dessous, c'est un bruit
+// d'interface (notification, clic) ou une vidéo d'ambiance, pas un son à
+// piloter depuis le lecteur.
+export const MIN_SOUND_DURATION_S = 10
+
+// Ce que le script d'une page sait d'un élément audio ou vidéo, pour juger
+// si c'est un son à mettre dans le lecteur (isSoundElement).
+export interface MediaElementFacts {
+  // Il a une source (src, <source> choisie, flux).
+  hasSource: boolean
+  // Durée en secondes : NaN tant qu'elle est inconnue, Infinity pour un direct.
+  duration: number
+  // Muet (par la page, ou par le visiteur dans le lecteur du site).
+  isMuted: boolean
+  // Rejoue en boucle (attribut loop).
+  isLooping: boolean
+  // Contrôles du navigateur affichés (attribut controls).
+  hasControls: boolean
+  // On l'a déjà entendu jouer.
+  wasHeard: boolean
+}
+
+// Un élément audio ou vidéo est un son à piloter depuis le lecteur (PLU-97)
+// s'il a une source, dure au moins MIN_SOUND_DURATION_S (ou est un direct,
+// ou n'a pas encore de durée connue) et, s'il n'a jamais été entendu, n'est
+// ni muet ni une boucle sans contrôles : les vidéos décoratives (fond de page
+// d'un site vitrine, aperçu au survol, pub muette) n'y entrent pas. « Sans
+// contrôles » seul ne suffit pas : YouTube ou Spotify dessinent les leurs.
+export function isSoundElement(facts: MediaElementFacts): boolean {
+  if (!facts.hasSource) return false
+  if (Number.isFinite(facts.duration) && facts.duration < MIN_SOUND_DURATION_S) return false
+  if (facts.wasHeard) return true
+  if (facts.isMuted) return false
+  return !(facts.isLooping && !facts.hasControls)
+}
+
+// Un document a un son pilotable (PLU-97) : un vrai son (isSoundElement), ou
+// une Media Session qui annonce une piste ou propose lecture / pause
+// (Spotify, Deezer…, même avant le premier morceau).
+export function hasMediaSound(
+  report: Pick<MediaReport, 'hasSoundElement' | 'title' | 'actions'>
+): boolean {
+  return (
+    report.hasSoundElement ||
+    report.title !== '' ||
+    report.actions.includes('play') ||
+    report.actions.includes('pause')
+  )
+}
 
 // Longueurs gardées au plus : un titre, une adresse de pochette (une image
 // data: comprise).
@@ -116,8 +178,19 @@ const ARTWORK_TARGET_SIZE = 96
 // Onglet dans la file du lecteur.
 export interface MediaEntry {
   tabId: TabId
-  // Moment de sa mise en pause (Date.now()), null tant qu'il joue.
-  pausedAt: number | null
+  // Moment de son entrée dans le lecteur (Date.now()).
+  addedAt: number
+  // Moment où il s'est mis à jouer, null tant qu'il ne joue pas.
+  startedAt: number | null
+  // Dernier moment où on l'a entendu (sa mise en pause), null s'il n'a
+  // jamais joué depuis son entrée.
+  heardAt: number | null
+  // Moment où il quittera le lecteur (entendu sans son pilotable, et qui
+  // s'est tu : MEDIA_PAUSE_HIDE_MS après), null s'il y reste.
+  leavesAt: number | null
+  // Retiré du lecteur (×) jusqu'à ce qu'il rejoue : toujours suivi, mais
+  // pas affiché.
+  isDismissed: boolean
 }
 
 // Son d'un onglet, à chaque mise à jour de la file.
@@ -126,47 +199,101 @@ export interface MediaTabSound {
   // La page joue (d'après son script, sinon d'après Chromium).
   isPlaying: boolean
   // Chromium entend la page (isCurrentlyAudible), ou elle joue alors qu'on a
-  // coupé son son : c'est ce qui la fait entrer dans le lecteur.
+  // coupé son son.
   isHeard: boolean
+  // La page a un son pilotable (hasMediaSound), même en pause ou jamais lancé.
+  hasSound: boolean
 }
 
-// Met à jour la file des onglets en son, du plus récent au plus ancien :
-// - un onglet qu'on entend y entre en tête ; un onglet qui reprend après une
-//   pause repasse en tête ;
-// - un onglet qui ne joue plus y reste, en pause, MEDIA_PAUSE_HIDE_MS au plus ;
-// - un onglet fermé (absent de tabs) la quitte aussitôt.
+// Rang d'un onglet dans la file (PLU-97), du plus important au moins important :
+// 0. il joue, le plus récemment lancé d'abord ;
+// 1. il est en pause, du plus récemment entendu au plus ancien : « ce que
+//    j'écoute en ce moment » ;
+// 2. il a été chargé sans jamais être lancé, du plus récent au plus ancien.
+function mediaRank(entry: MediaEntry): [group: number, time: number] {
+  if (entry.startedAt !== null) return [0, entry.startedAt]
+  if (entry.heardAt !== null) return [1, entry.heardAt]
+  return [2, entry.addedAt]
+}
+
+export function sortMediaQueue(queue: readonly MediaEntry[]): MediaEntry[] {
+  return [...queue].sort((a, b) => {
+    const [groupA, timeA] = mediaRank(a)
+    const [groupB, timeB] = mediaRank(b)
+    return groupA - groupB || timeB - timeA
+  })
+}
+
+// Met à jour la file des onglets en son, dans l'ordre de sortMediaQueue :
+// - un onglet y entre dès que sa page a un son pilotable (chargé, sans passer
+//   devant ce qui joue), ou dès qu'on l'entend ;
+// - il y reste en pause tant que sa page a ce son ; un onglet entendu sans
+//   son pilotable la quitte MEDIA_PAUSE_HIDE_MS après s'être tu, un onglet
+//   jamais lancé dont la page n'a plus de son aussitôt ;
+// - un onglet fermé (absent de tabs) la quitte aussitôt ; une navigation
+//   aussi (src/main/tabs.ts), et il y revient si la nouvelle page a un son ;
+// - un onglet retiré (×) qui se remet à jouer revient.
 export function updateMediaQueue(
   queue: readonly MediaEntry[],
   tabs: readonly MediaTabSound[],
   now: number
 ): MediaEntry[] {
-  const soundOf = new Map(tabs.map((tab) => [tab.id, tab]))
-  const started: MediaEntry[] = []
-  const kept: MediaEntry[] = []
-  for (const entry of queue) {
-    const sound = soundOf.get(entry.tabId)
-    if (!sound) continue
-    if (sound.isPlaying || sound.isHeard) {
-      if (entry.pausedAt === null) kept.push(entry)
-      else started.push({ tabId: entry.tabId, pausedAt: null })
+  const entryOf = new Map(queue.map((entry) => [entry.tabId, entry]))
+  const next: MediaEntry[] = []
+  for (const sound of tabs) {
+    const entry = entryOf.get(sound.id)
+    const isPlaying = sound.isPlaying || sound.isHeard
+    if (!entry) {
+      // Une page qui joue sans qu'on l'entende ni qu'elle ait de son
+      // pilotable (vidéo muette) n'entre pas.
+      if (!sound.isHeard && !sound.hasSound) continue
+      next.push({
+        tabId: sound.id,
+        addedAt: now,
+        startedAt: sound.isHeard ? now : null,
+        heardAt: sound.isHeard ? now : null,
+        leavesAt: null,
+        isDismissed: false
+      })
       continue
     }
-    const pausedAt = entry.pausedAt ?? now
-    if (now - pausedAt < MEDIA_PAUSE_HIDE_MS) kept.push({ tabId: entry.tabId, pausedAt })
+    if (isPlaying) {
+      next.push({
+        ...entry,
+        startedAt: entry.startedAt ?? now,
+        heardAt: now,
+        leavesAt: null,
+        isDismissed: entry.startedAt === null ? false : entry.isDismissed
+      })
+      continue
+    }
+    // Il ne joue pas, ou plus : sa mise en pause est le dernier moment où on
+    // l'a entendu.
+    const paused: MediaEntry = {
+      ...entry,
+      startedAt: null,
+      heardAt: entry.startedAt === null ? entry.heardAt : now
+    }
+    if (sound.hasSound) {
+      next.push({ ...paused, leavesAt: null })
+      continue
+    }
+    if (paused.heardAt === null) continue
+    const leavesAt = entry.leavesAt ?? now + MEDIA_PAUSE_HIDE_MS
+    if (now < leavesAt) next.push({ ...paused, leavesAt })
   }
-  const known = new Set(queue.map((entry) => entry.tabId))
-  for (const sound of tabs) {
-    if (!known.has(sound.id) && sound.isHeard) started.push({ tabId: sound.id, pausedAt: null })
-  }
-  return [...started, ...kept]
+  return sortMediaQueue(next)
 }
 
-// Délai (en ms, depuis now) avant que le premier onglet en pause ne quitte la
-// file ; null si aucun n'est en pause.
+// Retire un onglet du lecteur (×), jusqu'à ce qu'il rejoue ou change de page.
+export function dismissMedia(queue: readonly MediaEntry[], tabId: TabId): MediaEntry[] {
+  return queue.map((entry) => (entry.tabId === tabId ? { ...entry, isDismissed: true } : entry))
+}
+
+// Délai (en ms, depuis now) avant que le premier onglet sur le départ ne
+// quitte la file ; null si aucun ne doit partir.
 export function nextMediaExpiry(queue: readonly MediaEntry[], now: number): number | null {
-  const ends = queue.flatMap(({ pausedAt }) =>
-    pausedAt === null ? [] : [pausedAt + MEDIA_PAUSE_HIDE_MS - now]
-  )
+  const ends = queue.flatMap(({ leavesAt }) => (leavesAt === null ? [] : [leavesAt - now]))
   return ends.length === 0 ? null : Math.max(0, Math.min(...ends))
 }
 
@@ -297,8 +424,8 @@ export function parseMediaReport(value: unknown, now: number): MediaReport | nul
   const report = value as Record<string, unknown>
   const title = cleanText(report['title'])
   const artist = cleanText(report['artist'])
-  const { isPlaying, canControl, artwork, actions } = report
-  if (typeof canControl !== 'boolean') return null
+  const { isPlaying, canControl, hasSoundElement, artwork, actions } = report
+  if (typeof canControl !== 'boolean' || typeof hasSoundElement !== 'boolean') return null
   if (isPlaying !== null && typeof isPlaying !== 'boolean') return null
   if (title === null || artist === null || !Array.isArray(actions) || !Array.isArray(artwork)) {
     return null
@@ -311,6 +438,8 @@ export function parseMediaReport(value: unknown, now: number): MediaReport | nul
   return {
     isPlaying,
     canControl,
+    // Un vrai son a toujours un élément à piloter.
+    hasSoundElement: hasSoundElement && canControl,
     title,
     artist,
     artwork: pickArtwork(images),

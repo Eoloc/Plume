@@ -289,9 +289,10 @@ en pastille dans le coin de celle-ci.
 
 ### Mini-lecteur
 
-Comme dans Arc (PLU-90) : dès qu'un onglet de la fenêtre joue du son, un petit lecteur apparaît
+Comme dans Arc (PLU-90) : dès qu'un onglet de la fenêtre a du son, un petit lecteur apparaît
 juste au-dessus de « Nouvel onglet » (à droite des onglets dans la barre horizontale), **quel que
-soit l'espace ou le profil affiché**.
+soit l'espace ou le profil affiché**. Tous les sons des onglets s'y pilotent (PLU-97), même en
+pause ou jamais lancés.
 
 - Il montre la pochette, le titre et l'artiste que la page annonce (Media Session : YouTube,
   YouTube Music, Spotify, Deezer, SoundCloud…), sinon l'icône, le titre de la page et le nom du
@@ -303,17 +304,40 @@ soit l'espace ou le profil affiché**.
   va à ce moment de la piste (← et → reculent ou avancent de 10 s, Début revient au début). Pas
   de barre pour un direct ; une page qui ne permet pas de se déplacer garde une barre sans
   poignée. En barre horizontale, un trait fin sous le lecteur.
-- Plusieurs onglets en son : le dernier à s'être mis à jouer est affiché, « +1 » déroule les
-  autres. Le lecteur s'efface quand l'onglet est fermé, ou 30 s après une pause sans reprise.
+- **Qui est dans le lecteur** : tout onglet dont la page a un son pilotable, dès son chargement,
+  même jamais lancé (un élément audio ou vidéo avec une source, ou une Media Session), et tout
+  onglet qu'on entend. Les vidéos décoratives n'y entrent pas : muettes, en boucle sans
+  contrôles, ou de moins de 10 s (`isSoundElement`, `src/shared/media.ts`), ni les pages de
+  Plume. Un onglet en pause y reste tant qu'il est ouvert sur la même page ; il en sort fermé,
+  à une navigation vers une page sans son, ou retiré d'un clic sur × (au survol, ou Suppr,
+  palette « Retirer la piste du lecteur ») jusqu'à ce qu'il rejoue. Un onglet entendu sans son
+  pilotable (Web Audio d'un jeu) part 30 s après s'être tu. Un onglet restauré pas encore
+  chargé n'y est pas : sa page n'existe pas encore.
+- **Quelle piste en grand** : ce qui joue (le plus récemment lancé d'abord), puis ce qui est en
+  pause (le plus récemment entendu d'abord), puis ce qui n'a jamais été lancé (le plus récent
+  d'abord). Les autres pochettes s'empilent derrière celle en grand, avec leur nombre
+  (« +2 ») ; la pile se déploie en liste au survol du lecteur ou d'un clic sur le nombre (trois
+  lignes visibles, puis elle défile), et se replie quand on quitte la barre. Chaque ligne a sa
+  lecture / pause et, au survol, son curseur de volume ; une piste relancée de la liste passe en
+  grand. Un égaliseur sur la pochette de ce qui joue, une pochette estompée en pause, un bouton
+  lecture d'accent pour ce qui n'a jamais été lancé. En barre horizontale, les autres sons sont
+  des pastilles (pochette, lecture / pause), à droite du nombre.
+- **Lancer un son jamais lancé** : le gestionnaire « lecture » de la page s'il en a un, sinon
+  `play()` sur son élément principal (le dernier entendu, sinon le plus grand vrai son de la
+  page : la vidéo de YouTube plutôt qu'un aperçu au survol). Electron laisse les pages jouer
+  sans geste de l'utilisateur (`autoplayPolicy` par défaut) ; une page qui refuse quand même
+  reste en pause, sans erreur.
 - Palette : « Lecture / pause », « Piste précédente », « Piste suivante », « Aller à l'onglet qui
-  joue », « Revenir au début de la piste », « Reculer de 10 secondes », « Avancer de 10 secondes ».
+  joue », « Retirer la piste du lecteur », « Revenir au début de la piste », « Reculer de 10
+  secondes », « Avancer de 10 secondes ». Elles visent la piste en grand.
 - **Touches multimédia** du clavier (lecture / pause, suivant, précédent) : Chromium les gère
   lui-même, comme dans Chrome, et les envoie à la page qui a joué en dernier (en général celle
   du lecteur). Windows affiche aussi son propre petit lecteur près du volume.
 - Comment ça marche : Electron ne permet pas au main de piloter la lecture d'une page. Un petit
   script (`src/preload/media-page.ts`), ajouté au tout début de chaque page web, retient les
-  boutons que la page déclare à sa Media Session et suit ses éléments audio et vidéo ; le
-  lecteur passe par lui. Il ne change rien au fonctionnement du site, ne s'exécute pas dans les
+  boutons que la page déclare à sa Media Session et suit ses éléments audio et vidéo dès qu'ils
+  chargent une source ; le lecteur passe par lui. La règle des vrais sons, dans
+  `src/shared/media.ts`, lui est prêtée par le preload à travers le pont de `contextBridge`. Il ne change rien au fonctionnement du site, ne s'exécute pas dans les
   pages de Plume, et rien n'est enregistré : titres et pochettes restent en mémoire. La pochette
   est chargée par la barre depuis l'adresse donnée par le site, comme les icônes des onglets.
 

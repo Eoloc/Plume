@@ -77,6 +77,9 @@ export interface CommandArgs {
   'media.previous': TabId | undefined
   'media.next': TabId | undefined
   'media.showTab': TabId | undefined
+  // Retire une piste du mini-lecteur (PLU-97) jusqu'à ce qu'elle rejoue ou
+  // que l'onglet change de page. Par défaut, celle qu'il affiche en grand.
+  'media.dismiss': TabId | undefined
   // Barre de temps du mini-lecteur : moment où aller dans la piste d'un
   // onglet (par défaut, celle qu'il affiche), en secondes.
   'media.seek': { id?: TabId; time: number }
@@ -799,6 +802,11 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'media.showTab': {
     label: 'Aller à l’onglet qui joue',
     keywords: ['musique', 'son', 'lecteur', 'audio', 'vidéo', 'afficher', 'onglet', 'tab'],
+    shortcuts: []
+  },
+  'media.dismiss': {
+    label: 'Retirer la piste du lecteur',
+    keywords: ['musique', 'son', 'lecteur', 'vidéo', 'enlever', 'masquer', 'fermer', 'retirer'],
     shortcuts: []
   },
   'media.seek': {

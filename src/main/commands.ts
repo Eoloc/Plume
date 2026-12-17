@@ -908,6 +908,12 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       showMediaTab(context, id)
     }
   },
+  'media.dismiss': {
+    isValidArg: optional(isTabId),
+    run: ({ tabs }, id) => {
+      tabs.dismissMedia(id)
+    }
+  },
   'media.seek': {
     isValidArg: isMediaSeek,
     run: ({ tabs }, { id, time }) => {

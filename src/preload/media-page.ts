@@ -11,12 +11,18 @@
 //   navigator.mediaSession.setActionHandler (lecture, pause, précédent,
 //   suivant, aller à un moment) et lit ses métadonnées (titre, artiste,
 //   pochette) et sa position (setPositionState) ;
-// - suit les éléments audio et vidéo qui jouent, même hors de la page
-//   (new Audio()), en écoutant leurs événements play et pause ;
+// - suit les éléments audio et vidéo du document dès qu'ils chargent une
+//   source, même jamais lancés (PLU-97), et ceux qui jouent hors de la page
+//   (new Audio()), en écoutant leurs événements ;
+// - choisit l'élément principal (leadElement) : le dernier qu'on a entendu,
+//   sinon le plus grand vrai son du document (isSoundElement de
+//   src/shared/media.ts, prêté par le preload) : la vidéo d'une page YouTube
+//   plutôt qu'un aperçu au survol ou une vidéo de fond muette ;
 // - signale tout changement au main, au plus toutes les REPORT_DELAY_MS ;
 // - exécute les commandes du lecteur : le gestionnaire de la page s'il y en
 //   a un (comme le font les touches multimédia dans Chrome), sinon play(),
-//   pause() ou currentTime sur les éléments qui jouaient ;
+//   pause() ou currentTime sur les éléments qui jouaient, ou sur l'élément
+//   principal ;
 // - applique le volume de l'onglet (PLU-96), que Chromium ne sait pas régler
 //   page par page.
 //
@@ -49,7 +55,7 @@
 // (parseMediaReport). Rien ne s'exécute dans les pages de Plume (plume://).
 
 import { contextBridge, ipcRenderer } from 'electron'
-import { MEDIA_PAGE_CHANNELS } from '../shared/media'
+import { isSoundElement, MEDIA_PAGE_CHANNELS, type MediaElementFacts } from '../shared/media'
 
 // Les fonctions d'origine de la page (play, pause, setActionHandler…) sont
 // prises détachées de leur objet, puis toujours appelées avec Reflect.apply
@@ -58,17 +64,23 @@ import { MEDIA_PAGE_CHANNELS } from '../shared/media'
 
 // Observateur ajouté à la page. Cette fonction est recopiée telle quelle dans
 // la page : elle ne doit rien utiliser d'extérieur. Elle reçoit la fonction
-// qui signale les changements et le volume de l'onglet, et renvoie celle qui
-// exécute une commande : une action du lecteur (value : le moment où aller,
-// pour seekto), ou 'volume' (value : le nouveau volume de l'onglet).
+// qui signale les changements, le volume de l'onglet et la règle qui juge si
+// un élément est un vrai son (isSoundElement, exécutée par le preload), et
+// renvoie celle qui exécute une commande : une action du lecteur (value : le
+// moment où aller, pour seekto), ou 'volume' (value : le nouveau volume de
+// l'onglet).
 function watchMedia(
   report: (state: unknown) => void,
-  initialVolume: unknown
+  initialVolume: unknown,
+  judgeSound: unknown
 ): (action: unknown, value?: unknown) => void {
   // Délai de regroupement des changements (une piste qui change déclenche
   // pause, emptied, métadonnées, play…) avant de les signaler.
   const REPORT_DELAY_MS = 150
   const ACTIONS = ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto']
+  // Éléments du document examinés au plus pour choisir l'élément principal
+  // (une page de vidéos en a parfois des dizaines).
+  const MAX_CANDIDATES = 50
 
   // Fonctions d'origine, prises avant tout script de la page : une page qui
   // les remplacerait ensuite ne change rien à l'observateur.
@@ -88,6 +100,13 @@ function watchMedia(
   const getVolume = volumeProperty?.get
   const setVolume = volumeProperty?.set
   const WeakReference = WeakRef
+  // La règle vise une seule signature, dépréciée ; celle appelée ici (un nom de
+  // balise) ne l'est pas.
+  // eslint-disable-next-line @typescript-eslint/no-deprecated
+  const elementsByTag = Document.prototype.getElementsByTagName
+  const boundsOf = Element.prototype.getBoundingClientRect
+  const judge =
+    typeof judgeSound === 'function' ? (judgeSound as (facts: unknown) => unknown) : null
   const session = 'mediaSession' in navigator ? navigator.mediaSession : null
   const sessionProto = session ? MediaSession.prototype : null
   const metadataProperty = sessionProto ? describe(sessionProto, 'metadata') : undefined
@@ -112,11 +131,54 @@ function watchMedia(
 
   const ignore = (): void => undefined
 
+  // Un élément est un vrai son (isSoundElement), d'après ce qu'on en sait.
+  const isSound = (element: HTMLMediaElement): boolean => {
+    if (!judge) return false
+    try {
+      return (
+        judge({
+          hasSource: element.currentSrc !== '' || element.srcObject !== null,
+          duration: element.duration,
+          isMuted: element.muted,
+          isLooping: element.loop,
+          hasControls: element.controls,
+          wasHeard: heard.has(element)
+        }) === true
+      )
+    } catch {
+      return false
+    }
+  }
+
+  // Élément principal du document, celui que le lecteur lance et dont il
+  // montre la position : le dernier entendu s'il est un vrai son, sinon le
+  // plus grand vrai son du document (une vidéo YouTube plutôt qu'un aperçu au
+  // survol ; un élément audio sans contrôles n'a pas de taille), sinon le
+  // dernier entendu (un bruit court, que le lecteur peut tout de même arrêter).
+  const leadElement = (): HTMLMediaElement | null => {
+    if (lastHeard && isSound(lastHeard)) return lastHeard
+    let best: HTMLMediaElement | null = null
+    let bestArea = -1
+    const elements = ['video', 'audio'].flatMap((tag) => [
+      ...apply<Document, [string], HTMLCollectionOf<Element>>(elementsByTag, document, [tag])
+    ])
+    for (const element of elements.slice(0, MAX_CANDIDATES)) {
+      if (!(element instanceof HTMLMediaElement) || !isSound(element)) continue
+      const { width, height } = apply<Element, [], DOMRect>(boundsOf, element, [])
+      if (width * height > bestArea) {
+        best = element
+        bestArea = width * height
+      }
+    }
+    return best ?? lastHeard
+  }
+
   // Position dans la piste, en secondes : celle que donne la page, sinon
-  // celle de l'élément entendu. null pour un direct (durée infinie) ou une
+  // celle de l'élément principal. null pour un direct (durée infinie) ou une
   // piste sans durée connue.
   const readPosition = (
-    isPlaying: boolean | null
+    isPlaying: boolean | null,
+    lead: HTMLMediaElement | null
   ): { elapsed: number; duration: number; rate: number } | null => {
     let elapsed: number
     let duration: number
@@ -125,10 +187,10 @@ function watchMedia(
       ;({ duration, rate } = positionState)
       const running = isPlaying === true ? ((clock() - positionState.at) / 1000) * rate : 0
       elapsed = positionState.position + running
-    } else if (lastHeard) {
-      elapsed = lastHeard.currentTime
-      duration = lastHeard.duration
-      rate = lastHeard.playbackRate
+    } else if (lead) {
+      elapsed = lead.currentTime
+      duration = lead.duration
+      rate = lead.playbackRate
     } else {
       return null
     }
@@ -157,16 +219,18 @@ function watchMedia(
           : state === 'paused'
             ? false
             : null
+    const lead = leadElement()
     return {
       isPlaying,
-      canControl: lastHeard !== null,
+      canControl: lead !== null,
+      hasSoundElement: lead !== null && isSound(lead),
       title: metadata?.title ?? '',
       artist: metadata?.artist ?? '',
       artwork: metadata
         ? [...metadata.artwork].map(({ src, sizes }) => ({ src, sizes: sizes ?? '' }))
         : [],
       actions: ACTIONS.filter((action) => handlers.has(action)),
-      position: readPosition(isPlaying)
+      position: readPosition(isPlaying, lead)
     }
   }
 
@@ -423,29 +487,19 @@ function watchMedia(
   }
 
   // Éléments de la page : leurs événements ne remontent pas, mais passent par
-  // la fenêtre en phase de capture.
+  // la fenêtre en phase de capture. Un élément est suivi dès qu'il commence à
+  // charger (loadstart) : il prend le volume de l'onglet bien avant de jouer,
+  // même en lecture automatique, et, s'il est un vrai son, entre dans le
+  // lecteur sans avoir été lancé (PLU-97).
   const onDocumentMedia = (event: Event): void => {
     const element = event.target
     if (!(element instanceof HTMLMediaElement) || known.has(element)) return
     track(element)
     update(element)
   }
-  for (const type of ['play', 'playing', 'volumechange']) {
+  for (const type of ['loadstart', 'durationchange', 'play', 'playing', 'volumechange']) {
     apply(listen, window, [type, onDocumentMedia, true])
   }
-  // Un élément de la page prend le volume de l'onglet dès qu'il commence à
-  // charger : bien avant de jouer, même en lecture automatique.
-  apply(listen, window, [
-    'loadstart',
-    (event: Event) => {
-      try {
-        if (event.target instanceof HTMLMediaElement) adoptVolume(event.target)
-      } catch {
-        // Il jouera au volume de la page, jusqu'à ce qu'on l'entende.
-      }
-    },
-    true
-  ])
 
   // Éléments hors de la page (new Audio()) : on les découvre quand la page
   // les lance. play() reste celle d'origine, appelée de la même façon.
@@ -548,6 +602,7 @@ function watchMedia(
         report({
           isPlaying: false,
           canControl: false,
+          hasSoundElement: false,
           title: '',
           artist: '',
           artwork: [],
@@ -576,19 +631,24 @@ function watchMedia(
         apply(handler, session, [action === 'seekto' ? { action, seekTime: time } : { action }])
         return
       }
-      if (action === 'seekto' && lastHeard && typeof time === 'number') {
-        lastHeard.currentTime = time
+      const lead = leadElement()
+      if (action === 'seekto' && lead && typeof time === 'number') {
+        lead.currentTime = time
         return
       }
       if (action === 'pause') {
         pausedByPlume = [...playing].filter((element) => !element.paused)
         for (const element of pausedByPlume) apply(pause, element, [])
       } else if (action === 'play') {
+        // Les éléments que le lecteur a mis en pause, sinon l'élément
+        // principal : le dernier entendu, ou un son jamais lancé.
         const waiting = pausedByPlume.filter((element) => element.paused)
-        const targets = waiting.length > 0 ? waiting : lastHeard ? [lastHeard] : []
+        const targets = waiting.length > 0 ? waiting : lead ? [lead] : []
         pausedByPlume = []
         for (const element of targets) {
-          // La lecture peut être refusée (élément vidé entre-temps) : rien à faire.
+          // La lecture peut être refusée (élément vidé entre-temps, page qui
+          // l'interdit) : la piste reste en pause, sans erreur.
+          track(element)
           void apply(then, apply(play, element, []), [undefined, ignore])
         }
       }
@@ -609,7 +669,11 @@ if (location.protocol === 'https:' || location.protocol === 'http:') {
       (state: unknown) => {
         ipcRenderer.send(MEDIA_PAGE_CHANNELS.report, state)
       },
-      volume
+      volume,
+      // La règle des vrais sons (src/shared/media.ts), appelée depuis la page
+      // à travers le pont : ce qu'elle reçoit est recopié, elle ne voit rien
+      // d'autre de la page.
+      (facts: MediaElementFacts) => isSoundElement(facts)
     ]
   })
   const send = (action: unknown, value: unknown): void => {

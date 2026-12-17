@@ -88,10 +88,12 @@
 // Plume, elle se rouvre affichée au démarrage.
 //
 // Mini-lecteur (src/main/media.ts, PLU-90, comme dans Arc) : la fenêtre
-// tient la file de ses onglets en son, tous espaces et profils compris, du
-// plus récent au plus ancien ; la barre affiche le premier et le pilote
-// depuis n'importe quel espace. Un onglet en pause la quitte au bout de
-// MEDIA_PAUSE_HIDE_MS, un onglet fermé aussitôt.
+// tient la file de ses onglets en son, tous espaces et profils compris : ce
+// qui joue, puis ce qui est en pause, puis ce qui n'a jamais été lancé
+// (PLU-97, src/shared/media.ts) ; la barre affiche le premier en grand et
+// pilote chacun depuis n'importe quel espace. Un onglet y reste tant que sa
+// page a un son pilotable ; il la quitte fermé, à une navigation, ou retiré
+// d'un clic sur × (jusqu'à ce qu'il rejoue).
 //
 // Pages d'erreur (src/main/page-errors.ts) : une page qui ne se charge pas,
 // qui plante ou ne répond plus affiche la page d'erreur de Plume, posée sur
@@ -125,6 +127,8 @@ import {
 } from '../shared/layout'
 import { NO_BLOCKED } from '../shared/adblock'
 import {
+  dismissMedia,
+  hasMediaSound,
   mediaActionFor,
   mediaElapsed,
   mediaSeekTarget,
@@ -413,8 +417,8 @@ export class TabManager {
   private isLayoutEmpty: boolean | null = null
   private isMailViewPlaced = false
   private mailAnimator: MailAnimator | null = null
-  // File du mini-lecteur (PLU-90), du plus récent au plus ancien, et minuteur
-  // du prochain onglet en pause à en retirer.
+  // File du mini-lecteur (PLU-90, PLU-97), dans son ordre d'affichage, et
+  // minuteur du prochain onglet sur le départ.
   private mediaQueue: MediaEntry[] = []
   private mediaTimer: NodeJS.Timeout | null = null
   // Derniers onglets rangés automatiquement, tant que la barre propose
@@ -1654,13 +1658,25 @@ export class TabManager {
           }, delay)
   }
 
-  // Pistes du mini-lecteur : celles des onglets de la file, dans son ordre.
+  // Pistes du mini-lecteur : celles des onglets de la file, dans son ordre,
+  // sauf celles qu'on en a retirées.
   private mediaTracks(): MediaTrack[] {
-    return this.mediaQueue.flatMap(({ tabId }) => {
+    return this.mediaQueue.flatMap(({ tabId, heardAt, isDismissed }) => {
+      if (isDismissed) return []
       const tab = this.allTabs().find((other) => other.id === tabId)
       const group = this.groupOfTab(tabId)
-      return tab && group ? [mediaTrackOf(tab, group.spaceId)] : []
+      return tab && group ? [mediaTrackOf(tab, group.spaceId, heardAt !== null)] : []
     })
+  }
+
+  // Retire la piste d'un onglet du mini-lecteur (par défaut, celle qu'il
+  // affiche), jusqu'à ce qu'elle rejoue ou que l'onglet change de page
+  // (PLU-97). Une piste qui joue reste : on la met d'abord en pause.
+  dismissMedia(id?: TabId): void {
+    const track = this.getMediaTrack(id)
+    if (!track || track.isPlaying) return
+    this.mediaQueue = dismissMedia(this.mediaQueue, track.tabId)
+    this.scheduleNotify()
   }
 
   // Piste d'un onglet de la file, par défaut celle qu'affiche le lecteur ;
@@ -1756,9 +1772,11 @@ export class TabManager {
             isShown: shown.includes(tab),
             isPinned: isPinned(tab),
             isAudible: audioOf(tab).isAudible,
+            // Un son déjà entendu, ou une Media Session ; pas une simple
+            // vidéo jamais lancée (PLU-97), qui ne doit pas empêcher la veille.
             hasMedia:
-              this.mediaQueue.some(({ tabId }) => tabId === tab.id) ||
-              (isLoaded && pageMedia(page) !== null),
+              this.mediaQueue.some(({ tabId, heardAt }) => tabId === tab.id && heardAt !== null) ||
+              (isLoaded && hasSessionMedia(pageMedia(page))),
             usesCamera: tab.usesCamera,
             usesMicrophone: tab.usesMicrophone,
             hasDevTools: tab.devtools !== null,
@@ -2630,13 +2648,25 @@ function audioOf(tab: Tab): Pick<TabState, 'isAudible' | 'isMuted' | 'volume'> {
   }
 }
 
+// La page a une Media Session (piste annoncée ou boutons du lecteur), ou joue.
+function hasSessionMedia(report: MediaReport | null): boolean {
+  return (
+    report !== null &&
+    (report.isPlaying === true || report.title !== '' || report.actions.length > 0)
+  )
+}
+
 // Son d'un onglet pour le mini-lecteur (PLU-90) : ce qu'en dit le script de
 // sa page, sinon ce qu'en entend Chromium. Un onglet coupé (ou réglé à 0 %)
 // qui joue compte comme entendu : le lecteur reste là pour rétablir son son.
 function mediaOf(tab: Tab): { sound: MediaTabSound; report: MediaReport | null } {
   const page = tab.view.webContents
+  // Onglet restauré pas encore chargé : pas de page, rien à piloter.
   if (tab.pendingHistory) {
-    return { sound: { id: tab.id, isPlaying: false, isHeard: false }, report: null }
+    return {
+      sound: { id: tab.id, isPlaying: false, isHeard: false, hasSound: false },
+      report: null
+    }
   }
   const report = pageMedia(page)
   const isAudible = page.isCurrentlyAudible()
@@ -2645,15 +2675,17 @@ function mediaOf(tab: Tab): { sound: MediaTabSound; report: MediaReport | null }
     sound: {
       id: tab.id,
       isPlaying,
-      isHeard: isAudible || (isPlaying && (page.isAudioMuted() || tab.volume <= 0))
+      isHeard: isAudible || (isPlaying && (page.isAudioMuted() || tab.volume <= 0)),
+      hasSound: report !== null && hasMediaSound(report)
     },
     report
   }
 }
 
 // Piste d'un onglet en son : titre, artiste et pochette de sa Media Session,
-// sinon titre de la page, nom du site et icône du site.
-function mediaTrackOf(tab: Tab, spaceId: SpaceId | null): MediaTrack {
+// sinon titre de la page, nom du site et icône du site. hasStarted : il a
+// joué depuis son entrée dans le lecteur.
+function mediaTrackOf(tab: Tab, spaceId: SpaceId | null, hasStarted: boolean): MediaTrack {
   const state = getTabState(tab)
   const { sound, report } = mediaOf(tab)
   const actions = report?.actions ?? []
@@ -2666,6 +2698,7 @@ function mediaTrackOf(tab: Tab, spaceId: SpaceId | null): MediaTrack {
     artist: artist || siteName(state.url),
     artwork: report?.artwork ?? state.favicon,
     isPlaying: sound.isPlaying,
+    hasStarted: hasStarted || sound.isPlaying,
     isMuted: state.isMuted,
     volume: state.volume,
     canPlayPause:
