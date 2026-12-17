@@ -28,6 +28,7 @@
     "src/renderer/haptic-cue.ts",
     "src/renderer/icons.ts",
     "src/renderer/palette-target.ts",
+    "src/renderer/swipe-gesture.ts",
     "src/renderer/tab-changes.ts",
     "src/renderer/tab-drop-intent.ts",
     "src/shared/mail-text.ts",
