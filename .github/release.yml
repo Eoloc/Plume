@@ -1,0 +1,27 @@
+# Catégories des notes de version (PLU-98), lues par GitHub quand la
+# publication (.github/workflows/release.yml, étape « Notes de version »)
+# demande les notes d'une release (releases/generate-notes). Chaque pull
+# request va dans la première catégorie dont elle porte un label :
+#   - « version: major » ou « version: minor » : Nouveautés ;
+#   - « version: patch » : Corrections et améliorations, sauf les mises à jour
+#     de dépendances (Dependabot), qui vont dans Maintenance ;
+#   - le reste (PR sans label de version) : Autres.
+# Labels de version : voir « Numéros de version » dans CLAUDE.md.
+changelog:
+  categories:
+    - title: Nouveautés
+      labels:
+        - 'version: major'
+        - 'version: minor'
+    - title: Corrections et améliorations
+      labels:
+        - 'version: patch'
+      exclude:
+        labels:
+          - dependencies
+    - title: Maintenance
+      labels:
+        - dependencies
+    - title: Autres
+      labels:
+        - '*'

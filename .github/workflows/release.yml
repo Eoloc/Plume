@@ -247,13 +247,17 @@ jobs:
           path: mac
 
       # Titres des pull requests fusionnées depuis la release précédente, mis
-      # en français.
+      # en français et rangés par niveau (catégories de .github/release.yml,
+      # PLU-98 : « ### Nouveautés », « ### Corrections et améliorations »…,
+      # sous « ## What's Changed »). La ligne de commentaire que GitHub ajoute
+      # en tête (« Release notes generated using configuration… ») est retirée.
       - name: Notes de version
         run: |
           args=(-f "tag_name=$TAG")
           if [ -n "$PRECEDENTE" ]; then args+=(-f "previous_tag_name=$PRECEDENTE"); fi
           gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${args[@]}" --jq .body \
             | sed -E \
+              -e '/^<!-- Release notes generated .* -->$/d' \
               -e "s/^## What's Changed$/## Nouveautés de Plume $VERSION/" \
               -e 's/^## New Contributors$/## Nouveaux contributeurs/' \
               -e 's/ by (@[^ ]+) in / par \1 dans /' \

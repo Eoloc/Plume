@@ -173,13 +173,17 @@ une fois la CI passée. Rien à lancer, aucun commit sur `main`.
 2. Le workflow **Version automatique** (`.github/workflows/auto-release.yml`) regarde si
    l'application a changé depuis la dernière release : `src/`, `build/`, `resources/`,
    `package.json`, `package-lock.json`, `electron-builder.yml`, `electron.vite.config.*`.
-3. Il choisit le numéro (`scripts/next-version.mjs`) : le plus grand tag `v*` + 1 au correctif
-   (`v0.1.4` → `v0.1.5`), crée le tag sur ce commit et lance le workflow **Publication**
-   (`.github/workflows/release.yml`).
-4. **Publication** crée d'abord la release du tag, en brouillon (une seule par version), puis
+3. Il choisit le niveau (`scripts/release-level.mjs`) : le plus haut des labels de version des
+   pull requests fusionnées depuis la dernière release (voir « Numéros de version » ci-dessous).
+4. Il calcule le numéro (`scripts/next-version.mjs`) : le plus grand tag `v*` monté à ce niveau
+   (`v0.1.4` → `v0.1.5` en patch, `v0.2.0` en minor), crée le tag sur ce commit et lance le
+   workflow **Publication** (`.github/workflows/release.yml`).
+5. **Publication** crée d'abord la release du tag, en brouillon (une seule par version), puis
    construit l'installeur Windows (avec son `latest.yml`, lu par les Plume installés) et l'image
    disque macOS au numéro du tag et les envoie dans ce brouillon. Elle ajoute les notes de version
-   (titres des pull requests fusionnées depuis la version précédente), vérifie que la release
+   (titres des pull requests fusionnées depuis la version précédente, rangés par niveau :
+   « Nouveautés », « Corrections et améliorations », « Maintenance », « Autres » ;
+   `.github/release.yml`), vérifie que la release
    contient exactement `latest.yml`, `Plume-Setup-<version>.exe`, son `.blockmap` et
    `Plume-<version>-universal.dmg`, puis la publie.
 
@@ -188,7 +192,7 @@ workflows (`.github/`) ou `scripts/` ; une CI rouge ; une pull request pas encor
 
 - **Publier à la main, d'un clic** : onglet **Actions** > **Version automatique** > **Run
   workflow**, sur `main`, avec le niveau : `patch` (0.1.4 → 0.1.5), `minor` (→ 0.2.0) ou `major`
-  (→ 1.0.0). Publie toujours, même sans changement.
+  (→ 1.0.0). Publie toujours, même sans changement ; ce niveau l'emporte sur les labels.
 - **Passer durablement à 0.2.x** : `npm version minor --no-git-tag-version` dans une pull request
   (`package.json` passe à 0.2.0) ; à sa fusion, 0.2.0 est publiée, puis 0.2.1, 0.2.2…
   `package.json` ne garde que cette base : le numéro de chaque version vient des tags.
@@ -198,6 +202,38 @@ workflows (`.github/`) ou `scripts/` ; une CI rouge ; une pull request pas encor
   « Publier la release » liste les fichiers manquants), la release reste en brouillon et rien
   n'est proposé aux Plume installés : page de l'exécution > **Re-run all jobs** (le brouillon
   existant est repris, pas dupliqué). Sinon, ses changements partent avec la version suivante.
+
+#### Numéros de version
+
+Chaque ticket est un `patch`, un `minor` ou un `major` (label dans Multica), et sa pull request
+porte le label GitHub correspondant : `version: patch`, `version: minor` ou `version: major`
+(posé par l'agent, à changer si besoin avant de fusionner ; Dependabot pose `version: patch`).
+La question à se poser : **l'utilisateur a-t-il quelque chose de nouveau à découvrir ?**
+
+- `patch` (0.2.3 → 0.2.4) : non. Correction, réglage d'une fonction existante, performance,
+  sécurité, mise à jour d'une dépendance.
+- `minor` (0.2.4 → 0.3.0) : oui. Nouvelle fonction, commande, panneau ou réglage, comportement
+  visible qui change, nouvelle majeure d'Electron, format des données enregistrées qui change.
+- `major` (→ 1.0.0) : décidé par Alexandre seul. 1.0.0 quand Plume est prêt pour un usage
+  quotidien partagé ; ensuite, un changement qui casse quelque chose pour l'utilisateur.
+
+Plusieurs pull requests dans la même version : le niveau le plus haut l'emporte (major > minor >
+patch). Une pull request sans label compte comme `patch`, avec un avertissement dans le résumé de
+l'exécution de « Version automatique ». Pour voir, sans rien publier, le niveau qu'aurait la
+prochaine version (avec `gh` connecté) :
+
+```powershell
+git fetch --tags
+node scripts/release-level.mjs v0.1.47 origin/main   # remplacer v0.1.47 par la dernière release
+```
+
+Les trois labels se recréent (dans un autre dépôt, ou s'ils ont été supprimés) avec :
+
+```powershell
+gh label create "version: patch" --repo Eoloc/Plume --force --color 2DA44E --description "Correction ou réglage : rien de nouveau à découvrir (0.2.3 -> 0.2.4)"
+gh label create "version: minor" --repo Eoloc/Plume --force --color 6366F1 --description "Quelque chose de nouveau à voir ou à apprendre (0.2.4 -> 0.3.0)"
+gh label create "version: major" --repo Eoloc/Plume --force --color D73A4A --description "Décidé par Alexandre seul : 1.0.0, puis changement qui casse"
+```
 
 Le dépôt est public : les Plume installés lisent ses releases sans jeton (aucun n'est inscrit
 dans l'application).
