@@ -40,7 +40,7 @@ Scripts npm, à lancer depuis la racine du dépôt (PowerShell) :
 - `npm run compile` : compile main, preload et renderer dans `out/`
 - `npm run build` : compile, puis produit l'installeur Windows `dist/Plume-Setup-<version>.exe` (electron-builder, config `electron-builder.yml` : NSIS par utilisateur, fuses d'Electron, ECS téléchargé depuis castlabs, signature VMP par EVS via `scripts/vmp-sign.mjs`, sautée avec un avertissement sans compte EVS)
 - `npm run build:mac` : sur un Mac seulement, produit l'image disque `dist/Plume-<version>-universal.dmg` ; sinon, workflow GitHub `.github/workflows/mac.yml` (onglet Actions > macOS > Run workflow, artefact Plume-macOS)
-- Publier une version : automatique à chaque fusion sur `main` qui change l'application, une fois la CI passée (`.github/workflows/auto-release.yml` : numéro calculé par `scripts/next-version.mjs`, tag `v<version>`, puis `.github/workflows/release.yml` : installeur Windows + `latest.yml`, `.dmg`, notes de version). À la main : Actions > Version automatique > Run workflow. `package.json` ne garde que la base (`npm version minor --no-git-tag-version` pour passer à 0.2.x) ; aucun commit automatique sur `main`. Les Plume installés se mettent à jour (`src/main/updates.ts`, electron-updater ; voir « Mises à jour de Plume » dans le README)
+- Publier une version : automatique à chaque fusion sur `main` qui change l'application, une fois la CI passée (`.github/workflows/auto-release.yml` : niveau donné par les labels `version: …` des PR fusionnées depuis la dernière release, `scripts/release-level.mjs`, voir « Numéros de version » ; numéro calculé par `scripts/next-version.mjs`, tag `v<version>`, puis `.github/workflows/release.yml` : installeur Windows + `latest.yml`, `.dmg`, notes de version). À la main : Actions > Version automatique > Run workflow (le niveau choisi l'emporte). Simulation sans rien publier : `node scripts/release-level.mjs <dernière release> origin/main`. `package.json` ne garde que la base (`npm version minor --no-git-tag-version` pour passer à 0.2.x) ; aucun commit automatique sur `main`. Les Plume installés se mettent à jour (`src/main/updates.ts`, electron-updater ; voir « Mises à jour de Plume » dans le README)
 - `npm run preview` : compile et lance la version compilée (données dans `%APPDATA%\Plume-dev`, comme `npm run dev` ; la version installée utilise `%APPDATA%\Plume`)
 - `npm run lint` : ESLint sur tout le projet
 - `npm run typecheck` : vérification des types (`tsconfig.node.json`, `tsconfig.web.json`, puis `tsconfig.web-page.json` pour le script des pages web et `tsconfig.web-test.json` pour les tests de l'interface)
@@ -74,7 +74,25 @@ Plume doit rester aussi simple qu'Arc et Dia. Pour chaque nouvel élément d'int
   - comment tester (commandes **PowerShell**) ;
   - si un concept Electron nouveau apparaît (IPC, preload, WebContentsView…), une explication en deux ou trois phrases.
 - `npm run lint` et `npm run typecheck` doivent passer avant d'ouvrir la PR.
+- Poser sur la PR le label `version: patch`, `version: minor` ou `version: major` : celui du ticket (label `patch`, `minor` ou `major` dans Multica) ; ticket sans label, le choisir d'après « Numéros de version » (jamais `version: major`) et l'écrire dans la description de la PR.
 - Si une demande d'un ticket va à l'encontre des principes ci-dessus, le signaler en commentaire du ticket et proposer une alternative plutôt que de l'appliquer telle quelle.
+
+## Numéros de version
+Chaque ticket est un `patch`, un `minor` ou un `major` (PLU-98) : label posé dans Multica à sa création (Alexandre peut le changer), repris sur la PR (`version: patch|minor|major`). À chaque publication, « Version automatique » retient le plus haut des labels des PR fusionnées depuis la dernière release (une PR sans label compte comme `patch`, avec un avertissement dans le résumé de l'exécution).
+
+Plume est en **0.x** (pas encore de 1.0). Une seule question : **l'utilisateur a-t-il quelque chose de nouveau à découvrir ?**
+
+| Niveau | Exemple | Quand |
+|---|---|---|
+| `patch` | 0.2.3 → 0.2.4 | Rien de nouveau à découvrir : correction d'un bug, réglage d'une fonction existante (texte, couleur, animation, raccourci), performance, sécurité, mise à jour d'une dépendance ou correctif d'Electron. |
+| `minor` | 0.2.4 → 0.3.0 | Quelque chose de nouveau à voir ou à apprendre : nouvelle fonction, nouvelle commande de la palette, nouveau panneau ou réglage, comportement visible qui change (ex. onglets inactifs rangés), nouvelle majeure d'Electron, format des données enregistrées (session, favoris, profils, mails) qui change avec migration. |
+| `major` | 0.x → 1.0.0, puis 2.0.0 | **Décidé par Alexandre seul, jamais par un agent.** 1.0.0 : le jour où Alexandre juge Plume prêt pour un usage quotidien partagé (par exemple avant la publication sur les stores). Après 1.0 : un changement qui casse quelque chose pour l'utilisateur (données plus relues, fonction retirée, version minimale de Windows ou de macOS relevée). |
+
+**Ordre de priorité : major > minor > patch.** Plusieurs tickets publiés dans la même version : le niveau le plus haut l'emporte (un patch et un minor donnent un minor).
+
+Exemples : PLU-96 (volume de chaque onglet) = minor ; PLU-95 (boutons du haut de la barre inertes) = patch ; PLU-94 (Netflix, Widevine) = minor ; PLU-80 (favicon qui manque) = patch ; PLU-46 (Plume Mail) = minor ; PLU-93 (onglets inactifs) = minor.
+
+Les notes de version rangent les PR par label (`.github/release.yml`) : « Nouveautés » (minor, major), « Corrections et améliorations » (patch), « Maintenance » (Dependabot, qui pose lui-même `version: patch`), « Autres » (sans label).
 
 ## Mettre à jour Electron
 Plume embarque le Chromium figé dans sa version d'Electron : une faille corrigée dans Chrome reste ouverte dans Plume tant qu'on ne monte pas de version. Plume utilise l'Electron de castlabs (ECS, PLU-94), qui reprend chaque version d'Electron avec Widevine, quelques jours à quelques semaines après sa sortie : une version n'est installable qu'une fois publiée par castlabs (https://github.com/castlabs/electron-releases/releases, tag `v<version>+wvcus`). Le suivi est automatique :

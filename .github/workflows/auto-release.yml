@@ -7,17 +7,23 @@
 #      release (src/, build/, resources/, package.json, package-lock.json,
 #      electron-builder.yml, electron.vite.config.*) : un changement seulement
 #      dans .github/, la documentation ou scripts/ ne publie rien ;
-#   3. il calcule le numéro (scripts/next-version.mjs : package.json donne la
+#   3. il choisit le niveau (scripts/release-level.mjs, PLU-98) : le plus
+#      haut des labels « version: patch|minor|major » des pull requests
+#      fusionnées depuis la dernière release (une PR sans label compte comme
+#      patch, avec un avertissement) ; voir « Numéros de version » dans
+#      CLAUDE.md ;
+#   4. il calcule le numéro (scripts/next-version.mjs : package.json donne la
 #      base, les tags v* la suite), crée le tag v<version> sur le commit testé
 #      par la CI et le pousse ;
-#   4. il appelle la publication (release.yml), qui crée la release en
+#   5. il appelle la publication (release.yml), qui crée la release en
 #      brouillon, construit l'installeur Windows et l'image disque macOS, puis
 #      publie la release une fois vérifiée complète. Les Plume installés la
 #      trouvent ensuite d'eux-mêmes (src/main/updates.ts).
 #
 # Publier à la main, d'un clic : onglet Actions > Version automatique > Run
 # workflow, sur main, avec le niveau voulu (patch : 0.1.4 -> 0.1.5, minor :
-# -> 0.2.0, major : -> 1.0.0). Publie toujours, même sans changement.
+# -> 0.2.0, major : -> 1.0.0). Publie toujours, même sans changement ; le
+# niveau choisi à la main l'emporte sur les labels des pull requests.
 #
 # Un tag poussé avec le GITHUB_TOKEN ne lance aucun autre workflow : la
 # publication est donc appelée directement (job « release »), et non par le
@@ -57,16 +63,19 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
-    # Seul ce job pousse dans le dépôt : le tag de la nouvelle version.
+    # Seul ce job pousse dans le dépôt : le tag de la nouvelle version. Il lit
+    # aussi les pull requests, pour leurs labels de version.
     permissions:
       contents: write
+      pull-requests: read
     outputs:
       version: ${{ steps.numero.outputs.version }}
     env:
       # Le commit testé par la CI (pas forcément le dernier de main).
       COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
       MANUEL: ${{ github.event_name == 'workflow_dispatch' }}
-      NIVEAU: ${{ inputs.niveau || 'patch' }}
+      # Niveau choisi à la main (workflow_dispatch) ; vide après une fusion.
+      NIVEAU_MANUEL: ${{ inputs.niveau }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Publier depuis main seulement
@@ -91,7 +100,7 @@ jobs:
           publier() { echo "publier=$1" >> "$GITHUB_OUTPUT"; echo "$2" >> "$GITHUB_STEP_SUMMARY"; }
 
           if [ "$MANUEL" = true ]; then
-            publier true "Publication demandée à la main (niveau $NIVEAU)."
+            publier true "Publication demandée à la main (niveau $NIVEAU_MANUEL)."
             exit 0
           fi
 
@@ -107,6 +116,7 @@ jobs:
           # dernier tag : si une publication a échoué, ses changements partent
           # avec la suivante).
           derniere_release=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+          echo "derniere_release=$derniere_release" >> "$GITHUB_OUTPUT"
           if [ -z "$derniere_release" ]; then
             publier true "Aucune release publiée : première version."
             exit 0
@@ -120,6 +130,24 @@ jobs:
           publier true "Application changée depuis $derniere_release :"
           echo "$application" | while read -r fichier; do echo "- $fichier"; done >> "$GITHUB_STEP_SUMMARY"
 
+      # Le niveau : choisi à la main, sinon le plus haut des labels
+      # « version: … » des pull requests fusionnées depuis la dernière release
+      # (même plage que les fichiers changés ci-dessus : les PR d'une
+      # publication sautée ou échouée comptent aussi). Détail dans le résumé.
+      - name: Niveau de la version
+        id: niveau
+        if: steps.changements.outputs.publier == 'true'
+        run: |
+          if [ "$MANUEL" = true ]; then
+            echo "niveau=$NIVEAU_MANUEL" >> "$GITHUB_OUTPUT"
+          elif [ -z "$DERNIERE_RELEASE" ]; then
+            echo "niveau=patch" >> "$GITHUB_OUTPUT"
+          else
+            node scripts/release-level.mjs "$DERNIERE_RELEASE" "$COMMIT"
+          fi
+        env:
+          DERNIERE_RELEASE: ${{ steps.changements.outputs.derniere_release }}
+
       - name: Calculer le numéro et pousser le tag
         id: numero
         if: steps.changements.outputs.publier == 'true'
@@ -128,7 +156,9 @@ jobs:
           git tag "v$version" "$COMMIT"
           git push origin "refs/tags/v$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Tag **v$version** créé sur $COMMIT : publication lancée." >> "$GITHUB_STEP_SUMMARY"
+          echo "Tag **v$version** ($NIVEAU) créé sur $COMMIT : publication lancée." >> "$GITHUB_STEP_SUMMARY"
+        env:
+          NIVEAU: ${{ steps.niveau.outputs.niveau }}
 
   release:
     name: Publication
