@@ -27,7 +27,18 @@ const BINDINGS: readonly Binding[] = (Object.keys(COMMANDS) as CommandId[]).flat
 // ni la touche Windows, ni sous macOS Ctrl à la place de Cmd.
 export function matchShortcut(input: Input): CommandId | null {
   if (input.type !== 'keyDown') return null
-  return findBinding(input, input.key) ?? findBinding(input, physicalKey(input.code))
+  return (
+    findBinding(input, input.key) ??
+    findBinding(input, physicalKey(input.code)) ??
+    findBinding(input, input.alt ? letterKey(input.code) : null)
+  )
+}
+
+// Lettre de la touche physique (« KeyM » : M), pour les raccourcis avec Alt
+// (PLU-104, Ctrl+Maj+Alt+M) : sous macOS, Option change le caractère produit
+// (« Ó » pour Option+Maj+M).
+function letterKey(code: string): string | null {
+  return /^Key[A-Z]$/.test(code) ? code.slice(-1) : null
 }
 
 function findBinding(input: Input, key: string | null): CommandId | null {

@@ -32,6 +32,14 @@ const paused = (id: number) => ({ id, isPlaying: false, isHeard: false, hasSound
 const silent = (id: number) => ({ id, isPlaying: false, isHeard: false, hasSound: false })
 // Un onglet entendu sans son pilotable (Web Audio d'un jeu, bruit court).
 const noise = (id: number) => ({ id, isPlaying: false, isHeard: true, hasSound: false })
+// Un onglet en réunion (PLU-104), où personne ne parle, ou quelqu'un parle.
+const calling = (id: number, isHeard = false) => ({
+  id,
+  isPlaying: isHeard,
+  isHeard,
+  hasSound: false,
+  inCall: true
+})
 
 // Entrée de la file : par défaut, un onglet chargé à 0 sans être lancé.
 const entry = (tabId: number, fields: Partial<MediaEntry> = {}): MediaEntry => ({
@@ -190,6 +198,42 @@ describe('updateMediaQueue', () => {
   })
 })
 
+describe('updateMediaQueue : réunions (PLU-104)', () => {
+  test('une réunion entre sans son, devant une musique en pause', () => {
+    let queue = updateMediaQueue([], [paused(1)], 0)
+    queue = updateMediaQueue(queue, [paused(1), calling(2)], 10)
+    assert.deepEqual(ids(queue), [2, 1])
+    assert.equal(queue[0]?.inCall, true)
+    assert.equal(queue[1]?.inCall, undefined)
+  })
+
+  test('une musique qui joue reste devant la réunion', () => {
+    let queue = updateMediaQueue([], [calling(1)], 0)
+    queue = updateMediaQueue(queue, [calling(1), playing(2)], 10)
+    assert.deepEqual(ids(queue), [2, 1])
+  })
+
+  test('la réunion garde son rang quand les autres parlent ou se taisent', () => {
+    let queue = updateMediaQueue([], [playing(1), calling(2)], 0)
+    queue = updateMediaQueue(queue, [paused(1), calling(2)], 10)
+    queue = updateMediaQueue(queue, [paused(1), calling(2, true)], 20)
+    assert.deepEqual(ids(queue), [2, 1])
+    queue = updateMediaQueue(queue, [playing(1), calling(2, true)], 30)
+    assert.deepEqual(ids(queue), [1, 2])
+  })
+
+  test('fin de la réunion : la piste part aussitôt, même entendue', () => {
+    let queue = updateMediaQueue([], [calling(1, true)], 0)
+    queue = updateMediaQueue(queue, [calling(1)], 10)
+    assert.deepEqual(updateMediaQueue(queue, [silent(1)], 20), [])
+  })
+
+  test('une réunion ne reste pas retirée', () => {
+    const queue = dismissMedia([entry(1, { heardAt: 0 })], 1)
+    assert.equal(updateMediaQueue(queue, [calling(1)], 10)[0]?.isDismissed, false)
+  })
+})
+
 describe('nextMediaExpiry', () => {
   test('aucun onglet sur le départ : rien à prévoir', () => {
     assert.equal(nextMediaExpiry([entry(1, { startedAt: 0 }), entry(2, { heardAt: 0 })], 0), null)
@@ -300,7 +344,11 @@ describe('withHeldArrows', () => {
       actions: ['play', 'seekto'],
       position: null,
       shuffle: null,
-      repeat: null
+      repeat: null,
+      microphone: null,
+      camera: null,
+      canHangUp: false,
+      fallbackDevices: []
     }
     const held = withHeldArrows(report, { actions: ['nexttrack'], since: 0 })
     assert.deepEqual(held.actions, ['play', 'nexttrack', 'seekto'])
@@ -413,8 +461,36 @@ describe('parseMediaReport', () => {
       actions: ['play', 'pause', 'nexttrack', 'seekto'],
       position: { elapsed: 12.5, duration: 240, rate: 1, at: 0 },
       shuffle: 'smart',
-      repeat: 'one'
+      repeat: 'one',
+      microphone: null,
+      camera: null,
+      canHangUp: false,
+      fallbackDevices: []
     })
+  })
+
+  test('micro, caméra et raccrocher d’une réunion (PLU-104)', () => {
+    const call = parseMediaReport(
+      {
+        ...report,
+        actions: ['togglemicrophone', 'hangup'],
+        microphone: 'off',
+        camera: 'on',
+        canHangUp: true,
+        fallbackDevices: ['camera', 'écran']
+      },
+      0
+    )
+    assert.deepEqual(call?.actions, ['togglemicrophone', 'hangup'])
+    assert.equal(call.microphone, 'off')
+    assert.equal(call.camera, 'on')
+    assert.equal(call.canHangUp, true)
+    assert.deepEqual(call.fallbackDevices, ['camera'])
+    const odd = parseMediaReport({ ...report, microphone: true, camera: 'muet', canHangUp: 1 }, 0)
+    assert.equal(odd?.microphone, null)
+    assert.equal(odd.camera, null)
+    assert.equal(odd.canHangUp, false)
+    assert.deepEqual(odd.fallbackDevices, [])
   })
 
   test('aléatoire et répétition : null sans bouton, ou pour un état inconnu (PLU-103)', () => {

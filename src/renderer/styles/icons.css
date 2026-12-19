@@ -106,6 +106,10 @@
   mask-image: url('../icons/braces.svg');
 }
 
+.icon[data-icon='call-end'] {
+  mask-image: url('../icons/call-end.svg');
+}
+
 .icon[data-icon='chat'] {
   mask-image: url('../icons/chat.svg');
 }

@@ -14,10 +14,20 @@
 // pilotable (hasMediaSound), même en pause ou jamais lancé, et tout onglet
 // qu'on entend. Les vidéos décoratives (isSoundElement) n'y entrent pas.
 //
+// Réunions (PLU-104, src/shared/media-call.ts) : un onglet dont la page a le
+// micro ou la caméra en marche entre aussi dans le lecteur, même sans son ;
+// ses boutons micro, caméra et raccrocher prennent la place des flèches.
+//
 // Rien de tout cela n'est enregistré : les métadonnées restent en mémoire, le
 // temps que l'onglet est ouvert.
 
 import type { TabId } from './ipc'
+import {
+  parseCallDevices,
+  parseCallState,
+  type CallDevice,
+  type CallDeviceState
+} from './media-call.ts'
 import { parseRepeat, parseShuffle, type MediaRepeat, type MediaShuffle } from './media-modes.ts'
 import type { SpaceId } from './spaces'
 
@@ -40,8 +50,18 @@ export const MEDIA_PAGE_CHANNELS = {
 } as const
 
 // Commandes du lecteur, aux noms des actions de la Media Session. seekto
-// (aller à un moment de la piste) part avec ce moment, en secondes.
-export const MEDIA_ACTIONS = ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto'] as const
+// (aller à un moment de la piste) part avec ce moment, en secondes ; les
+// trois dernières sont celles d'une réunion (PLU-104).
+export const MEDIA_ACTIONS = [
+  'play',
+  'pause',
+  'previoustrack',
+  'nexttrack',
+  'seekto',
+  'togglemicrophone',
+  'togglecamera',
+  'hangup'
+] as const
 export type MediaAction = (typeof MEDIA_ACTIONS)[number]
 
 // Position dans la piste, en secondes, à un instant donné : la barre de
@@ -82,6 +102,19 @@ export interface MediaReport {
   // src/shared/media-modes.ts) ; null : le site n'a pas ce bouton.
   shuffle: MediaShuffle | null
   repeat: MediaRepeat | null
+  // Réunion (PLU-104, src/shared/media-call.ts) : micro et caméra, null si
+  // le document ne les utilise pas ; la page a un gestionnaire « raccrocher » ;
+  // périphériques que seul Plume peut couper (le site n'a ni gestionnaire ni
+  // bouton : repli Plume, que le site ne montre pas).
+  microphone: CallDeviceState | null
+  camera: CallDeviceState | null
+  canHangUp: boolean
+  fallbackDevices: CallDevice[]
+}
+
+// Le document est en réunion : il a le micro ou la caméra en marche (même coupés).
+export function isInCall(report: Pick<MediaReport, 'microphone' | 'camera'>): boolean {
+  return report.microphone !== null || report.camera !== null
 }
 
 // Piste d'un onglet en son, telle que l'affiche la barre.
@@ -119,6 +152,14 @@ export interface MediaTrack {
   // Lecture aléatoire et répétition du site (PLU-103) ; null : pas de bouton.
   shuffle: MediaShuffle | null
   repeat: MediaRepeat | null
+  // Réunion (PLU-104) : micro et caméra (null : pas utilisés, ou pas en
+  // réunion), raccrocher possible, périphériques coupés par le repli Plume,
+  // et début de l'appel (Date.now() du main), null hors réunion.
+  microphone: CallDeviceState | null
+  camera: CallDeviceState | null
+  canHangUp: boolean
+  fallbackDevices: CallDevice[]
+  callSince: number | null
 }
 
 // Un onglet entendu dont la page n'a pas de son pilotable (Web Audio d'un
@@ -203,6 +244,8 @@ export interface MediaEntry {
   // Retiré du lecteur (×) jusqu'à ce qu'il rejoue : toujours suivi, mais
   // pas affiché.
   isDismissed: boolean
+  // En réunion (PLU-104) ; absent sinon.
+  inCall?: true
 }
 
 // Son d'un onglet, à chaque mise à jour de la file.
@@ -215,17 +258,24 @@ export interface MediaTabSound {
   isHeard: boolean
   // La page a un son pilotable (hasMediaSound), même en pause ou jamais lancé.
   hasSound: boolean
+  // La page est en réunion (PLU-104, isInCall) : micro ou caméra en marche.
+  inCall?: boolean
 }
 
 // Rang d'un onglet dans la file (PLU-97), du plus important au moins important :
 // 0. il joue, le plus récemment lancé d'abord ;
-// 1. il est en pause, du plus récemment entendu au plus ancien : « ce que
+// 1. il est en réunion (PLU-104), la plus récente d'abord : devant une
+//    musique en pause, pas devant une musique qui joue. Les voix des autres
+//    participants vont et viennent : la réunion ne change pas de rang pour
+//    autant ;
+// 2. il est en pause, du plus récemment entendu au plus ancien : « ce que
 //    j'écoute en ce moment » ;
-// 2. il a été chargé sans jamais être lancé, du plus récent au plus ancien.
+// 3. il a été chargé sans jamais être lancé, du plus récent au plus ancien.
 function mediaRank(entry: MediaEntry): [group: number, time: number] {
+  if (entry.inCall) return [1, entry.addedAt]
   if (entry.startedAt !== null) return [0, entry.startedAt]
-  if (entry.heardAt !== null) return [1, entry.heardAt]
-  return [2, entry.addedAt]
+  if (entry.heardAt !== null) return [2, entry.heardAt]
+  return [3, entry.addedAt]
 }
 
 export function sortMediaQueue(queue: readonly MediaEntry[]): MediaEntry[] {
@@ -244,7 +294,10 @@ export function sortMediaQueue(queue: readonly MediaEntry[]): MediaEntry[] {
 //   jamais lancé dont la page n'a plus de son aussitôt ;
 // - un onglet fermé (absent de tabs) la quitte aussitôt ; une navigation
 //   aussi (src/main/tabs.ts), et il y revient si la nouvelle page a un son ;
-// - un onglet retiré (×) qui se remet à jouer revient.
+// - un onglet retiré (×) qui se remet à jouer revient ;
+// - un onglet en réunion (PLU-104) entre, même sans son, et ne peut pas être
+//   retiré ; à la fin de la réunion, il quitte aussitôt la file s'il n'a pas
+//   d'autre son.
 export function updateMediaQueue(
   queue: readonly MediaEntry[],
   tabs: readonly MediaTabSound[],
@@ -253,22 +306,38 @@ export function updateMediaQueue(
   const entryOf = new Map(queue.map((entry) => [entry.tabId, entry]))
   const next: MediaEntry[] = []
   for (const sound of tabs) {
-    const entry = entryOf.get(sound.id)
+    const known = entryOf.get(sound.id)
     const isPlaying = sound.isPlaying || sound.isHeard
-    if (!entry) {
+    const inCall = sound.inCall === true
+    if (!known) {
       // Une page qui joue sans qu'on l'entende ni qu'elle ait de son
       // pilotable (vidéo muette) n'entre pas.
-      if (!sound.isHeard && !sound.hasSound) continue
-      next.push({
+      if (!sound.isHeard && !sound.hasSound && !inCall) continue
+      const entry: MediaEntry = {
         tabId: sound.id,
         addedAt: now,
         startedAt: sound.isHeard ? now : null,
         heardAt: sound.isHeard ? now : null,
         leavesAt: null,
         isDismissed: false
+      }
+      next.push(inCall ? { ...entry, inCall: true } : entry)
+      continue
+    }
+    const { inCall: wasInCall = false, ...entry } = known
+    if (inCall) {
+      next.push({
+        ...entry,
+        startedAt: isPlaying ? (entry.startedAt ?? now) : null,
+        heardAt: isPlaying ? now : entry.heardAt,
+        leavesAt: null,
+        isDismissed: false,
+        inCall: true
       })
       continue
     }
+    // Fin de la réunion : la piste part avec elle.
+    if (wasInCall && !isPlaying && !sound.hasSound) continue
     if (isPlaying) {
       next.push({
         ...entry,
@@ -522,6 +591,10 @@ export function parseMediaReport(value: unknown, now: number): MediaReport | nul
     actions: MEDIA_ACTIONS.filter((action) => actions.includes(action)),
     position: parsePosition(report['position'], now),
     shuffle: parseShuffle(report['shuffle']),
-    repeat: parseRepeat(report['repeat'])
+    repeat: parseRepeat(report['repeat']),
+    microphone: parseCallState(report['microphone']),
+    camera: parseCallState(report['camera']),
+    canHangUp: report['canHangUp'] === true,
+    fallbackDevices: parseCallDevices(report['fallbackDevices'])
   }
 }

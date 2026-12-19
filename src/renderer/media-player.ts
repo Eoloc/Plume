@@ -39,9 +39,21 @@
 // et un badge sur la pochette montre un mode actif (media-mode-pill.ts) ;
 // rien ne change de place dans le lecteur. Clic droit sur une piste : les
 // mêmes réglages dans un menu (commande media.menu).
+//
+// Réunions (PLU-104) : un onglet en réunion (micro ou caméra en marche) a sa
+// piste, « Réunion en cours » et la durée de l'appel à la place de
+// l'artiste. Sans prendre plus de place : micro, caméra, puis raccrocher (si
+// la page le propose) remplacent les flèches et la lecture, dans la même
+// ligne, le volume restant au bout. Micro actif : une petite onde lavande
+// respire autour de lui ; coupé, il est barré (le trait se dessine en
+// travers) avec une pastille rouge discrète ; la caméra coupée est barrée.
+// Un point rouge reste sur la pochette de la réunion tant qu'elle dure, et
+// sur « +1 » quand elle est rangée derrière une musique en grand. Barre
+// horizontale : micro et caméra, raccrocher passe dans la palette.
 
 import type { FrameState, TabId, TabsState } from '../shared/ipc'
-import type { MediaTrack } from '../shared/media'
+import { formatMediaTime, isInCall, type MediaTrack } from '../shared/media'
+import { callDeviceLabel, type CallDevice, type CallDeviceState } from '../shared/media-call'
 import { SPACE_COLORS } from '../shared/space-colors'
 import type { SpaceId } from '../shared/spaces'
 import { muteToggleLabel, TAB_VOLUME_STEP, volumeIcon, volumeLabel } from '../shared/tab-audio'
@@ -64,6 +76,14 @@ const COLLAPSE_DELAY_MS = 400
 const STACK_SIZE = 2
 // Barres de l'égaliseur d'une piste qui joue.
 const EQUALIZER_BARS = 3
+// Durée d'une réunion : mise à jour chaque seconde.
+const CALL_TICK_MS = 1000
+
+// Artiste d'une piste : pour une réunion, « Réunion en cours · 12:04 ».
+function artistOf(track: MediaTrack, now: number): string {
+  if (track.callSince === null) return track.artist
+  return `${track.artist} · ${formatMediaTime((now - track.callSince) / 1000)}`
+}
 
 // Éléments d'une piste : la piste en grand, ou une ligne de la liste.
 interface TrackView {
@@ -113,8 +133,8 @@ function setImage(image: HTMLImageElement, url: string | null): void {
   if (url && image.complete && image.naturalWidth > 0) box?.classList.add('has-image')
 }
 
-// Pochette, avec l'égaliseur (piste qui joue) et le point de l'espace dans
-// ses coins.
+// Pochette, avec l'égaliseur (piste qui joue), le point de l'espace et le
+// point « à l'antenne » d'une réunion dans ses coins.
 function createArt(): { box: HTMLElement; image: HTMLImageElement } {
   const box = document.createElement('span')
   box.className = 'media-player__art'
@@ -127,7 +147,9 @@ function createArt(): { box: HTMLElement; image: HTMLImageElement } {
   }
   const dot = document.createElement('span')
   dot.className = 'media-player__space'
-  box.append(image, equalizer, dot)
+  const live = document.createElement('span')
+  live.className = 'media-player__live'
+  box.append(image, equalizer, dot, live)
   return { box, image }
 }
 
@@ -187,7 +209,13 @@ function fillTrack(
   root.classList.toggle('is-paused', !isPlaying && track.hasStarted)
   root.classList.toggle('is-fresh', !isPlaying && !track.hasStarted)
   if (view.titleText.textContent !== track.title) view.titleText.textContent = track.title
-  if (view.artist.textContent !== track.artist) view.artist.textContent = track.artist
+  const artist = artistOf(track, Date.now())
+  if (view.artist.textContent !== artist) view.artist.textContent = artist
+  // Réunion : le point « à l'antenne » sur la pochette ; il respire quand le
+  // micro ou la caméra transmettent.
+  const inCall = isInCall(track)
+  root.classList.toggle('is-call', inCall)
+  root.classList.toggle('is-live', track.microphone === 'on' || track.camera === 'on')
   const showTab = commandTitle('media.showTab')
   view.info.title = track.artist
     ? `${track.title}\n${track.artist}\n${showTab}`
@@ -208,8 +236,9 @@ function fillTrack(
   view.playPause.hidden = !track.canPlayPause
   view.playPause.setAttribute('aria-label', isPlaying ? 'Pause' : 'Lecture')
   view.playPause.title = commandTitle('media.playPause')
-  // Ce qui joue reste dans le lecteur : on le met d'abord en pause.
-  view.dismiss.hidden = isPlaying
+  // Ce qui joue reste dans le lecteur : on le met d'abord en pause ; une
+  // réunion aussi, tant qu'elle dure.
+  view.dismiss.hidden = isPlaying || inCall
   view.slider?.update(track.tabId, track.volume, track.isMuted)
 }
 
@@ -250,6 +279,17 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
   more.tabIndex = -1
   labelButton(previous, 'media.previous')
   labelButton(next, 'media.next')
+  // Réunion (PLU-104) : micro (avec son onde), caméra, raccrocher.
+  const microphone = createButton('media-player__microphone')
+  const wave = document.createElement('span')
+  wave.className = 'media-player__wave'
+  wave.setAttribute('aria-hidden', 'true')
+  microphone.append(wave)
+  const camera = createButton('media-player__camera')
+  const hangUp = createButton('media-player__hangup')
+  labelButton(hangUp, 'media.hangUp')
+  for (const button of [microphone, camera, hangUp]) button.hidden = true
+  const deviceButtons: Record<CallDevice, HTMLButtonElement> = { microphone, camera }
   // Les boutons se rangent sous le titre dans la barre latérale, à sa
   // suite dans la barre horizontale (media-player.css).
   // Haut-parleur et curseur du volume, au bout de la ligne des boutons ; ×
@@ -266,7 +306,7 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
   volumeGroup.append(mute, slider.root)
   const controls = document.createElement('div')
   controls.className = 'media-player__controls'
-  controls.append(previous, main.playPause, next, volumeGroup)
+  controls.append(previous, main.playPause, next, microphone, camera, hangUp, volumeGroup)
   const timeline = createMediaTimeline((tabId, time) => {
     commands.run('media.seek', { id: tabId, time })
   })
@@ -292,6 +332,14 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
   const rows = new Map<TabId, TrackView>()
   // Lecture / pause choisie au clic, le temps que la page réponde.
   let optimistic: { tabId: number; isPlaying: boolean; until: number } | null = null
+  // Micro ou caméra choisis au clic (PLU-104), de même.
+  let deviceOptimistic: {
+    tabId: number
+    device: CallDevice
+    state: CallDeviceState
+    until: number
+  } | null = null
+  let callTimer: number | undefined
   let expandTimer: number | undefined
   let collapseTimer: number | undefined
 
@@ -306,6 +354,63 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
       return track.isPlaying
     }
     return optimistic.isPlaying
+  }
+
+  // État du micro ou de la caméra d'une réunion, celui choisi au clic le
+  // temps que la page réponde.
+  const deviceState = (track: MediaTrack, device: CallDevice): CallDeviceState | null => {
+    const state = track[device]
+    const chosen = deviceOptimistic
+    if (
+      state === null ||
+      chosen?.tabId !== track.tabId ||
+      chosen.device !== device ||
+      Date.now() > chosen.until
+    ) {
+      return state
+    }
+    if (chosen.state === state) {
+      deviceOptimistic = null
+      return state
+    }
+    return chosen.state
+  }
+
+  // Bouton du micro ou de la caméra : barré quand il est coupé, son
+  // infobulle dit ce que fera le clic (et si Plume coupe la piste lui-même).
+  const fillDevice = (track: MediaTrack, device: CallDevice): void => {
+    const button = deviceButtons[device]
+    const state = deviceState(track, device)
+    if (state === null) return
+    button.dataset['state'] = state
+    button.setAttribute('aria-pressed', String(state === 'off'))
+    const { action, note } = callDeviceLabel(device, state, track.fallbackDevices.includes(device))
+    const commandId = device === 'microphone' ? 'media.toggleMicrophone' : 'media.toggleCamera'
+    button.setAttribute('aria-label', note ? `${action}. ${note}` : action)
+    button.title = note
+      ? `${withShortcut(action, commandId)}\n${note}`
+      : withShortcut(action, commandId)
+  }
+
+  // Durée des réunions : l'artiste des pistes en réunion, chaque seconde,
+  // tant qu'il y en a une.
+  const tickCalls = (): void => {
+    const now = Date.now()
+    for (const view of [main, ...rows.values()]) {
+      const track = trackOf(view.root)
+      if (!track || track.callSince === null) continue
+      const artist = artistOf(track, now)
+      if (view.artist.textContent !== artist) view.artist.textContent = artist
+    }
+  }
+  const watchCalls = (): void => {
+    const hasCall = tracks.some((track) => track.callSince !== null)
+    if (hasCall && callTimer === undefined) {
+      callTimer = window.setInterval(tickCalls, CALL_TICK_MS)
+    } else if (!hasCall && callTimer !== undefined) {
+      window.clearInterval(callTimer)
+      callTimer = undefined
+    }
   }
 
   // Le lecteur s'efface en s'envolant, puis disparaît de la barre ; une
@@ -346,15 +451,13 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
     }
   }
 
-  // Affiche ou cache les flèches précédent et suivant (PLU-102) : en fondu,
-  // les autres éléments du lecteur glissant vers leur nouvelle place (dans
-  // la barre horizontale, « +1 » et les autres pistes, à leur suite). En
-  // mouvements réduits, une flèche qui part disparaît aussitôt.
-  const setArrows = (canPrevious: boolean, canNext: boolean): void => {
-    const changes = new Map([
-      [previous, canPrevious],
-      [next, canNext]
-    ])
+  // Affiche ou cache les flèches précédent et suivant (PLU-102), et les
+  // boutons d'une réunion (PLU-104) : en fondu, les autres éléments du
+  // lecteur glissant vers leur nouvelle place (dans la barre horizontale,
+  // « +1 » et les autres pistes, à leur suite). En mouvements réduits, un
+  // bouton qui part disparaît aussitôt.
+  const setButtons = (wanted: readonly [HTMLButtonElement, boolean][]): void => {
+    const changes = new Map(wanted)
     for (const [arrow, shown] of changes) if (isArrowShown(arrow) === shown) changes.delete(arrow)
     if (changes.size === 0) return
     const motion = readMotion()
@@ -474,6 +577,7 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
       slider.update(null, 1, false)
       modes.update(null)
       shownTabId = null
+      watchCalls()
       return
     }
     if (player.hidden || player.classList.contains('is-leaving')) {
@@ -499,7 +603,15 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
     timeline.update(track, playing)
     modes.update(track)
 
-    setArrows(track.canPrevious, track.canNext)
+    const inCall = isInCall(track)
+    setButtons([
+      [previous, !inCall && track.canPrevious],
+      [next, !inCall && track.canNext],
+      [microphone, track.microphone !== null],
+      [camera, track.camera !== null],
+      [hangUp, track.canHangUp]
+    ])
+    for (const device of ['microphone', 'camera'] as const) fillDevice(track, device)
     // Sans piste précédente, la flèche revient au début de la piste.
     labelButton(previous, track.previousRestarts ? 'media.restart' : 'media.previous')
     mute.dataset['muted'] = String(track.isMuted)
@@ -514,9 +626,14 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
     more.hidden = rest.length === 0
     more.textContent = `+${String(rest.length)}`
     more.title = rest.length === 1 ? 'Un autre son' : `${String(rest.length)} autres sons`
+    // Une réunion rangée derrière la piste en grand : son point reste sur « +1 ».
+    const callBehind = rest.find(isInCall)
+    more.classList.toggle('is-on-air', callBehind !== undefined)
+    if (callBehind) more.title += `\n${callBehind.artist}\u00a0: ${callBehind.title}`
     if (rest.length === 0) setExpanded(false)
     renderStack(rest)
     renderOthers(rest)
+    watchCalls()
   }
 
   // Survol du lecteur (barre latérale) : la pile se déploie. Elle se replie
@@ -609,6 +726,24 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
       commands.run('media.next', track.tabId)
     } else if (button === mute) {
       commands.run('tab.toggleMute', track.tabId)
+    } else if (button === microphone || button === camera) {
+      const device: CallDevice = button === microphone ? 'microphone' : 'camera'
+      const state = deviceState(track, device)
+      if (state !== null) {
+        deviceOptimistic = {
+          tabId: track.tabId,
+          device,
+          state: state === 'on' ? 'off' : 'on',
+          until: Date.now() + OPTIMISTIC_MS
+        }
+        fillDevice(track, device)
+      }
+      commands.run(
+        device === 'microphone' ? 'media.toggleMicrophone' : 'media.toggleCamera',
+        track.tabId
+      )
+    } else if (button === hangUp) {
+      commands.run('media.hangUp', track.tabId)
     }
   })
 

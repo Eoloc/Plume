@@ -505,6 +505,157 @@
   mask-image: url('../icons/speaker-mute.svg');
 }
 
+/* Réunion (PLU-104, media-player.ts) : micro, caméra et raccrocher à la
+   place des flèches et de la lecture, dans la même ligne. Coupés, le micro
+   et la caméra sont barrés : le trait se dessine en travers de l'icône
+   (transform seulement), détaché par un liseré de la couleur du lecteur.
+   Micro actif : une onde lavande respire autour de lui ; coupé, une
+   pastille rouge discrète dans son coin. */
+.media-player__microphone,
+.media-player__camera {
+  position: relative;
+}
+
+.media-player__microphone::before {
+  mask-image: url('../icons/mic.svg');
+}
+
+.media-player__camera::before {
+  mask-image: url('../icons/video.svg');
+}
+
+.media-player__hangup::before {
+  mask-image: url('../icons/call-end.svg');
+}
+
+.media-player__microphone::after,
+.media-player__camera::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(1em * 1.25);
+  height: var(--media-call-slash-width);
+  margin: calc(var(--media-call-slash-width) / -2) 0 0 calc(1em * -0.625);
+  border-radius: var(--media-call-slash-width);
+  background: currentColor;
+  box-shadow: 0 0 0 var(--border-width) var(--color-field-bg);
+  content: '';
+  transform: rotate(45deg) scaleX(0);
+  transition: transform var(--duree-court) var(--ease-pose);
+}
+
+.media-player__microphone[data-state='off']::after,
+.media-player__camera[data-state='off']::after {
+  transform: rotate(45deg) scaleX(1);
+}
+
+.media-player__wave {
+  position: absolute;
+  inset: var(--media-call-wave-inset);
+  border: var(--media-call-wave-width) solid var(--color-accent);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(var(--media-call-wave-scale-low));
+  transition: opacity var(--duree-court) var(--ease-pose);
+}
+
+.media-player__microphone[data-state='on'] .media-player__wave {
+  opacity: 0.5;
+}
+
+.media-player__microphone[data-state='off'] .media-player__wave {
+  inset: var(--space-1) var(--space-1) auto auto;
+  width: var(--media-call-muted-dot-size);
+  height: var(--media-call-muted-dot-size);
+  border: none;
+  background: var(--color-media-indicator);
+  opacity: 1;
+  transform: none;
+}
+
+/* Raccrocher : rouge au survol. */
+.media-player__hangup:hover {
+  background: color-mix(in srgb, var(--color-danger) 16%, transparent);
+  color: var(--color-danger);
+}
+
+/* Point « à l'antenne » : dans le coin haut gauche de la pochette d'une
+   réunion, de la couleur du point « caméra ou micro utilisés » des onglets ;
+   il respire quand le micro ou la caméra transmettent, reste immobile
+   quand tout est coupé. */
+.media-player__live {
+  position: absolute;
+  top: calc(var(--media-call-live-size) / -3);
+  left: calc(var(--media-call-live-size) / -3);
+  display: none;
+  width: var(--media-call-live-size);
+  height: var(--media-call-live-size);
+  border: var(--border-width) solid var(--color-frame);
+  border-radius: 50%;
+  background: var(--color-media-indicator);
+}
+
+.is-call > .media-player__info .media-player__live {
+  display: block;
+}
+
+/* Le même point sur « +1 », quand la réunion est rangée derrière une
+   musique en grand. */
+.media-player__more {
+  position: relative;
+}
+
+.media-player__more.is-on-air::after {
+  position: absolute;
+  top: calc(var(--media-call-live-size) / -3);
+  right: calc(var(--media-call-live-size) / -3);
+  width: var(--media-call-live-size);
+  height: var(--media-call-live-size);
+  border: var(--border-width) solid var(--color-frame);
+  border-radius: 50%;
+  background: var(--color-media-indicator);
+  content: '';
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .media-player__microphone[data-state='on'] .media-player__wave {
+    animation: media-call-breathe var(--duree-respiration) var(--ease-balancement) infinite;
+  }
+
+  .is-live > .media-player__info .media-player__live {
+    animation: media-call-live var(--duree-respiration) var(--ease-balancement) infinite;
+  }
+}
+
+/* Mouvements réduits : le trait apparaît d'un coup, l'onde et le point
+   restent immobiles. */
+@media (prefers-reduced-motion: reduce) {
+  .media-player__microphone::after,
+  .media-player__camera::after {
+    transition: none;
+  }
+}
+
+@keyframes media-call-breathe {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: scale(var(--media-call-wave-scale-low));
+  }
+
+  50% {
+    opacity: 0.65;
+    transform: scale(var(--media-call-wave-scale-high));
+  }
+}
+
+@keyframes media-call-live {
+  50% {
+    opacity: 0.45;
+  }
+}
+
 /* « +1 » : le nombre des autres sons, dans une petite pastille ; un clic
    déploie la pile. */
 .media-player__more {
@@ -752,6 +903,12 @@
 :root[data-orientation='horizontal'] .media-player__previous,
 :root[data-orientation='horizontal'] .media-player__mute,
 :root[data-orientation='horizontal'] .media-player__row .media-player__text {
+  display: none;
+}
+
+/* Barre horizontale : micro et caméra restent, raccrocher passe dans la
+   palette (PLU-104). */
+:root[data-orientation='horizontal'] .media-player__hangup {
   display: none;
 }
 

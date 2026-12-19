@@ -375,6 +375,17 @@
   --media-modes-badge-icon-size: 9px;
   --media-modes-shuffle-offset: 2px;
   --media-modes-shuffle-angle: 12deg;
+  /* Réunion (PLU-104) : trait qui barre le micro ou la caméra coupés,
+     onde du micro actif (écart avec le bord du bouton, épaisseur, taille au
+     creux et au plus fort de sa respiration), pastille du micro coupé,
+     point « à l'antenne » sur la pochette et sur « +1 ». */
+  --media-call-slash-width: 1.5px;
+  --media-call-wave-inset: 2px;
+  --media-call-wave-width: 1.5px;
+  --media-call-wave-scale-low: 0.82;
+  --media-call-wave-scale-high: 1.06;
+  --media-call-muted-dot-size: 5px;
+  --media-call-live-size: 7px;
 
   /* Favoris : tuiles de la grille de la barre latérale (au moins
      --favorite-min-width de large, soit quatre par ligne avec la largeur par
@@ -716,6 +727,9 @@
   /* Égaliseur d'une piste qui joue dans le mini-lecteur (PLU-97) : une
      montée ou une descente d'une barre. */
   --duree-egaliseur: 450ms;
+  /* Réunion dans le mini-lecteur (PLU-104) : une respiration de l'onde du
+     micro actif, et du point « à l'antenne ». */
+  --duree-respiration: 2400ms;
 }
 
 /* Couleurs — thème clair */

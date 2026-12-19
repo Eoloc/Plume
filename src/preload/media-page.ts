@@ -63,6 +63,26 @@
 //   dans le monde de la page), puis l'état est relu : Plume suit le cycle du
 //   site. Un clic refusé ne change rien, l'état reste celui du site.
 //
+// Réunions (PLU-104, src/shared/media-call.ts) :
+// - getUserMedia est enveloppée : l'observateur garde (sans les retenir) les
+//   pistes de micro et de caméra que la page obtient, et leurs copies
+//   (clone) ; il suit leur fin (ended) et leur réglage enabled ;
+// - setMicrophoneActive / setCameraActive de la Media Session sont
+//   enveloppées : ce que la page dit de son micro et de sa caméra ;
+// - le document est en réunion tant qu'une de ces pistes est vivante, que la
+//   page dit son micro ou sa caméra actifs, ou qu'elle a un gestionnaire
+//   togglemicrophone / togglecamera ;
+// - l'état de chaque périphérique vient, dans l'ordre, de la Media Session,
+//   des boutons du site (trouvés comme ceux de l'aléatoire, readCallButton,
+//   seulement dans un document qui a obtenu le micro ou la caméra), sinon
+//   des pistes elles-mêmes ;
+// - les commandes togglemicrophone / togglecamera appellent le gestionnaire
+//   de la page, sinon cliquent le bouton du site, sinon (repli Plume)
+//   règlent enabled sur les pistes vivantes : du silence, une image noire,
+//   sans quitter la réunion. hangup n'appelle que le gestionnaire de la page.
+// - Plume ne lit jamais le son ni l'image : aucune analyse, rien d'envoyé
+//   au main que ces états.
+//
 // Rien de ce que fait la page ne change : les fonctions d'origine sont
 // toujours appelées, avec les mêmes arguments, et leurs erreurs restent les
 // siennes ; une erreur de l'observateur, elle, ne sort jamais vers la page.
@@ -76,6 +96,7 @@
 
 import { contextBridge, ipcRenderer } from 'electron'
 import { isSoundElement, MEDIA_PAGE_CHANNELS, type MediaElementFacts } from '../shared/media'
+import { callHintFor, readCallButton, type CallDevice } from '../shared/media-call'
 import { modeHintFor, readModeButton, type MediaModeKind } from '../shared/media-modes'
 
 // Les fonctions d'origine de la page (play, pause, setActionHandler…) sont
@@ -88,21 +109,27 @@ import { modeHintFor, readModeButton, type MediaModeKind } from '../shared/media
 // qui signale les changements, le volume de l'onglet, la règle qui juge si
 // un élément est un vrai son (isSoundElement, exécutée par le preload), celle
 // qui lit l'état d'un bouton d'aléatoire ou de répétition (readModeButton) et
-// les sélecteurs connus du site (null sans), et renvoie celle qui exécute une
-// commande : une action du lecteur (value : le moment où aller, pour
-// seekto), 'shuffle' ou 'repeat' (cliquer le bouton du site), ou 'volume'
-// (value : le nouveau volume de l'onglet).
+// les sélecteurs connus du site (null sans), puis, de même, celle qui lit
+// l'état d'un bouton du micro ou de la caméra (readCallButton) et leurs
+// sélecteurs connus, et renvoie celle qui exécute une commande : une action
+// du lecteur (value : le moment où aller, pour seekto), 'shuffle' ou
+// 'repeat' (cliquer le bouton du site), ou 'volume' (value : le nouveau
+// volume de l'onglet).
 function watchMedia(
   report: (state: unknown) => void,
   initialVolume: unknown,
   judgeSound: unknown,
   judgeMode: unknown,
-  modeHint: unknown
+  modeHint: unknown,
+  judgeCall: unknown,
+  callHint: unknown
 ): (action: unknown, value?: unknown) => void {
   // Délai de regroupement des changements (une piste qui change déclenche
   // pause, emptied, métadonnées, play…) avant de les signaler.
   const REPORT_DELAY_MS = 150
-  const ACTIONS = ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto']
+  // Actions de lecture, puis celles d'une réunion (PLU-104).
+  const PLAYBACK_ACTIONS = ['play', 'pause', 'previoustrack', 'nexttrack', 'seekto']
+  const ACTIONS = [...PLAYBACK_ACTIONS, 'togglemicrophone', 'togglecamera', 'hangup']
   // Éléments du document examinés au plus pour choisir l'élément principal
   // (une page de vidéos en a parfois des dizaines).
   const MAX_CANDIDATES = 50
@@ -260,7 +287,8 @@ function watchMedia(
         : [],
       actions: ACTIONS.filter((action) => handlers.has(action)),
       position: readPosition(isPlaying, lead),
-      ...readModes()
+      ...readModes(),
+      ...readCall()
     }
   }
 
@@ -657,7 +685,7 @@ function watchMedia(
       shuffle: null,
       repeat: null
     }
-    if (handlers.size === 0 || !judgeButton) return modes
+    if (!PLAYBACK_ACTIONS.some((action) => handlers.has(action)) || !judgeButton) return modes
     const isStale = MODE_KINDS.some((kind) => {
       const element = modeButtons[kind]
       return !element || !isUsable(element)
@@ -694,6 +722,343 @@ function watchMedia(
     if (element && isUsable(element)) apply(clickElement, element, [])
     changed()
     schedule(changed, MODE_SETTLE_MS)
+  }
+
+  // Réunions (PLU-104, voir plus haut).
+  type CallKind = 'microphone' | 'camera'
+  const CALL_KINDS: CallKind[] = ['microphone', 'camera']
+  const TOGGLE_OF: Record<CallKind, string> = {
+    microphone: 'togglemicrophone',
+    camera: 'togglecamera'
+  }
+  const TRACK_KIND_OF: Record<CallKind, string> = { microphone: 'audio', camera: 'video' }
+  const CALL_ATTRIBUTES = [
+    'aria-label',
+    'aria-pressed',
+    'aria-checked',
+    'aria-disabled',
+    'data-is-muted',
+    'title',
+    'class',
+    'disabled',
+    'hidden'
+  ]
+  const judgeCallButton =
+    typeof judgeCall === 'function'
+      ? (judgeCall as (facts: unknown, kind: unknown) => unknown)
+      : null
+  const callHints =
+    typeof callHint === 'object' && callHint !== null ? (callHint as Record<string, unknown>) : null
+  const hasTracks = typeof MediaStreamTrack === 'function' && typeof MediaStream === 'function'
+  const trackProto = hasTracks ? MediaStreamTrack.prototype : null
+  const kindOf = trackProto ? describe(trackProto, 'kind')?.get : undefined
+  const readyStateOf = trackProto ? describe(trackProto, 'readyState')?.get : undefined
+  const enabledProperty = trackProto ? describe(trackProto, 'enabled') : undefined
+  const getEnabled = enabledProperty?.get
+  const setEnabled = enabledProperty?.set
+  const cloneTrack = trackProto?.clone
+  const getTracks = hasTracks ? MediaStream.prototype.getTracks : undefined
+  // Pistes de micro et de caméra obtenues par la page, sans les retenir.
+  const callTracks = new Set<WeakRef<MediaStreamTrack>>()
+  const knownTracks = new WeakSet<MediaStreamTrack>()
+  // Ce que la page dit de son micro et de sa caméra (setMicrophoneActive,
+  // setCameraActive) ; null tant qu'elle n'a rien dit.
+  const sessionActive: Record<CallKind, boolean | null> = { microphone: null, camera: null }
+  // Le document a obtenu le micro ou la caméra : on peut chercher les
+  // boutons du site.
+  let hasCallTracks = false
+  const callButtons: Record<CallKind, HTMLElement | null> = { microphone: null, camera: null }
+  let callScanAt = Number.NEGATIVE_INFINITY
+  let callObserver: MutationObserver | null = null
+
+  // Retient une piste de micro ou de caméra, et suit sa fin.
+  const adoptTrack = (track: unknown): void => {
+    if (!hasTracks || !(track instanceof MediaStreamTrack) || knownTracks.has(track)) return
+    knownTracks.add(track)
+    callTracks.add(new WeakReference(track))
+    hasCallTracks = true
+    apply(listen, track, ['ended', changed])
+    changed()
+  }
+
+  // État des pistes vivantes d'un périphérique : 'on' si l'une est active,
+  // 'off' si toutes sont coupées (enabled = false), null sans piste vivante.
+  const tracksOf = (kind: CallKind): MediaStreamTrack[] => {
+    const tracks: MediaStreamTrack[] = []
+    if (!kindOf || !readyStateOf) return tracks
+    for (const ref of callTracks) {
+      const track = ref.deref()
+      if (!track) {
+        callTracks.delete(ref)
+        continue
+      }
+      if (apply(readyStateOf, track, []) !== 'live') continue
+      if (apply(kindOf, track, []) === TRACK_KIND_OF[kind]) tracks.push(track)
+    }
+    return tracks
+  }
+  const trackState = (kind: CallKind): string | null => {
+    const tracks = tracksOf(kind)
+    if (tracks.length === 0 || !getEnabled) return null
+    return tracks.some((track) => apply(getEnabled, track, []) === true) ? 'on' : 'off'
+  }
+
+  // État d'un bouton du site (readCallButton) : { kind, state, score }.
+  const readCallFacts = (
+    element: HTMLElement,
+    kind: CallKind | null
+  ): { kind: CallKind; state: string; score: number } | null => {
+    if (!judgeCallButton) return null
+    try {
+      const result = judgeCallButton(
+        {
+          label: labelOf(element),
+          pressed: attr(element, 'aria-pressed'),
+          checked: attr(element, 'aria-checked'),
+          muted: attr(element, 'data-is-muted')
+        },
+        kind
+      )
+      if (typeof result !== 'object' || result === null) return null
+      const { kind: found, state, score } = result as Record<string, unknown>
+      return (found === 'microphone' || found === 'camera') &&
+        (state === 'on' || state === 'off') &&
+        typeof score === 'number'
+        ? { kind: found, state, score }
+        : null
+    } catch {
+      return null
+    }
+  }
+
+  // Suit les boutons trouvés : leurs attributs, et leur parent (un bouton
+  // remplacé par le site).
+  const watchCallButtons = (): void => {
+    callObserver ??= new Observer(changed)
+    apply(unobserve, callObserver, [])
+    for (const kind of CALL_KINDS) {
+      const element = callButtons[kind]
+      if (!element) continue
+      apply(observe, callObserver, [
+        element,
+        { attributes: true, attributeFilter: CALL_ATTRIBUTES }
+      ])
+      if (element.parentElement) {
+        apply(observe, callObserver, [element.parentElement, { childList: true }])
+      }
+    }
+  }
+
+  // Cherche les boutons du micro et de la caméra : les sélecteurs connus du
+  // site, puis les boutons accessibles du document ; pour chaque
+  // périphérique, celui qui dit le plus clairement son état (le premier
+  // trouvé, à égalité).
+  const findCallButtons = (): void => {
+    callScanAt = clock()
+    const found: Record<CallKind, HTMLElement | null> = { microphone: null, camera: null }
+    for (const kind of CALL_KINDS) {
+      const selector = callHints?.[kind]
+      if (typeof selector !== 'string') continue
+      try {
+        const element: unknown = apply(queryOne, document, [selector])
+        if (element instanceof HTMLElement && isUsable(element)) found[kind] = element
+      } catch {
+        // Sélecteur refusé : la recherche générique prend le relais.
+      }
+    }
+    if (!found.microphone || !found.camera) {
+      const best: Record<CallKind, number> = {
+        microphone: found.microphone ? Infinity : 0,
+        camera: found.camera ? Infinity : 0
+      }
+      const buttons = [...(apply(queryAll, document, [MODE_BUTTONS]) as NodeListOf<Element>)]
+      for (const element of buttons.slice(0, MAX_MODE_CANDIDATES)) {
+        if (!(element instanceof HTMLElement)) continue
+        const result = readCallFacts(element, null)
+        if (!result || result.score <= best[result.kind] || !isUsable(element)) continue
+        best[result.kind] = result.score
+        found[result.kind] = element
+      }
+    }
+    const isSame = CALL_KINDS.every((kind) => found[kind] === callButtons[kind])
+    callButtons.microphone = found.microphone
+    callButtons.camera = found.camera
+    if (!isSame) watchCallButtons()
+  }
+
+  // Bouton du site d'un périphérique (retrouvé s'il a disparu, au plus une
+  // fois par MODE_SCAN_MS), null sans.
+  const callButtonOf = (kind: CallKind, force = false): HTMLElement | null => {
+    if (!hasCallTracks || !judgeCallButton) return null
+    const isStale = CALL_KINDS.some((other) => {
+      const element = callButtons[other]
+      return !element || !isUsable(element)
+    })
+    if (isStale && (force || clock() - callScanAt >= MODE_SCAN_MS)) findCallButtons()
+    const element = callButtons[kind]
+    return element && isUsable(element) ? element : null
+  }
+
+  // Micro et caméra, pour le rapport. Hors réunion, rien.
+  const readCall = (): {
+    microphone: string | null
+    camera: string | null
+    canHangUp: boolean
+    fallbackDevices: string[]
+  } => {
+    const idle = { microphone: null, camera: null, canHangUp: false, fallbackDevices: [] }
+    const live = { microphone: trackState('microphone'), camera: trackState('camera') }
+    const isInCall =
+      live.microphone !== null ||
+      live.camera !== null ||
+      sessionActive.microphone === true ||
+      sessionActive.camera === true ||
+      handlers.has('togglemicrophone') ||
+      handlers.has('togglecamera')
+    if (!isInCall) return idle
+    const states: Record<CallKind, string | null> = { microphone: null, camera: null }
+    const fallbackDevices: string[] = []
+    for (const kind of CALL_KINDS) {
+      // La page a dit l'état (Media Session), sinon son bouton, sinon les
+      // pistes ; un périphérique que la page peut piloter, mais dont on ne
+      // sait rien, est coupé.
+      const said = sessionActive[kind]
+      const hasHandler = handlers.has(TOGGLE_OF[kind])
+      if (hasHandler || said !== null) {
+        states[kind] =
+          said === null ? (live[kind] ?? (hasHandler ? 'off' : null)) : said ? 'on' : 'off'
+        continue
+      }
+      const button = callButtonOf(kind)
+      const result = button ? readCallFacts(button, kind) : null
+      if (result) {
+        states[kind] = result.state
+        continue
+      }
+      states[kind] = live[kind]
+      if (live[kind] !== null) fallbackDevices.push(kind)
+    }
+    return {
+      microphone: states.microphone,
+      camera: states.camera,
+      canHangUp: handlers.has('hangup'),
+      fallbackDevices
+    }
+  }
+
+  // Coupe ou rétablit un périphérique sans gestionnaire de la page : le
+  // bouton du site, sinon (repli Plume) les pistes vivantes elles-mêmes.
+  const toggleDevice = (kind: CallKind): void => {
+    const button = callButtonOf(kind, true)
+    if (button) {
+      apply(clickElement, button, [])
+    } else if (setEnabled) {
+      const enable = trackState(kind) !== 'on'
+      for (const track of tracksOf(kind)) apply(setEnabled, track, [enable])
+    }
+    changed()
+    schedule(changed, MODE_SETTLE_MS)
+  }
+
+  // getUserMedia : les pistes obtenues sont suivies. L'appel reste celui
+  // d'origine, sa promesse aussi (refus compris).
+  const devicesProto = typeof MediaDevices === 'function' ? MediaDevices.prototype : null
+  const getUserMedia = devicesProto?.getUserMedia
+  if (devicesProto && getUserMedia && getTracks) {
+    define(devicesProto, 'getUserMedia', {
+      ...describe(devicesProto, 'getUserMedia'),
+      value: {
+        getUserMedia(this: MediaDevices) {
+          // eslint-disable-next-line prefer-rest-params -- mêmes arguments, tels quels
+          const result: unknown = apply(getUserMedia, this, arguments)
+          try {
+            if (result instanceof Promise) {
+              void apply(then, result, [
+                (stream: unknown) => {
+                  try {
+                    if (!(stream instanceof MediaStream)) return
+                    for (const track of apply(getTracks, stream, [])) adoptTrack(track)
+                  } catch {
+                    // Les pistes restent à la page, sans suivi.
+                  }
+                },
+                ignore
+              ])
+            }
+          } catch {
+            // Rien ne doit gêner la page.
+          }
+          return result
+        }
+      }.getUserMedia
+    })
+  }
+
+  // Copie d'une piste suivie (la page envoie souvent une copie à ses
+  // correspondants) : suivie elle aussi.
+  if (trackProto && cloneTrack) {
+    define(trackProto, 'clone', {
+      ...describe(trackProto, 'clone'),
+      value: {
+        clone(this: MediaStreamTrack) {
+          // eslint-disable-next-line prefer-rest-params -- mêmes arguments, tels quels
+          const copy: unknown = apply(cloneTrack, this, arguments)
+          try {
+            if (knownTracks.has(this)) adoptTrack(copy)
+          } catch {
+            // La copie reste à la page, sans suivi.
+          }
+          return copy
+        }
+      }.clone
+    })
+  }
+
+  // La page coupe ou rétablit elle-même une piste suivie : à signaler.
+  if (trackProto && enabledProperty && getEnabled && setEnabled) {
+    define(trackProto, 'enabled', {
+      ...enabledProperty,
+      set: {
+        enabled(this: MediaStreamTrack, value: unknown) {
+          apply(setEnabled, this, [value])
+          if (knownTracks.has(this)) changed()
+        }
+      }.enabled
+    })
+  }
+
+  // Ce que la page dit de son micro et de sa caméra (Media Session).
+  if (session && sessionProto) {
+    for (const [kind, name] of [
+      ['microphone', 'setMicrophoneActive'],
+      ['camera', 'setCameraActive']
+    ] as const) {
+      const property = describe(sessionProto, name)
+      const original: unknown = property?.value
+      if (!property || typeof original !== 'function') continue
+      define(sessionProto, name, {
+        ...property,
+        value: {
+          [name](this: MediaSession, active: unknown) {
+            // L'appel d'origine d'abord : il lève ses erreurs habituelles.
+            // eslint-disable-next-line prefer-rest-params -- mêmes arguments, tels quels
+            const result: unknown = apply(original as () => unknown, this, arguments)
+            if (this === session) {
+              sessionActive[kind] = Boolean(active)
+              changed()
+            }
+            return result
+          }
+        }[name]
+      })
+    }
+  }
+
+  const forgetCall = (): void => {
+    callButtons.microphone = null
+    callButtons.camera = null
+    callScanAt = Number.NEGATIVE_INFINITY
+    if (callObserver) apply(unobserve, callObserver, [])
   }
 
   // Un élément commence ou cesse de jouer, change de volume…
@@ -854,6 +1219,7 @@ function watchMedia(
     () => {
       lastReport = ''
       forgetModes()
+      forgetCall()
       try {
         report({
           isPlaying: false,
@@ -865,7 +1231,11 @@ function watchMedia(
           actions: [],
           position: null,
           shuffle: null,
-          repeat: null
+          repeat: null,
+          microphone: null,
+          camera: null,
+          canHangUp: false,
+          fallbackDevices: []
         })
       } catch {
         // Le main ne reçoit plus rien : la page est déjà partie.
@@ -893,6 +1263,13 @@ function watchMedia(
         apply(handler, session, [action === 'seekto' ? { action, seekTime: time } : { action }])
         return
       }
+      // Réunion sans gestionnaire : le bouton du site, sinon le repli Plume ;
+      // raccrocher n'existe qu'avec le gestionnaire de la page.
+      if (action === 'togglemicrophone' || action === 'togglecamera') {
+        toggleDevice(action === 'togglemicrophone' ? 'microphone' : 'camera')
+        return
+      }
+      if (action === 'hangup') return
       const lead = leadElement()
       if (action === 'seekto' && lead && typeof time === 'number') {
         lead.currentTime = time
@@ -955,7 +1332,25 @@ if (location.protocol === 'https:' || location.protocol === 'http:') {
         )
       },
       // Sélecteurs connus du site, recopiés dans la page.
-      modeHintFor(location.hostname)
+      modeHintFor(location.hostname),
+      // La lecture des boutons du micro et de la caméra (PLU-104,
+      // src/shared/media-call.ts), de même, et leurs sélecteurs connus.
+      (facts: unknown, kind: unknown) => {
+        if (typeof facts !== 'object' || facts === null) return null
+        const { label, pressed, checked, muted } = facts as Record<string, unknown>
+        const text = (value: unknown): string | null =>
+          typeof value === 'string' ? value.slice(0, 300) : null
+        return readCallButton(
+          {
+            label: text(label) ?? '',
+            pressed: text(pressed),
+            checked: text(checked),
+            muted: text(muted)
+          },
+          kind === 'microphone' || kind === 'camera' ? (kind satisfies CallDevice) : null
+        )
+      },
+      callHintFor(location.hostname)
     ]
   })
   const send = (action: unknown, value: unknown): void => {
