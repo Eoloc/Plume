@@ -21,12 +21,18 @@
 // sur les boutons du site par le script du document qui joue, sinon par
 // celui d'un autre document de la page qui les a (le lecteur d'un site dans
 // une iframe) ; c'est à ce document qu'on demande de cliquer.
+//
+// Réunions (PLU-104, src/shared/media-call.ts) : le document en réunion
+// (micro ou caméra en marche, la page ou l'iframe d'une réunion Jitsi dans
+// WorkAdventure) donne le micro, la caméra et « raccrocher » de la page, et
+// reçoit leurs commandes. Ce module retient aussi le début de l'appel.
 
 import { join } from 'node:path'
 import { ipcMain, type WebFrameMain } from 'electron'
 import {
   hasMediaSound,
   holdMediaArrows,
+  isInCall,
   MEDIA_ARROWS_HOLD_MS,
   MEDIA_PAGE_CHANNELS,
   parseMediaReport,
@@ -47,6 +53,8 @@ interface PageMedia {
   frames: Map<number, MediaReport>
   // Flèches gardées de chaque document, avec le minuteur qui les retire.
   holds: Map<number, { hold: MediaArrowsHold; timer: NodeJS.Timeout }>
+  // Début de la réunion en cours (Date.now()), null hors réunion.
+  callSince: number | null
   onChange: () => void
 }
 
@@ -60,13 +68,15 @@ export function addMediaScript(webSession: Electron.Session): void {
   webSession.registerPreloadScript({ type: 'frame', filePath: MEDIA_PAGE_PRELOAD })
 }
 
-// Un document qui n'a plus rien : ni élément entendu, ni gestionnaire, ni titre.
+// Un document qui n'a plus rien : ni élément entendu, ni gestionnaire, ni
+// titre, ni réunion.
 function isEmpty(report: MediaReport): boolean {
   return (
     report.isPlaying !== true &&
     !report.canControl &&
     report.actions.length === 0 &&
-    report.title === ''
+    report.title === '' &&
+    !isInCall(report)
   )
 }
 
@@ -87,10 +97,11 @@ export function watchPageMedia(page: Electron.WebContents, onChange: () => void)
     known.onChange = onChange
     return
   }
-  const media: PageMedia = { frames: new Map(), holds: new Map(), onChange }
+  const media: PageMedia = { frames: new Map(), holds: new Map(), callSince: null, onChange }
   pages.set(page, media)
   page.on('did-navigate', () => {
     for (const id of [...media.holds.keys()]) setHold(media, id, null)
+    media.callSince = null
     if (media.frames.size === 0) return
     media.frames.clear()
     media.onChange()
@@ -169,15 +180,47 @@ function modeFrameOf(
   return null
 }
 
-// Ce que joue la page (son document qui joue), null si elle n'a rien signalé.
+// Document en réunion : le dernier signalé qui a le micro ou la caméra en marche.
+function callFrameOf(page: Electron.WebContents): [WebFrameMain, MediaReport] | null {
+  const media = pages.get(page)
+  if (!media || page.isDestroyed()) return null
+  for (const [id, report] of [...media.frames].reverse()) {
+    if (!isInCall(report)) continue
+    const frame = frameOf(page, id)
+    if (frame && isAlive(frame)) return [frame, report]
+  }
+  return null
+}
+
+// Ce que joue la page (son document qui joue), null si elle n'a rien
+// signalé ; le micro, la caméra et « raccrocher » de son document en réunion.
 export function pageMedia(page: Electron.WebContents): MediaReport | null {
   const report = leadOf(page)?.[1]
   if (!report) return null
+  const call = callFrameOf(page)?.[1]
   return {
     ...report,
     shuffle: modeFrameOf(page, 'shuffle')?.[1].shuffle ?? null,
-    repeat: modeFrameOf(page, 'repeat')?.[1].repeat ?? null
+    repeat: modeFrameOf(page, 'repeat')?.[1].repeat ?? null,
+    microphone: call?.microphone ?? null,
+    camera: call?.camera ?? null,
+    canHangUp: call?.canHangUp ?? false,
+    fallbackDevices: call?.fallbackDevices ?? []
   }
+}
+
+// Début de la réunion de la page (Date.now()), null hors réunion.
+export function pageCallSince(page: Electron.WebContents): number | null {
+  return pages.get(page)?.callSince ?? null
+}
+
+// Micro, caméra ou « raccrocher » d'une réunion (PLU-104), envoyé à son document.
+export function sendCallAction(
+  page: Electron.WebContents,
+  action: 'togglemicrophone' | 'togglecamera' | 'hangup'
+): void {
+  if (page.isDestroyed()) return
+  callFrameOf(page)?.[0].send(MEDIA_PAGE_CHANNELS.command, action)
 }
 
 // Clique le bouton d'aléatoire ou de répétition du site (PLU-103), dans le
@@ -245,6 +288,11 @@ export function registerMedia(): void {
       media.frames.delete(id)
     }
     if (!isEmpty(report)) media.frames.set(id, report)
+    // Début de l'appel : la première réunion signalée ; il prend fin quand
+    // plus aucun document de la page n'est en réunion.
+    const isCalling = [...media.frames.values()].some(isInCall)
+    if (!isCalling) media.callSince = null
+    else media.callSince ??= now
     if (previous || !isEmpty(report)) media.onChange()
   })
 }

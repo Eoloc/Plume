@@ -207,6 +207,9 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'media.shuffle': 'arrow-shuffle',
   'media.repeat': 'arrow-repeat-all',
   'media.menu': 'more-horizontal',
+  'media.toggleMicrophone': 'mic',
+  'media.toggleCamera': 'video',
+  'media.hangUp': 'call-end',
   // Onglets inactifs (PLU-93) : une boîte de rangement, un balai, une
   // horloge pour le délai de rangement, une lune pour la mise en veille.
   'archive.list': 'archive',
@@ -691,6 +694,14 @@ function isAvailable(
     case 'media.seekBackward':
     case 'media.seekForward':
       return state.media[0]?.canSeek ?? false
+    // Réunion (PLU-104) : n'importe quelle piste du lecteur, pas seulement
+    // celle en grand.
+    case 'media.toggleMicrophone':
+      return state.media.some((track) => track.microphone !== null)
+    case 'media.toggleCamera':
+      return state.media.some((track) => track.camera !== null)
+    case 'media.hangUp':
+      return state.media.some((track) => track.canHangUp)
     // Le site a ce bouton (PLU-103).
     case 'media.shuffle':
       return (state.media[0]?.shuffle ?? null) !== null

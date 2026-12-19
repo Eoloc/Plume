@@ -351,6 +351,21 @@ pause ou jamais lancés.
   (« Lecture aléatoire », « Répétition ») et au clic droit sur le lecteur. Boutons trouvés par
   leur nom accessible, près des flèches du site, et par quelques sélecteurs connus
   (`MEDIA_MODE_HINTS`, `src/shared/media-modes.ts`, à mettre à jour si un site change les siens).
+- **Réunions** (PLU-104) : un onglet dont la page a le micro ou la caméra en marche
+  (WorkAdventure, Teams, Google Meet, Jitsi…) entre dans le lecteur, même sans son : titre de la
+  page, « Réunion en cours » et la durée de l'appel. À la place des flèches et de la lecture,
+  dans la même ligne : micro, caméra et raccrocher (seulement si la page le propose). Micro
+  actif : une petite onde lavande respire autour de lui ; coupé, il est barré, avec une pastille
+  rouge. Un point rouge reste sur la pochette de la réunion (ou sur « +1 » quand une musique est
+  en grand) tant qu'elle dure. Une réunion passe devant une musique en pause, pas devant une
+  musique qui joue, et ne peut pas être retirée du lecteur. Palette : « Couper / rétablir le
+  micro de la réunion » (Ctrl+Maj+Alt+M), « Couper / rétablir la caméra de la réunion »
+  (Ctrl+Maj+Alt+O), « Quitter la réunion » (sans raccourci) ; aussi au clic droit sur le
+  lecteur. Barre horizontale : micro et caméra, raccrocher dans la palette. Plume essaie, dans
+  l'ordre : la Media Session de la page (Google Meet), les boutons du site (nom accessible,
+  `MEDIA_CALL_HINTS` dans `src/shared/media-call.ts`), sinon il coupe la piste lui-même
+  (silence, image noire) : l'infobulle dit alors « Coupé par Plume : le site ne le montre pas ».
+  Plume ne lit ni n'enregistre le son ou l'image.
 - **Barre de temps** sous le titre : temps écoulé et durée ; un clic ou un glissement sur la barre
   va à ce moment de la piste (← et → reculent ou avancent de 10 s, Début revient au début). Pas
   de barre pour un direct ; une page qui ne permet pas de se déplacer garde une barre sans

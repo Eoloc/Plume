@@ -29,6 +29,7 @@ l'ajouter à cette liste, à `ICON_NAMES` (src/renderer/icons.ts) et à
 | `arrow-undo.svg`             | `arrow_undo_16_regular.svg`             |
 | `arrow-upload.svg`           | `arrow_upload_16_regular.svg`           |
 | `braces.svg`                 | `braces_16_regular.svg`                 |
+| `call-end.svg`               | `call_end_16_regular.svg`               |
 | `chat.svg`                   | `chat_16_regular.svg`                   |
 | `checkmark.svg`              | `checkmark_16_regular.svg`              |
 | `chevron-down.svg`           | `chevron_down_16_regular.svg`           |

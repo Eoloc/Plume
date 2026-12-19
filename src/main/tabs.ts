@@ -93,7 +93,9 @@
 // (PLU-97, src/shared/media.ts) ; la barre affiche le premier en grand et
 // pilote chacun depuis n'importe quel espace. Un onglet y reste tant que sa
 // page a un son pilotable ; il la quitte fermé, à une navigation, ou retiré
-// d'un clic sur × (jusqu'à ce qu'il rejoue).
+// d'un clic sur × (jusqu'à ce qu'il rejoue). Un onglet en réunion (PLU-104)
+// y entre aussi, avec son micro, sa caméra et « raccrocher », tant que dure
+// la réunion.
 //
 // Pages d'erreur (src/main/page-errors.ts) : une page qui ne se charge pas,
 // qui plante ou ne répond plus affiche la page d'erreur de Plume, posée sur
@@ -129,6 +131,7 @@ import { NO_BLOCKED } from '../shared/adblock'
 import {
   dismissMedia,
   hasMediaSound,
+  isInCall,
   mediaActionFor,
   mediaElapsed,
   mediaPreviousOf,
@@ -142,6 +145,7 @@ import {
   type MediaTabSound,
   type MediaTrack
 } from '../shared/media'
+import { CALL_ARTIST } from '../shared/media-call'
 import type { MediaModeKind } from '../shared/media-modes'
 import { clampVolume, stepVolume, TAB_VOLUME_MAX, tabsToMute } from '../shared/tab-audio'
 import { isSameSite, isWebUrl, resolveAddress } from '../shared/address'
@@ -174,7 +178,15 @@ import { selectExtensionTab, trackExtensionTab } from './extensions'
 import { getPageErrors, hasPageError, watchPageErrors } from './page-errors'
 import { recordFavicon, recordTitle, recordVisit } from './history'
 import { registerMailPage, sendToInterfaces, windowFromEvent } from './ipc-guard'
-import { pageMedia, sendMediaAction, sendMediaMode, setPageVolume, watchPageMedia } from './media'
+import {
+  pageCallSince,
+  pageMedia,
+  sendCallAction,
+  sendMediaAction,
+  sendMediaMode,
+  setPageVolume,
+  watchPageMedia
+} from './media'
 import { isMailtoUrl, openMailto } from './mail/mailto'
 import { mailPreferences, watchMailView } from './mail/session'
 import { isPopup, watchPopups } from './popup-window'
@@ -1676,7 +1688,8 @@ export class TabManager {
   // (PLU-97). Une piste qui joue reste : on la met d'abord en pause.
   dismissMedia(id?: TabId): void {
     const track = this.getMediaTrack(id)
-    if (!track || track.isPlaying) return
+    // Une réunion reste aussi, tant qu'elle dure (PLU-104).
+    if (!track || track.isPlaying || isInCall(track)) return
     this.mediaQueue = dismissMedia(this.mediaQueue, track.tabId)
     this.scheduleNotify()
   }
@@ -1702,6 +1715,35 @@ export class TabManager {
     }
     const action = mediaActionFor(track, command)
     if (action) sendMediaAction(tab.view.webContents, action)
+  }
+
+  // Piste d'une réunion (PLU-104) : celle de l'onglet donné s'il est en
+  // réunion, par défaut la première réunion de la file (même quand une
+  // musique est en grand) ; null sans réunion.
+  getCallTrack(id?: TabId): MediaTrack | null {
+    return (
+      this.mediaTracks().find(
+        (track) => (id === undefined || track.tabId === id) && isInCall(track)
+      ) ?? null
+    )
+  }
+
+  // Coupe ou rétablit le micro ou la caméra d'une réunion, ou la quitte
+  // (PLU-104) : le script de sa page appelle le gestionnaire de la page, ou
+  // clique le bouton du site, ou coupe la piste lui-même (repli Plume).
+  controlCall(id: TabId | undefined, command: 'microphone' | 'camera' | 'hangup'): void {
+    const track = this.getCallTrack(id)
+    const tab = track ? this.allTabs().find((other) => other.id === track.tabId) : undefined
+    if (!track || !tab) return
+    if (command === 'hangup') {
+      if (track.canHangUp) sendCallAction(tab.view.webContents, 'hangup')
+      return
+    }
+    if (track[command] === null) return
+    sendCallAction(
+      tab.view.webContents,
+      command === 'microphone' ? 'togglemicrophone' : 'togglecamera'
+    )
   }
 
   // Lecture aléatoire ou répétition d'un onglet de la file (par défaut, celui
@@ -2688,12 +2730,14 @@ function mediaOf(tab: Tab): { sound: MediaTabSound; report: MediaReport | null }
   const report = pageMedia(page)
   const isAudible = page.isCurrentlyAudible()
   const isPlaying = report?.isPlaying ?? isAudible
+  const inCall = report !== null && isInCall(report)
   return {
     sound: {
       id: tab.id,
       isPlaying,
       isHeard: isAudible || (isPlaying && (page.isAudioMuted() || tab.volume <= 0)),
-      hasSound: report !== null && hasMediaSound(report)
+      hasSound: report !== null && hasMediaSound(report),
+      inCall
     },
     report
   }
@@ -2701,10 +2745,38 @@ function mediaOf(tab: Tab): { sound: MediaTabSound; report: MediaReport | null }
 
 // Piste d'un onglet en son : titre, artiste et pochette de sa Media Session,
 // sinon titre de la page, nom du site et icône du site. hasStarted : il a
-// joué depuis son entrée dans le lecteur.
+// joué depuis son entrée dans le lecteur. Une réunion (PLU-104) n'a ni
+// lecture, ni flèches, ni barre de temps : son micro, sa caméra et
+// « raccrocher » les remplacent, « Réunion en cours » l'artiste.
 function mediaTrackOf(tab: Tab, spaceId: SpaceId | null, hasStarted: boolean): MediaTrack {
   const state = getTabState(tab)
   const { sound, report } = mediaOf(tab)
+  if (report && sound.inCall) {
+    return {
+      tabId: tab.id,
+      spaceId,
+      title: report.title || state.title,
+      artist: CALL_ARTIST,
+      artwork: report.artwork ?? state.favicon,
+      isPlaying: sound.isPlaying,
+      hasStarted: true,
+      isMuted: state.isMuted,
+      volume: state.volume,
+      canPlayPause: false,
+      canPrevious: false,
+      canNext: false,
+      previousRestarts: false,
+      position: null,
+      canSeek: false,
+      shuffle: null,
+      repeat: null,
+      microphone: report.microphone,
+      camera: report.camera,
+      canHangUp: report.canHangUp,
+      fallbackDevices: report.fallbackDevices,
+      callSince: pageCallSince(tab.view.webContents)
+    }
+  }
   const actions = report?.actions ?? []
   const title = report?.title ?? ''
   const artist = report?.artist ?? ''
@@ -2730,7 +2802,12 @@ function mediaTrackOf(tab: Tab, spaceId: SpaceId | null, hasStarted: boolean): M
     position,
     canSeek,
     shuffle: report?.shuffle ?? null,
-    repeat: report?.repeat ?? null
+    repeat: report?.repeat ?? null,
+    microphone: null,
+    camera: null,
+    canHangUp: false,
+    fallbackDevices: [],
+    callSince: null
   }
 }
 

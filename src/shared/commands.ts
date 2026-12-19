@@ -94,6 +94,11 @@ export interface CommandArgs {
   'media.repeat': TabId | undefined
   // Menu du mini-lecteur (clic droit sur une piste), affiché par le main.
   'media.menu': TabId | undefined
+  // Réunion (PLU-104) : couper ou rétablir le micro, la caméra, quitter la
+  // réunion. Par défaut, la première réunion du lecteur.
+  'media.toggleMicrophone': TabId | undefined
+  'media.toggleCamera': TabId | undefined
+  'media.hangUp': TabId | undefined
   // Ouvre la palette sur les onglets archivés.
   'archive.list': undefined
   // Onglet archivé à rouvrir, avec son historique.
@@ -858,6 +863,25 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['lecteur', 'musique', 'clic droit'],
     shortcuts: [],
     hiddenInPalette: true
+  },
+  // Réunion (PLU-104) : les raccourcis de Teams (Ctrl+Maj+M, Ctrl+Maj+O),
+  // avec Alt en plus, Plume prenant déjà les deux premiers (Plume Mail,
+  // favoris). Quitter la réunion n'a pas de raccourci : pas de départ par
+  // erreur.
+  'media.toggleMicrophone': {
+    label: 'Couper / rétablir le micro de la réunion',
+    keywords: ['réunion', 'appel', 'visio', 'micro', 'microphone', 'muet', 'son', 'mute', 'teams'],
+    shortcuts: ['CmdOrCtrl+Shift+Alt+M']
+  },
+  'media.toggleCamera': {
+    label: 'Couper / rétablir la caméra de la réunion',
+    keywords: ['réunion', 'appel', 'visio', 'caméra', 'vidéo', 'webcam', 'image', 'camera'],
+    shortcuts: ['CmdOrCtrl+Shift+Alt+O']
+  },
+  'media.hangUp': {
+    label: 'Quitter la réunion',
+    keywords: ['réunion', 'appel', 'visio', 'raccrocher', 'partir', 'terminer', 'hang up'],
+    shortcuts: []
   },
   // Archivage des onglets, comme dans Arc : la barre reste propre toute seule.
   'archive.list': {

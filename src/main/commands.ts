@@ -34,6 +34,7 @@ import {
   WEB_STORE_URL
 } from '../shared/extensions'
 import type { HistoryEntryId } from '../shared/history'
+import { callDeviceLabel } from '../shared/media-call'
 import { repeatLabel, shuffleLabel } from '../shared/media-modes'
 import {
   isMailAccountColor,
@@ -953,14 +954,22 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   },
   // Menu natif d'une piste du lecteur (PLU-103), comme celui d'un onglet :
   // lecture aléatoire et répétition (cochées si actives, avec leur état),
-  // quand le site les a, puis l'onglet et le retrait de la piste.
+  // quand le site les a, ou le micro, la caméra et « Quitter la réunion »
+  // d'une réunion (PLU-104), puis l'onglet et le retrait de la piste.
   'media.menu': {
     isValidArg: optional(isTabId),
     run: ({ window, tabs }, id) => {
       const track = tabs.getMediaTrack(id)
       if (!track) return
       const entry = (
-        commandId: 'media.shuffle' | 'media.repeat' | 'media.showTab' | 'media.dismiss',
+        commandId:
+          | 'media.shuffle'
+          | 'media.repeat'
+          | 'media.showTab'
+          | 'media.dismiss'
+          | 'media.toggleMicrophone'
+          | 'media.toggleCamera'
+          | 'media.hangUp',
         options: Electron.MenuItemConstructorOptions = {}
       ): Electron.MenuItemConstructorOptions => ({
         label: COMMANDS[commandId].label,
@@ -988,13 +997,47 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
           })
         )
       }
+      if (track.microphone !== null) {
+        modes.push(
+          entry('media.toggleMicrophone', {
+            label: callDeviceLabel('microphone', track.microphone, false).action
+          })
+        )
+      }
+      if (track.camera !== null) {
+        modes.push(
+          entry('media.toggleCamera', {
+            label: callDeviceLabel('camera', track.camera, false).action
+          })
+        )
+      }
+      if (track.canHangUp) modes.push(entry('media.hangUp'))
       Menu.buildFromTemplate([
         ...modes,
         ...(modes.length > 0 ? [{ type: 'separator' as const }] : []),
         entry('media.showTab'),
-        // Ce qui joue reste dans le lecteur : on le met d'abord en pause.
-        ...(track.isPlaying ? [] : [entry('media.dismiss')])
+        // Ce qui joue reste dans le lecteur : on le met d'abord en pause ;
+        // une réunion aussi, tant qu'elle dure.
+        ...(track.isPlaying || track.callSince !== null ? [] : [entry('media.dismiss')])
       ]).popup({ window })
+    }
+  },
+  'media.toggleMicrophone': {
+    isValidArg: optional(isTabId),
+    run: ({ tabs }, id) => {
+      tabs.controlCall(id, 'microphone')
+    }
+  },
+  'media.toggleCamera': {
+    isValidArg: optional(isTabId),
+    run: ({ tabs }, id) => {
+      tabs.controlCall(id, 'camera')
+    }
+  },
+  'media.hangUp': {
+    isValidArg: optional(isTabId),
+    run: ({ tabs }, id) => {
+      tabs.controlCall(id, 'hangup')
     }
   },
   'archive.list': {

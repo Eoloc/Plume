@@ -23,6 +23,7 @@ export const ICON_NAMES = [
   'arrow-undo',
   'arrow-upload',
   'braces',
+  'call-end',
   'chat',
   'checkmark',
   'chevron-down',
