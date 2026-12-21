@@ -392,6 +392,17 @@
   animation: media-player-card-swap var(--duree-moyen) var(--ease-pose);
 }
 
+/* La pochette vient d'une ligne de la liste (PLU-105) : elle s'envole
+   jusqu'ici (media-player.ts), sans sortir de la pile ; l'ancienne piste en
+   grand se pose dans la liste sans l'arrivée habituelle d'une ligne. */
+.media-player__info.is-swapping.is-flown .media-player__art {
+  animation: none;
+}
+
+.media-player__row.is-landing {
+  animation: none;
+}
+
 /* Boutons : précédent, lecture / pause, suivant, couper le son. Lecture /
    pause un peu plus présent. */
 .media-player__button {

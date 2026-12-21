@@ -137,6 +137,7 @@ import {
   mediaPreviousOf,
   mediaSeekTarget,
   nextMediaExpiry,
+  promoteMedia,
   siteName,
   updateMediaQueue,
   type MediaCommand,
@@ -1691,6 +1692,17 @@ export class TabManager {
     // Une réunion reste aussi, tant qu'elle dure (PLU-104).
     if (!track || track.isPlaying || isInCall(track)) return
     this.mediaQueue = dismissMedia(this.mediaQueue, track.tabId)
+    this.scheduleNotify()
+  }
+
+  // Met la piste d'un onglet de la file en grand dans le lecteur (PLU-105),
+  // par défaut la première de la liste, sous celle qu'il affiche. Elle y
+  // reste tant qu'aucune autre piste ne se met à jouer.
+  promoteMedia(id?: TabId): void {
+    const tracks = this.mediaTracks()
+    const track = id === undefined ? tracks[1] : tracks.find((other) => other.tabId === id)
+    if (!track || track === tracks[0]) return
+    this.mediaQueue = promoteMedia(this.mediaQueue, track.tabId, Date.now())
     this.scheduleNotify()
   }
 

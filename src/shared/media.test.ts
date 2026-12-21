@@ -20,6 +20,7 @@ import {
   nextMediaExpiry,
   parseMediaReport,
   pickArtwork,
+  promoteMedia,
   siteName,
   updateMediaQueue,
   withHeldArrows,
@@ -49,6 +50,7 @@ const entry = (tabId: number, fields: Partial<MediaEntry> = {}): MediaEntry => (
   heardAt: null,
   leavesAt: null,
   isDismissed: false,
+  chosenAt: null,
   ...fields
 })
 
@@ -231,6 +233,103 @@ describe('updateMediaQueue : réunions (PLU-104)', () => {
   test('une réunion ne reste pas retirée', () => {
     const queue = dismissMedia([entry(1, { heardAt: 0 })], 1)
     assert.equal(updateMediaQueue(queue, [calling(1)], 10)[0]?.isDismissed, false)
+  })
+})
+
+describe('promoteMedia : la piste mise en grand (PLU-105)', () => {
+  // La musique (1) mise en pause à 10, puis la vidéo (2) lancée et mise en
+  // pause à 30 : la vidéo est en grand, la musique dessous.
+  const twoPaused = (): MediaEntry[] => {
+    let queue = updateMediaQueue([], [playing(1), silent(2)], 0)
+    queue = updateMediaQueue(queue, [paused(1), silent(2)], 10)
+    queue = updateMediaQueue(queue, [paused(1), playing(2)], 20)
+    return updateMediaQueue(queue, [paused(1), paused(2)], 30)
+  }
+
+  test('choisie puis rien : elle passe en tête et y reste', () => {
+    let queue = promoteMedia(twoPaused(), 1, 40)
+    assert.deepEqual(ids(queue), [1, 2])
+    assert.equal(queue[0]?.chosenAt, 40)
+    queue = updateMediaQueue(queue, [paused(1), paused(2)], 50)
+    assert.deepEqual(ids(queue), [1, 2])
+    assert.equal(queue[0]?.chosenAt, 40)
+  })
+
+  test('choisie puis une autre piste lancée : celle-ci passe devant, et le choix tombe', () => {
+    let queue = promoteMedia(twoPaused(), 1, 40)
+    queue = updateMediaQueue(queue, [paused(1), playing(2)], 50)
+    assert.deepEqual(ids(queue), [2, 1])
+    assert.equal(queue[1]?.chosenAt, null)
+    // La vidéo remise en pause : la musique ne revient pas en grand.
+    queue = updateMediaQueue(queue, [paused(1), paused(2)], 60)
+    assert.deepEqual(ids(queue), [2, 1])
+  })
+
+  test('une piste qui jouait déjà avant le choix ne le fait pas tomber', () => {
+    let queue = updateMediaQueue([], [playing(1), paused(2)], 0)
+    queue = promoteMedia(queue, 2, 10)
+    assert.deepEqual(ids(queue), [2, 1])
+    queue = updateMediaQueue(queue, [playing(1), paused(2)], 20)
+    assert.deepEqual(ids(queue), [2, 1])
+  })
+
+  test('une piste jamais lancée passe en tête, devant ce qui joue', () => {
+    let queue = updateMediaQueue([], [playing(1), paused(2)], 0)
+    assert.deepEqual(ids(queue), [1, 2])
+    queue = promoteMedia(queue, 2, 10)
+    assert.deepEqual(ids(queue), [2, 1])
+    assert.equal(queue[0]?.startedAt, null)
+  })
+
+  test('la piste choisie relancée reste en tête, sans que son choix tombe', () => {
+    let queue = promoteMedia(twoPaused(), 1, 40)
+    queue = updateMediaQueue(queue, [playing(1), paused(2)], 50)
+    assert.deepEqual(ids(queue), [1, 2])
+    assert.equal(queue[0]?.chosenAt, 40)
+  })
+
+  test('deux choix successifs : le second remplace le premier', () => {
+    let queue = updateMediaQueue([], [paused(1), paused(2), paused(3)], 0)
+    queue = promoteMedia(queue, 1, 10)
+    queue = promoteMedia(queue, 2, 20)
+    assert.equal(ids(queue)[0], 2)
+    assert.deepEqual(
+      queue.filter(({ chosenAt }) => chosenAt !== null).map(({ tabId }) => tabId),
+      [2]
+    )
+  })
+
+  test('piste choisie fermée : la file reprend son ordre normal', () => {
+    let queue = updateMediaQueue([], [paused(1)], 0)
+    queue = updateMediaQueue(queue, [paused(1), paused(2)], 5)
+    queue = updateMediaQueue(queue, [paused(1), paused(2), paused(3)], 8)
+    assert.deepEqual(ids(queue), [3, 2, 1])
+    queue = promoteMedia(queue, 1, 10)
+    assert.deepEqual(ids(queue), [1, 3, 2])
+    queue = updateMediaQueue(queue, [paused(2), paused(3)], 20)
+    assert.deepEqual(ids(queue), [3, 2])
+    // Rouverte (ou revenue après une navigation), elle n'est plus choisie.
+    queue = updateMediaQueue(queue, [paused(1), paused(2), paused(3)], 30)
+    assert.deepEqual(ids(queue), [1, 3, 2])
+    assert.equal(queue[0]?.chosenAt, null)
+  })
+
+  test('piste choisie retirée (×) : le choix tombe', () => {
+    const queue = dismissMedia(promoteMedia(twoPaused(), 1, 40), 1)
+    assert.equal(queue.find(({ tabId }) => tabId === 1)?.chosenAt, null)
+  })
+
+  test('les voix d’une réunion ne font pas tomber le choix', () => {
+    let queue = updateMediaQueue([], [paused(1), calling(2)], 0)
+    assert.deepEqual(ids(queue), [2, 1])
+    queue = promoteMedia(queue, 1, 10)
+    queue = updateMediaQueue(queue, [paused(1), calling(2, true)], 20)
+    assert.deepEqual(ids(queue), [1, 2])
+  })
+
+  test('un onglet absent de la file : rien ne change', () => {
+    const queue = twoPaused()
+    assert.deepEqual(promoteMedia(queue, 9, 40), queue)
   })
 })
 
@@ -547,6 +646,7 @@ describe('commandes du mini-lecteur', () => {
       'media.next',
       'media.showTab',
       'media.dismiss',
+      'media.promote',
       'media.restart',
       'media.seekBackward',
       'media.seekForward'

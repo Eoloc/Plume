@@ -916,6 +916,12 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       tabs.dismissMedia(id)
     }
   },
+  'media.promote': {
+    isValidArg: optional(isTabId),
+    run: ({ tabs }, id) => {
+      tabs.promoteMedia(id)
+    }
+  },
   'media.seek': {
     isValidArg: isMediaSeek,
     run: ({ tabs }, { id, time }) => {
@@ -955,7 +961,8 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   // Menu natif d'une piste du lecteur (PLU-103), comme celui d'un onglet :
   // lecture aléatoire et répétition (cochées si actives, avec leur état),
   // quand le site les a, ou le micro, la caméra et « Quitter la réunion »
-  // d'une réunion (PLU-104), puis l'onglet et le retrait de la piste.
+  // d'une réunion (PLU-104), puis la mise en grand d'une piste de la liste
+  // (PLU-105), l'onglet et le retrait de la piste.
   'media.menu': {
     isValidArg: optional(isTabId),
     run: ({ window, tabs }, id) => {
@@ -967,6 +974,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
           | 'media.repeat'
           | 'media.showTab'
           | 'media.dismiss'
+          | 'media.promote'
           | 'media.toggleMicrophone'
           | 'media.toggleCamera'
           | 'media.hangUp',
@@ -1012,9 +1020,12 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
         )
       }
       if (track.canHangUp) modes.push(entry('media.hangUp'))
+      // « Mettre en grand » : seulement pour une piste de la liste (PLU-105).
+      const isShown = tabs.getMediaTrack()?.tabId === track.tabId
       Menu.buildFromTemplate([
         ...modes,
         ...(modes.length > 0 ? [{ type: 'separator' as const }] : []),
+        ...(isShown ? [] : [entry('media.promote', { label: 'Mettre en grand' })]),
         entry('media.showTab'),
         // Ce qui joue reste dans le lecteur : on le met d'abord en pause ;
         // une réunion aussi, tant qu'elle dure.

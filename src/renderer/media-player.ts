@@ -50,6 +50,13 @@
 // Un point rouge reste sur la pochette de la réunion tant qu'elle dure, et
 // sur « +1 » quand elle est rangée derrière une musique en grand. Barre
 // horizontale : micro et caméra, raccrocher passe dans la palette.
+//
+// Choisir la piste en grand (PLU-105) : dans la barre horizontale, un clic
+// sur une pastille la met en grand (commande media.promote), un clic sur le
+// titre de la piste en grand affiche son onglet. Dans la barre latérale, le
+// clic droit d'une ligne propose « Mettre en grand ». La pochette choisie
+// s'envole de sa place jusqu'à celle de la piste en grand, et l'ancienne se
+// pose dans la liste (flyArt).
 
 import type { FrameState, TabId, TabsState } from '../shared/ipc'
 import { formatMediaTime, isInCall, type MediaTrack } from '../shared/media'
@@ -194,13 +201,40 @@ function createTrackView(className: string, cover: HTMLElement | null): TrackVie
   }
 }
 
-// Remplit une vue avec sa piste.
+// Pochette d'une piste (sa boîte, avec l'égaliseur et les points).
+function artBox(view: TrackView): HTMLElement {
+  return view.art.parentElement ?? view.info
+}
+
+// Une pochette s'envole de sa place d'avant (from) jusqu'à la sienne (PLU-105),
+// en changeant de taille en chemin, comme les lignes de tab-motion.ts.
+function flyArt(box: HTMLElement, from: DOMRect, motion: Motion): Animation | null {
+  const to = box.getBoundingClientRect()
+  if (to.width === 0 || to.height === 0) return null
+  const x = from.left - to.left
+  const y = from.top - to.top
+  const scale = from.width / to.width
+  return box.animate(
+    [
+      {
+        transformOrigin: '0 0',
+        transform: `translate(${String(x)}px, ${String(y)}px) scale(${String(scale)})`
+      },
+      { transformOrigin: '0 0', transform: 'none' }
+    ],
+    { duration: motion.moyen, easing: motion.pose }
+  )
+}
+
+// Remplit une vue avec sa piste. onClick : ce que fait un clic sur sa
+// pochette et son titre (afficher l'onglet, ou mettre la piste en grand).
 function fillTrack(
   view: TrackView,
   track: MediaTrack,
   isPlaying: boolean,
   shownSpaceId: SpaceId | null,
-  spaceColor: (id: SpaceId) => string | null
+  spaceColor: (id: SpaceId) => string | null,
+  onClick: 'media.showTab' | 'media.promote' = 'media.showTab'
 ): void {
   const { root } = view
   root.dataset['tabId'] = String(track.tabId)
@@ -216,11 +250,17 @@ function fillTrack(
   const inCall = isInCall(track)
   root.classList.toggle('is-call', inCall)
   root.classList.toggle('is-live', track.microphone === 'on' || track.camera === 'on')
-  const showTab = commandTitle('media.showTab')
-  view.info.title = track.artist
-    ? `${track.title}\n${track.artist}\n${showTab}`
-    : `${track.title}\n${showTab}`
-  view.info.setAttribute('aria-label', `${track.title}, ${track.artist}. ${showTab}`)
+  if (onClick === 'media.promote') {
+    // Pastille de la barre horizontale : elle n'a que sa pochette.
+    view.info.title = `Mettre en grand\u00a0: ${track.title}`
+    view.info.setAttribute('aria-label', view.info.title)
+  } else {
+    const showTab = commandTitle('media.showTab')
+    view.info.title = track.artist
+      ? `${track.title}\n${track.artist}\n${showTab}`
+      : `${track.title}\n${showTab}`
+    view.info.setAttribute('aria-label', `${track.title}, ${track.artist}. ${showTab}`)
+  }
 
   // Point de l'espace d'origine, s'il n'est pas affiché.
   const color =
@@ -522,22 +562,32 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
     return view
   }
 
+  // Place des lignes de la liste affichée, mesurée avant une mise à jour.
+  const measureRows = (): Map<HTMLElement, DOMRect> => {
+    const before = new Map<HTMLElement, DOMRect>()
+    if (others.hidden) return before
+    for (const view of rows.values()) before.set(view.root, view.root.getBoundingClientRect())
+    return before
+  }
+
   // Lignes de la liste, dans l'ordre de la file : la plus proche de la piste
   // en grand est la suivante. Celles qui changent de place y glissent, celles
-  // qui partent s'effacent (tab-motion.ts).
-  const renderOthers = (rest: readonly MediaTrack[]): void => {
-    const isShown = !others.hidden
+  // qui partent s'effacent (tab-motion.ts). before : leur place avant la mise
+  // à jour (measureRows) ; promoted : la piste qui vient de passer en grand,
+  // dont la pochette s'envole déjà (sa ligne disparaît sans s'effacer).
+  const renderOthers = (
+    rest: readonly MediaTrack[],
+    before: Map<HTMLElement, DOMRect>,
+    promoted: TabId | null
+  ): void => {
     const motion = readMotion()
-    const before = new Map<HTMLElement, DOMRect>()
-    if (isShown)
-      for (const view of rows.values()) before.set(view.root, view.root.getBoundingClientRect())
     const wanted = new Set(rest.map(({ tabId }) => tabId))
     for (const [tabId, view] of rows) {
       if (wanted.has(tabId)) continue
       rows.delete(tabId)
       const rect = before.get(view.root)
       before.delete(view.root)
-      if (rect) leave(view.root, rect, others, motion, null)
+      if (rect && tabId !== promoted) leave(view.root, rect, others, motion, null)
       else view.root.remove()
     }
     rest.forEach((track, index) => {
@@ -548,11 +598,13 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
       }
       // Les lignes arrivent l'une après l'autre quand la pile se déploie.
       view.root.style.setProperty('--media-row-index', String(Math.min(index, 7)))
-      fillTrack(view, track, isPlaying(track), shownSpaceId, spaceColor)
+      // Barre horizontale : un clic sur la pastille la met en grand (PLU-105).
+      const onClick = isHorizontal() ? 'media.promote' : 'media.showTab'
+      fillTrack(view, track, isPlaying(track), shownSpaceId, spaceColor, onClick)
       const at = others.children[index] ?? null
       if (at !== view.root) others.insertBefore(view.root, at)
     })
-    if (isShown) slideFrom(before, motion)
+    slideFrom(before, motion)
   }
 
   // Pile derrière la pochette en grand : les pochettes des pistes suivantes.
@@ -586,7 +638,21 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
     }
     // Nouvelle piste en grand : sa pochette quitte la pile pour passer
     // devant, l'ancienne repart dessous, et son titre arrive en douceur.
-    if (shownTabId !== null && shownTabId !== track.tabId) {
+    // Venue d'une ligne affichée de la liste (PLU-105), sa pochette s'envole
+    // de la ligne, et l'ancienne prend sa place dans la liste. Tout est
+    // mesuré avant le moindre changement.
+    const previousTabId = shownTabId
+    const isSwap = previousTabId !== null && previousTabId !== track.tabId
+    const motion = readMotion()
+    const rowsBefore = measureRows()
+    const promotedRow = isSwap ? rows.get(track.tabId) : undefined
+    const flightFrom = promotedRow ? artBox(promotedRow).getBoundingClientRect() : null
+    const flight =
+      flightFrom && flightFrom.width > 0 && !motion.reduced && !motion.still
+        ? { from: flightFrom, back: artBox(main).getBoundingClientRect() }
+        : null
+    if (isSwap) {
+      main.info.classList.toggle('is-flown', flight !== null)
       main.info.classList.add('is-swapping')
       // Déjà jouée pour la piste précédente : elle repart du début.
       for (const animation of main.info.getAnimations({ subtree: true })) {
@@ -632,7 +698,25 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
     if (callBehind) more.title += `\n${callBehind.artist}\u00a0: ${callBehind.title}`
     if (rest.length === 0) setExpanded(false)
     renderStack(rest)
-    renderOthers(rest)
+    renderOthers(rest, rowsBefore, isSwap ? track.tabId : null)
+    if (flight) {
+      flyArt(artBox(main), flight.from, motion)
+      // L'ancienne piste en grand se pose dans la liste, à la place laissée.
+      const landed = previousTabId === null ? undefined : rows.get(previousTabId)
+      if (landed && !rowsBefore.has(landed.root)) {
+        // Sans l'arrivée habituelle d'une ligne : sa pochette est déjà là.
+        const { root } = landed
+        root.classList.add('is-landing')
+        const landing = flyArt(artBox(landed), flight.back, motion)
+        if (landing) {
+          landing.onfinish = landing.oncancel = () => {
+            root.classList.remove('is-landing')
+          }
+        } else {
+          root.classList.remove('is-landing')
+        }
+      }
+    }
     watchCalls()
   }
 
@@ -709,7 +793,10 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
     const track = button ? trackOf(button) : undefined
     if (!button || !track) return
     if (button.classList.contains('media-player__info')) {
-      commands.run('media.showTab', track.tabId)
+      // Barre horizontale : la pastille d'une autre piste la met en grand
+      // (PLU-105) ; le titre de la piste en grand affiche son onglet.
+      const isRow = button.closest('.media-player__row') !== null
+      commands.run(isRow && isHorizontal() ? 'media.promote' : 'media.showTab', track.tabId)
     } else if (button.classList.contains('media-player__play')) {
       optimistic = {
         tabId: track.tabId,
