@@ -244,6 +244,10 @@ export interface MediaEntry {
   // Retiré du lecteur (×) jusqu'à ce qu'il rejoue : toujours suivi, mais
   // pas affiché.
   isDismissed: boolean
+  // Moment où on l'a choisi pour le mettre en grand dans le lecteur
+  // (PLU-105, promoteMedia), null s'il n'est pas choisi. Un seul onglet de la
+  // file l'est à la fois.
+  chosenAt: number | null
   // En réunion (PLU-104) ; absent sinon.
   inCall?: true
 }
@@ -278,12 +282,47 @@ function mediaRank(entry: MediaEntry): [group: number, time: number] {
   return [3, entry.addedAt]
 }
 
+// Onglet choisi pour être en grand (PLU-105) dont le choix tient encore :
+// aucune autre piste ne s'est mise à jouer depuis. Une réunion ne compte
+// pas : les voix des participants la font « jouer » sans qu'on ait rien lancé.
+// null sans choix, ou si une autre piste l'a emporté depuis.
+export function chosenMedia(queue: readonly MediaEntry[]): TabId | null {
+  const chosen = queue.find((entry) => entry.chosenAt !== null)
+  if (!chosen || chosen.chosenAt === null) return null
+  const { chosenAt } = chosen
+  const overtaken = queue.some(
+    (entry) =>
+      entry !== chosen && !entry.inCall && entry.startedAt !== null && entry.startedAt > chosenAt
+  )
+  return overtaken ? null : chosen.tabId
+}
+
+// File dans l'ordre du lecteur : l'onglet choisi (chosenMedia) en tête,
+// devant tout le reste, puis les autres par rang (mediaRank). La première
+// piste est celle que le lecteur affiche en grand.
 export function sortMediaQueue(queue: readonly MediaEntry[]): MediaEntry[] {
+  const chosen = chosenMedia(queue)
   return [...queue].sort((a, b) => {
+    if (a.tabId === chosen || b.tabId === chosen) return a.tabId === chosen ? -1 : 1
     const [groupA, timeA] = mediaRank(a)
     const [groupB, timeB] = mediaRank(b)
     return groupA - groupB || timeB - timeA
   })
+}
+
+// Met la piste d'un onglet de la file en grand dans le lecteur (PLU-105) :
+// elle passe en tête, à la place du choix précédent, et y reste tant
+// qu'aucune autre piste ne se met à jouer (chosenMedia). Rien ne change si
+// l'onglet n'est pas dans la file.
+export function promoteMedia(
+  queue: readonly MediaEntry[],
+  tabId: TabId,
+  now: number
+): MediaEntry[] {
+  if (!queue.some((entry) => entry.tabId === tabId)) return [...queue]
+  return sortMediaQueue(
+    queue.map((entry) => ({ ...entry, chosenAt: entry.tabId === tabId ? now : null }))
+  )
 }
 
 // Met à jour la file des onglets en son, dans l'ordre de sortMediaQueue :
@@ -297,7 +336,9 @@ export function sortMediaQueue(queue: readonly MediaEntry[]): MediaEntry[] {
 // - un onglet retiré (×) qui se remet à jouer revient ;
 // - un onglet en réunion (PLU-104) entre, même sans son, et ne peut pas être
 //   retiré ; à la fin de la réunion, il quitte aussitôt la file s'il n'a pas
-//   d'autre son.
+//   d'autre son ;
+// - le choix d'une piste à mettre en grand (PLU-105) tombe dès qu'une autre
+//   piste se met à jouer : il ne revient pas quand celle-ci s'arrête.
 export function updateMediaQueue(
   queue: readonly MediaEntry[],
   tabs: readonly MediaTabSound[],
@@ -319,7 +360,8 @@ export function updateMediaQueue(
         startedAt: sound.isHeard ? now : null,
         heardAt: sound.isHeard ? now : null,
         leavesAt: null,
-        isDismissed: false
+        isDismissed: false,
+        chosenAt: null
       }
       next.push(inCall ? { ...entry, inCall: true } : entry)
       continue
@@ -363,12 +405,20 @@ export function updateMediaQueue(
     const leavesAt = entry.leavesAt ?? now + MEDIA_PAUSE_HIDE_MS
     if (now < leavesAt) next.push({ ...paused, leavesAt })
   }
-  return sortMediaQueue(next)
+  const chosen = chosenMedia(next)
+  return sortMediaQueue(
+    next.map((entry) =>
+      entry.chosenAt !== null && entry.tabId !== chosen ? { ...entry, chosenAt: null } : entry
+    )
+  )
 }
 
 // Retire un onglet du lecteur (×), jusqu'à ce qu'il rejoue ou change de page.
+// S'il était choisi pour être en grand (PLU-105), le choix tombe avec lui.
 export function dismissMedia(queue: readonly MediaEntry[], tabId: TabId): MediaEntry[] {
-  return queue.map((entry) => (entry.tabId === tabId ? { ...entry, isDismissed: true } : entry))
+  return queue.map((entry) =>
+    entry.tabId === tabId ? { ...entry, isDismissed: true, chosenAt: null } : entry
+  )
 }
 
 // Délai (en ms, depuis now) avant que le premier onglet sur le départ ne

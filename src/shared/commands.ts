@@ -80,6 +80,9 @@ export interface CommandArgs {
   // Retire une piste du mini-lecteur (PLU-97) jusqu'à ce qu'elle rejoue ou
   // que l'onglet change de page. Par défaut, celle qu'il affiche en grand.
   'media.dismiss': TabId | undefined
+  // Met une piste de la liste du mini-lecteur en grand, à la place de celle
+  // qu'il affiche (PLU-105). Par défaut, la première de la liste.
+  'media.promote': TabId | undefined
   // Barre de temps du mini-lecteur : moment où aller dans la piste d'un
   // onglet (par défaut, celle qu'il affiche), en secondes.
   'media.seek': { id?: TabId; time: number }
@@ -825,6 +828,11 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'media.dismiss': {
     label: 'Retirer la piste du lecteur',
     keywords: ['musique', 'son', 'lecteur', 'vidéo', 'enlever', 'masquer', 'fermer', 'retirer'],
+    shortcuts: []
+  },
+  'media.promote': {
+    label: 'Mettre ce son en grand dans le lecteur',
+    keywords: ['lecteur', 'son', 'musique', 'principal', 'piste', 'grand', 'vidéo'],
     shortcuts: []
   },
   'media.seek': {

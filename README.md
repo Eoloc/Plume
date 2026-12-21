@@ -388,6 +388,16 @@ pause ou jamais lancés.
   grand. Un égaliseur sur la pochette de ce qui joue, une pochette estompée en pause, un bouton
   lecture d'accent pour ce qui n'a jamais été lancé. En barre horizontale, les autres sons sont
   des pastilles (pochette, lecture / pause), à droite du nombre.
+- **Choisir la piste en grand** (PLU-105) : en barre horizontale (haut ou bas), un clic sur une
+  pastille la met en grand, avec tous ses boutons, sans la relancer ; sa pochette s'envole
+  jusqu'à la place de la piste en grand et l'ancienne se pose dans la liste. Le titre de la
+  piste en grand affiche toujours son onglet, le clic droit d'une pastille aussi (« Aller à
+  l'onglet qui joue »). En barre latérale, le clic sur une ligne affiche toujours l'onglet ;
+  « Mettre en grand » est au clic droit. Palette : « Mettre ce son en grand dans le lecteur »
+  (la première piste de la liste). La piste choisie reste en grand, devant tout le reste, tant
+  qu'aucune autre ne se met à jouer après ce choix (les voix d'une réunion ne comptent pas) ;
+  le choix tombe si on la retire (×), si on ferme son onglet ou s'il change de page
+  (`promoteMedia`, `chosenMedia`, `src/shared/media.ts`).
 - **Lancer un son jamais lancé** : le gestionnaire « lecture » de la page s'il en a un, sinon
   `play()` sur son élément principal (le dernier entendu, sinon le plus grand vrai son de la
   page : la vidéo de YouTube plutôt qu'un aperçu au survol). Electron laisse les pages jouer

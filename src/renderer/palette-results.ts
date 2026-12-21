@@ -198,6 +198,8 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'media.next': 'next',
   'media.dismiss': 'dismiss',
   'media.showTab': 'music-note-2',
+  // Mettre en grand : la piste choisie et celle en grand échangent leur place.
+  'media.promote': 'arrow-swap',
   // Barre de temps : un chronomètre ; revenir au début, reculer, avancer.
   'media.seek': 'timer',
   'media.restart': 'arrow-clockwise',
@@ -683,6 +685,9 @@ function isAvailable(
     // Une piste en pause ou jamais lancée : celle qui joue reste.
     case 'media.dismiss':
       return state.media[0] !== undefined && !state.media[0].isPlaying
+    // Une piste dans la liste, sous celle en grand (PLU-105).
+    case 'media.promote':
+      return state.media.length > 1
     // Volume de l'onglet actif (PLU-96) : une page, et de la marge de ce côté
     // (un onglet coupé peut toujours : son son revient).
     case 'tab.volumeUp':
