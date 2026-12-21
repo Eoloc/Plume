@@ -516,6 +516,52 @@
   display: none;
 }
 
+/* Vers la pastille d'un autre espace (PLU-106, space-drop-target.ts) :
+   l'onglet, ou le cadre d'une vue partagée, se réduit en petite pastille,
+   son icône seule, prête à « rentrer » dans l'espace. */
+.tab.tab-ghost--space,
+.tab-group.tab-ghost--space {
+  justify-content: center;
+  width: var(--control-size);
+  min-width: 0;
+  height: var(--control-size);
+  padding: 0;
+  border-radius: 50%;
+}
+
+.tab-ghost--space .tab__title {
+  display: none;
+}
+
+.tab-group.tab-ghost--space {
+  position: fixed;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  align-items: center;
+  background: var(--color-ghost-bg);
+  box-shadow: var(--shadow-tab-dragging);
+  pointer-events: none;
+  transition: none;
+  animation: tab-ghost-lift var(--duree-court) var(--ease-ressort);
+}
+
+.tab-group.tab-ghost--space::before,
+.tab-group.tab-ghost--space > :is(.tab__highlight, .tab:not(:first-of-type)) {
+  display: none;
+}
+
+.tab-group.tab-ghost--space > .tab {
+  flex: none;
+  padding: 0;
+  background: transparent;
+}
+
+/* Le cadre d'une vue partagée glissé vers une pastille attend estompé. */
+.tab-group.is-over-target {
+  opacity: var(--opacity-disabled);
+}
+
 /* Vers la page affichée : la copie ne peut pas sortir de la barre, c'est le
    voile de dépôt, posé sur la page, qui montre l'onglet sous la souris. */
 .tab.tab-ghost--page {

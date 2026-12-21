@@ -36,6 +36,7 @@ import { createFeather } from './feather'
 import { hapticCue } from './haptics'
 import { mediaUsage } from './navigation'
 import { createPageDropTarget } from './page-drop-target'
+import { createSpaceDropTarget } from './space-drop-target'
 import type { VolumeBubble } from './volume-bubble'
 import { createWheelSteps } from './volume-slider'
 import { tabChanges } from './tab-changes'
@@ -354,6 +355,18 @@ export function setupTabBar(
   let highlight: HTMLElement | null = null
   // Onglets en vol d'une zone à l'autre : de quoi les poser tout de suite.
   let flights: (() => void)[] = []
+  // Onglet lâché sur la pastille d'un espace (PLU-106) : il attend estompé
+  // de partir ; s'il reste (envoi refusé), il reprend son aspect.
+  let sentAway: TabId | null = null
+  // Onglet glissé qui s'est attardé sur une pastille : son glissement
+  // reprendra dans la liste de cet espace, dès que celui-ci s'affiche.
+  let resuming: {
+    id: TabId
+    isGroup: boolean
+    spaceId: SpaceId
+    pointerId: number
+    client: { x: number; y: number }
+  } | null = null
 
   // Les onglets d'un autre espace (et son nom) arrivent du côté de celui-ci :
   // de la droite s'il est après l'espace quitté dans la barre, de la gauche
@@ -488,6 +501,21 @@ export function setupTabBar(
   }
   // Glissé sur la page affichée, il forme une vue partagée avec elle.
   const pageTarget = createPageDropTarget(bar)
+  // Glissé sur la pastille d'un autre espace, il y part (PLU-106). En s'y
+  // attardant, la fenêtre passe à cet espace avec lui, et le glissement
+  // reprend dans sa liste à l'arrivée de son état (render, plus bas).
+  const spaceTarget = createSpaceDropTarget(bar, {
+    send: (id, spaceId, follow, withSplit) => {
+      sentAway = id
+      commands.run('tab.sendToSpace', { id, spaceId, go: follow, split: withSplit })
+    },
+    dwell: (id, spaceId, withSplit) => {
+      const pointer = pinnedDrag.pointer() ?? listDrag.pointer()
+      if (!pointer) return
+      resuming = { id, isGroup: withSplit, spaceId, ...pointer }
+      commands.run('tab.sendToSpace', { id, spaceId, go: true, split: withSplit })
+    }
+  })
   const pinnedDrag = setupTabDrag(
     pinnedZone,
     {
@@ -500,7 +528,8 @@ export function setupTabBar(
     },
     [listTarget, favorites],
     pinnedTarget,
-    pageTarget
+    pageTarget,
+    spaceTarget
   )
   const listDrag = setupTabDrag(
     list,
@@ -514,7 +543,8 @@ export function setupTabBar(
     },
     [pinnedTarget, favorites],
     listTarget,
-    pageTarget
+    pageTarget,
+    spaceTarget
   )
 
   // Position à l'écran de chaque élément qui peut bouger (onglets, cadres
@@ -580,6 +610,15 @@ export function setupTabBar(
       highlight?.isConnected && !isSpaceSwitch ? highlight.getBoundingClientRect() : null
     layout = nextLayout
     const ids = new Set(state.tabs.map(({ id }) => id))
+
+    // Onglet lâché sur une pastille, toujours là : l'envoi n'a rien fait.
+    if (sentAway !== null) {
+      const root = ids.has(sentAway) ? items.get(sentAway)?.root : undefined
+      const group = root?.parentElement
+      root?.classList.remove('is-over-target')
+      if (group?.classList.contains('tab-group')) group.classList.remove('is-over-target')
+      sentAway = null
+    }
 
     // Onglet déposé dans l'autre zone, ou hors de sa vue partagée : la copie
     // flottante vole de l'endroit où elle a été lâchée jusqu'à lui.
@@ -739,6 +778,15 @@ export function setupTabBar(
       if (activeTabId !== null) {
         items.get(activeTabId)?.root.scrollIntoView({ block: 'nearest', inline: 'nearest' })
       }
+    }
+
+    // Arrivé dans l'espace de la pastille où il s'est attardé (PLU-106),
+    // l'onglet glissé reprend son glissement dans sa zone, sous la souris.
+    if (resuming && state.spaceId === resuming.spaceId) {
+      const { id, isGroup, pointerId, client } = resuming
+      resuming = null
+      const tab = state.tabs.find((other) => other.id === id)
+      if (tab) (tab.isPinned ? pinnedDrag : listDrag).resume(id, isGroup, pointerId, client)
     }
   }
 

@@ -123,6 +123,8 @@ export type PaletteAction =
   | { type: 'spaceNew'; name: string }
   | { type: 'spaceName'; name: string }
   | { type: 'spaceMove'; profileId: ProfileId }
+  // Espace où envoyer l'onglet (PLU-106).
+  | { type: 'tabSpace'; spaceId: SpaceId }
   // Profil à afficher, nom d'un nouveau profil, nouveau nom du profil affiché.
   | { type: 'profile'; id: ProfileId }
   | { type: 'profileNew'; name: string }
@@ -183,6 +185,10 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'tab.menu': 'more-horizontal',
   // Punaise.
   'tab.togglePin': 'pin',
+  // Un document qui part vers la droite : l'onglet change d'espace (PLU-106).
+  'tab.moveToSpace': 'document-arrow-right',
+  'tab.sendToSpace': 'document-arrow-right',
+  'tab.reveal': 'open',
   // Haut-parleur, barré pour couper le son des autres onglets.
   'tab.toggleMute': 'speaker-2',
   'tab.muteOthers': 'speaker-mute',
@@ -642,6 +648,10 @@ function isAvailable(
     case 'space.next':
     case 'space.previous':
       return hasNeighbor(profileSpaces, frame?.activeSpaceId, id === 'space.next' ? 1 : -1)
+    // Envoyer l'onglet actif vers un autre espace (PLU-106) : il en faut un,
+    // quel que soit son profil, hors navigation privée.
+    case 'tab.moveToSpace':
+      return frame?.isPrivate === false && active !== undefined && frame.spaces.length > 1
     // Changer de profil ou en supprimer un : il en faut au moins deux.
     case 'profile.list':
     case 'profile.delete':
@@ -1031,6 +1041,38 @@ function buildSpaceMoveResults(text: string, frame: FrameState | null): PaletteR
   const actionOf = ({ id }: ProfileState): PaletteAction => ({ type: 'spaceMove', profileId: id })
   if (text === '') return others.map((profile) => profileResult(profile, frame, actionOf(profile)))
   return matchProfiles(fold(text), frame, others, actionOf)
+    .sort((a, b) => b.score - a.score)
+    .map(({ result }) => result)
+}
+
+// « Envoyer l'onglet vers l'espace… » (PLU-106) : les autres espaces, ceux du
+// profil affiché d'abord (dans l'ordre de la barre), puis ceux des autres
+// profils, où la page se rouvre avec leurs connexions ; ou ceux dont le nom
+// contient le texte saisi.
+function buildTabSpaceResults(text: string, frame: FrameState | null): PaletteResult[] {
+  if (!frame) return []
+  const profileOrder = frame.profiles.map(({ id }) => id)
+  const rank = (space: SpaceState): number =>
+    space.profileId === frame.activeProfileId ? -1 : profileOrder.indexOf(space.profileId)
+  const spaces = frame.spaces
+    .filter(({ id }) => id !== frame.activeSpaceId)
+    .map((space, position) => ({ space, position }))
+    .sort((a, b) => rank(a.space) - rank(b.space) || a.position - b.position)
+    .map(({ space }) => space)
+  const toSend = (result: PaletteResult, space: SpaceState): PaletteResult => ({
+    ...result,
+    action: { type: 'tabSpace', spaceId: space.id },
+    detail: result.detail === '' ? '' : `${result.detail} · la page se rouvre avec ses connexions`
+  })
+  if (text === '') return spaces.map((space) => toSend(spaceResult(space, frame), space))
+  const folded = fold(text)
+  return spaces
+    .flatMap((space) => {
+      const match = fuzzyMatch(folded, `${space.name} espace`)
+      if (!match) return []
+      const matches = titleMatches(match.positions, space.name)
+      return [{ score: match.score, result: toSend(spaceResult(space, frame, matches), space) }]
+    })
     .sort((a, b) => b.score - a.score)
     .map(({ result }) => result)
 }
@@ -1712,6 +1754,7 @@ export function buildResults(
   if (mode === 'splitWith') return buildSplitResults(text, state)
   if (mode === 'spaces') return buildSpaceResults(text, current)
   if (mode === 'spaceMove') return buildSpaceMoveResults(text, current.frame)
+  if (mode === 'tabSpace') return buildTabSpaceResults(text, current.frame)
   if (mode === 'profiles') return buildProfileResults(text, current)
   if (
     mode === 'spaceNew' ||

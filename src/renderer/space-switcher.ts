@@ -7,7 +7,8 @@
 //   droite des onglets dans la barre horizontale). Celle de l'espace affiché
 //   est pleine, les autres s'effacent ; un clic passe à l'espace (Ctrl+1 à
 //   Ctrl+9 au clavier), son nom s'affiche au survol. Avec un seul espace
-//   dans le profil, pas de pastilles.
+//   dans le profil, pas de pastilles. Un onglet glissé sur la pastille d'un
+//   autre espace y part (space-drop-target.ts, PLU-106).
 //
 // Espace protégé (PLU-93, src/shared/tab-sleep.ts) : un petit cadenas suit
 // son nom (atténué : onglets jamais rangés ; net : jamais mis en veille non
@@ -77,6 +78,13 @@ export function setupSpaceSwitcher(bar: HTMLElement): void {
         const command = position < SPACE_SHORTCUT_COUNT ? spaceCommand(position) : null
         button.title = command ? withShortcut(name, command) : name
         button.style.setProperty('--space-swatch', SPACE_COLORS[space.color].swatch)
+        // Nom affiché quand un onglet glissé vise la pastille (PLU-106) :
+        // l'infobulle, elle, ne s'affiche pas pendant un glissement.
+        const label = document.createElement('span')
+        label.className = 'space-dot__name'
+        label.setAttribute('aria-hidden', 'true')
+        label.textContent = space.name
+        button.append(label)
         return button
       })
     )

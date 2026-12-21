@@ -411,6 +411,12 @@
   --space-dot-size: 8px;
   --space-dot-inactive-scale: 0.75;
   --opacity-space-inactive: 0.45;
+  /* Pastille visée par un onglet glissé (PLU-106) : sa taille, son halo
+     (taille et opacité) et la largeur du nom de l'espace qui apparaît. */
+  --space-dot-drop-scale: 1.5;
+  --space-halo-scale: 2.6;
+  --opacity-space-halo: 0.3;
+  --space-drop-name-max-width: 160px;
   /* Anneau de la pastille d'un espace protégé (PLU-93) : écart, épaisseur
      pour « Ne jamais mettre en veille ». */
   --space-protection-ring-offset: 2px;

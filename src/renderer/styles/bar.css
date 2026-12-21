@@ -415,6 +415,82 @@
   outline: var(--border-width) solid var(--color-focus-ring);
 }
 
+/* Pastille visée par un onglet glissé (PLU-106, space-drop-target.ts) : elle
+   grossit doucement, un halo de sa couleur l'entoure (::after) et le nom de
+   l'espace apparaît au-dessus (à gauche dans la barre horizontale). Le halo
+   jaillit aussi quand elle « avale » l'onglet lâché. */
+.space-dot {
+  position: relative;
+}
+
+.space-dot::before,
+.space-dot::after {
+  grid-area: 1 / 1;
+}
+
+.space-dot::after {
+  width: var(--space-dot-size);
+  height: var(--space-dot-size);
+  border-radius: 50%;
+  background: var(--space-swatch);
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity var(--duree-moyen) var(--ease-pose),
+    transform var(--duree-moyen) var(--ease-pose);
+}
+
+.space-dot.is-drop-target::before {
+  opacity: 1;
+  transform: scale(var(--space-dot-drop-scale));
+}
+
+.space-dot.is-drop-target::after {
+  opacity: var(--opacity-space-halo);
+  transform: scale(var(--space-halo-scale));
+}
+
+.space-dot__name {
+  position: absolute;
+  bottom: calc(100% + var(--space-1));
+  left: 50%;
+  max-width: var(--space-drop-name-max-width);
+  padding: var(--space-1) var(--space-2);
+  overflow: hidden;
+  border-radius: var(--radius-small);
+  background: var(--color-ghost-bg);
+  box-shadow: var(--shadow-tab-dragging);
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, var(--glisse-court));
+  transition:
+    opacity var(--duree-court) var(--ease-pose),
+    transform var(--duree-court) var(--ease-pose);
+}
+
+.space-dot.is-drop-target .space-dot__name {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+:root[data-orientation='horizontal'] .space-dot__name {
+  top: 50%;
+  right: calc(100% + var(--space-1));
+  bottom: auto;
+  left: auto;
+  transform: translate(var(--glisse-court), -50%);
+}
+
+:root[data-orientation='horizontal'] .space-dot.is-drop-target .space-dot__name {
+  transform: translate(0, -50%);
+}
+
 /* Fenêtre en arrière-plan : la navigation s'efface légèrement ; les contrôles
    de la fenêtre sont atténués selon leur style (plus bas). */
 .is-window-inactive .navigation {
@@ -714,5 +790,11 @@
   .space-dot::before,
   :root[data-platform='macos'] .window-controls__button::before {
     transition: none;
+  }
+
+  /* Pastille visée par un onglet glissé : halo et nom en fondu seulement. */
+  .space-dot::after,
+  .space-dot__name {
+    transition-property: opacity;
   }
 }

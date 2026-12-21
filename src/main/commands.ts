@@ -57,8 +57,15 @@ import {
 } from '../shared/permissions'
 import { isFirstName, type SleepDelay, type TidyDelay } from '../shared/settings'
 import { SPACE_COLORS, type SpaceColorId } from '../shared/space-colors'
-import { sessionKey, type ProfileId, type SpaceId, type SpaceState } from '../shared/spaces'
+import {
+  sessionKey,
+  SPACE_SHORTCUT_COUNT,
+  type ProfileId,
+  type SpaceId,
+  type SpaceState
+} from '../shared/spaces'
 import type { SpaceProtection } from '../shared/tab-sleep'
+import { isTabSendArg } from '../shared/tab-transfer'
 import { muteToggleLabel, TAB_VOLUME_COMMAND_STEP } from '../shared/tab-audio'
 import { RELEASES_URL } from '../shared/updates'
 import { DEFAULT_ZOOM, nextZoom } from '../shared/zoom'
@@ -166,6 +173,7 @@ import {
   getProfiles,
   getProfileSpaces,
   getSpace,
+  getSpaces,
   isLastSpaceOfProfile,
   isProfileId,
   isProfileName,
@@ -725,6 +733,66 @@ async function deleteShownProfile({ window, tabs }: CommandContext): Promise<voi
   })
 }
 
+// Onglet à envoyer vers l'espace que la palette va proposer (commande
+// tab.moveToSpace, PLU-106), par fenêtre.
+const paletteTabs = new WeakMap<Electron.BrowserWindow, TabId>()
+
+// Entrée « Envoyer vers l'espace » du menu d'un onglet (PLU-106) : les autres
+// espaces du profil affiché, dans l'ordre de la barre, avec leur pastille et
+// leur raccourci (Ctrl+1…), puis les autres profils, chacun avec ses espaces,
+// où la page se rouvre avec les connexions de ce profil. Maj enfoncée au
+// clic : on suit l'onglet. Rien s'il n'y a aucun autre espace.
+function sendToSpaceItems(
+  window: Electron.BrowserWindow,
+  tabs: TabManager,
+  id: TabId
+): Electron.MenuItemConstructorOptions[] {
+  const current = tabs.getSpace()
+  if (!current) return []
+  const spaceItem = (
+    space: SpaceState,
+    position: number | null
+  ): Electron.MenuItemConstructorOptions => {
+    const command = position === null ? '' : `space.go${String(position + 1)}`
+    const shortcut =
+      position !== null && position < SPACE_SHORTCUT_COUNT && isCommandId(command)
+        ? COMMANDS[command].shortcuts[0]
+        : undefined
+    return {
+      label: space.name,
+      icon: spaceDotImage(SPACE_COLORS[space.color].swatch, true),
+      // Le raccourci est seulement rappelé : il affiche l'espace.
+      ...(shortcut ? { accelerator: shortcut, registerAccelerator: false } : {}),
+      click: (_item, _window, event) => {
+        if (window.isDestroyed()) return
+        runCommand(window, 'tab.sendToSpace', { id, spaceId: space.id, go: event.shiftKey })
+      }
+    }
+  }
+  const own = getProfileSpaces(current.profileId).flatMap((space, position) =>
+    space.id === current.id ? [] : [spaceItem(space, position)]
+  )
+  const others = getProfiles().flatMap((profile): Electron.MenuItemConstructorOptions[] => {
+    const spaces = getProfileSpaces(profile.id)
+    if (profile.id === current.profileId || spaces.length === 0) return []
+    return [
+      {
+        label: profile.name,
+        icon: spaceDotImage(SPACE_COLORS[profile.color].swatch, false),
+        submenu: [
+          { label: `Rouvre la page avec les connexions de ${profile.name}`, enabled: false },
+          { type: 'separator' },
+          ...spaces.map((space) => spaceItem(space, null))
+        ]
+      }
+    ]
+  })
+  if (own.length === 0 && others.length === 0) return []
+  const separator: Electron.MenuItemConstructorOptions[] =
+    own.length > 0 && others.length > 0 ? [{ type: 'separator' }] : []
+  return [{ label: COMMANDS['tab.sendToSpace'].label, submenu: [...own, ...separator, ...others] }]
+}
+
 // Ouvre une nouvelle fenêtre privée : fournie au démarrage par
 // src/main/index.ts, qui crée les fenêtres (registerCommands).
 let openPrivateWindow: () => void = () => undefined
@@ -839,6 +907,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       Menu.buildFromTemplate([
         ...split,
         entry('tab.togglePin'),
+        ...sendToSpaceItems(window, tabs, id),
         ...audio,
         { type: 'separator' },
         entry('tab.close')
@@ -850,6 +919,35 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     run: ({ tabs }, id) => {
       const target = id ?? tabs.getActiveTab()?.id
       if (target !== undefined) tabs.togglePin(target)
+    }
+  },
+  // Il faut un autre espace où l'envoyer : une fenêtre privée n'en a aucun.
+  'tab.moveToSpace': {
+    isValidArg: optional(isTabId),
+    run: ({ window, tabs, palette }, id) => {
+      const target = id ?? tabs.getActiveTab()?.id
+      if (target === undefined || !tabs.getSpace() || getSpaces().length < 2) return
+      paletteTabs.set(window, target)
+      palette.toggle('tabSpace')
+    }
+  },
+  // Les trois chemins (pastille, menu, palette) passent par ici. Un aperçu
+  // ouvert se ferme : il appartient à la page de l'onglet affiché.
+  'tab.sendToSpace': {
+    isValidArg: isTabSendArg,
+    run: ({ window, tabs, preview }, { id, spaceId, go = false, split = false }) => {
+      const target = id ?? paletteTabs.get(window) ?? tabs.getActiveTab()?.id
+      paletteTabs.delete(window)
+      if (target === undefined) return
+      preview.close()
+      tabs.sendToSpace(target, spaceId, go, split)
+    }
+  },
+  'tab.reveal': {
+    isValidArg: isTabId,
+    run: ({ tabs, preview }, id) => {
+      preview.close()
+      tabs.reveal(id)
     }
   },
   'tab.toggleMute': {

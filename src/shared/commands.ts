@@ -36,6 +36,7 @@ import type { Shortcut } from './shortcuts'
 import type { SpaceColorId } from './space-colors'
 import type { ProfileId, SpaceId } from './spaces'
 import type { SpaceProtection } from './tab-sleep'
+import type { TabSendArg } from './tab-transfer'
 
 // Argument attendu par chaque commande ; undefined : aucun ou facultatif.
 // Ce sont aussi les identifiants des commandes.
@@ -59,6 +60,17 @@ export interface CommandArgs {
   'tab.menu': TabId
   // Onglet à épingler, ou à désépingler s'il l'est déjà ; par défaut, l'onglet actif.
   'tab.togglePin': TabId | undefined
+  // Envoyer un onglet vers un autre espace (PLU-106). Ouvre la palette sur
+  // les espaces où l'envoyer ; par défaut, l'onglet actif.
+  'tab.moveToSpace': TabId | undefined
+  // Onglet à envoyer (par défaut, celui de la palette, sinon l'onglet actif)
+  // et l'espace où il va (src/shared/tab-transfer.ts). go : on le suit,
+  // la fenêtre passe à cet espace ; split : la vue partagée de l'onglet part
+  // en entier, sinon il la quitte.
+  'tab.sendToSpace': TabSendArg
+  // Affiche un onglet de la fenêtre, dans son espace (« Y aller » de la
+  // notice d'un onglet envoyé).
+  'tab.reveal': TabId
   // Onglet dont couper ou rétablir le son ; par défaut, l'onglet actif.
   'tab.toggleMute': TabId | undefined
   // Coupe le son des autres onglets qui en jouent ; par défaut, de tous sauf l'onglet actif.
@@ -770,6 +782,24 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     label: 'Épingler / Désépingler l’onglet',
     keywords: ['épingle', 'fixer', 'garder', 'retirer', 'tab'],
     shortcuts: []
+  },
+  // Comme dans Arc : l'onglet change d'espace, sa page telle quelle.
+  'tab.moveToSpace': {
+    label: 'Envoyer l’onglet vers l’espace…',
+    keywords: ['espace', 'déplacer', 'envoyer', 'ranger', 'transférer', 'space', 'tab'],
+    shortcuts: []
+  },
+  'tab.sendToSpace': {
+    label: 'Envoyer vers l’espace',
+    keywords: ['espace', 'déplacer', 'envoyer', 'space', 'tab'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'tab.reveal': {
+    label: 'Y aller',
+    keywords: ['espace', 'onglet', 'afficher', 'tab'],
+    shortcuts: [],
+    hiddenInPalette: true
   },
   // Comme dans Firefox : Ctrl+M. Sous macOS, Cmd+M réduit la fenêtre : pas de
   // raccourci, la commande reste dans la palette, le menu de l'onglet et la barre.
