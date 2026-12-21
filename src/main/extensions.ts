@@ -16,6 +16,13 @@
 // et le menu des extensions, extensions.html) : il lit pour cela l'état des
 // boutons dans la bibliothèque et y déclenche l'ouverture des popups.
 //
+// Bouton « Ajouter » du store (PLU-107) : Plume répond lui-même à la page
+// (canal chromeWebstore.beginInstall, repris à la bibliothèque), pour que
+// chaque échec arrive avec un message en français au lieu de « undefined »
+// (src/main/extension-install-errors.ts), qu'il soit noté dans le journal des
+// installations (src/main/extension-log.ts) et que Plume propose alors
+// l'installation directe, celle de la palette.
+//
 // Choix enregistrés dans extensions.json (dossier de données de Plume) :
 //   { "version": 1,
 //     "profiles": { "": { "disabled": ["…"], "pinned": ["…"] }, "travail": { … } } }
@@ -28,15 +35,10 @@
 //   session (src/main/interface-page.ts) : aucune extension ne les atteint ;
 // - une installation demande toujours confirmation, avec ce que l'extension
 //   pourra faire ; Manifest V2 est refusé, comme dans Chrome ;
+// - seule la page du Chrome Web Store peut demander une installation ;
 // - chrome.permissions.request (autorisations demandées après coup) est refusé.
 
-import {
-  BrowserWindow,
-  dialog,
-  ipcMain,
-  nativeImage,
-  webContents as allWebContents
-} from 'electron'
+import { BrowserWindow, dialog, ipcMain, nativeImage } from 'electron'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
 import {
   installChromeWebStore,
@@ -45,6 +47,7 @@ import {
   updateExtensions
 } from 'electron-chrome-web-store'
 import { rm } from 'node:fs/promises'
+import { basename } from 'node:path'
 import { isWebUrl } from '../shared/address'
 import {
   compareExtensionNames,
@@ -56,7 +59,8 @@ import {
   type ExtensionAction,
   type ExtensionId,
   type ExtensionInfo,
-  type ExtensionsState
+  type ExtensionsState,
+  WEB_STORE_URL
 } from '../shared/extensions'
 import { IPC_CHANNELS } from '../shared/ipc'
 import { EXTENSION_POPUP_GAP, type Bounds } from '../shared/layout'
@@ -72,6 +76,17 @@ import {
   stageExtension,
   type ExtensionManifest
 } from './extension-files'
+import {
+  errorDetail,
+  installErrorFailure,
+  installFailureMessage,
+  offersDirectInstall,
+  storeResultOf,
+  type InstallFailure,
+  type InstallLogEntry,
+  type InstallSource
+} from './extension-install-errors'
+import { logExtensionInstall } from './extension-log'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { isPrivateWindow } from './private-window'
 import { getSettings } from './settings'
@@ -171,7 +186,7 @@ interface ProfileChoices {
 const profiles = new Map<string, Profile>()
 const sessionProfiles = new WeakMap<Electron.Session, Profile>()
 const choices = new Map<string, ProfileChoices>()
-// Extensions en cours d'installation depuis la palette.
+// Extensions en cours d'installation (store et palette).
 const installing = new Set<ExtensionId>()
 // Vrai pendant que Plume signale lui-même un onglet à la bibliothèque : elle
 // croit alors qu'il devient l'onglet actif, et le demanderait à Plume.
@@ -347,8 +362,7 @@ export function watchExtensions(webSession: Electron.Session, key: string): void
       // décide quand chercher les mises à jour.
       loadExtensions: false,
       autoUpdate: false,
-      minimumManifestVersion: 3,
-      beforeInstall: (details) => confirmStoreInstall(profile, details)
+      minimumManifestVersion: 3
     })
     const installed = await installedExtensions(key)
     const { disabled } = choicesOf(key)
@@ -359,24 +373,32 @@ export function watchExtensions(webSession: Electron.Session, key: string): void
   })().catch((error: unknown) => {
     console.error('Plume : extensions non chargées', error)
   })
+  // La bibliothèque vient d'enregistrer ses canaux (avant son premier await).
+  handleStoreInstalls()
+}
+
+// Charge une extension, téléchargée depuis le store si elle n'est pas encore
+// sur le disque ; lève une erreur en cas d'échec.
+async function loadOrInstall(profile: Profile, id: ExtensionId): Promise<void> {
+  const extension = await installExtension(id, {
+    session: profile.webSession,
+    extensionsPath: profile.path
+  })
+  // Comme la bibliothèque : le service worker d'une extension Manifest V3
+  // démarre tout de suite (il reçoit onInstalled, onStartup…).
+  const manifest = extension.manifest as Record<string, unknown>
+  const background = manifest['background'] as Record<string, unknown> | undefined
+  if (typeof background?.['service_worker'] === 'string') {
+    await profile.webSession.serviceWorkers
+      .startWorkerForScope(`chrome-extension://${id}`)
+      .catch(() => undefined)
+  }
 }
 
 // Charge une extension installée (sans rien télécharger si elle est sur le disque).
 async function load(profile: Profile, id: ExtensionId): Promise<void> {
   try {
-    const extension = await installExtension(id, {
-      session: profile.webSession,
-      extensionsPath: profile.path
-    })
-    // Comme la bibliothèque : le service worker d'une extension Manifest V3
-    // démarre tout de suite (il reçoit onInstalled, onStartup…).
-    const manifest = extension.manifest as Record<string, unknown>
-    const background = manifest['background'] as Record<string, unknown> | undefined
-    if (typeof background?.['service_worker'] === 'string') {
-      await profile.webSession.serviceWorkers
-        .startWorkerForScope(`chrome-extension://${id}`)
-        .catch(() => undefined)
-    }
+    await loadOrInstall(profile, id)
   } catch (error) {
     console.error(`Plume : extension ${id} non chargée`, error)
   }
@@ -785,51 +807,293 @@ async function refuseManifestV2(window: Electron.BrowserWindow, name: string): P
   })
 }
 
-// Bouton « Ajouter » de la page d'une extension sur le Chrome Web Store :
-// confirmation, puis la bibliothèque l'installe dans le dossier du profil.
-// La bibliothèque refuse déjà Manifest V2 (le store l'annonce alors
-// lui-même) ; on le vérifie de nouveau.
-async function confirmStoreInstall(
-  profile: Profile,
-  details: {
-    id: string
-    localizedName: string
-    manifest: unknown
-    icon: Electron.NativeImage
-    frame: Electron.WebFrameMain
-    browserWindow?: Electron.BrowserWindow
-  }
-): Promise<{ action: 'allow' | 'deny' }> {
-  const page = allWebContents.fromFrame(details.frame)
-  const window = (page ? windowOfPage(page) : null) ?? details.browserWindow ?? null
-  const manifest =
-    typeof details.manifest === 'object' && details.manifest !== null
-      ? (details.manifest as Record<string, unknown>)
-      : {}
-  if (!window || !isExtensionId(details.id)) return { action: 'deny' }
-  const name = details.localizedName || details.id
-  if (manifest['manifest_version'] !== 3) {
-    await refuseManifestV2(window, name)
-    return { action: 'deny' }
-  }
-  const accepted = await confirmInstall(
-    window,
-    name,
-    permissionWarnings(manifest),
-    isContentBlocker(manifest),
-    details.icon
-  )
-  if (accepted && choicesOf(profile.key).disabled.delete(details.id)) saveFile()
-  return { action: accepted ? 'allow' : 'deny' }
+// Ligne du journal pour une tentative dans un profil.
+function logAttempt(profile: Profile, attempt: Omit<InstallLogEntry, 'profile'>): void {
+  logExtensionInstall({ profile: basename(profile.path), ...attempt })
 }
+
+// Note un échec dans le journal et renvoie son message.
+function logFailure(
+  profile: Profile,
+  id: string,
+  name: string,
+  source: InstallSource,
+  failure: InstallFailure,
+  error?: unknown
+): string {
+  const message = installFailureMessage(
+    failure,
+    name,
+    error === undefined ? '' : errorDetail(error)
+  )
+  logAttempt(profile, { id, name, source, outcome: 'échec', failure, message })
+  return message
+}
+
+// Note dans le journal une icône que la confirmation n'a pas pu afficher.
+function iconNote(problem: string | null): { message?: string } {
+  return problem === null ? {} : { message: `icône non récupérée : ${problem}` }
+}
+
+// ----- Bouton « Ajouter » de la page du Chrome Web Store -----
+
+const BEGIN_INSTALL_CHANNEL = 'chromeWebstore.beginInstall'
+
+// Au-delà, la confirmation s'affiche sans l'icône de l'extension.
+const ICON_TIMEOUT_MS = 10 * 1000
+
+// Demande de la page (webstorePrivate.beginInstallWithManifest3), transmise
+// par le script de la bibliothèque : le manifeste est un texte JSON.
+interface StoreInstallRequest {
+  id: string
+  manifest: string
+  iconUrl: string
+  localizedName: string
+}
+
+// Réponse à la page : un code (webstorePrivate.Result) et, en cas d'échec, le
+// message qu'elle affiche (« Erreur de téléchargement : <message> »).
+interface StoreInstallResponse {
+  result: string
+  message?: string
+}
+
+function storeInstallRequest(value: unknown): StoreInstallRequest {
+  const record =
+    typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}
+  const text = (name: string): string => {
+    const field = record[name]
+    return typeof field === 'string' ? field : ''
+  }
+  return {
+    id: text('id'),
+    manifest: text('manifest'),
+    iconUrl: text('iconUrl'),
+    localizedName: text('localizedName')
+  }
+}
+
+let isStoreInstallHandled = false
+
+// Plume reprend à la bibliothèque le canal du bouton « Ajouter », pour
+// toutes les sessions de profil. La bibliothèque n'enregistre ce canal
+// qu'une fois (à la première session), puis ne fait que noter chaque
+// session : sa réponse n'est plus jamais appelée. Partie interne, à
+// revérifier à chaque mise à jour de la bibliothèque (version figée).
+function handleStoreInstalls(): void {
+  if (isStoreInstallHandled) return
+  isStoreInstallHandled = true
+  ipcMain.removeHandler(BEGIN_INSTALL_CHANNEL)
+  ipcMain.handle(BEGIN_INSTALL_CHANNEL, (event, details: unknown) =>
+    beginStoreInstall(event, details)
+  )
+}
+
+// Icône de l'extension pour la confirmation, chargée par la session du profil
+// (proxy et certificats du système, comme la page elle-même). Si elle ne
+// vient pas, la confirmation s'affiche sans icône : l'installation continue,
+// et le journal le note.
+async function storeIcon(
+  profile: Profile,
+  address: string
+): Promise<{ icon: Electron.NativeImage; problem: string | null }> {
+  try {
+    const url = new URL(address)
+    if (url.protocol !== 'https:') throw new Error(`adresse refusée (${url.protocol})`)
+    const response = await profile.webSession.fetch(url.href, {
+      signal: AbortSignal.timeout(ICON_TIMEOUT_MS)
+    })
+    if (!response.ok) throw new Error(`HTTP ${String(response.status)}`)
+    const icon = nativeImage.createFromBuffer(Buffer.from(await response.arrayBuffer()))
+    return { icon, problem: icon.isEmpty() ? 'image illisible' : null }
+  } catch (error) {
+    return { icon: nativeImage.createEmpty(), problem: errorDetail(error) }
+  }
+}
+
+// Comme la bibliothèque : la page du store apprend que l'extension est
+// installée (chrome.management.onInstalled) et met son bouton à jour.
+function notifyStoreInstalled(
+  frame: Electron.WebFrameMain,
+  profile: Profile,
+  id: ExtensionId
+): void {
+  setImmediate(() => {
+    const extension = profile.webSession.extensions.getExtension(id)
+    if (!extension || frame.isDestroyed()) return
+    const manifest = extension.manifest as Record<string, unknown>
+    const text = (name: string): string => {
+      const value = manifest[name]
+      return typeof value === 'string' ? value : ''
+    }
+    const icons = (manifest['icons'] ?? {}) as Record<string, unknown>
+    try {
+      frame.send('chrome.management.onInstalled', {
+        description: text('description'),
+        enabled: true,
+        homepageUrl: text('homepage_url'),
+        hostPermissions: manifest['host_permissions'] ?? [],
+        icons: Object.keys(icons).map((size) => ({
+          size: Number.parseInt(size, 10),
+          url: `chrome://extension-icon/${id}/${size}/0`
+        })),
+        id,
+        installType: 'normal',
+        isApp: false,
+        mayDisable: true,
+        name: text('name'),
+        offlineEnabled: false,
+        optionsUrl: text('options_page') ? `chrome-extension://${id}/${text('options_page')}` : '',
+        permissions: manifest['permissions'] ?? [],
+        shortName: text('short_name') || text('name'),
+        type: 'extension',
+        updateUrl: text('update_url'),
+        version: extension.version
+      })
+    } catch (error) {
+      console.error('Plume : page du store non prévenue', error)
+    }
+  })
+}
+
+// Extension désactivée dans Plume (retirée de la session, mais toujours sur
+// le disque) : le store propose de l'ajouter, Plume propose de la réactiver.
+async function confirmEnable(window: Electron.BrowserWindow, name: string): Promise<boolean> {
+  const { response } = await dialog.showMessageBox(window, {
+    type: 'info',
+    message: `« ${name} » est déjà installée`,
+    detail: `Elle est désactivée dans ${profileLabel(window)}. La réactiver ?`,
+    buttons: ['Annuler', 'Réactiver'],
+    defaultId: 1,
+    cancelId: 0,
+    noLink: true
+  })
+  return response === 1
+}
+
+// Plan B après un échec depuis la page du store : l'installation directe,
+// celle de la palette (« Installer une extension »), qui télécharge le paquet
+// sans passer par les vérifications de la page.
+async function offerDirectInstall(
+  window: Electron.BrowserWindow,
+  profile: Profile,
+  id: ExtensionId,
+  name: string,
+  message: string
+): Promise<void> {
+  const { response } = await dialog.showMessageBox(window, {
+    type: 'warning',
+    message: `« ${name} » ne s’est pas installée depuis la page du Store`,
+    detail: `${message}\n\nPlume peut essayer de l’installer directement, sans passer par la page du Store (comme « Installer une extension » dans la palette).`,
+    buttons: ['Fermer', 'Réessayer directement'],
+    defaultId: 1,
+    cancelId: 0,
+    noLink: true
+  })
+  if (response === 1 && !window.isDestroyed()) {
+    await installInProfile(window, profile, id, 'direct', name)
+  }
+}
+
+// Bouton « Ajouter » de la page d'une extension sur le store : vérifications,
+// confirmation de Plume, puis téléchargement et chargement dans le profil de
+// la page. Chaque échec renvoie un message, noté dans le journal.
+async function beginStoreInstall(
+  event: Electron.IpcMainInvokeEvent,
+  details: unknown
+): Promise<StoreInstallResponse | undefined> {
+  // Comme la bibliothèque : seule la page du store, dans une session de profil.
+  const frame = event.senderFrame
+  const profile = sessionProfiles.get(event.sender.session)
+  if (!frame || frame.origin !== WEB_STORE_URL || !profile) return undefined
+  const request = storeInstallRequest(details)
+  const { id } = request
+  const name = request.localizedName || id
+  // Fenêtre de l'onglet du store, même si sa page a été rechargée entre-temps.
+  const page = event.sender
+  const windowOfStore = (): Electron.BrowserWindow | null =>
+    page.isDestroyed() ? null : windowOfPage(page)
+  // Échec : message pour la page, ligne du journal et, si l'installation
+  // directe a une chance de réussir, le plan B.
+  const fail = (failure: InstallFailure, error?: unknown): StoreInstallResponse => {
+    const message = logFailure(profile, id, name, 'store', failure, error)
+    const window = windowOfStore()
+    if (window && isExtensionId(id) && offersDirectInstall(failure)) {
+      void offerDirectInstall(window, profile, id, name, message)
+    }
+    return { result: storeResultOf(failure), message }
+  }
+  if (!isExtensionId(id)) return fail('invalid_id')
+  // Double clic, ou installation déjà lancée depuis la palette.
+  if (installing.has(id)) return fail('install_in_progress')
+  installing.add(id)
+  try {
+    let manifest: Record<string, unknown>
+    try {
+      const parsed: unknown = JSON.parse(request.manifest)
+      if (typeof parsed !== 'object' || parsed === null) return fail('manifest_error')
+      manifest = parsed as Record<string, unknown>
+    } catch {
+      return fail('manifest_error')
+    }
+    if (isLoaded(profile, id)) return fail('already_enabled')
+    const window = windowOfStore()
+    if (!window) return fail('page_changed')
+    if (manifest['manifest_version'] !== 3) {
+      void refuseManifestV2(window, name)
+      return fail('manifest_v2')
+    }
+    const isDisabled = choicesOf(profile.key).disabled.has(id)
+    let iconProblem: string | null = null
+    if (isDisabled) {
+      if (!(await confirmEnable(window, name))) return fail('disabled')
+    } else {
+      const { icon, problem } = await storeIcon(profile, request.iconUrl)
+      iconProblem = problem
+      const accepted = await confirmInstall(
+        window,
+        name,
+        permissionWarnings(manifest),
+        isContentBlocker(manifest),
+        icon
+      )
+      if (!accepted) {
+        logAttempt(profile, { id, name, source: 'store', outcome: 'annulée', ...iconNote(problem) })
+        return { result: 'user_cancelled' }
+      }
+    }
+    if (choicesOf(profile.key).disabled.delete(id)) saveFile()
+    try {
+      await loadOrInstall(profile, id)
+    } catch (error) {
+      console.error(`Plume : extension ${id} non installée depuis le store`, error)
+      return fail(installErrorFailure(errorDetail(error)), error)
+    }
+    logAttempt(profile, {
+      id,
+      name,
+      source: 'store',
+      outcome: isDisabled ? 'réactivée' : 'installée',
+      ...iconNote(iconProblem)
+    })
+    notifyStoreInstalled(frame, profile, id)
+    return { result: 'success' }
+  } catch (error) {
+    console.error(`Plume : extension ${id} non installée depuis le store`, error)
+    return fail('unknown_error', error)
+  } finally {
+    installing.delete(id)
+  }
+}
+
+// ----- Installation directe (palette) -----
 
 // Résultat d'une installation depuis la palette : faite, déjà installée,
 // ou abandonnée (refus, erreur…).
 export type InstallResult = 'installed' | 'alreadyInstalled' | 'none'
 
 // Installe l'extension d'une adresse du Chrome Web Store (ou de son
-// identifiant) dans le profil de l'espace affiché : téléchargement,
-// vérification du format, confirmation.
+// identifiant) dans le profil de l'espace affiché.
 export async function installExtensionFrom(
   window: Electron.BrowserWindow,
   address: string
@@ -855,8 +1119,29 @@ export async function installExtensionFrom(
     })
     return 'none'
   }
-  if (profile.installed.has(id)) return 'alreadyInstalled'
-  if (installing.has(id)) return 'none'
+  return installInProfile(window, profile, id, 'palette')
+}
+
+// Installation directe dans un profil : téléchargement dans le dossier
+// d'attente, vérification du format, confirmation, puis rangement. knownName :
+// le nom de l'extension, s'il est déjà connu (plan B après le store) ; sinon
+// celui de son manifeste, une fois téléchargée.
+async function installInProfile(
+  window: Electron.BrowserWindow,
+  profile: Profile,
+  id: ExtensionId,
+  source: InstallSource,
+  knownName: string = id
+): Promise<InstallResult> {
+  let name = knownName
+  if (profile.installed.has(id)) {
+    logFailure(profile, id, name, source, isLoaded(profile, id) ? 'already_enabled' : 'disabled')
+    return 'alreadyInstalled'
+  }
+  if (installing.has(id)) {
+    logFailure(profile, id, name, source, 'install_in_progress')
+    return 'none'
+  }
   installing.add(id)
   // Le téléchargement prend un instant : la barre des tâches le montre.
   window.setProgressBar(2, { mode: 'indeterminate' })
@@ -864,11 +1149,13 @@ export async function installExtensionFrom(
     let staged: Awaited<ReturnType<typeof stageExtension>>
     try {
       staged = await stageExtension(id)
-    } catch {
+    } catch (error) {
+      const detail = errorDetail(error)
+      logFailure(profile, id, name, source, installErrorFailure(detail), error)
       await dialog.showMessageBox(window, {
         type: 'error',
         message: 'L’extension ne s’est pas téléchargée',
-        detail: 'Vérifie son adresse et ta connexion à Internet, puis réessaie.',
+        detail: `Vérifie son adresse et ta connexion à Internet, puis réessaie.\n\nDétail : ${detail}`,
         noLink: true
       })
       return 'none'
@@ -876,30 +1163,43 @@ export async function installExtensionFrom(
       if (!window.isDestroyed()) window.setProgressBar(-1)
     }
     const { manifest } = staged
-    const name = manifest.name || id
-    const accepted =
-      manifest.manifestVersion === 3 &&
-      (await confirmInstall(
-        window,
-        name,
-        manifest.permissions,
-        manifest.blocksContent,
-        manifest.iconPath
-          ? nativeImage.createFromPath(manifest.iconPath)
-          : nativeImage.createEmpty()
-      ))
-    if (manifest.manifestVersion !== 3) await refuseManifestV2(window, name)
+    name = manifest.name || name
+    if (manifest.manifestVersion !== 3) {
+      logFailure(profile, id, name, source, 'manifest_v2')
+      await refuseManifestV2(window, name)
+      await discardStagedExtension(id)
+      return 'none'
+    }
+    const accepted = await confirmInstall(
+      window,
+      name,
+      manifest.permissions,
+      manifest.blocksContent,
+      manifest.iconPath ? nativeImage.createFromPath(manifest.iconPath) : nativeImage.createEmpty()
+    )
     if (!accepted) {
+      logAttempt(profile, { id, name, source, outcome: 'annulée' })
       await discardStagedExtension(id)
       return 'none'
     }
     await keepStagedExtension(staged, profile.key)
     if (choicesOf(profile.key).disabled.delete(id)) saveFile()
-    await load(profile, id)
+    await loadOrInstall(profile, id)
     await refresh(profile)
+    logAttempt(profile, { id, name, source, outcome: 'installée' })
     return 'installed'
   } catch (error) {
     console.error(`Plume : extension ${id} non installée`, error)
+    const message = logFailure(profile, id, name, source, 'install_error', error)
+    await refresh(profile)
+    if (!window.isDestroyed()) {
+      await dialog.showMessageBox(window, {
+        type: 'error',
+        message: 'L’extension ne s’est pas installée',
+        detail: message,
+        noLink: true
+      })
+    }
     return 'none'
   } finally {
     installing.delete(id)
@@ -907,7 +1207,9 @@ export async function installExtensionFrom(
 }
 
 // Cherche les mises à jour des extensions activées d'un profil ; renvoie le
-// nombre d'extensions mises à jour.
+// nombre d'extensions mises à jour. Le journal note chaque mise à jour et
+// une vérification impossible (la bibliothèque n'écrit l'échec de la mise à
+// jour d'une seule extension que dans la console).
 async function updateProfile(profile: Profile): Promise<number> {
   const versions = (): Map<string, string> =>
     new Map(
@@ -918,10 +1220,28 @@ async function updateProfile(profile: Profile): Promise<number> {
     await updateExtensions(profile.webSession)
   } catch (error) {
     console.error('Plume : mise à jour des extensions impossible', error)
+    logAttempt(profile, {
+      id: '-',
+      name: '-',
+      source: 'mise à jour',
+      outcome: 'échec',
+      message: `Vérification des mises à jour impossible (${errorDetail(error)})`
+    })
   }
   await refresh(profile)
-  const after = versions()
-  return [...after].filter(([id, version]) => before.has(id) && before.get(id) !== version).length
+  const updated = [...versions()].filter(
+    ([id, version]) => before.has(id) && before.get(id) !== version
+  )
+  for (const [id, version] of updated) {
+    logAttempt(profile, {
+      id,
+      name: profile.installed.get(id)?.manifest.name ?? id,
+      source: 'mise à jour',
+      outcome: 'mise à jour',
+      message: `${before.get(id) ?? '?'} → ${version}`
+    })
+  }
+  return updated.length
 }
 
 // Commande « Mettre à jour les extensions » : tout de suite, pour le profil

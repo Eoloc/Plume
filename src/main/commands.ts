@@ -117,6 +117,7 @@ import {
   setExtensionPinned,
   updateWindowExtensions
 } from './extensions'
+import { openExtensionLog } from './extension-log'
 import { getDefaultBrowserState, makeDefaultBrowser } from './default-browser'
 import type { DevToolsPanel } from './devtools'
 import { getFindBar, type FindBar } from './find-bar'
@@ -2339,6 +2340,12 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isNothing,
     run: ({ window }) => {
       void updateWindowExtensions(window)
+    }
+  },
+  'extensions.openLog': {
+    isValidArg: isNothing,
+    run: () => {
+      void openExtensionLog()
     }
   },
   'bar.toggle': {

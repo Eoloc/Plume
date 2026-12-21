@@ -562,6 +562,18 @@
             </div>
           </div>
           <div class="extension-list" role="list" data-extensions-list></div>
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label">Journal des installations</span>
+              <span class="setting__hint"
+                >Chaque installation d’extension (Chrome Web Store, palette, mises à jour) : date,
+                profil, extension, résultat et message d’erreur. Rien d’autre.</span
+              >
+            </div>
+            <button class="button button--small" type="button" data-command="extensions.openLog">
+              Ouvrir le journal des extensions
+            </button>
+          </div>
           <p class="setting__hint settings__notice">
             Plume n’accepte que les extensions Manifest V3, comme Chrome. Elles ne fonctionnent pas
             dans les fenêtres privées et n’ont pas accès aux pages de Plume (barre, palette,
