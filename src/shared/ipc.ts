@@ -308,6 +308,9 @@ export interface TabsState {
   // Onglets inactifs tout juste rangés automatiquement (PLU-93) : la barre
   // l'annonce quelques secondes, avec « Annuler » ; null le reste du temps.
   tidyNotice: TidyNotice | null
+  // Onglet tout juste envoyé vers un autre espace (PLU-106) : la barre
+  // l'annonce quelques secondes, avec « Y aller » ; null le reste du temps.
+  sentNotice: SentNotice | null
 }
 
 // Onglets rangés d'un coup par la mise en veille (PLU-93) : leur nombre, et
@@ -315,6 +318,15 @@ export interface TabsState {
 export interface TidyNotice {
   id: number
   count: number
+}
+
+// Onglet envoyé vers un autre espace (PLU-106) : l'espace où il est parti
+// et son nom, l'onglet à afficher avec « Y aller » (commande tab.reveal).
+export interface SentNotice {
+  id: number
+  tabId: TabId
+  spaceId: SpaceId
+  spaceName: string
 }
 
 // Deux onglets affichés côte à côte (vue partagée), de gauche à droite. Ils
@@ -342,7 +354,8 @@ export interface TabsApi {
 // n'affiche que les onglets archivés. « spaces » n'affiche que les espaces
 // du profil affiché ; « spaceNew » attend le nom d'un nouvel espace ;
 // « spaceName » part du nom de l'espace affiché, à modifier ; « spaceMove »
-// propose les profils vers lesquels déplacer l'espace affiché. De même,
+// propose les profils vers lesquels déplacer l'espace affiché, « tabSpace »
+// les espaces vers lesquels envoyer un onglet (PLU-106). De même,
 // « profiles », « profileNew » et « profileName » pour les profils.
 // « importSources »
 // propose les profils des autres navigateurs du PC et ce qu'on peut en importer ;
@@ -365,6 +378,7 @@ export type PaletteMode =
   | 'spaceNew'
   | 'spaceName'
   | 'spaceMove'
+  | 'tabSpace'
   | 'profiles'
   | 'profileNew'
   | 'profileName'

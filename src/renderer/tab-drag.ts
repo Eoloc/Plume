@@ -26,6 +26,12 @@
 // (page-drop-target.ts) : la barre garde la souris (capture du pointeur) même
 // quand elle passe au-dessus de la page, une autre vue.
 //
+// Les pastilles des espaces sont aussi une cible (space-drop-target.ts,
+// PLU-106), même pour le cadre entier d'une vue partagée : l'onglet part dans
+// un autre espace. S'y attarder fait passer la fenêtre à cet espace avec
+// l'onglet ; le glissement reprend alors dans la liste de l'espace
+// d'arrivée (resume), sans relâcher le bouton.
+//
 // Échap, ou un relâchement que la barre ne voit pas, abandonne le
 // glissement : rien ne change.
 //
@@ -72,8 +78,8 @@ const FRAME_SLACK = 6
 // Cible où déposer un onglet en dehors de la liste.
 export interface TabDropTarget {
   // Un glissement commence (id : l'onglet saisi ; canSplit : il peut former
-  // une vue partagée).
-  begin?: (id: TabId, canSplit: boolean) => void
+  // une vue partagée ; isGroup : c'est le cadre entier d'une vue partagée).
+  begin?: (id: TabId, canSplit: boolean, isGroup: boolean) => void
   // Forme de la copie flottante au-dessus de la cible : celle de ce que
   // l'onglet va devenir (classe CSS, tab-bar.css).
   ghostClass: string
@@ -175,6 +181,12 @@ interface Drag {
 export interface TabDrag {
   // Abandonne le glissement en cours : les onglets reviennent à leur place.
   cancel: () => void
+  // Souris du glissement en cours, null s'il n'y en a pas.
+  pointer: () => { pointerId: number; client: { x: number; y: number } } | null
+  // Reprend le glissement de l'onglet `id` (ou du cadre de sa vue partagée,
+  // isGroup) avec la souris toujours enfoncée, après un changement d'espace
+  // (PLU-106) : l'onglet, centré sous la souris, glisse dans cette liste.
+  resume: (id: TabId, isGroup: boolean, pointerId: number, client: { x: number; y: number }) => void
   // Le main a répondu au dépôt sans rien déplacer (dépôt refusé) : les
   // onglets restés décalés reviennent à leur place.
   settle: () => void
@@ -297,12 +309,15 @@ function markSplit(current: Drag, element: HTMLElement | null): void {
 // la liste vue comme une cible, pour un onglet qui quitte sa vue partagée.
 // pageTarget : la page affichée, qui passe avant toutes les autres (elle ne
 // répond que hors de la barre, là où les autres répondent encore).
+// spaceTarget : les pastilles des espaces, juste après (au-dessus d'elles,
+// les zones d'onglets répondraient encore), pour tout ce qu'on glisse.
 export function setupTabDrag(
   list: HTMLElement,
   actions: TabDropActions,
   targets: readonly TabDropTarget[],
   ownTarget: TabDropTarget,
-  pageTarget: TabDropTarget
+  pageTarget: TabDropTarget,
+  spaceTarget: TabDropTarget
 ): TabDrag {
   let drag: Drag | null = null
   // Places restées décalées après un dépôt, en attendant la réponse du main.
@@ -470,7 +485,8 @@ export function setupTabDrag(
     current.item.setPointerCapture(current.pointerId)
     list.classList.add('is-dragging')
     current.item.classList.add('is-dragging')
-    for (const target of current.targets) target.begin?.(current.id, current.canSplit)
+    const isGroup = current.item.classList.contains('tab-group')
+    for (const target of current.targets) target.begin?.(current.id, current.canSplit, isGroup)
     autoScroll(current)
   }
 
@@ -545,20 +561,20 @@ export function setupTabDrag(
     }
   }
 
-  list.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || drag || !(event.target instanceof Element)) return
-    // Les boutons fermer et son gardent leur clic : ils n'affichent pas l'onglet.
-    if (event.target.closest('.tab__close, .tab__audio')) return
-    // Un onglet seul, un onglet d'une vue partagée, ou le cadre de celle-ci.
-    const tab = event.target.closest<HTMLElement>('.tab')
-    const group = event.target.closest<HTMLElement>('.tab-group')
-    const isHalf = tab !== null && group !== null && tab.parentElement === group
-    const item = isHalf ? tab : (tab ?? group)
+  // Prépare le glissement de `item` : un onglet, ou le cadre `group` d'une
+  // vue partagée (isHalf : un onglet de celle-ci, saisi seul), avec la souris
+  // au point `client`. null s'il n'est pas à une place de la liste.
+  const prepare = (
+    item: HTMLElement,
+    group: HTMLElement | null,
+    isHalf: boolean,
+    pointerId: number,
+    client: { x: number; y: number }
+  ): Drag | null => {
     const items = listSlots(list)
     const slot = isHalf ? group : item
     const from = slot ? items.indexOf(slot) : -1
-    // Même seul, un onglet peut être glissé vers une cible.
-    if (!item || from === -1) return
+    if (from === -1) return null
 
     const axis = listAxis(list)
     // Un réordonnancement qui glisse encore : les places sont mesurées une fois atteintes.
@@ -585,13 +601,14 @@ export function setupTabDrag(
             }
           ]
     )
-    drag = {
-      pointerId: event.pointerId,
+    const pointer = axis === 'x' ? client.x : client.y
+    return {
+      pointerId,
       axis,
       id: Number((isGroup ? slotTabs(item)[0] : item)?.dataset['tabId']),
       item,
       isHalf,
-      swap: isHalf ? createSwap(group, item, event.clientX) : null,
+      swap: isHalf && group ? createSwap(group, item, client.x) : null,
       canSplit,
       items,
       starts,
@@ -603,12 +620,14 @@ export function setupTabDrag(
       from,
       to: from,
       splitWith: null,
-      grab: inList(list, axis, pointerOf(event, axis)),
-      pointer: pointerOf(event, axis),
-      client: { x: event.clientX, y: event.clientY },
-      // Une vue partagée entière ne se déplace que dans sa zone. Un onglet
-      // qui la quitte peut aussi revenir dans sa zone.
-      targets: isGroup ? [] : [pageTarget, ...(isHalf ? [ownTarget] : []), ...targets],
+      grab: inList(list, axis, pointer),
+      pointer,
+      client,
+      // Une vue partagée entière ne se déplace que dans sa zone, ou vers un
+      // autre espace. Un onglet qui la quitte peut aussi revenir dans sa zone.
+      targets: isGroup
+        ? [spaceTarget]
+        : [pageTarget, spaceTarget, ...(isHalf ? [ownTarget] : []), ...targets],
       target: null,
       ghost: null,
       ghostClass: null,
@@ -617,6 +636,20 @@ export function setupTabDrag(
       dwell: null,
       dwellTimer: null
     }
+  }
+
+  list.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || drag || !(event.target instanceof Element)) return
+    // Les boutons fermer et son gardent leur clic : ils n'affichent pas l'onglet.
+    if (event.target.closest('.tab__close, .tab__audio')) return
+    // Un onglet seul, un onglet d'une vue partagée, ou le cadre de celle-ci.
+    // Même seul, un onglet peut être glissé vers une cible.
+    const tab = event.target.closest<HTMLElement>('.tab')
+    const group = event.target.closest<HTMLElement>('.tab-group')
+    const isHalf = tab !== null && group !== null && tab.parentElement === group
+    const item = isHalf ? tab : (tab ?? group)
+    if (!item) return
+    drag = prepare(item, group, isHalf, event.pointerId, { x: event.clientX, y: event.clientY })
   })
 
   list.addEventListener('pointermove', (event) => {
@@ -671,6 +704,31 @@ export function setupTabDrag(
     cancel: () => {
       finish(false)
       dropped = []
+    },
+    pointer: () =>
+      drag?.isStarted ? { pointerId: drag.pointerId, client: { ...drag.client } } : null,
+    resume: (id, isGroup, pointerId, client) => {
+      if (drag) return
+      const tab = list.querySelector<HTMLElement>(`.tab[data-tab-id="${String(id)}"]`)
+      const parent = tab?.parentElement
+      const group = parent?.classList.contains('tab-group') ? parent : null
+      // Un onglet seul a quitté sa vue partagée ; le cadre est parti en entier.
+      if (!tab || (group !== null) !== isGroup) return
+      const item = group ?? tab
+      const current = prepare(item, group, false, pointerId, client)
+      if (!current) return
+      // La souris a pu être relâchée entre-temps : plus rien à glisser.
+      try {
+        item.setPointerCapture(pointerId)
+      } catch {
+        return
+      }
+      // L'élément repart centré sous la souris.
+      current.grab = (current.starts[current.from] ?? 0) + (current.sizes[current.from] ?? 0) / 2
+      drag = current
+      start(current)
+      watchDwell(current, true)
+      update(current)
     },
     settle: () => {
       if (drag?.isStarted) return

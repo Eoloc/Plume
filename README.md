@@ -490,6 +490,15 @@ Il y a toujours au moins un profil, et au moins un espace par profil.
   couleur. Un nouveau profil a ses propres connexions et un premier espace « Perso ».
 - **Déplacer l'espace vers le profil…** : l'espace et ses onglets passent dans un autre
   profil ; ses pages se rouvrent avec les connexions de celui-ci.
+- **Envoyer un onglet vers un autre espace** (PLU-106) : glisser l'onglet sur la pastille de
+  l'espace (on reste où on est), s'attarder dessus (la fenêtre passe à l'espace et on lâche
+  l'onglet où on veut dans sa liste), clic droit sur l'onglet > « Envoyer vers l'espace », ou
+  « Envoyer l'onglet vers l'espace… » dans la palette. Maj enfoncée au dépôt ou au clic : on
+  suit l'onglet. La barre annonce « Envoyé vers … · Y aller ». L'onglet arrive en tête des
+  onglets non épinglés (en dernier des épinglés s'il l'est) ; le cadre entier d'une vue
+  partagée glissé sur une pastille part avec ses deux onglets. Dans le même profil, rien ne se
+  recharge (une musique continue) ; vers un autre profil, la page se rouvre avec les
+  connexions de celui-ci, son historique gardé.
 - **Supprimer le profil** : après confirmation, ses espaces disparaissent (leurs onglets
   rejoignent les onglets archivés) et ses données de connexion sont effacées.
 - **Paramètres des profils** : les profils et leurs espaces, et de quoi les gérer.

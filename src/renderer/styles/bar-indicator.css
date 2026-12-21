@@ -1,6 +1,7 @@
 /* Indicateurs de la barre : téléchargements (download-indicator.ts), mise à
-   jour de Plume (update-indicator.ts) et onglets inactifs rangés
-   (tidy-notice.ts, PLU-93). Sous le bouton « Nouvel onglet » dans
+   jour de Plume (update-indicator.ts), onglets inactifs rangés
+   (tidy-notice.ts, PLU-93) et onglet envoyé vers un autre espace
+   (sent-notice.ts, PLU-106). Sous le bouton « Nouvel onglet » dans
    la barre latérale, au bout de la barre horizontale (icône seule). Une fine
    barre de progression court sous leur contenu ; seule sa transformation
    change. */
@@ -93,6 +94,16 @@
 /* Onglets inactifs rangés (PLU-93) : la boîte des onglets archivés. */
 .tidy-notice .bar-indicator__icon::before {
   mask-image: url('../icons/archive.svg');
+}
+
+/* Onglet envoyé vers un autre espace (PLU-106) : un document qui part, de
+   la couleur de l'espace d'arrivée. */
+.sent-notice .bar-indicator__icon {
+  color: var(--space-swatch, var(--color-accent));
+}
+
+.sent-notice .bar-indicator__icon::before {
+  mask-image: url('../icons/document-arrow-right.svg');
 }
 
 .bar-indicator__label {

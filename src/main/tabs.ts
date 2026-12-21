@@ -97,6 +97,13 @@
 // y entre aussi, avec son micro, sa caméra et « raccrocher », tant que dure
 // la réunion.
 //
+// Envoi vers un autre espace (PLU-106, src/shared/tab-transfer.ts) : un
+// onglet passe d'un espace à l'autre de la fenêtre. Dans le même profil (même
+// session), c'est le même onglet, sa page telle quelle : rien ne se recharge,
+// une musique continue sans coupure. Vers un autre profil, sa page se rouvre
+// dans la session de celui-ci, avec son historique, comme pour un espace
+// déplacé. La barre annonce l'envoi quelques secondes (« Y aller »).
+//
 // Pages d'erreur (src/main/page-errors.ts) : une page qui ne se charge pas,
 // qui plante ou ne répond plus affiche la page d'erreur de Plume, posée sur
 // elle dans sa propre vue. Tant qu'elle la couvre, la page est masquée ;
@@ -113,6 +120,7 @@ import {
   type SplitState,
   type TabId,
   type TabState,
+  type SentNotice,
   type TabsState,
   type TidyNotice
 } from '../shared/ipc'
@@ -164,6 +172,7 @@ import type { ArchivedTabId } from '../shared/archive'
 import type { Point } from '../shared/motion-origin'
 import type { PageFrame } from '../shared/page-motion'
 import { sleepDelayMs, tabRest, tidyDelayMs, type RestDelays } from '../shared/tab-sleep'
+import { transferTabs } from '../shared/tab-transfer'
 import { adblockLevelOf, blockedCounts, isAdblockPaused, isAdblockReplaced } from './adblock'
 import { archiveTabs, takeArchivedTabs, type ArchiveEntry } from './archive'
 import { recordBookmarkFavicon } from './bookmarks'
@@ -229,6 +238,8 @@ const SHORT_REST_CHECK_INTERVAL_MS = 5 * 1000
 const SHORT_DELAYS_DIVISOR = 60
 // Durée de la notice « 3 onglets inactifs rangés · Annuler » de la barre.
 const TIDY_NOTICE_MS = 10 * 1000
+// Durée de la notice « Envoyé vers Travail · Y aller » (PLU-106).
+const SENT_NOTICE_MS = 6 * 1000
 
 interface Tab {
   id: TabId
@@ -389,6 +400,7 @@ type PageFocusTarget = (page: Electron.WebContents) => Electron.WebContents | nu
 // Compteur global : un identifiant n'est jamais réutilisé, même entre fenêtres.
 let nextTabId = 1
 let nextTidyBatchId = 1
+let nextSentNoticeId = 1
 
 export class TabManager {
   private readonly window: BrowserWindow
@@ -439,6 +451,9 @@ export class TabManager {
   // Derniers onglets rangés automatiquement, tant que la barre propose
   // « Annuler » (PLU-93).
   private tidyBatch: TidyBatch | null = null
+  // Dernier onglet envoyé vers un autre espace, tant que la barre l'annonce
+  // (PLU-106), et le minuteur qui retire la notice.
+  private sentNotice: { notice: SentNotice; timer: NodeJS.Timeout } | null = null
 
   constructor(window: BrowserWindow, onWebContents: WebContentsListener) {
     this.window = window
@@ -483,6 +498,7 @@ export class TabManager {
     window.on('closed', () => {
       if (restTimer) clearInterval(restTimer)
       if (this.tidyBatch) clearTimeout(this.tidyBatch.timer)
+      if (this.sentNotice) clearTimeout(this.sentNotice.timer)
       if (this.mediaTimer) clearTimeout(this.mediaTimer)
       stopWatchingSpaces?.()
       for (const group of this.groups) {
@@ -596,7 +612,8 @@ export class TabManager {
       spaceId: this.current.spaceId,
       isMailShown: this.isMailShown,
       media: this.mediaTracks(),
-      tidyNotice: this.tidyNotice()
+      tidyNotice: this.tidyNotice(),
+      sentNotice: this.sentNotice?.notice ?? null
     }
   }
 
@@ -1579,6 +1596,75 @@ export class TabManager {
     else this.move(id, this.tabs.length, true)
   }
 
+  // Envoie un onglet vers un autre espace de la fenêtre (PLU-106), dans son
+  // profil ou dans un autre, sans fenêtre privée. L'onglet arrive en tête des
+  // onglets non épinglés de cet espace (en dernier des épinglés s'il l'est),
+  // sans en devenir l'onglet actif ; l'espace de départ affiche à sa place
+  // l'onglet voisin, comme à sa fermeture. follow : on le suit, la fenêtre
+  // passe à son espace et l'affiche ; sinon la barre l'annonce (« Y aller »).
+  // withSplit : sa vue partagée part en entier ; sinon il la quitte.
+  // Renvoie faux si rien n'a bougé (onglet ou espace inconnu, même espace).
+  sendToSpace(id: TabId, spaceId: SpaceId, follow: boolean, withSplit: boolean): boolean {
+    if (this.isPrivate) return false
+    const from = this.groupOfTab(id)
+    const space = getSpace(spaceId)
+    if (!from || !space || from.spaceId === space.id) return false
+    const to = this.groupFor(space)
+    // Pages affichées avant l'envoi : celle de l'onglet envoyé se cache.
+    const shownBefore = this.shownTabs()
+    const activeBefore = this.activeTabId
+    const moved = transferTabs(from, to, id, {
+      withSplit,
+      follow,
+      isPinned,
+      openerId: (tab) => tab.openerId
+    })
+    if (!moved) return false
+    // Vers un autre profil : une page ne peut pas changer de session. Comme
+    // pour un espace déplacé, une nouvelle page rouvrira son historique (son
+    // son coupé et son volume la suivent) ; la lecture en cours s'arrête.
+    if (sessionKey(from.session) !== sessionKey(to.session)) {
+      for (const tab of moved) {
+        tab.devtools?.close()
+        const old = tab.view
+        this.replacePage(tab, to, getHistory(tab), old.webContents.isAudioMuted())
+        this.destroyPage(old)
+        this.mediaQueue = this.mediaQueue.filter((entry) => entry.tabId !== tab.id)
+      }
+    }
+    this.joinSplits(to)
+    if (follow) {
+      this.clearSentNotice()
+      this.showGroup(to, shownBefore)
+      return true
+    }
+    // L'espace affiché perd (ou reçoit) un onglet : ses pages affichées
+    // changent peut-être, le clavier suit son nouvel onglet actif.
+    if ((from === this.current || to === this.current) && !this.isMailShown) {
+      this.show(shownBefore)
+      if (this.activeTabId !== activeBefore) {
+        this.focusActive()
+        this.updateWindowTitle()
+      }
+    }
+    this.showSentNotice(id, space)
+    return true
+  }
+
+  // Affiche un onglet de la fenêtre, au besoin dans son espace (« Y aller »
+  // de la notice d'un onglet envoyé, PLU-106). Plume Mail, s'il est
+  // affiché, se range.
+  reveal(id: TabId): void {
+    const group = this.groupOfTab(id)
+    if (!group) return
+    this.clearSentNotice()
+    if (group !== this.current) {
+      group.activeTabId = id
+      this.showGroup(group)
+    }
+    this.activate(id)
+  }
+
   // Le zoom d'un site vient de changer : chaque page chargée reprend celui de
   // son site. Tous les onglets ouverts sur ce site suivent donc, comme dans Chrome.
   applySiteZoom(): void {
@@ -1966,6 +2052,27 @@ export class TabManager {
     if (!this.tidyBatch) return
     clearTimeout(this.tidyBatch.timer)
     this.tidyBatch = null
+    this.scheduleNotify()
+  }
+
+  // La barre annonce l'onglet qu'on vient d'envoyer vers un autre espace
+  // (PLU-106), pendant SENT_NOTICE_MS. Un nouvel envoi remplace la notice.
+  private showSentNotice(tabId: TabId, space: SpaceState): void {
+    if (this.sentNotice) clearTimeout(this.sentNotice.timer)
+    const id = nextSentNoticeId++
+    this.sentNotice = {
+      notice: { id, tabId, spaceId: space.id, spaceName: space.name },
+      timer: setTimeout(() => {
+        if (this.sentNotice?.notice.id === id) this.clearSentNotice()
+      }, SENT_NOTICE_MS)
+    }
+    this.scheduleNotify()
+  }
+
+  private clearSentNotice(): void {
+    if (!this.sentNotice) return
+    clearTimeout(this.sentNotice.timer)
+    this.sentNotice = null
     this.scheduleNotify()
   }
 
@@ -2491,9 +2598,9 @@ export class TabManager {
     return group
   }
 
-  // Affiche les onglets d'un autre espace, puis prévient la barre (couleur du cadre).
-  private showGroup(group: SpaceTabs): void {
-    const shownBefore = this.shownTabs()
+  // Affiche les onglets d'un autre espace, puis prévient la barre (couleur du
+  // cadre). shownBefore : les pages affichées jusque-là, à masquer.
+  private showGroup(group: SpaceTabs, shownBefore = this.shownTabs()): void {
     this.current = group
     const space = group.spaceId === null ? null : getSpace(group.spaceId)
     if (space) this.activeSpaceByProfile.set(space.profileId, space.id)

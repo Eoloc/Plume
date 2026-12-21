@@ -93,6 +93,7 @@ const PLACEHOLDERS: Readonly<Record<PaletteMode, string>> = {
   spaceNew: 'Nouvel espace : saisir son nom',
   spaceName: 'Nom de l’espace',
   spaceMove: 'Déplacer l’espace vers le profil…',
+  tabSpace: 'Envoyer l’onglet vers l’espace… (Maj : y aller)',
   profiles: 'Aller au profil…',
   profileNew: 'Nouveau profil : saisir son nom',
   profileName: 'Nom du profil',
@@ -316,7 +317,8 @@ function setupPalette(): void {
     spaceId: null,
     isMailShown: false,
     media: [],
-    tidyNotice: null
+    tidyNotice: null,
+    sentNotice: null
   }
   let frameState: FrameState | null = null
   let settingsState: Settings | null = null
@@ -740,6 +742,10 @@ function setupPalette(): void {
         break
       case 'spaceMove':
         commands.run('space.move', action.profileId)
+        break
+      // Maj+Entrée, Maj+clic : on suit l'onglet dans son nouvel espace.
+      case 'tabSpace':
+        commands.run('tab.sendToSpace', { spaceId: action.spaceId, go: event.shiftKey })
         break
       case 'profile':
         commands.run('profile.activate', action.id)
