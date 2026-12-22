@@ -66,6 +66,8 @@ export const IPC_CHANNELS = {
   downloadsStateChanged: 'downloads:state-changed',
   findRequest: 'find:request',
   findHidden: 'find:hidden',
+  zoomBubbleRequest: 'zoom-bubble:request',
+  zoomBubbleHidden: 'zoom-bubble:hidden',
   errorPageRequest: 'error-page:request',
   permissionsGetState: 'permissions:get-state',
   permissionsStateChanged: 'permissions:state-changed',
@@ -618,6 +620,21 @@ export interface FindApi {
   hidden: (openId: number) => void
 }
 
+// Demande du main à la bulle du zoom (PLU-116) : apparaître, ou suivre le
+// nouveau zoom (en pourcentage) si elle est déjà là ; ou s'effacer aussitôt,
+// quand la page affichée n'est plus celle qu'on zoomait. openId change à
+// chaque demande : le main ignore l'effacement d'un affichage plus ancien.
+export type ZoomBubbleRequest = { type: 'show'; openId: number; zoom: number } | { type: 'hide' }
+
+// Bulle du zoom, exposée par le preload. Elle s'affiche dans sa propre vue,
+// au-dessus de la page ; ses boutons passent par les commandes (zoom.in…).
+export interface ZoomBubbleApi {
+  // Renvoie une fonction qui annule l'abonnement.
+  onRequest: (listener: (request: ZoomBubbleRequest) => void) => () => void
+  // La bulle est effacée : le main peut masquer sa vue.
+  hidden: (openId: number) => void
+}
+
 // Autorisations mémorisées des sites, exposées par le preload (section
 // « Autorisations » des paramètres), triées par site. Pour les modifier,
 // l'interface passe par les commandes (permissions.set, permissions.forgetSite).
@@ -928,6 +945,7 @@ export interface PlumeApi {
   bookmarks: BookmarksApi
   downloads: DownloadsApi
   find: FindApi
+  zoomBubble: ZoomBubbleApi
   permissions: PermissionsApi
   permissionPrompt: PermissionPromptApi
   preview: PreviewApi

@@ -38,6 +38,8 @@
   align-items: center;
   min-width: 0;
   height: var(--address-height);
+  /* Sa largeur décide de ce qu'elle garde à côté du zoom (.address__zoom). */
+  container-type: inline-size;
   border-radius: var(--radius-control);
   background: var(--color-field-bg);
   color: var(--color-text);
@@ -288,19 +290,24 @@
   outline: var(--border-width) solid var(--color-focus-ring);
 }
 
-/* Zoom de la page (« 125 % »), discret au bout de l'adresse : il apparaît en
-   fondu quand la page quitte les 100 %, et un clic la ramène à la taille réelle. */
+/* Zoom de la page (loupe et « 125 % », PLU-116) au bout de l'adresse : il
+   apparaît en fondu quand la page quitte les 100 %, et un clic la ramène à la
+   taille réelle. Sur son fond, en couleur de texte, il se lit d'un coup d'œil. */
 .address__zoom {
+  display: flex;
   flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-1);
   height: var(--zoom-badge-height);
   margin-right: var(--space-1);
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-1);
   border: none;
   border-radius: var(--radius-small);
-  background: transparent;
-  color: var(--color-text-muted);
+  background: var(--color-accent-soft);
+  color: var(--color-text);
   font-family: var(--font-family);
   font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   animation: zoom-badge-enter var(--duree-court) var(--ease-ressort);
@@ -313,9 +320,23 @@
   display: none;
 }
 
+/* Loupe avec + (page agrandie) ou − (page réduite), comme dans la palette. */
+.address__zoom-icon::before {
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  font-size: var(--icon-size-navigation);
+  content: '';
+  mask: url('../icons/zoom-in.svg') center / contain no-repeat;
+}
+
+.address__zoom.is-out .address__zoom-icon::before {
+  mask-image: url('../icons/zoom-out.svg');
+}
+
 .address__zoom:hover {
   background: var(--color-control-hover);
-  color: var(--color-text);
 }
 
 .address__zoom:active {
@@ -324,6 +345,20 @@
 
 .address__zoom:focus-visible {
   outline: var(--border-width) solid var(--color-focus-ring);
+}
+
+/* Adresse réduite (barre horizontale d'une petite fenêtre) : page zoomée, la
+   clé et le bouclier, qui restent dans la palette, laissent leur place au
+   pourcentage. La caméra et le micro, eux, se voient toujours. */
+@container (max-width: 180px) {
+  .address.is-zoomed .address__open {
+    padding: 0 var(--space-1);
+  }
+
+  .address.is-zoomed .address__passwords,
+  .address.is-zoomed .address__adblock {
+    display: none;
+  }
 }
 
 /* Fenêtre privée (bar-layout.ts pose data-private sur <html>) : l'icône de

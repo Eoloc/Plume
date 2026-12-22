@@ -40,8 +40,8 @@ export default defineConfig({
       // des adresses data:, que la politique de sécurité des pages refuse.
       assetsInlineLimit: (filePath) => (filePath.endsWith('.svg') ? false : undefined),
       rolldownOptions: {
-        // Dix-sept pages : le cadre de la fenêtre, la barre, la palette de
-        // commandes, la recherche dans la page, les demandes d'autorisation,
+        // Dix-huit pages : le cadre de la fenêtre, la barre, la palette de
+        // commandes, la recherche dans la page, la bulle du zoom, les demandes d'autorisation,
         // la liste des comptes d'un site, le voile de l'aperçu d'un lien, le
         // voile de dépôt d'un onglet glissé sur la page, la page d'erreur
         // posée sur une page qui ne s'affiche pas, les paramètres,
@@ -54,6 +54,7 @@ export default defineConfig({
           bar: resolve(__dirname, 'src/renderer/bar.html'),
           palette: resolve(__dirname, 'src/renderer/palette.html'),
           find: resolve(__dirname, 'src/renderer/find.html'),
+          'zoom-bubble': resolve(__dirname, 'src/renderer/zoom-bubble.html'),
           permission: resolve(__dirname, 'src/renderer/permission.html'),
           autofill: resolve(__dirname, 'src/renderer/autofill.html'),
           preview: resolve(__dirname, 'src/renderer/preview.html'),
