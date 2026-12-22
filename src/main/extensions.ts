@@ -23,6 +23,10 @@
 // installations (src/main/extension-log.ts) et que Plume propose alors
 // l'installation directe, celle de la palette.
 //
+// Liaison avec une application de bureau (chrome.runtime.connectNative) :
+// Plume remplace celle de la bibliothèque (src/main/native-messaging.ts,
+// PLU-121).
+//
 // Choix enregistrés dans extensions.json (dossier de données de Plume) :
 //   { "version": 1,
 //     "profiles": { "": { "disabled": ["…"], "pinned": ["…"] }, "travail": { … } } }
@@ -88,6 +92,7 @@ import {
 } from './extension-install-errors'
 import { logExtensionInstall } from './extension-log'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
+import { handleNativeMessaging, type NativeRouter } from './native-messaging'
 import { isPrivateWindow } from './private-window'
 import { getSettings } from './settings'
 import { readSettings, writeSettings } from './settings-file'
@@ -114,8 +119,8 @@ const POPUP_REOPEN_DELAY_MS = 300
 // (PopupView.POSITION_PADDING).
 const POPUP_PADDING = 5
 
-// Parties internes d'electron-chrome-extensions dont Plume se sert pour
-// dessiner lui-même les boutons des extensions. La bibliothèque propose
+// Parties internes d'electron-chrome-extensions dont Plume se sert, d'abord
+// pour dessiner lui-même les boutons des extensions. La bibliothèque propose
 // sinon un élément <browser-action-list> à mettre dans la page de la barre,
 // ce qui donnerait à la barre un accès à l'API des extensions. Sa version
 // est figée dans package.json : à revérifier à chaque mise à jour.
@@ -153,6 +158,9 @@ interface BrowserActionInternals {
 
 interface LibraryInternals {
   api: { browserAction: BrowserActionInternals }
+  // Répond aux appels des extensions ; Plume y remplace la liaison avec les
+  // applications de bureau.
+  ctx: { router: NativeRouter }
 }
 
 // Extension installée sur le disque.
@@ -317,7 +325,9 @@ export function watchExtensions(webSession: Electron.Session, key: string): void
     },
     requestPermissions: () => Promise.resolve(false)
   })
-  const actions = (library as unknown as LibraryInternals).api.browserAction
+  const internals = library as unknown as LibraryInternals
+  handleNativeMessaging(internals.ctx.router, webSession, basename(profileExtensionsPath(key)))
+  const actions = internals.api.browserAction
   // Chaque changement d'un bouton (icône, badge, titre) met la barre à jour.
   actions.observers.add({
     isDestroyed: () => false,

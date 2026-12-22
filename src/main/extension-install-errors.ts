@@ -154,20 +154,24 @@ export interface InstallLogEntry {
 const field = (text: string): string => text.replace(/\s+/g, ' ').trim() || '-'
 const pad = (value: number): string => String(value).padStart(2, '0')
 
-// Ligne du journal, une par tentative, sans rien de personnel :
-//   2026-12-21 14:03:07  commun  bfogiafebfohielmmehodmfbbebbbpei  Keeper  store  échec  download_error  « Keeper » n’a pas pu…
-export function installLogLine(at: Date, entry: InstallLogEntry): string {
+// Ligne du journal : la date, puis les colonnes, séparées par deux espaces.
+export function logLine(at: Date, columns: string[]): string {
   const time =
     `${String(at.getFullYear())}-${pad(at.getMonth() + 1)}-${pad(at.getDate())} ` +
     `${pad(at.getHours())}:${pad(at.getMinutes())}:${pad(at.getSeconds())}`
-  return [
-    time,
-    field(entry.profile),
-    field(entry.id),
-    field(entry.name),
+  return [time, ...columns.map(field)].join('  ')
+}
+
+// Une ligne par tentative, sans rien de personnel :
+//   2026-12-21 14:03:07  commun  bfogiafebfohielmmehodmfbbebbbpei  Keeper  store  échec  download_error  « Keeper » n’a pas pu…
+export function installLogLine(at: Date, entry: InstallLogEntry): string {
+  return logLine(at, [
+    entry.profile,
+    entry.id,
+    entry.name,
     entry.source,
     entry.outcome,
-    ...(entry.failure === undefined ? [] : [field(entry.failure)]),
-    ...(entry.message === undefined ? [] : [field(entry.message)])
-  ].join('  ')
+    ...(entry.failure === undefined ? [] : [entry.failure]),
+    ...(entry.message === undefined ? [] : [entry.message])
+  ])
 }

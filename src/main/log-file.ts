@@ -1,6 +1,6 @@
 // Petits journaux texte de Plume, dans le dossier de données (%APPDATA%\Plume
 // sous Windows) : celui de Plume Mail (src/main/mail/mail-log.ts, PLU-70) et
-// celui des installations d'extensions (src/main/extension-log.ts, PLU-107).
+// celui des extensions (src/main/extension-log.ts, PLU-107).
 // Une ligne par événement ; au-delà de maxBytes, le fichier devient
 // <nom>.1.log (l'ancien est effacé) : deux fichiers au plus.
 
