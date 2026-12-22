@@ -1,6 +1,7 @@
 // Aperçu en direct d'une couleur (PLU-108) : tant que la palette est ouverte
 // sur les couleurs de l'espace ou du profil, la fenêtre prend celle de la
-// pastille choisie. Rien n'est enregistré, et les autres fenêtres ne changent
+// pastille choisie ; de même pendant que la pastille du cercle de couleurs
+// bouge (PLU-118). Rien n'est enregistré, et les autres fenêtres ne changent
 // pas. La palette arrête l'aperçu en se fermant (Échap) ; une couleur validée
 // est d'abord enregistrée (src/main/commands.ts), puis l'aperçu s'arrête : le
 // cadre ne repasse pas par l'ancienne couleur.
@@ -8,12 +9,12 @@
 // L'aperçu vise un espace ou un profil précis : si la fenêtre en affiche un
 // autre entre-temps (Ctrl+Tab, Ctrl+2…), celui-ci garde sa couleur.
 
-import type { SpaceColorId } from '../shared/space-colors'
+import { isSameColor, type TintColor } from '../shared/custom-color'
 import type { ProfileId, ProfileState, SpaceId, SpaceState } from '../shared/spaces'
 
 export type ColorPreview =
-  | { target: 'space'; id: SpaceId; color: SpaceColorId }
-  | { target: 'profile'; id: ProfileId; color: SpaceColorId }
+  | { target: 'space'; id: SpaceId; color: TintColor }
+  | { target: 'profile'; id: ProfileId; color: TintColor }
 
 const previews = new WeakMap<Electron.BrowserWindow, ColorPreview>()
 
@@ -27,7 +28,7 @@ export function setColorPreview(
   if (
     current?.target === preview?.target &&
     current?.id === preview?.id &&
-    current?.color === preview?.color
+    isSameColor(current?.color ?? null, preview?.color ?? null)
   ) {
     return false
   }

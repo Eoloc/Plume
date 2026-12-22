@@ -53,6 +53,7 @@ import {
 } from '../shared/mail'
 import { isPassword, isPasswordId, isPasswordPromptAnswer, isUsername } from '../shared/passwords'
 import {
+  type ColorWheelRequest,
   IPC_CHANNELS,
   MAX_ADDRESS_LENGTH,
   MAX_FIND_TEXT_LENGTH,
@@ -68,7 +69,7 @@ import {
   siteOrigin
 } from '../shared/permissions'
 import { isFirstName, type SleepDelay, type TidyDelay } from '../shared/settings'
-import { isSpaceColorId, SPACE_COLORS, type SpaceColorId } from '../shared/space-colors'
+import { isTintColor, parseTintColor, tintOf, type TintColor } from '../shared/custom-color'
 import {
   sessionKey,
   SPACE_SHORTCUT_COUNT,
@@ -175,6 +176,7 @@ import { forgetSite, setSitePermission } from './permissions'
 import { getPreview, type Preview } from './preview'
 import { printPage, savePageAsPdf } from './print'
 import { isPrivateWindow } from './private-window'
+import { getRecentColors, rememberColor } from './recent-colors'
 import { getSettings, updateSettings } from './settings'
 import { matchShortcut } from './shortcuts'
 import { spaceDotImage } from './space-dot'
@@ -719,13 +721,21 @@ function protectSpace(protection: SpaceProtection): CommandHandler<SpaceId | und
 }
 
 // Couleur à montrer en aperçu, null pour arrêter l'aperçu.
-function isPreviewColor(arg: unknown): arg is SpaceColorId | null {
-  return arg === null || isSpaceColorId(arg)
+function isPreviewColor(arg: unknown): arg is TintColor | null {
+  return arg === null || isTintColor(arg)
+}
+
+// Couleur choisie sur le cercle, avec l'espace ou le profil à colorer (leurs
+// identifiants ont la même forme).
+function isColorArg(arg: unknown): arg is { id: SpaceId; color: TintColor } {
+  if (typeof arg !== 'object' || arg === null) return false
+  const { id, color } = arg as Record<string, unknown>
+  return isSpaceId(id) && isTintColor(color)
 }
 
 // Nouvelle couleur de l'espace affiché. Un espace encore vide ouvre ensuite la
 // palette, pour y saisir la première adresse.
-function colorSpace({ tabs, bar, palette }: CommandContext, color: SpaceColorId): void {
+function colorSpace({ tabs, bar, palette }: CommandContext, color: TintColor): void {
   const space = tabs.getSpace()
   if (!space) return
   updateSpace(space.id, { color })
@@ -735,12 +745,17 @@ function colorSpace({ tabs, bar, palette }: CommandContext, color: SpaceColorId)
 }
 
 // Nouvelle couleur du profil affiché (sa pastille), de même.
-function colorProfile({ tabs, bar, palette }: CommandContext, color: SpaceColorId): void {
+function colorProfile({ tabs, bar, palette }: CommandContext, color: TintColor): void {
   const profile = tabs.getProfile()
   if (!profile) return
   updateProfile(profile.id, { color })
   bar.setColorPreview(null)
   if (!tabs.isShowingPage()) palette.open('search')
+}
+
+// Ouvre le cercle de couleurs (PLU-118).
+function openColorWheel(panels: Panels, request: Omit<ColorWheelRequest, 'recent'>): void {
+  panels.open('colorWheel', null, null, null, { ...request, recent: getRecentColors() })
 }
 
 // Supprime le profil affiché, après confirmation (boîte de dialogue native) :
@@ -805,7 +820,7 @@ function sendToSpaceItems(
         : undefined
     return {
       label: space.name,
-      icon: spaceDotImage(SPACE_COLORS[space.color].swatch, true),
+      icon: spaceDotImage(tintOf(space.color).swatch, true),
       // Le raccourci est seulement rappelé : il affiche l'espace.
       ...(shortcut ? { accelerator: shortcut, registerAccelerator: false } : {}),
       click: (_item, _window, event) => {
@@ -823,7 +838,7 @@ function sendToSpaceItems(
     return [
       {
         label: profile.name,
-        icon: spaceDotImage(SPACE_COLORS[profile.color].swatch, false),
+        icon: spaceDotImage(tintOf(profile.color).swatch, false),
         submenu: [
           { label: `Rouvre la page avec les connexions de ${profile.name}`, enabled: false },
           { type: 'separator' },
@@ -2626,6 +2641,28 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       bar.setColorPreview(space && color ? { target: 'space', id: space.id, color } : null)
     }
   },
+  // Le cercle de couleurs (PLU-118) reçoit la couleur enregistrée : l'aperçu
+  // de la palette, qui vient de se fermer, ne compte pas.
+  'space.customColor': {
+    isValidArg: isNothing,
+    run: ({ tabs, panels }) => {
+      const space = tabs.getSpace()
+      if (!space) return
+      const { id, name, color } = space
+      openColorWheel(panels, { target: 'space', id, name, color, frame: color })
+    }
+  },
+  // La couleur choisie est pour l'espace sur lequel le cercle s'est ouvert,
+  // même si la fenêtre en affiche déjà un autre.
+  'space.setColor': {
+    isValidArg: isColorArg,
+    run: (context, { id, color: received }) => {
+      const color = parseTintColor(received)
+      rememberColor(color)
+      if (context.tabs.getSpace()?.id === id) colorSpace(context, color)
+      else updateSpace(id, { color })
+    }
+  },
   ...colorCommands('space', (color): CommandHandler<undefined> => ({
     isValidArg: isNothing,
     run: (context) => {
@@ -2720,7 +2757,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       })
       const profiles = getProfiles().map((profile): Electron.MenuItemConstructorOptions => ({
         label: profile.name,
-        icon: spaceDotImage(SPACE_COLORS[profile.color].swatch, profile.id === current.id),
+        icon: spaceDotImage(tintOf(profile.color).swatch, profile.id === current.id),
         click: () => {
           run('profile.activate', profile.id)
         }
@@ -2781,6 +2818,25 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     run: ({ tabs, bar }, color) => {
       const profile = tabs.getProfile()
       bar.setColorPreview(profile && color ? { target: 'profile', id: profile.id, color } : null)
+    }
+  },
+  'profile.customColor': {
+    isValidArg: isNothing,
+    run: ({ tabs, panels }) => {
+      const space = tabs.getSpace()
+      const profile = tabs.getProfile()
+      if (!space || !profile) return
+      const { id, name, color } = profile
+      openColorWheel(panels, { target: 'profile', id, name, color, frame: space.color })
+    }
+  },
+  'profile.setColor': {
+    isValidArg: isColorArg,
+    run: (context, { id, color: received }) => {
+      const color = parseTintColor(received)
+      rememberColor(color)
+      if (context.tabs.getProfile()?.id === id) colorProfile(context, color)
+      else updateProfile(id, { color })
     }
   },
   ...colorCommands('profile', (color): CommandHandler<undefined> => ({

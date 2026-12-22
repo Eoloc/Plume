@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { SPACE_COLOR_IDS } from '../shared/space-colors.ts'
-import { namedColor, searchColors, verticalNeighbor } from './palette-colors.ts'
+import { namedColor, searchColors, showsCustomColor, verticalNeighbor } from './palette-colors.ts'
 
 describe('recherche d’une couleur', () => {
   test('sans texte : toutes, aucune choisie d’office', () => {
@@ -35,6 +35,18 @@ describe('recherche d’une couleur', () => {
 
   test('rien ne répond', () => {
     assert.deepEqual(searchColors('xyz'), { colors: [], best: null })
+  })
+})
+
+describe('case « Personnalisée… »', () => {
+  test('sans texte, ou faute de couleur prête', () => {
+    for (const text of ['', ' ', 'perso', 'Cercle', 'kaki']) {
+      assert.ok(showsCustomColor(text), text)
+    }
+  })
+
+  test('absente quand une couleur prête répond', () => {
+    for (const text of ['bleu', 'jade', 'r']) assert.ok(!showsCustomColor(text), text)
   })
 })
 

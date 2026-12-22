@@ -1,0 +1,285 @@
+/* Cercle de couleurs (PLU-118) : panneau centré, du même style que la palette.
+   Le disque et ses pastilles sont dessinés dans deux canvas superposés
+   (color-wheel-scene.ts). */
+
+.wheel {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+}
+
+/* Fermé : rien n'est dessiné. Le main masque la vue juste après. */
+.wheel:not(.is-open, .is-closing) {
+  visibility: hidden;
+}
+
+/* Pas de voile, contrairement aux autres panneaux : il fausserait la couleur
+   du cadre, qui change en direct derrière. */
+.wheel.is-open .wheel__panel {
+  animation: wheel-enter var(--duree-moyen) var(--ease-pose);
+}
+
+.wheel.is-closing {
+  pointer-events: none;
+}
+
+.wheel.is-closing .wheel__panel {
+  animation: wheel-exit var(--duree-moyen-sortie) var(--ease-envol) forwards;
+}
+
+.wheel__panel {
+  display: flex;
+  gap: calc(var(--space-4) + var(--space-3));
+  max-height: 100%;
+  padding: calc(var(--space-4) + var(--space-3));
+  border: var(--border-width) solid var(--color-palette-border);
+  border-radius: calc(2 * var(--radius-panel));
+  background: var(--color-palette-bg);
+  box-shadow: var(--shadow-palette);
+}
+
+.wheel__main {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: var(--space-4);
+  align-items: center;
+}
+
+.wheel__stage {
+  position: relative;
+  width: var(--wheel-size);
+  height: var(--wheel-size);
+}
+
+.wheel__disc,
+.wheel__surface {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+
+/* La souris, le pavé tactile, le doigt et le clavier : rien ne défile. */
+.wheel__surface {
+  outline: none;
+  cursor: grab;
+  touch-action: none;
+}
+
+.wheel__surface.is-dragging {
+  cursor: grabbing;
+}
+
+/* L'anneau n'apparaît qu'avec le clavier (color-wheel.ts) : le cercle a
+   toujours le focus à l'ouverture. */
+.wheel__surface.is-keyboard:focus {
+  outline: calc(2 * var(--border-width)) solid var(--color-focus-ring);
+  outline-offset: calc(2 * var(--border-width));
+}
+
+.wheel__live {
+  position: absolute;
+  top: calc(-1 * var(--wheel-overflow));
+  left: calc(-1 * var(--wheel-overflow));
+  width: calc(var(--wheel-size) + 2 * var(--wheel-overflow));
+  height: calc(var(--wheel-size) + 2 * var(--wheel-overflow));
+  pointer-events: none;
+}
+
+/* Dernières couleurs : absentes tant qu'il n'y en a pas. */
+.wheel__recent {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.wheel__recent[hidden] {
+  display: none;
+}
+
+.wheel__recent-color {
+  width: var(--wheel-recent-size);
+  height: var(--wheel-recent-size);
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  outline: none;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-swatch-edge);
+  transition: transform var(--duree-court) var(--ease-ressort);
+}
+
+.wheel__recent-color:hover {
+  transform: scale(var(--wheel-recent-hover-scale));
+}
+
+.wheel__recent-color:focus-visible {
+  box-shadow: 0 0 0 calc(2 * var(--border-width)) var(--color-focus-ring);
+}
+
+.wheel__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: var(--wheel-side-width);
+  min-height: 0;
+}
+
+.wheel__title,
+.wheel__target,
+.wheel__value,
+.wheel__help {
+  margin: 0;
+}
+
+.wheel__title {
+  font-size: var(--font-size-title);
+  font-weight: var(--font-weight-strong);
+}
+
+.wheel__target {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wheel__value {
+  font-variant-numeric: tabular-nums;
+}
+
+.wheel__help {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+}
+
+.wheel__actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: auto;
+}
+
+.wheel__button {
+  flex: 1;
+  height: var(--segment-height);
+  border: none;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--color-field-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-address);
+  transition: background-color var(--duree-instant) var(--ease-pose);
+}
+
+.wheel__button:hover {
+  background: var(--color-field-bg-hover);
+}
+
+.wheel__button--primary {
+  background: var(--color-button-primary-bg);
+  color: var(--color-button-primary-text);
+}
+
+.wheel__button--primary:hover {
+  background: var(--color-button-primary-bg-hover);
+}
+
+.wheel__button:focus-visible {
+  box-shadow: 0 0 0 calc(2 * var(--border-width)) var(--color-focus-ring);
+}
+
+/* Fenêtres miniatures : --mini-frame (cadre), --mini-swatch (pastille du
+   profil ou de l'espace), posés par color-wheel.ts. */
+.wheel__minis {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.mini {
+  flex: 1;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  text-align: center;
+}
+
+.mini__window {
+  display: flex;
+  gap: var(--space-1);
+  height: var(--wheel-mini-height);
+  margin-bottom: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-control);
+  background: var(--mini-frame);
+  box-shadow: 0 0 0 var(--border-width) var(--color-palette-border);
+}
+
+.mini--light {
+  --mini-page: var(--color-mini-light-page);
+  --mini-line: var(--color-mini-light-line);
+}
+
+.mini--dark {
+  --mini-page: var(--color-mini-dark-page);
+  --mini-line: var(--color-mini-dark-line);
+}
+
+.mini__bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  width: var(--wheel-mini-bar-width);
+  padding: var(--space-1) 0 0 var(--space-1);
+}
+
+.mini__dot {
+  width: var(--wheel-mini-dot-size);
+  height: var(--wheel-mini-dot-size);
+  margin-bottom: var(--space-1);
+  border-radius: 50%;
+  background: var(--mini-swatch);
+}
+
+.mini__line {
+  height: var(--wheel-mini-line-height);
+  border-radius: var(--wheel-mini-line-height);
+  background: var(--mini-line);
+}
+
+.mini__page {
+  flex: 1;
+  border-radius: var(--radius-small);
+  background: var(--mini-page);
+}
+
+/* Petite fenêtre : l'aide laisse la place au disque. */
+@media (max-height: 460px) {
+  .wheel__help {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wheel__recent-color {
+    transition: none;
+  }
+}
+
+@keyframes wheel-enter {
+  from {
+    opacity: 0;
+    transform: scale(var(--panel-enter-scale));
+  }
+}
+
+@keyframes wheel-exit {
+  to {
+    opacity: 0;
+    transform: scale(var(--panel-enter-scale));
+  }
+}

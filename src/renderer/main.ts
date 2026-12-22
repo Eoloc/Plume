@@ -26,7 +26,8 @@ import {
   type DevToolsLayout,
   type PageLayout
 } from '../shared/layout'
-import { PRIVATE_FRAME_COLOR, SPACE_COLORS } from '../shared/space-colors'
+import { tintOf } from '../shared/custom-color'
+import { PRIVATE_FRAME_COLOR } from '../shared/space-colors'
 import { labelButton } from './commands'
 import newMailSound from './sounds/new-mail.wav'
 import { setupWelcome } from './welcome'
@@ -229,17 +230,25 @@ function setupFrame(): void {
   // Teinte du cadre : la nouvelle couleur prend place dessous, et une copie
   // de l'ancienne s'efface par-dessus (seule l'opacité est animée). La toute
   // première teinte apparaît sans fondu : c'est celle du fond de la fenêtre.
+  // Quand la couleur défile (la pastille du cercle de couleurs qu'on déplace,
+  // PLU-118), un fondu court remplace celui en cours : les copies ne
+  // s'empilent pas.
   let tintColor: string | null = null
+  let fading: HTMLElement | null = null
   const paintTint = ({ isPrivate, spaceColor }: FrameState): void => {
-    const color = isPrivate ? PRIVATE_FRAME_COLOR : SPACE_COLORS[spaceColor]
+    const color = isPrivate ? PRIVATE_FRAME_COLOR : tintOf(spaceColor)
     const key = `${color.light} ${color.dark}`
     if (key === tintColor) return
     if (tintColor !== null) {
       const previous = tint.cloneNode() as HTMLElement
       previous.classList.add('is-fading')
+      previous.classList.toggle('is-quick', fading !== null)
       previous.addEventListener('animationend', () => {
         previous.remove()
+        if (fading === previous) fading = null
       })
+      fading?.remove()
+      fading = previous
       tint.after(previous)
     }
     tintColor = key

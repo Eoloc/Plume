@@ -16,7 +16,7 @@
 // sur une pastille ouvre le menu de l'espace (space.menu), pour le protéger.
 
 import type { FrameState } from '../shared/ipc'
-import { SPACE_COLORS } from '../shared/space-colors'
+import { tintOf } from '../shared/custom-color'
 import { SPACE_SHORTCUT_COUNT, spacesOfProfile, type SpaceId } from '../shared/spaces'
 import type { SpaceProtection } from '../shared/tab-sleep'
 import { spaceCommand, withShortcut } from './commands'
@@ -77,7 +77,7 @@ export function setupSpaceSwitcher(bar: HTMLElement): void {
         button.setAttribute('aria-label', name)
         const command = position < SPACE_SHORTCUT_COUNT ? spaceCommand(position) : null
         button.title = command ? withShortcut(name, command) : name
-        button.style.setProperty('--space-swatch', SPACE_COLORS[space.color].swatch)
+        button.style.setProperty('--space-swatch', tintOf(space.color).swatch)
         // Nom affiché quand un onglet glissé vise la pastille (PLU-106) :
         // l'infobulle, elle, ne s'affiche pas pendant un glissement.
         const label = document.createElement('span')

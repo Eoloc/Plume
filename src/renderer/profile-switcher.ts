@@ -13,7 +13,7 @@
 // profils.
 
 import type { FrameState } from '../shared/ipc'
-import { SPACE_COLORS } from '../shared/space-colors'
+import { tintOf } from '../shared/custom-color'
 import type { ProfileId } from '../shared/spaces'
 import { commandTitle, labelButton } from './commands'
 import { createSwipeGesture, edgeOffset, GESTURE_END_MS, SETTLE_MS } from './swipe-gesture'
@@ -75,7 +75,7 @@ export function setupProfileSwitcher(bar: HTMLElement): void {
     activeProfileId = profile?.id ?? null
     root.hidden = profile === undefined
     if (!profile) return
-    root.style.setProperty('--profile-swatch', SPACE_COLORS[profile.color].swatch)
+    root.style.setProperty('--profile-swatch', tintOf(profile.color).swatch)
     label.textContent = profile.name
     nameButton.setAttribute('aria-label', `${profile.name}, ${commandTitle('profile.menu')}`)
     nameButton.title = `Profil ${profile.name}\n${commandTitle('profile.menu')}`

@@ -21,7 +21,7 @@ import type { Point } from './motion-origin'
 import type { PageMotionCard } from './page-motion'
 import type { PermissionPromptState, SitePermissions } from './permissions'
 import type { Settings, WindowControlsStyle } from './settings'
-import type { SpaceColorId } from './space-colors'
+import type { CustomColor, TintColor } from './custom-color'
 import type { ProfileId, ProfileState, SpaceId, SpaceState } from './spaces'
 import type { UpdateState } from './updates'
 
@@ -462,10 +462,10 @@ export interface FrameState {
   activeSpaceId: SpaceId | null
   // Couleur du cadre. Pendant l'aperçu d'une couleur (PLU-108), c'est elle, et
   // l'espace ou le profil visé la porte aussi dans les listes ci-dessus.
-  spaceColor: SpaceColorId
+  spaceColor: TintColor
   // Couleurs enregistrées de l'espace et du profil affichés, hors aperçu : la
   // palette marque ainsi le choix actuel.
-  savedColors: { space: SpaceColorId; profile: SpaceColorId }
+  savedColors: { space: TintColor; profile: TintColor }
   // Fenêtre privée : le cadre prend sa propre teinte (PRIVATE_FRAME_COLOR) et
   // l'adresse affiche l'icône de la navigation privée.
   isPrivate: boolean
@@ -527,6 +527,9 @@ export type PanelRequest =
       // Dossier de la grille à montrer sous sa tuile (panneau du dossier,
       // barre horizontale), et la place de la tuile dans la fenêtre.
       folder: FolderPanelRequest | null
+      // Couleur à choisir sur le cercle de couleurs (PLU-118), null pour les
+      // autres panneaux.
+      wheel: ColorWheelRequest | null
       // Point d'où sort le panneau, et où il retourne (PLU-84) : le bouton
       // qui l'a ouvert, la tuile du dossier, ou, au clavier, le bord de la
       // barre. En coordonnées de la fenêtre (celles du panneau).
@@ -537,6 +540,19 @@ export type PanelRequest =
 export interface FolderPanelRequest {
   id: BookmarkId
   anchor: Bounds
+}
+
+// Cercle de couleurs (PLU-118) : l'espace ou le profil à colorer, sa couleur
+// enregistrée, celle de l'espace affiché (le cadre de l'aperçu quand on colore
+// un profil) et les dernières couleurs personnalisées, la plus récente d'abord.
+export interface ColorWheelRequest {
+  target: 'space' | 'profile'
+  // Identifiant de l'espace ou du profil, selon target.
+  id: number
+  name: string
+  color: TintColor
+  frame: TintColor
+  recent: CustomColor[]
 }
 
 // Section des paramètres qu'une commande peut ouvrir directement.

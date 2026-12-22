@@ -77,6 +77,7 @@ import type {
   TabsState
 } from '../shared/ipc'
 import { DEFAULT_SETTINGS, SEARCH_ENGINES, type Settings } from '../shared/settings'
+import { isSameColor, tintOf } from '../shared/custom-color'
 import { SPACE_COLORS, type SpaceColorId } from '../shared/space-colors'
 import {
   MAX_PROFILE_NAME_LENGTH,
@@ -91,7 +92,7 @@ import {
 import { DEFAULT_ZOOM, nextZoom } from '../shared/zoom'
 import { commandShortcutKeys, spaceCommand } from './commands'
 import { fuzzyMatch } from './fuzzy'
-import { namedColor, searchColors } from './palette-colors'
+import { namedColor, searchColors, showsCustomColor } from './palette-colors'
 import { IS_MAC } from './platform'
 import type { IconName } from './icons'
 
@@ -465,6 +466,8 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'space.delete': 'delete',
   'space.color': 'color',
   'space.previewColor': 'color',
+  'space.customColor': 'color',
+  'space.setColor': 'color',
   ...colorCommands('space', (): IconName => ICON_SWATCH),
   // Protection de l'espace (PLU-93) : un cadenas.
   'space.protection': 'lock-closed',
@@ -483,6 +486,8 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'profile.setName': ICON_RENAME,
   'profile.color': 'color',
   'profile.previewColor': 'color',
+  'profile.customColor': 'color',
+  'profile.setColor': 'color',
   ...colorCommands('profile', (): IconName => ICON_SWATCH),
   'profile.delete': 'delete',
   'profile.settings': 'settings',
@@ -894,7 +899,7 @@ function spaceResult(
     action: { type: 'space', id: space.id },
     // La pastille de sa couleur, comme dans la liste des couleurs.
     icon: ICON_SWATCH,
-    iconColor: SPACE_COLORS[space.color].swatch,
+    iconColor: tintOf(space.color).swatch,
     favicon: null,
     title: space.name,
     matches,
@@ -974,7 +979,7 @@ function profileResult(
   return {
     action,
     icon: ICON_SWATCH,
-    iconColor: SPACE_COLORS[profile.color].swatch,
+    iconColor: tintOf(profile.color).swatch,
     favicon: null,
     title: profile.name,
     matches,
@@ -1364,9 +1369,9 @@ function isCurrentChoice(choice: CommandChoice | undefined, current: CurrentStat
     case 'tabPosition':
       return choice.value === frame?.bar.position
     case 'spaceColor':
-      return choice.value === frame?.savedColors.space
+      return isSameColor(choice.value, frame?.savedColors.space ?? null)
     case 'profileColor':
-      return choice.value === frame?.savedColors.profile
+      return isSameColor(choice.value, frame?.savedColors.profile ?? null)
     case 'theme':
       return choice.value === settings?.theme
     case 'windowControlsStyle':
@@ -1535,9 +1540,27 @@ function buildColorResults(text: string, menu: ColorMenu, current: CurrentState)
       ? colorCommands('space', (color) => color)
       : colorCommands('profile', (color) => color)
   const { colors } = searchColors(text)
-  return (Object.entries(ids) as [CommandId, SpaceColorId][])
+  const results = (Object.entries(ids) as [CommandId, SpaceColorId][])
     .filter(([, color]) => colors.includes(color))
     .map(([id, color]) => ({ ...commandResult(id, current), title: SPACE_COLORS[color].name }))
+  if (!showsCustomColor(text)) return results
+  // « Personnalisée… » (PLU-118) finit la première rangée, celle des neutres.
+  const neutrals = colors.filter((color) => SPACE_COLORS[color].family === 'neutral').length
+  const id = menu === 'spaceColor' ? 'space.customColor' : 'profile.customColor'
+  const saved = current.frame?.savedColors[menu === 'spaceColor' ? 'space' : 'profile']
+  return results.toSpliced(neutrals, 0, {
+    ...commandResult(id, current),
+    title: 'Couleur personnalisée…',
+    isCurrent: typeof saved === 'object'
+  })
+}
+
+// Vrai pour la case « Personnalisée… » de la grille.
+export function isCustomColor(result: PaletteResult | undefined): boolean {
+  return (
+    result?.action.type === 'command' &&
+    (result.action.id === 'space.customColor' || result.action.id === 'profile.customColor')
+  )
 }
 
 // Dans la recherche générale, une couleur par liste au plus, celle que le texte

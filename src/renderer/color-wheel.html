@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Même politique de sécurité que les autres panneaux : seuls les scripts et
+         styles de l'application. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; img-src 'self' data:"
+    />
+    <title>Couleur personnalisée</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/base.css" />
+    <link rel="stylesheet" href="./styles/color-wheel.css" />
+  </head>
+  <body>
+    <!-- Page transparente posée sur toute la fenêtre : un voile léger (le cadre
+         doit rester visible, il change en direct) et le panneau du cercle. Elle
+         reste masquée par le main tant qu'elle est fermée. -->
+    <div class="wheel" id="color-wheel">
+      <div class="wheel__panel" role="dialog" aria-modal="true" aria-labelledby="wheel-title">
+        <div class="wheel__main">
+          <div class="wheel__stage">
+            <canvas class="wheel__disc" aria-hidden="true"></canvas>
+            <!-- Le curseur des lecteurs d'écran : la teinte, et l'intensité dans
+                 son texte (color-wheel.ts). -->
+            <div
+              class="wheel__surface"
+              role="slider"
+              tabindex="0"
+              aria-label="Couleur"
+              aria-describedby="wheel-help"
+              aria-valuemin="0"
+              aria-valuemax="359"
+              aria-valuenow="0"
+            ></div>
+            <canvas class="wheel__live" aria-hidden="true"></canvas>
+          </div>
+          <!-- Dernières couleurs personnalisées, remplies par color-wheel.ts. -->
+          <div class="wheel__recent" role="group" aria-label="Dernières couleurs" hidden></div>
+        </div>
+        <div class="wheel__side">
+          <header>
+            <h1 class="wheel__title" id="wheel-title">Couleur personnalisée</h1>
+            <p class="wheel__target"></p>
+          </header>
+          <!-- Le résultat dans les deux thèmes : le cadre est plus doux que la pastille. -->
+          <div class="wheel__minis" aria-hidden="true">
+            <figure class="mini mini--light">
+              <div class="mini__window">
+                <div class="mini__bar">
+                  <span class="mini__dot"></span>
+                  <span class="mini__line"></span>
+                  <span class="mini__line"></span>
+                </div>
+                <div class="mini__page"></div>
+              </div>
+              <figcaption>Clair</figcaption>
+            </figure>
+            <figure class="mini mini--dark">
+              <div class="mini__window">
+                <div class="mini__bar">
+                  <span class="mini__dot"></span>
+                  <span class="mini__line"></span>
+                  <span class="mini__line"></span>
+                </div>
+                <div class="mini__page"></div>
+              </div>
+              <figcaption>Sombre</figcaption>
+            </figure>
+          </div>
+          <p class="wheel__value" aria-hidden="true"></p>
+          <p class="wheel__help" id="wheel-help">
+            Fais glisser la pastille, ou utilise les flèches : ← → pour la teinte, ↑ ↓ pour
+            l’intensité.
+          </p>
+          <div class="wheel__actions">
+            <button
+              class="wheel__button"
+              type="button"
+              data-action="cancel"
+              title="Annuler (Échap)"
+            >
+              Annuler
+            </button>
+            <button
+              class="wheel__button wheel__button--primary"
+              type="button"
+              data-action="choose"
+              title="Choisir (Entrée)"
+            >
+              Choisir
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="./color-wheel.ts"></script>
+  </body>
+</html>

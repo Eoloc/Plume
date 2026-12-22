@@ -5,11 +5,14 @@
 // Lecture…), chacun avec ses onglets épinglés et sa couleur. Les espaces d'un
 // même profil partagent donc ses connexions.
 //
+// Une couleur est l'une de celles de src/shared/space-colors.ts, ou
+// personnalisée (src/shared/custom-color.ts).
+//
 // Le main les enregistre (src/main/spaces.ts) ; l'interface les reçoit avec
 // l'état du cadre (FrameState) pour les afficher dans la barre et la palette.
 
+import type { TintColor } from './custom-color'
 import { fold } from './fold.ts'
-import type { SpaceColorId } from './space-colors'
 import type { SpaceProtection } from './tab-sleep'
 
 // Identifiants d'un espace et d'un profil, enregistrés avec eux : ils ne
@@ -28,7 +31,7 @@ export interface ProfileState {
   id: ProfileId
   // Nom affiché ; le renommer ne change ni sa session ni ses données.
   name: string
-  color: SpaceColorId
+  color: TintColor
   // Nom de la session du profil, fixé à sa création : sa clé (profileKey)
   // nomme ses données sur le disque (persist:<clé>, passwords-<clé>.vault,
   // dossier de ses extensions). null : la session par défaut de Plume
@@ -39,7 +42,7 @@ export interface ProfileState {
 export interface SpaceState {
   id: SpaceId
   name: string
-  color: SpaceColorId
+  color: TintColor
   // Profil de l'espace : ses pages utilisent la session de ce profil.
   profileId: ProfileId
   // Onglets inactifs (PLU-93, src/shared/tab-sleep.ts) : « normal », ou

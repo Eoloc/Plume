@@ -7,7 +7,7 @@
 // texte dans l'infobulle.
 
 import type { FrameState, SentNotice, TabsState } from '../shared/ipc'
-import { SPACE_COLORS } from '../shared/space-colors'
+import { tintOf } from '../shared/custom-color'
 import type { SpaceState } from '../shared/spaces'
 
 export function setupSentNotice(bar: HTMLElement): void {
@@ -30,7 +30,7 @@ export function setupSentNotice(bar: HTMLElement): void {
     if (label.textContent !== text) label.textContent = text
     detail.textContent = 'Y aller'
     const space = spaces.find(({ id }) => id === notice.spaceId)
-    if (space) button.style.setProperty('--space-swatch', SPACE_COLORS[space.color].swatch)
+    if (space) button.style.setProperty('--space-swatch', tintOf(space.color).swatch)
     else button.style.removeProperty('--space-swatch')
     button.title = `${text} · Y aller`
     button.setAttribute('aria-label', `${text}. Y aller`)

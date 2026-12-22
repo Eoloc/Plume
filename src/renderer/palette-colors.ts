@@ -51,6 +51,12 @@ export function searchColors(query: string): {
   }
 }
 
+// Vrai si la grille montre la case « Personnalisée… » (PLU-118) : sans texte,
+// ou si aucune couleur prête n'y répond (« cercle », « kaki »).
+export function showsCustomColor(query: string): boolean {
+  return query.trim() === '' || searchColors(query).colors.length === 0
+}
+
 // Mots qui parlent de couleur en général, dans la recherche de la palette.
 const GENERIC_WORDS = [
   'couleur',

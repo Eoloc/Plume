@@ -51,7 +51,7 @@ Durées propres à un élément : `--duree-balancement` (un balancement de la pl
 sur la courbe `--ease-balancement`),
 `--duree-defilement` (barre « en cours sans taille connue »), `--duree-surbrillance` (message
 d'origine d'un transfert dans Plume Mail), `--duree-joie` (pastille de l'icône Mail en rose aube à
-l'arrivée d'un mail), `--duree-chute-plume` (plume d'une boîte de réception vide) et
+l'arrivée d'un mail, yeux rieurs du cercle de couleurs), `--duree-etoile` (étoile du cercle de couleurs), `--duree-chute-plume` (plume d'une boîte de réception vide) et
 `--duree-facteur` (un tour de la plume factrice de Plume Mail).
 
 Côté main : `DUREE_*`, `CASCADE`, `easePose()` et `easeEnvol()` dans `src/shared/motion.ts`
@@ -150,6 +150,18 @@ parce que seule la page affichée est redimensionnée pendant l'animation.
 - **Icônes** (PLU-99) : Fluent UI System Icons, au trait fin (style « regular », grille de 16),
   de la couleur du texte ; une icône pleine seulement pour un état (punaise d'une extension
   épinglée, pastille de couleur). Tailles : jetons `--icon-size*` (`styles/icons.css`).
+
+## Le cercle de couleurs (PLU-118)
+
+Seul endroit de Plume où des éléments ont des yeux : les pastilles du cercle de couleurs
+(`src/renderer/color-wheel-scene.ts`), à la demande d'Alexandre. Deux yeux, ni bouche ni bras. Ils
+suivent la pastille qu'on déplace, clignent chacun à leur rythme (3 à 7 s), s'écarquillent quand
+elle passe tout près, et rient (^ ^) quand elle s'aimante à une couleur prête. Les ressorts et les
+étoiles sont dessinés dans un canvas, à chaque image, sans toucher à la mise en page ; la boucle ne
+tourne que cercle ouvert. En mouvements réduits, tout est fixe, sans étoiles. Ne pas reprendre ces
+yeux ailleurs.
+
+Ce panneau n'a pas de voile : il fausserait la couleur du cadre, qui change en direct derrière.
 
 ## La plume : les petits détails
 

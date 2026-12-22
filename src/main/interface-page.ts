@@ -2,7 +2,7 @@
 // la palette, la recherche dans la page, la bulle du zoom, les demandes d'autorisation, la
 // liste des comptes sous un champ de connexion, le voile de l'aperçu d'un
 // lien, les pages d'erreur posées sur une page et les panneaux (paramètres, historique, favoris, téléchargements,
-// bloqueur de publicités, menu des extensions, dossier de la grille).
+// bloqueur de publicités, menu des extensions, dossier de la grille, cercle de couleurs).
 
 import { join } from 'node:path'
 import { app, session } from 'electron'
@@ -27,6 +27,7 @@ export type InterfacePage =
   | 'adblock.html'
   | 'extensions.html'
   | 'folder.html'
+  | 'color-wheel.html'
 
 let interfaceSession: Electron.Session | null = null
 
