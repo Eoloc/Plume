@@ -757,6 +757,12 @@ export function colorCommands<Scope extends 'space' | 'profile', Value>(
   ) as Record<`${Scope}.color${Capitalize<SpaceColorId>}`, Value>
 }
 
+// Nom courant d'une couleur (« bleu » pour Bleuet), puis ses autres mots.
+function colorKeywords(color: SpaceColorId): string[] {
+  const { common, keywords } = SPACE_COLORS[color]
+  return common === undefined ? [...keywords] : [common, ...keywords]
+}
+
 export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'tab.new': {
     label: 'Nouvel onglet',
@@ -2336,7 +2342,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   },
   ...colorCommands('space', (color): CommandInfo => ({
     label: `Couleur de l’espace : ${SPACE_COLORS[color].name.toLowerCase()}`,
-    keywords: ['teinte', ...SPACE_COLORS[color].keywords],
+    keywords: ['teinte', ...colorKeywords(color)],
     shortcuts: [],
     choice: { menu: 'spaceColor', value: color }
   })),
@@ -2436,7 +2442,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   },
   ...colorCommands('profile', (color): CommandInfo => ({
     label: `Couleur du profil : ${SPACE_COLORS[color].name.toLowerCase()}`,
-    keywords: ['teinte', 'pastille', ...SPACE_COLORS[color].keywords],
+    keywords: ['teinte', 'pastille', ...colorKeywords(color)],
     shortcuts: [],
     choice: { menu: 'profileColor', value: color }
   })),

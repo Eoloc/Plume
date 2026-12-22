@@ -440,12 +440,13 @@
   --palette-input-height: 52px;
   --palette-row-height: 40px;
   --palette-results-max-height: 400px;
-  /* Grille de couleurs (PLU-108) : largeur du nom d'une famille, pastille,
-     sa case dans la palette, sa taille une fois choisie, et l'épaisseur (et
-     l'écart) de l'anneau de la couleur en vigueur. */
-  --color-family-name-width: 120px;
+  /* Grille de couleurs (PLU-108) : colonnes (la plus grande famille), pastille,
+     hauteur d'une case de la palette (pastille et nom), taille de la pastille
+     une fois choisie, et l'épaisseur (et l'écart) de l'anneau de la couleur en
+     vigueur. */
+  --color-grid-columns: 7;
   --color-swatch-size: 22px;
-  --palette-color-cell: 40px;
+  --palette-color-height: 64px;
   --palette-color-selected-scale: 1.18;
   --palette-color-ring: 2px;
   /* Taille de départ du panneau à l'ouverture, sans adresse visible (il

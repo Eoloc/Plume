@@ -1,4 +1,5 @@
-// Grille de couleurs (PLU-108) : une rangée de pastilles par famille. La
+// Grille de couleurs (PLU-108), comme un nuancier : une rangée par famille,
+// chaque pastille avec son nom. La
 // palette l'affiche pour « Couleur de l'espace » et « Couleur du profil »
 // (palette.ts), avec l'aperçu en direct de la pastille choisie ; les
 // paramètres de Plume Mail pour la couleur d'un compte (settings-mail.ts).
@@ -7,27 +8,27 @@ import type { CommandsApi } from '../shared/ipc'
 import { DUREE_INSTANT } from '../shared/motion'
 import { SPACE_COLOR_FAMILIES, SPACE_COLORS, type SpaceColorId } from '../shared/space-colors'
 
-// Une rangée par famille qui a au moins une couleur : son nom, puis les
-// pastilles créées par renderSwatch.
-export function renderColorFamilies(
-  colors: readonly SpaceColorId[],
-  renderSwatch: (color: SpaceColorId) => HTMLElement
-): HTMLElement[] {
+// Pastille d'une couleur et son nom, à poser dans une case de la grille.
+export function createNamedSwatch(color: SpaceColorId): HTMLElement[] {
+  const swatch = document.createElement('span')
+  swatch.className = 'color-swatch'
+  swatch.style.setProperty('--swatch', SPACE_COLORS[color].swatch)
+  const name = document.createElement('span')
+  name.className = 'color-name'
+  name.textContent = SPACE_COLORS[color].name
+  return [swatch, name]
+}
+
+// Une rangée par famille qui a au moins une couleur, avec les cases données.
+export function renderColorFamilies(cells: ReadonlyMap<SpaceColorId, HTMLElement>): HTMLElement[] {
   return SPACE_COLOR_FAMILIES.flatMap(({ id, name }) => {
-    const members = colors.filter((color) => SPACE_COLORS[color].family === id)
+    const members = [...cells].filter(([color]) => SPACE_COLORS[color].family === id)
     if (members.length === 0) return []
     const row = document.createElement('div')
     row.className = 'color-family'
     row.setAttribute('role', 'group')
     row.setAttribute('aria-label', name)
-    const label = document.createElement('span')
-    label.className = 'color-family__name'
-    label.setAttribute('aria-hidden', 'true')
-    label.textContent = name
-    const swatches = document.createElement('div')
-    swatches.className = 'color-family__swatches'
-    swatches.append(...members.map(renderSwatch))
-    row.append(label, swatches)
+    row.append(...members.map(([, cell]) => cell))
     return [row]
   })
 }

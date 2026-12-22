@@ -55,6 +55,7 @@ import type { PasswordsState } from '../shared/passwords'
 import type { FrameState, PaletteMode, PaletteRequest, TabState, TabsState } from '../shared/ipc'
 import type { Bounds } from '../shared/layout'
 import { DEFAULT_SETTINGS, type Settings } from '../shared/settings'
+import { SPACE_COLORS, type SpaceColorId } from '../shared/space-colors'
 import {
   buildResults,
   isColorMenu,
@@ -65,7 +66,7 @@ import {
   type BookmarkLists,
   type PaletteResult
 } from './palette-results'
-import { createColorPreview, renderColorFamilies } from './color-grid'
+import { createColorPreview, createNamedSwatch, renderColorFamilies } from './color-grid'
 import { createIcon } from './icons'
 import { searchColors, verticalNeighbor } from './palette-colors'
 import { openTarget, type OpenTarget } from './palette-target'
@@ -270,25 +271,19 @@ function renderResult(result: PaletteResult, index: number): HTMLElement {
   return row
 }
 
-// Pastille de la grille de couleurs. Son nom s'affiche sous la grille quand
-// elle est choisie ; la couleur en vigueur est entourée d'un anneau.
-function renderColor(result: PaletteResult, index: number): HTMLElement {
+// Case de la grille de couleurs : la pastille et son nom. La couleur en vigueur
+// est entourée d'un anneau.
+function renderColor(color: SpaceColorId, isCurrent: boolean, index: number): HTMLElement {
   const cell = document.createElement('div')
   cell.className = 'palette-color'
   cell.id = `palette-result-${String(index)}`
-  cell.classList.toggle('is-current', result.isCurrent)
+  cell.classList.toggle('is-current', isCurrent)
   cell.setAttribute('role', 'option')
-  cell.setAttribute('aria-label', colorCaption(result))
+  const { name } = SPACE_COLORS[color]
+  cell.setAttribute('aria-label', isCurrent ? `${name} · couleur actuelle` : name)
   cell.dataset['index'] = String(index)
-  const swatch = document.createElement('span')
-  swatch.className = 'color-swatch'
-  if (result.iconColor) swatch.style.setProperty('--swatch', result.iconColor)
-  cell.append(swatch)
+  cell.append(...createNamedSwatch(color))
   return cell
-}
-
-function colorCaption({ title, isCurrent }: PaletteResult): string {
-  return isCurrent ? `${title} · couleur actuelle` : title
 }
 
 function setupPalette(): void {
@@ -339,10 +334,6 @@ function setupPalette(): void {
   const highlight = document.createElement('div')
   highlight.className = 'palette__highlight'
   highlight.setAttribute('aria-hidden', 'true')
-  // Nom de la couleur choisie, sous la grille.
-  const caption = document.createElement('div')
-  caption.className = 'palette__caption'
-  caption.setAttribute('aria-hidden', 'true')
   const colorPreview = createColorPreview(commands)
 
   let tabsState: TabsState = {
@@ -430,7 +421,6 @@ function setupPalette(): void {
   const showColor = (): void => {
     if (!isColorMenu(mode)) return
     const result = results[selected]
-    caption.textContent = result ? colorCaption(result) : ''
     colorPreview.show(
       mode === 'spaceColor' ? 'space.previewColor' : 'profile.previewColor',
       result?.isCurrent ? null : resultColor(result)
@@ -518,11 +508,13 @@ function setupPalette(): void {
       const key = JSON.stringify([mode, results.map((result) => [result.title, result.isCurrent])])
       if (keepSelection && key === gridKey) return
       gridKey = key
-      rows = results.map(renderColor)
-      const cells = new Map(results.map((result, index) => [resultColor(result), rows[index]]))
-      const colors = [...cells.keys()].filter((color) => color !== null)
-      const families = renderColorFamilies(colors, (color) => cells.get(color) ?? caption)
-      list.replaceChildren(highlight, ...families, caption)
+      const cells = new Map<SpaceColorId, HTMLElement>()
+      results.forEach((result, index) => {
+        const color = resultColor(result)
+        if (color) cells.set(color, renderColor(color, result.isCurrent, index))
+      })
+      rows = [...cells.values()]
+      list.replaceChildren(highlight, ...renderColorFamilies(cells))
     } else {
       rows = results.map(renderResult)
       list.replaceChildren(highlight, ...rows)

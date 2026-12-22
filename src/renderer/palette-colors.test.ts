@@ -3,14 +3,14 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { SPACE_COLOR_IDS } from '../shared/space-colors.ts'
-import { searchColors, verticalNeighbor } from './palette-colors.ts'
+import { namedColor, searchColors, verticalNeighbor } from './palette-colors.ts'
 
 describe('recherche d’une couleur', () => {
   test('sans texte : toutes, aucune choisie d’office', () => {
     assert.deepEqual(searchColors('  '), { colors: SPACE_COLOR_IDS, best: null })
   })
 
-  test('« bleu » : tous les bleus dans l’ordre de la grille, le bleu choisi', () => {
+  test('« bleu » : tous les bleus dans l’ordre de la grille, Bleuet choisi', () => {
     const { colors, best } = searchColors('bleu')
     assert.equal(best, 'blue')
     assert.ok(['sky', 'night', 'indigo', 'periwinkle'].every((id) => colors.includes(id as never)))
@@ -35,6 +35,21 @@ describe('recherche d’une couleur', () => {
 
   test('rien ne répond', () => {
     assert.deepEqual(searchColors('xyz'), { colors: [], best: null })
+  })
+})
+
+describe('couleur nommée dans la recherche générale', () => {
+  test('par son nom ou son nom courant', () => {
+    assert.equal(namedColor('jade'), 'green')
+    assert.equal(namedColor('vert'), 'green')
+    assert.equal(namedColor('rose'), 'rose')
+    assert.equal(namedColor('Couleur bleu nuit'), 'night')
+  })
+
+  test('aucune pour un texte qui vaut pour toutes', () => {
+    for (const text of ['couleur', 'coul', 'couleur de l’espace', 'onglet']) {
+      assert.equal(namedColor(text), null, text)
+    }
   })
 })
 

@@ -21,13 +21,8 @@ import {
   type MailAccount,
   type MailAccountsState
 } from '../shared/mail'
-import {
-  isSpaceColorId,
-  SPACE_COLOR_IDS,
-  SPACE_COLORS,
-  type SpaceColorId
-} from '../shared/space-colors'
-import { renderColorFamilies } from './color-grid'
+import { isSpaceColorId, SPACE_COLOR_IDS, SPACE_COLORS } from '../shared/space-colors'
+import { createNamedSwatch, renderColorFamilies } from './color-grid'
 import { commandTitle } from './commands'
 import { signaturePanel } from './settings-mail-signature'
 
@@ -47,17 +42,14 @@ function button(label: string, action: string, id: string, command: CommandId): 
   return element
 }
 
-// Pastille cliquable : la couleur d'un compte, ou l'une de celles proposées.
-function swatchButton(color: SpaceColorId, action: string, account: MailAccount): HTMLElement {
+// Bouton d'une couleur : celle d'un compte, ou l'une de celles proposées.
+function colorButton(action: string, account: MailAccount, content: HTMLElement[]): HTMLElement {
   const element = document.createElement('button')
   element.type = 'button'
   element.className = 'mail-account__color'
   element.dataset['mailAction'] = action
   element.dataset['mailAccount'] = account.id
-  const swatch = document.createElement('span')
-  swatch.className = 'color-swatch'
-  swatch.style.setProperty('--swatch', SPACE_COLORS[color].swatch)
-  element.append(swatch)
+  element.append(...content)
   return element
 }
 
@@ -67,18 +59,16 @@ function colorPanel(account: MailAccount): HTMLElement {
   panel.className = 'mail-account__colors'
   panel.setAttribute('role', 'radiogroup')
   panel.setAttribute('aria-label', `Couleur de ${account.email}`)
-  panel.append(
-    ...renderColorFamilies(SPACE_COLOR_IDS, (color) => {
-      const option = swatchButton(color, 'color', account)
-      const { name } = SPACE_COLORS[color]
+  const cells = new Map(
+    SPACE_COLOR_IDS.map((color) => {
+      const option = colorButton('color', account, createNamedSwatch(color))
       option.setAttribute('role', 'radio')
       option.setAttribute('aria-checked', String(color === account.color))
-      option.setAttribute('aria-label', name)
-      option.title = name
       option.dataset['value'] = color
-      return option
+      return [color, option]
     })
   )
+  panel.append(...renderColorFamilies(cells))
   return panel
 }
 
@@ -96,7 +86,7 @@ function accountRow(
   row.dataset['mailAccountRow'] = account.id
   row.style.setProperty('--mail-account-color', SPACE_COLORS[account.color].swatch)
 
-  const color = swatchButton(account.color, 'colors', account)
+  const color = colorButton('colors', account, createNamedSwatch(account.color).slice(0, 1))
   color.title = `${commandTitle('mail.colorAccount')} (${SPACE_COLORS[account.color].name})`
   color.setAttribute('aria-label', color.title)
   color.setAttribute('aria-expanded', String(hasColorsOpen))

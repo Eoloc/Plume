@@ -9,18 +9,18 @@ import {
   type SpaceColorId
 } from '../shared/space-colors.ts'
 
-// Où un mot saisi est trouvé : le nom entier, le début d'un mot du nom, puis
-// un mot-clé ou la famille.
+// Où un mot saisi est trouvé : le nom entier (affiché ou courant), le début d'un
+// mot de ce nom, puis un mot-clé ou la famille.
 const SCORE_NAME = 3
 const SCORE_NAME_WORD = 2
 const SCORE_KEYWORD = 1
 
 function scoreColor(text: string, color: SpaceColorId): number {
-  const { name, family, keywords } = SPACE_COLORS[color]
-  const foldedName = fold(name)
-  if (foldedName === text) return SCORE_NAME
+  const { name, common = '', family, keywords } = SPACE_COLORS[color]
+  const names = [fold(name), fold(common)]
+  if (names.includes(text)) return SCORE_NAME
   const familyName = SPACE_COLOR_FAMILIES.find(({ id }) => id === family)?.name ?? ''
-  const nameWords = foldedName.split(' ')
+  const nameWords = names.flatMap((words) => words.split(' '))
   const otherWords = fold([...keywords, familyName].join(' ')).split(' ')
   let score = SCORE_NAME_WORD
   for (const word of text.split(' ')) {
@@ -49,6 +49,28 @@ export function searchColors(query: string): {
     colors: found.map(({ color }) => color),
     best: found.find(({ score }) => score === top)?.color ?? null
   }
+}
+
+// Mots qui parlent de couleur en général, dans la recherche de la palette.
+const GENERIC_WORDS = [
+  'couleur',
+  'de',
+  'du',
+  'l’espace',
+  "l'espace",
+  'espace',
+  'profil',
+  'teinte',
+  'pastille'
+]
+
+// Couleur que nomme un texte de la recherche générale : « jade », « couleur
+// bleu nuit » ; null si rien n'y désigne une couleur précise (« couleur »).
+export function namedColor(query: string): SpaceColorId | null {
+  const words = fold(query)
+    .split(/\s+/)
+    .filter((word) => !GENERIC_WORDS.some((generic) => generic.startsWith(word)))
+  return searchColors(words.join(' ')).best
 }
 
 // Place d'une pastille dans la grille, en pixels.

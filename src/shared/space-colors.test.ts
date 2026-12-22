@@ -88,6 +88,11 @@ describe('couleurs des espaces et des profils', () => {
     assert.equal(names.size, SPACE_COLOR_IDS.length)
   })
 
+  test('de vrais noms de couleurs, jamais « Bleu » ou « Vert »', () => {
+    const plain = /^(gris|bleu|vert|violet|mauve|rose|rouge|orange|jaune|marron|noir|blanc)\b/i
+    for (const id of SPACE_COLOR_IDS) assert.doesNotMatch(SPACE_COLORS[id].name, plain, id)
+  })
+
   test('le texte de la barre est lisible sur chaque cadre', () => {
     for (const theme of ['light', 'dark'] as const) {
       const text = token('--color-text', theme)
@@ -121,7 +126,7 @@ describe('couleurs des espaces et des profils', () => {
   })
 
   test('chaque couleur a sa commande, pour l’espace et pour le profil', () => {
-    assert.equal(COMMANDS['space.colorNight'].label, 'Couleur de l’espace : bleu nuit')
+    assert.equal(COMMANDS['space.colorNight'].label, 'Couleur de l’espace : saphir')
     for (const scope of ['space', 'profile'] as const) {
       for (const [id, color] of Object.entries(colorCommands(scope, (value) => value))) {
         const { choice } = COMMANDS[id as keyof typeof COMMANDS]

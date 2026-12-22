@@ -1,24 +1,19 @@
-/* Grille de couleurs (color-grid.ts, PLU-108) : une rangée par famille, son
-   nom à gauche, ses pastilles à droite. Palette et paramètres de Plume Mail. */
+/* Grille de couleurs (color-grid.ts, PLU-108), comme un nuancier : une rangée
+   par famille, chaque pastille avec son nom. Palette et paramètres de Plume
+   Mail. */
 
 .color-family {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
+  display: grid;
+  grid-template-columns: repeat(var(--color-grid-columns), minmax(0, 1fr));
 }
 
-.color-family__name {
-  flex-shrink: 0;
-  width: var(--color-family-name-width);
+.color-name {
+  max-width: 100%;
+  overflow: hidden;
   color: var(--color-text-muted);
   font-size: var(--font-size-small);
-}
-
-.color-family__swatches {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Le liseré garde visibles les pastilles pâles sur un fond clair. */

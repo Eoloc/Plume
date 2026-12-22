@@ -91,7 +91,7 @@ import {
 import { DEFAULT_ZOOM, nextZoom } from '../shared/zoom'
 import { commandShortcutKeys, spaceCommand } from './commands'
 import { fuzzyMatch } from './fuzzy'
-import { searchColors } from './palette-colors'
+import { namedColor, searchColors } from './palette-colors'
 import { IS_MAC } from './platform'
 import type { IconName } from './icons'
 
@@ -1540,30 +1540,29 @@ function buildColorResults(text: string, menu: ColorMenu, current: CurrentState)
     .map(([id, color]) => ({ ...commandResult(id, current), title: SPACE_COLORS[color].name }))
 }
 
-// Dans la recherche générale, une couleur par liste au plus, celle qui répond
-// le mieux : « bleu » propose le bleu de l'espace et celui du profil, pas les
-// six bleus de chacun. Un texte qui vaut pour toutes (« couleur ») n'en propose
-// aucune : « Couleur de l'espace » y répond déjà.
+// Dans la recherche générale, une couleur par liste au plus, celle que le texte
+// nomme : « bleu » propose Bleuet pour l'espace et pour le profil, pas tous les
+// bleus. « couleur » n'en propose aucune : « Couleur de l'espace » y répond.
 function matchColorCommands(
   folded: string,
   current: CurrentState
 ): { result: PaletteResult; score: number }[] {
-  return (['space', 'profile'] as const).flatMap((scope) => {
-    const generic = fuzzyMatch(folded, `${COMMANDS[`${scope}.color`].label} teinte pastille`)
-    const found = (Object.keys(colorCommands(scope, () => null)) as CommandId[]).flatMap((id) => {
-      const { label, keywords } = COMMANDS[id]
-      const match = fuzzyMatch(folded, [label, ...keywords].join(' '))
-      if (!match || match.score <= (generic?.score ?? 0)) return []
-      return [{ id, label, score: match.score, matches: titleMatches(match.positions, label) }]
-    })
-    // À score égal, le nom l'emporte sur un mot-clé, et « bleu » sur « bleu nuit ».
-    const [best] = found.sort(
-      (a, b) =>
-        b.score - a.score || b.matches.length - a.matches.length || a.label.length - b.label.length
-    )
-    return best
-      ? [{ score: best.score, result: commandResult(best.id, current, best.matches) }]
-      : []
+  const color = namedColor(folded)
+  if (color === null) return []
+  const ids = [
+    colorCommands('space', (value) => value),
+    colorCommands('profile', (value) => value)
+  ].flatMap((commands) =>
+    (Object.entries(commands) as [CommandId, SpaceColorId][])
+      .filter(([, value]) => value === color)
+      .map(([id]) => id)
+  )
+  return ids.flatMap((id) => {
+    const { label, keywords } = COMMANDS[id]
+    const match = fuzzyMatch(folded, [label, ...keywords].join(' '))
+    if (!match) return []
+    const matches = titleMatches(match.positions, label)
+    return [{ score: match.score, result: commandResult(id, current, matches) }]
   })
 }
 

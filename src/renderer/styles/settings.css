@@ -917,7 +917,15 @@ kbd {
   border-radius: var(--radius-control);
   outline: none;
   background: transparent;
+  font-family: var(--font-family);
   transition: background-color var(--duree-instant) var(--ease-pose);
+}
+
+.mail-account__colors .mail-account__color {
+  gap: var(--space-1);
+  width: auto;
+  height: auto;
+  padding: var(--space-1) 0;
 }
 
 .mail-account__color:hover {
@@ -926,6 +934,10 @@ kbd {
 
 .mail-account__color[aria-checked='true'] {
   background: var(--color-segment-selected);
+}
+
+.mail-account__color[aria-checked='true'] .color-name {
+  color: var(--color-text);
 }
 
 .mail-account__color:focus-visible {

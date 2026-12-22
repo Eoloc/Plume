@@ -14,8 +14,12 @@
 export type SpaceColorFamily = 'neutral' | 'blue' | 'green' | 'violet' | 'warm'
 
 export interface SpaceColor {
-  // Nom affiché (palette, paramètres de Plume Mail).
+  // Nom affiché (palette, paramètres de Plume Mail) : celui d'une pierre, d'une
+  // fleur, d'une matière… plutôt que « Bleu » ou « Vert ».
   name: string
+  // Nom courant de la couleur, s'il en est un autre : jamais affiché, mais
+  // taper « bleu » choisit ainsi « Bleuet » parmi tous les bleus.
+  common?: string
   family: SpaceColorFamily
   // Autres mots qui la trouvent dans la palette.
   keywords: readonly string[]
@@ -27,7 +31,8 @@ export interface SpaceColor {
   swatch: string
 }
 
-// Familles, dans l'ordre de la grille de la palette.
+// Familles, dans l'ordre de la grille de la palette : une rangée chacune. Leur
+// nom n'est pas affiché ; il sert à la recherche et aux lecteurs d'écran.
 export const SPACE_COLOR_FAMILIES: readonly { id: SpaceColorFamily; name: string }[] = [
   { id: 'neutral', name: 'Neutres' },
   { id: 'blue', name: 'Bleus' },
@@ -38,7 +43,8 @@ export const SPACE_COLOR_FAMILIES: readonly { id: SpaceColorFamily; name: string
 
 const COLORS = {
   gray: {
-    name: 'Gris',
+    name: 'Étain',
+    common: 'gris',
     family: 'neutral',
     keywords: [],
     light: '#ececef',
@@ -70,15 +76,17 @@ const COLORS = {
     swatch: '#887060'
   },
   sky: {
-    name: 'Bleu ciel',
+    name: 'Azur',
+    common: 'bleu ciel',
     family: 'blue',
-    keywords: ['azur', 'cyan'],
+    keywords: ['ciel', 'cyan'],
     light: '#def5fc',
     dark: '#001a21',
     swatch: '#66c6fc'
   },
   blue: {
-    name: 'Bleu',
+    name: 'Bleuet',
+    common: 'bleu',
     family: 'blue',
     keywords: [],
     light: '#e3eaf6',
@@ -86,7 +94,8 @@ const COLORS = {
     swatch: '#5b8def'
   },
   night: {
-    name: 'Bleu nuit',
+    name: 'Saphir',
+    common: 'bleu nuit',
     family: 'blue',
     keywords: ['marine', 'foncé'],
     light: '#e1f0ff',
@@ -126,7 +135,8 @@ const COLORS = {
     swatch: '#93a98f'
   },
   green: {
-    name: 'Vert',
+    name: 'Jade',
+    common: 'vert',
     family: 'green',
     keywords: [],
     light: '#e2efe7',
@@ -166,7 +176,8 @@ const COLORS = {
     swatch: '#d2acf0'
   },
   violet: {
-    name: 'Violet',
+    name: 'Améthyste',
+    common: 'violet',
     family: 'violet',
     keywords: ['mauve'],
     light: '#ebe6f6',
@@ -182,7 +193,8 @@ const COLORS = {
     swatch: '#823881'
   },
   rose: {
-    name: 'Rose',
+    name: 'Pivoine',
+    common: 'rose',
     family: 'violet',
     keywords: [],
     light: '#f5e5ec',
@@ -214,9 +226,10 @@ const COLORS = {
     swatch: '#ff7269'
   },
   orange: {
-    name: 'Orange',
+    name: 'Mandarine',
+    common: 'orange',
     family: 'warm',
-    keywords: ['mandarine'],
+    keywords: ['agrume'],
     light: '#ffe9d5',
     dark: '#311403',
     swatch: '#ff8304'
@@ -230,7 +243,8 @@ const COLORS = {
     swatch: '#d9a441'
   },
   yellow: {
-    name: 'Jaune',
+    name: 'Mimosa',
+    common: 'jaune',
     family: 'warm',
     keywords: ['citron', 'soleil'],
     light: '#f1e8ca',
@@ -246,7 +260,8 @@ const COLORS = {
     swatch: '#ac4f2f'
   },
   red: {
-    name: 'Rouge',
+    name: 'Coquelicot',
+    common: 'rouge',
     family: 'warm',
     keywords: ['cerise', 'vermillon'],
     light: '#ffe1e2',

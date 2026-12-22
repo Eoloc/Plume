@@ -153,16 +153,17 @@ body {
 .is-grid .palette__highlight {
   right: auto;
   left: 0;
-  width: var(--palette-color-cell);
-  height: var(--palette-color-cell);
+  width: calc((100% - 2 * var(--space-4)) / var(--color-grid-columns));
+  height: var(--palette-color-height);
 }
 
 .palette-color {
   position: relative;
   display: grid;
-  place-items: center;
-  width: var(--palette-color-cell);
-  height: var(--palette-color-cell);
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  height: var(--palette-color-height);
 }
 
 .palette-color .color-swatch {
@@ -179,9 +180,12 @@ body {
   outline-offset: var(--palette-color-ring);
 }
 
-.palette__caption {
-  padding-top: var(--space-2);
-  padding-left: calc(var(--color-family-name-width) + var(--space-3) + var(--space-2));
+.palette-color .color-name {
+  transition: color var(--duree-instant) var(--ease-pose);
+}
+
+.palette-color.is-selected .color-name,
+.palette-color.is-current .color-name {
   color: var(--color-text);
 }
 
