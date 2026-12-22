@@ -241,6 +241,8 @@ const SHORT_DELAYS_DIVISOR = 60
 const TIDY_NOTICE_MS = 10 * 1000
 // Durée de la notice « Envoyé vers Travail · Y aller » (PLU-106).
 const SENT_NOTICE_MS = 6 * 1000
+// Durée de la notice « Cache de exemple.fr vidé » (PLU-115).
+const CACHE_NOTICE_MS = 4 * 1000
 
 interface Tab {
   id: TabId
@@ -460,6 +462,8 @@ export class TabManager {
   // Dernier onglet envoyé vers un autre espace, tant que la barre l'annonce
   // (PLU-106), et le minuteur qui retire la notice.
   private sentNotice: { notice: SentNotice; timer: NodeJS.Timeout } | null = null
+  // Site dont le cache vient d'être vidé, tant que la barre l'annonce (PLU-115).
+  private cacheNotice: { site: string; timer: NodeJS.Timeout } | null = null
 
   constructor(window: BrowserWindow, onWebContents: WebContentsListener) {
     this.window = window
@@ -505,6 +509,7 @@ export class TabManager {
       if (restTimer) clearInterval(restTimer)
       if (this.tidyBatch) clearTimeout(this.tidyBatch.timer)
       if (this.sentNotice) clearTimeout(this.sentNotice.timer)
+      if (this.cacheNotice) clearTimeout(this.cacheNotice.timer)
       if (this.mediaTimer) clearTimeout(this.mediaTimer)
       stopWatchingSpaces?.()
       for (const group of this.groups) {
@@ -619,7 +624,8 @@ export class TabManager {
       isMailShown: this.isMailShown,
       media: this.mediaTracks(),
       tidyNotice: this.tidyNotice(),
-      sentNotice: this.sentNotice?.notice ?? null
+      sentNotice: this.sentNotice?.notice ?? null,
+      cacheNotice: this.cacheNotice?.site ?? null
     }
   }
 
@@ -2112,6 +2118,21 @@ export class TabManager {
     if (!this.sentNotice) return
     clearTimeout(this.sentNotice.timer)
     this.sentNotice = null
+    this.scheduleNotify()
+  }
+
+  // La barre annonce le site dont on vient de vider le cache (PLU-115),
+  // pendant CACHE_NOTICE_MS. Un autre site remplace la notice.
+  showCacheNotice(site: string): void {
+    if (this.window.isDestroyed()) return
+    if (this.cacheNotice) clearTimeout(this.cacheNotice.timer)
+    this.cacheNotice = {
+      site,
+      timer: setTimeout(() => {
+        this.cacheNotice = null
+        this.scheduleNotify()
+      }, CACHE_NOTICE_MS)
+    }
     this.scheduleNotify()
   }
 

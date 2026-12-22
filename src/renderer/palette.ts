@@ -318,7 +318,8 @@ function setupPalette(): void {
     isMailShown: false,
     media: [],
     tidyNotice: null,
-    sentNotice: null
+    sentNotice: null,
+    cacheNotice: null
   }
   let frameState: FrameState | null = null
   let settingsState: Settings | null = null

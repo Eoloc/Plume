@@ -53,7 +53,7 @@ import {
   type MediaMenuState,
   type TabId
 } from '../shared/ipc'
-import { isWebUrl, resolveAddress, searchUrl } from '../shared/address'
+import { formatDomain, isWebUrl, resolveAddress, searchUrl } from '../shared/address'
 import {
   isPermissionAnswer,
   isPermissionKind,
@@ -194,7 +194,7 @@ import {
 import { getTabManager, type TabManager } from './tabs'
 import { setTheme, toggleTheme } from './theme'
 import { applyUpdateSetting, checkForUpdates, getUpdateState, installUpdate } from './updates'
-import { clearProfileSession } from './web-session'
+import { clearProfileSession, clearSiteCache } from './web-session'
 import { setSiteZoom } from './zoom'
 
 // Ce sur quoi agissent les commandes dans une fenêtre.
@@ -596,6 +596,21 @@ function showMediaTab(context: CommandContext, id: TabId | undefined): void {
     tabs.switchSpace(track.spaceId)
   }
   tabs.activate(track.tabId)
+}
+
+// Vide le cache du site d'une page, dans la session de celle-ci (donc de son
+// profil), puis la recharge sans le cache (PLU-115). Un échec n'annonce rien :
+// la page est quand même redemandée en entier au serveur.
+async function clearCacheAndReload(tabs: TabManager, page: Electron.WebContents): Promise<void> {
+  const url = page.getURL()
+  if (!isWebUrl(url)) return
+  try {
+    await clearSiteCache(page.session, url)
+    tabs.showCacheNotice(formatDomain(url))
+  } catch (error) {
+    console.error('Plume : impossible de vider le cache du site', error)
+  }
+  if (!page.isDestroyed()) reloadPage(page, true)
 }
 
 // Affiche un autre profil, sur le dernier espace qu'on y a affiché.
@@ -1363,6 +1378,53 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       }
       const page = tabs.getShownPage()
       if (page) reloadPage(page)
+    }
+  },
+  // De même, sans le cache (PLU-115). Une page interne de Plume ouverte
+  // (paramètres, historique…) : rien, la page web est dessous.
+  'navigation.reloadHard': {
+    isValidArg: isNothing,
+    run: ({ window, tabs, preview, panels }) => {
+      if (panels.coversPage) return
+      if (!preview.isOpen && tabs.isMailOpen()) {
+        requestMailRefresh(window)
+        return
+      }
+      const page = tabs.getShownPage()
+      if (page) reloadPage(page, true)
+    }
+  },
+  // Seulement sur une page web : Plume Mail n'a pas de cache de site.
+  'navigation.clearSiteCache': {
+    isValidArg: isNothing,
+    run: ({ tabs }) => {
+      const page = tabs.getShownPage()
+      if (page) void clearCacheAndReload(tabs, page)
+    }
+  },
+  // Menu natif, comme celui d'un onglet. Plume Mail n'en a pas besoin : son
+  // bouton ne fait qu'actualiser la boîte.
+  'navigation.reloadMenu': {
+    isValidArg: isNothing,
+    run: ({ window, tabs, preview }) => {
+      if (!preview.isOpen && tabs.isMailOpen()) return
+      const page = tabs.getShownPage()
+      if (!page) return
+      const entry = (
+        commandId: 'navigation.reload' | 'navigation.reloadHard' | 'navigation.clearSiteCache',
+        options: Electron.MenuItemConstructorOptions = {}
+      ): Electron.MenuItemConstructorOptions => ({
+        label: COMMANDS[commandId].label,
+        ...options,
+        click: () => {
+          if (!window.isDestroyed()) runCommand(window, commandId, undefined)
+        }
+      })
+      Menu.buildFromTemplate([
+        entry('navigation.reload', { label: 'Recharger' }),
+        entry('navigation.reloadHard'),
+        entry('navigation.clearSiteCache', { enabled: isWebUrl(page.getURL()) })
+      ]).popup({ window })
     }
   },
   'navigation.stop': {

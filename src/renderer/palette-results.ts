@@ -263,6 +263,9 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'navigation.back': 'arrow-left',
   'navigation.forward': 'arrow-right',
   'navigation.reload': 'arrow-clockwise',
+  'navigation.reloadHard': 'arrow-clockwise',
+  'navigation.clearSiteCache': 'eraser',
+  'navigation.reloadMenu': 'more-horizontal',
   'navigation.stop': 'dismiss',
   // Boutons de la page d'erreur (absents de la palette) : rechercher,
   // alerte, horloge.
@@ -734,6 +737,11 @@ function isAvailable(
       return active?.canGoForward ?? false
     case 'navigation.reload':
       return active !== undefined && active.url !== '' && !active.isLoading
+    // Même pendant un chargement, comme dans Chrome : il repart sans le cache.
+    case 'navigation.reloadHard':
+      return active !== undefined && active.url !== ''
+    case 'navigation.clearSiteCache':
+      return active !== undefined && isWebUrl(active.url)
     case 'navigation.stop':
       return active?.isLoading ?? false
     // Imprimer, enregistrer en PDF : une page web, ni onglet vide ni Plume Mail.

@@ -1,7 +1,8 @@
 /* Indicateurs de la barre : téléchargements (download-indicator.ts), mise à
    jour de Plume (update-indicator.ts), onglets inactifs rangés
-   (tidy-notice.ts, PLU-93) et onglet envoyé vers un autre espace
-   (sent-notice.ts, PLU-106). Sous le bouton « Nouvel onglet » dans
+   (tidy-notice.ts, PLU-93), onglet envoyé vers un autre espace
+   (sent-notice.ts, PLU-106) et cache d'un site vidé (cache-notice.ts,
+   PLU-115). Sous le bouton « Nouvel onglet » dans
    la barre latérale, au bout de la barre horizontale (icône seule). Une fine
    barre de progression court sous leur contenu ; seule sa transformation
    change. */
@@ -104,6 +105,18 @@
 
 .sent-notice .bar-indicator__icon::before {
   mask-image: url('../icons/document-arrow-right.svg');
+}
+
+/* Cache d'un site vidé (PLU-115) : la gomme. Une simple annonce, sans
+   réaction au survol ni au clic. */
+.cache-notice .bar-indicator__icon::before {
+  mask-image: url('../icons/eraser.svg');
+}
+
+.cache-notice:hover,
+.cache-notice:active {
+  background: transparent;
+  color: var(--color-text-muted);
 }
 
 .bar-indicator__label {

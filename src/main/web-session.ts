@@ -140,6 +140,13 @@ export async function clearProfileSession(name: string | null): Promise<void> {
   ])
 }
 
+// Vide le cache HTTP d'un seul site dans une session (PLU-115) : les fichiers
+// de son origine (https://exemple.fr). Ses cookies, son stockage et le cache
+// des autres sites restent en place.
+export async function clearSiteCache(webSession: Electron.Session, url: string): Promise<void> {
+  await webSession.clearData({ dataTypes: ['cache'], origins: [new URL(url).origin] })
+}
+
 // Session d'une nouvelle fenêtre privée. Sans le préfixe « persist: », la
 // partition ne vit qu'en mémoire : rien de ce que les sites y déposent ne
 // touche le disque. Chaque fenêtre privée a sa propre partition : deux

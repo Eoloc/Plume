@@ -102,9 +102,9 @@ export class PageErrors {
   private isShown = false
   // Plantée alors qu'elle n'était pas affichée : rechargée à son prochain affichage.
   private isCrashedHidden = false
-  // Page qui ne répondait plus, arrêtée pour être rechargée : son arrêt
-  // n'est pas un plantage.
-  private isRestarting = false
+  // Page qui ne répondait plus, arrêtée pour être rechargée (avec ou sans le
+  // cache) : son arrêt n'est pas un plantage. null le reste du temps.
+  private restart: { ignoreCache: boolean } | null = null
   private offlineTimer: NodeJS.Timeout | null = null
   private offlineDelay = OFFLINE_CHECK_MS
   private networkTimer: NodeJS.Timeout | null = null
@@ -188,13 +188,14 @@ export class PageErrors {
   // Recharger : une page qui ne répond plus est d'abord arrêtée (son process
   // est bloqué), puis rechargée dans un nouveau process une fois l'arrêt
   // confirmé (render-process-gone) : rechargée trop tôt, elle resterait vide.
-  reload(): void {
+  // ignoreCache : tous les fichiers de la page sont redemandés au serveur.
+  reload(ignoreCache = false): void {
     if (!this.isUnresponsive) {
-      this.page.reload()
+      reloadContents(this.page, ignoreCache)
       return
     }
     this.isUnresponsive = false
-    this.isRestarting = true
+    this.restart = { ignoreCache }
     this.update()
     this.page.forcefullyCrashRenderer()
   }
@@ -237,9 +238,10 @@ export class PageErrors {
       }
     })
     page.on('render-process-gone', (_event, details) => {
-      if (this.isRestarting) {
-        this.isRestarting = false
-        page.reload()
+      if (this.restart) {
+        const { ignoreCache } = this.restart
+        this.restart = null
+        reloadContents(page, ignoreCache)
         return
       }
       const kind = classifyCrash(details.reason)
@@ -478,11 +480,17 @@ export function hasPageError(page: Electron.WebContents): boolean {
   return getPageErrors(page)?.coversPage ?? false
 }
 
-// Recharge une page ; une page qui ne répond plus est d'abord arrêtée.
-export function reloadPage(page: Electron.WebContents): void {
-  const errors = getPageErrors(page)
-  if (errors) errors.reload()
+function reloadContents(page: Electron.WebContents, ignoreCache: boolean): void {
+  if (ignoreCache) page.reloadIgnoringCache()
   else page.reload()
+}
+
+// Recharge une page ; une page qui ne répond plus est d'abord arrêtée.
+// ignoreCache : sans se servir du cache (Ctrl+Maj+R, PLU-115).
+export function reloadPage(page: Electron.WebContents, ignoreCache = false): void {
+  const errors = getPageErrors(page)
+  if (errors) errors.reload(ignoreCache)
+  else reloadContents(page, ignoreCache)
 }
 
 // Suit les erreurs de la page d'une vue (isMail : celle de Plume Mail, dont

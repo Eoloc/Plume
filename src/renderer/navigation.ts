@@ -12,6 +12,7 @@
 // ouvre son panneau.
 // Plume Mail affiché (PLU-82) : l'adresse montre « Plume Mail », Précédent et
 // Suivant sont désactivés, Actualiser lance « Plume Mail : actualiser ».
+// Un clic droit sur Actualiser propose de recharger sans le cache (PLU-115).
 
 import { blockedTotal } from '../shared/adblock'
 import { formatDomain } from '../shared/address'
@@ -152,6 +153,11 @@ export function setupNavigation(container: HTMLElement): void {
   })
   reloadButton.addEventListener('click', () => {
     commands.run(reloadCommand())
+  })
+  // Menu natif, affiché par le main.
+  reloadButton.addEventListener('contextmenu', (event) => {
+    event.preventDefault()
+    commands.run('navigation.reloadMenu')
   })
   addressButton.addEventListener('click', () => {
     commands.run('palette.openAddress')
