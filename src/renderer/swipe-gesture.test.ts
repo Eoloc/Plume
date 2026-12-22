@@ -5,7 +5,12 @@
 
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { createSwipeGesture, FINGERS_LATE_MS, type SwipeAction } from './swipe-gesture.ts'
+import {
+  createSwipeGesture,
+  edgeOffset,
+  FINGERS_LATE_MS,
+  type SwipeAction
+} from './swipe-gesture.ts'
 
 // Distance pour changer, comme 30 % d'une barre de 240 pixels.
 const COMMIT = 72
@@ -13,22 +18,31 @@ const COMMIT = 72
 const INTERVAL = 8
 
 // Une machine et son horloge, qui rejoue des déplacements horizontaux.
-function setup(options: { canStart?: boolean } = {}) {
+// `after` et `before` : espaces à droite et à gauche de l'espace affiché, qui
+// change avec chaque geste (0 : on est au bord).
+function setup(options: { canStart?: boolean; after?: number; before?: number } = {}) {
   const gesture = createSwipeGesture()
+  let after = options.after ?? Infinity
+  let before = options.before ?? Infinity
+  const isEdge = (distance: number): boolean => (distance > 0 ? after : before) === 0
   let now = 0
   const actions: SwipeAction[] = []
   const play = (deltas: readonly number[], canStart = options.canStart ?? true): void => {
     for (const deltaX of deltas) {
       now += INTERVAL
-      actions.push(
-        gesture.wheel({
-          deltaX,
-          deltaY: 0,
-          now,
-          canStart,
-          reaches: (distance) => Math.abs(distance) >= COMMIT
-        })
-      )
+      const action = gesture.wheel({
+        deltaX,
+        deltaY: 0,
+        now,
+        canStart,
+        reaches: (distance) => !isEdge(distance) && Math.abs(distance) >= COMMIT,
+        isEdge
+      })
+      actions.push(action)
+      if (action.type === 'commit') {
+        after -= action.step
+        before += action.step
+      }
     }
   }
   const commits = (): number[] =>
@@ -143,7 +157,8 @@ describe('createSwipeGesture', () => {
       deltaY: 20,
       now: 0,
       canStart: true,
-      reaches: () => true
+      reaches: () => true,
+      isEdge: () => false
     })
     assert.deepEqual(action, { type: 'pass' })
   })
@@ -169,6 +184,80 @@ describe('createSwipeGesture', () => {
     const { gesture, play } = setup()
     play(PUSH)
     assert.equal(gesture.end(), false)
+  })
+
+  describe('au bord (premier ou dernier espace, PLU-110)', () => {
+    // Combien d'événements avant et après le retour en place.
+    const releases = (actions: readonly SwipeAction[]): number[] =>
+      actions.flatMap((action, index) => (action.type === 'release' ? [index] : []))
+
+    test('l’inertie ramène les onglets tout de suite, une seule fois', () => {
+      for (const sign of [1, -1]) {
+        const { play, commits, actions } = setup({ after: 0, before: 0 })
+        play([...PUSH, ...momentum(40)].map((delta) => delta * sign))
+        const [released, ...others] = releases(actions)
+        assert.ok(released !== undefined)
+        assert.deepEqual(others, [])
+        // Moins de 200 ms après les doigts levés, sur plus d'une seconde et demie.
+        assert.ok((released - PUSH.length) * INTERVAL < 200)
+        assert.ok(actions.slice(released + 1).every(({ type }) => type === 'hold'))
+        assert.deepEqual(commits(), [])
+      }
+    })
+
+    test('de même quand Chromium regroupe des événements, ou pour un geste lent', () => {
+      const grouped = momentum(40).map((delta, index) => delta * (index % 7 === 0 ? 3 : 1))
+      for (const deltas of [
+        [...PUSH, ...grouped],
+        [1, 2, 3, 4, ...momentum(4)]
+      ]) {
+        const { play, actions } = setup({ after: 0 })
+        play(deltas)
+        assert.equal(releases(actions).length, 1)
+        assert.notEqual(actions.at(-1)?.type, 'follow')
+      }
+    })
+
+    test('changement vers le dernier espace, puis on continue de pousser', () => {
+      const { play, commits, actions } = setup({ after: 1 })
+      play(PUSH)
+      play(momentum(40, 8))
+      play(PUSH)
+      play(momentum(40))
+      assert.deepEqual(commits(), [1])
+      assert.equal(releases(actions).length, 1)
+      assert.equal(actions.at(-1)?.type, 'hold')
+    })
+
+    test('des doigts qui poussent toujours retiennent les onglets', () => {
+      const { play, actions } = setup({ after: 0 })
+      play([...PUSH, 42, 28, 41, 36, 29, 35, 40, 27, 38])
+      assert.deepEqual(releases(actions), [])
+    })
+
+    test('après le retour, un geste dans l’autre sens change d’espace', () => {
+      const { play, commits } = setup({ after: 0 })
+      play(PUSH)
+      play(momentum(40, 15))
+      play(negate(PUSH))
+      play(negate(momentum(40)))
+      assert.deepEqual(commits(), [-1])
+    })
+
+    test('sans inertie, la fin du geste ramène les onglets', () => {
+      const { gesture, play } = setup({ after: 0 })
+      play(PUSH)
+      assert.equal(gesture.end(), true)
+    })
+
+    test('l’élastique s’amortit et ne dépasse jamais son maximum', () => {
+      assert.equal(edgeOffset(0, 0.25, 40), 0)
+      // Au début, un quart de la distance (à peu près).
+      assert.ok(Math.abs(edgeOffset(8, 0.25, 40) - 2) < 0.1)
+      assert.ok(edgeOffset(100, 0.25, 40) < edgeOffset(300, 0.25, 40))
+      assert.ok(edgeOffset(5000, 0.25, 40) <= 40)
+      assert.equal(edgeOffset(-100, 0.25, 40), -edgeOffset(100, 0.25, 40))
+    })
   })
 
   describe('doigts posés (macOS)', () => {
