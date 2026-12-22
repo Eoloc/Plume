@@ -12,7 +12,8 @@
 // temps (media-timeline.ts). Les autres sont empilées derrière sa pochette,
 // comme des cartes, avec leur nombre (« +2 ») ; la pile se déploie en liste
 // au survol du lecteur (barre latérale) ou d'un clic sur le nombre, et se
-// replie quand on quitte la barre. Chaque ligne a sa lecture / pause et,
+// replie quand la souris quitte le lecteur (PLU-112), sauf pendant un
+// glissement ou le menu d'une piste. Chaque ligne a sa lecture / pause et,
 // au survol, son curseur de volume : une musique en pause se relance d'un
 // clic, sans changer d'espace, et passe alors en grand.
 //
@@ -76,7 +77,8 @@ import { createVolumeSlider, createWheelSteps, type VolumeSlider } from './volum
 // la main.
 const OPTIMISTIC_MS = 1000
 // Survol du lecteur avant que la pile ne se déploie (un passage rapide de la
-// souris ne l'ouvre pas), et sortie de la barre avant qu'elle ne se replie.
+// souris ne l'ouvre pas), et sortie du lecteur avant qu'elle ne se replie (en
+// sortir une fraction de seconde ne la referme pas).
 const EXPAND_DELAY_MS = 250
 const COLLAPSE_DELAY_MS = 400
 // Pochettes des autres pistes visibles derrière celle en grand.
@@ -382,6 +384,8 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
   let callTimer: number | undefined
   let expandTimer: number | undefined
   let collapseTimer: number | undefined
+  // Menu natif d'une piste ouvert (commande media.menu).
+  let isMenuOpen = false
 
   const spaceColor = (id: SpaceId): string | null => spaceColors.get(id) ?? null
   const isHorizontal = (): boolean =>
@@ -532,6 +536,32 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
     slideFrom(before, motion)
   }
 
+  // Hauteur que le lecteur perd en se repliant : la liste, et l'espace qui la
+  // sépare de la piste en grand (animation du repli, media-player.css).
+  const measureFold = (): void => {
+    const fold = main.root.getBoundingClientRect().top - others.getBoundingClientRect().top
+    player.style.setProperty('--media-player-fold', `${String(Math.max(0, fold))}px`)
+  }
+
+  // La liste repliée quitte la mise en page : la zone des onglets, au-dessus,
+  // s'agrandit. Défilée jusqu'en bas, elle décale ses onglets : ils glissent.
+  const finishCollapse = (): void => {
+    const tabList = isHorizontal() ? null : bar.querySelector<HTMLElement>('.tab-list')
+    const scrollTop = tabList?.scrollTop ?? 0
+    const before = new Map<HTMLElement, DOMRect>()
+    if (tabList && scrollTop > 0) {
+      for (const child of tabList.children) {
+        if (child instanceof HTMLElement && !child.classList.contains('is-leaving')) {
+          before.set(child, child.getBoundingClientRect())
+        }
+      }
+    }
+    others.hidden = true
+    others.classList.remove('is-collapsing')
+    player.classList.remove('is-folding')
+    if (tabList && tabList.scrollTop !== scrollTop) slideFrom(before, readMotion())
+  }
+
   // Déploie la pile en liste, ou la replie.
   const setExpanded = (expanded: boolean): void => {
     window.clearTimeout(expandTimer)
@@ -543,16 +573,33 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
     if (expanded) {
       others.hidden = false
       others.classList.remove('is-collapsing')
+      player.classList.remove('is-folding')
     } else if (!others.hidden) {
+      measureFold()
       others.classList.add('is-collapsing')
+      player.classList.add('is-folding')
     }
   }
   others.addEventListener('animationend', (event) => {
     if (event.target === others && event.animationName === 'media-player-others-leave') {
-      others.hidden = true
-      others.classList.remove('is-collapsing')
+      finishCollapse()
     }
   })
+
+  // Rien ne se replie pendant un glissement (curseur de volume, barre de
+  // temps, onglet ou favori) ni tant que le menu d'une piste est ouvert.
+  const isBusy = (): boolean => isMenuOpen || bar.querySelector('.is-dragging') !== null
+
+  // Replie la liste après un court délai, repoussé tant qu'un geste est en
+  // cours ; revenir dans le lecteur l'annule.
+  const scheduleCollapse = (): void => {
+    window.clearTimeout(collapseTimer)
+    if (!isExpanded) return
+    collapseTimer = window.setTimeout(() => {
+      if (isBusy()) scheduleCollapse()
+      else setExpanded(false)
+    }, COLLAPSE_DELAY_MS)
+  }
 
   const createRow = (): TrackView => {
     const view = createTrackView('media-player__row', null)
@@ -699,6 +746,8 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
     if (rest.length === 0) setExpanded(false)
     renderStack(rest)
     renderOthers(rest, rowsBefore, isSwap ? track.tabId : null)
+    // Une ligne a pu arriver ou partir pendant le repli.
+    if (player.classList.contains('is-folding')) measureFold()
     if (flight) {
       flyArt(artBox(main), flight.from, motion)
       // L'ancienne piste en grand se pose dans la liste, à la place laissée.
@@ -721,7 +770,9 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
   }
 
   // Survol du lecteur (barre latérale) : la pile se déploie. Elle se replie
-  // quand on quitte la barre, qu'on l'ait ouverte au survol ou d'un clic.
+  // quand la souris le quitte (PLU-112), qu'on l'ait ouverte au survol ou d'un
+  // clic. Dans la barre horizontale, où elle ne s'ouvre que d'un clic, elle
+  // reste ouverte tant que la souris est dans la barre.
   player.addEventListener('pointerenter', () => {
     window.clearTimeout(collapseTimer)
     if (isExpanded || tracks.length < 2 || isHorizontal()) return
@@ -731,15 +782,25 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
   })
   player.addEventListener('pointerleave', () => {
     window.clearTimeout(expandTimer)
+    if (!isHorizontal()) scheduleCollapse()
   })
-  bar.addEventListener('pointerleave', () => {
-    if (!isExpanded) return
-    collapseTimer = window.setTimeout(() => {
-      setExpanded(false)
-    }, COLLAPSE_DELAY_MS)
-  })
+  bar.addEventListener('pointerleave', scheduleCollapse)
   bar.addEventListener('pointerenter', () => {
-    window.clearTimeout(collapseTimer)
+    if (isHorizontal()) window.clearTimeout(collapseTimer)
+  })
+  // Menu d'une piste refermé : si la souris n'est plus sur le lecteur, la
+  // liste se replie (la barre n'a pas forcément vu la souris partir).
+  tabs.onMediaMenu(({ isOpen, cursor }) => {
+    isMenuOpen = isOpen
+    if (isOpen) return
+    const area = (isHorizontal() ? bar : player).getBoundingClientRect()
+    const isInside =
+      cursor.x >= area.left &&
+      cursor.x < area.right &&
+      cursor.y >= area.top &&
+      cursor.y < area.bottom
+    if (isInside) window.clearTimeout(collapseTimer)
+    else scheduleCollapse()
   })
 
   // Molette (PLU-96) : ±5 % par cran, sur le haut-parleur dans la barre

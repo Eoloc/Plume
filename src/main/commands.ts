@@ -8,7 +8,7 @@
 // le zoom n'est retenu qu'en mémoire et les téléchargements sont ceux de la
 // fenêtre (src/main/private-window.ts).
 
-import { BrowserWindow, dialog, ipcMain, Menu } from 'electron'
+import { BrowserWindow, dialog, ipcMain, Menu, screen } from 'electron'
 import {
   adblockSiteOf,
   isAdblockLevel,
@@ -46,7 +46,13 @@ import {
   type MailPageCommand
 } from '../shared/mail'
 import { isPassword, isPasswordId, isPasswordPromptAnswer, isUsername } from '../shared/passwords'
-import { IPC_CHANNELS, MAX_ADDRESS_LENGTH, MAX_FIND_TEXT_LENGTH, type TabId } from '../shared/ipc'
+import {
+  IPC_CHANNELS,
+  MAX_ADDRESS_LENGTH,
+  MAX_FIND_TEXT_LENGTH,
+  type MediaMenuState,
+  type TabId
+} from '../shared/ipc'
 import { isWebUrl, resolveAddress, searchUrl } from '../shared/address'
 import {
   isPermissionAnswer,
@@ -1062,10 +1068,12 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   // lecture aléatoire et répétition (cochées si actives, avec leur état),
   // quand le site les a, ou le micro, la caméra et « Quitter la réunion »
   // d'une réunion (PLU-104), puis la mise en grand d'une piste de la liste
-  // (PLU-105), l'onglet et le retrait de la piste.
+  // (PLU-105), l'onglet et le retrait de la piste. La barre est prévenue de
+  // son ouverture et de sa fermeture : la liste du lecteur ne se replie pas
+  // tant qu'il est ouvert (PLU-112).
   'media.menu': {
     isValidArg: optional(isTabId),
-    run: ({ window, tabs }, id) => {
+    run: ({ window, tabs, bar }, id) => {
       const track = tabs.getMediaTrack(id)
       if (!track) return
       const entry = (
@@ -1122,6 +1130,18 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       if (track.canHangUp) modes.push(entry('media.hangUp'))
       // « Mettre en grand » : seulement pour une piste de la liste (PLU-105).
       const isShown = tabs.getMediaTrack()?.tabId === track.tabId
+      const notifyBar = (isOpen: boolean): void => {
+        if (window.isDestroyed() || bar.webContents.isDestroyed()) return
+        const cursor = screen.getCursorScreenPoint()
+        const content = window.getContentBounds()
+        const { x, y } = bar.bounds
+        const menu: MediaMenuState = {
+          isOpen,
+          cursor: { x: cursor.x - content.x - x, y: cursor.y - content.y - y }
+        }
+        bar.webContents.send(IPC_CHANNELS.tabsMediaMenu, menu)
+      }
+      notifyBar(true)
       Menu.buildFromTemplate([
         ...modes,
         ...(modes.length > 0 ? [{ type: 'separator' as const }] : []),
@@ -1130,7 +1150,12 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
         // Ce qui joue reste dans le lecteur : on le met d'abord en pause ;
         // une réunion aussi, tant qu'elle dure.
         ...(track.isPlaying || track.callSince !== null ? [] : [entry('media.dismiss')])
-      ]).popup({ window })
+      ]).popup({
+        window,
+        callback: () => {
+          notifyBar(false)
+        }
+      })
     }
   },
   'media.toggleMicrophone': {
