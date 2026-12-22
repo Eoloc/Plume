@@ -460,7 +460,12 @@ export interface FrameState {
   spaces: SpaceState[]
   // Espace affiché, null dans une fenêtre privée.
   activeSpaceId: SpaceId | null
+  // Couleur du cadre. Pendant l'aperçu d'une couleur (PLU-108), c'est elle, et
+  // l'espace ou le profil visé la porte aussi dans les listes ci-dessus.
   spaceColor: SpaceColorId
+  // Couleurs enregistrées de l'espace et du profil affichés, hors aperçu : la
+  // palette marque ainsi le choix actuel.
+  savedColors: { space: SpaceColorId; profile: SpaceColorId }
   // Fenêtre privée : le cadre prend sa propre teinte (PRIVATE_FRAME_COLOR) et
   // l'adresse affiche l'icône de la navigation privée.
   isPrivate: boolean

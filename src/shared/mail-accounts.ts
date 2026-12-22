@@ -5,7 +5,7 @@
 
 import { isMailHost, type MailProviderId } from './mail-providers.ts'
 import type { MailSignature } from './mail-signature.ts'
-import { isSpaceColorId, type SpaceColorId } from './space-colors.ts'
+import { isSpaceColorId, nextFreeColor, type SpaceColorId } from './space-colors.ts'
 
 export { isMailHost }
 
@@ -182,8 +182,7 @@ export interface MailAccount {
 // Couleur proposée pour un nouveau compte : la première que les autres
 // comptes n'ont pas encore, en commençant par le bleu.
 export function nextAccountColor(used: readonly SpaceColorId[]): SpaceColorId {
-  const order: readonly SpaceColorId[] = ['blue', 'green', 'violet', 'rose', 'amber', 'gray']
-  return order.find((color) => !used.includes(color)) ?? 'blue'
+  return nextFreeColor(used) ?? 'blue'
 }
 
 export function isMailAccountColor(value: unknown): value is SpaceColorId {

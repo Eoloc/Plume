@@ -17,8 +17,8 @@
 // disque : les cookies, mots de passe et extensions restent où ils sont, et
 // les onglets de session.json, enregistrés par espace, retrouvent le leur.
 
-import { isSpaceColorId, type SpaceColorId } from '../shared/space-colors'
-import { isSpaceProtection } from '../shared/tab-sleep'
+import { DEFAULT_SPACE_COLOR, isSpaceColorId, type SpaceColorId } from '../shared/space-colors.ts'
+import { isSpaceProtection } from '../shared/tab-sleep.ts'
 import {
   MAX_PROFILE_NAME_LENGTH,
   MAX_SPACE_NAME_LENGTH,
@@ -28,7 +28,7 @@ import {
   type ProfileState,
   type SpaceId,
   type SpaceState
-} from '../shared/spaces'
+} from '../shared/spaces.ts'
 
 export const SPACES_VERSION = 2
 
@@ -82,6 +82,13 @@ export function freeName(base: string, taken: ReadonlySet<string>, maxLength: nu
   return candidate
 }
 
+// Couleur lue sur le disque : inconnue (fichier d'une version plus récente de
+// Plume, ou modifié à la main), elle devient grise plutôt que de faire perdre
+// l'espace ou le profil.
+function parseColor(value: unknown): SpaceColorId {
+  return isSpaceColorId(value) ? value : DEFAULT_SPACE_COLOR
+}
+
 // Contenu du fichier lu sur le disque. migrated : il était à l'ancien format
 // (version 1) et doit être réécrit. null si le fichier ne donne aucun profil
 // ni aucun espace utilisable (absent, illisible, d'un format inconnu).
@@ -105,9 +112,9 @@ function parseSpaceFields(
 ): { id: SpaceId; name: string; color: SpaceColorId; raw: Record<string, unknown> } | null {
   if (!isRecord(item)) return null
   const { id, name, color } = item
-  if (!isSpaceId(id) || ids.has(id) || !isSpaceName(name) || !isSpaceColorId(color)) return null
+  if (!isSpaceId(id) || ids.has(id) || !isSpaceName(name)) return null
   ids.add(id)
-  return { id, name: name.trim(), color, raw: item }
+  return { id, name: name.trim(), color: parseColor(color), raw: item }
 }
 
 // Version 1 : un profil par session, dans l'ordre où son premier espace
@@ -166,15 +173,13 @@ function parseVersion2(data: Record<string, unknown>): SpacesData | null {
   const profiles = profileItems.flatMap((item: unknown): ProfileState[] => {
     if (!isRecord(item)) return []
     const { id, name, color, session = null } = item
-    if (!isProfileId(id) || profileIds.has(id) || !isProfileName(name) || !isSpaceColorId(color)) {
-      return []
-    }
+    if (!isProfileId(id) || profileIds.has(id) || !isProfileName(name)) return []
     if (session !== null && !isSessionName(session)) return []
     const key = sessionKey(session)
     if (sessions.has(key)) return []
     profileIds.add(id)
     sessions.add(key)
-    return [{ id, name: name.trim(), color, session }]
+    return [{ id, name: name.trim(), color: parseColor(color), session }]
   })
   const [firstProfile] = profiles
   if (!firstProfile) return null

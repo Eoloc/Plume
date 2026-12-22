@@ -35,9 +35,15 @@ import { getPrivateSession, isPrivateWindow } from './private-window'
 import { getSettings, updateSettings } from './settings'
 import { readSettings, writeSettings } from './settings-file'
 import { DEFAULT_SPACE_COLOR } from '../shared/space-colors'
+import {
+  previewedProfile,
+  previewedSpace,
+  setColorPreview,
+  type ColorPreview
+} from './color-preview'
 import { updateWindowBackground } from './space-color'
 import { hasMica } from './window-material'
-import { getProfiles, getSpaces } from './spaces'
+import { getProfile, getProfiles, getSpaces } from './spaces'
 import type { TabManager } from './tabs'
 import { updateTrafficLights } from './window-controls'
 
@@ -225,15 +231,29 @@ export class Bar {
     const space = this.tabs.getSpace()
     return {
       bar: { ...this.settings, isPeeking: this.isPeeking },
-      profiles: isPrivate ? [] : [...getProfiles()],
+      profiles: isPrivate
+        ? []
+        : getProfiles().map((profile) => previewedProfile(this.window, profile)),
       activeProfileId: space?.profileId ?? null,
-      spaces: isPrivate ? [] : [...getSpaces()],
+      spaces: isPrivate ? [] : getSpaces().map((other) => previewedSpace(this.window, other)),
       activeSpaceId: space?.id ?? null,
-      spaceColor: space?.color ?? DEFAULT_SPACE_COLOR,
+      spaceColor: space ? previewedSpace(this.window, space).color : DEFAULT_SPACE_COLOR,
+      savedColors: {
+        space: space?.color ?? DEFAULT_SPACE_COLOR,
+        profile: (space && getProfile(space.profileId)?.color) ?? DEFAULT_SPACE_COLOR
+      },
       isPrivate,
       hasMica: hasMica(this.window),
       revision: this.revision
     }
+  }
+
+  // Aperçu d'une couleur de l'espace ou du profil (PLU-108), null pour
+  // l'arrêter : le cadre et les pastilles de la fenêtre suivent.
+  setColorPreview(preview: ColorPreview | null): void {
+    if (!setColorPreview(this.window, preview)) return
+    updateWindowBackground(this.window)
+    this.notify()
   }
 
   // Résolue quand la barre a appliqué son premier état : la fenêtre peut s'afficher.

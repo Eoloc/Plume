@@ -96,6 +96,8 @@
   --color-palette-border: rgb(255 255 255 / 8%);
   --color-palette-selected: rgb(255 255 255 / 8%);
   --color-kbd-bg: rgb(255 255 255 / 8%);
+  /* Liseré d'une pastille de couleur. */
+  --color-swatch-edge: rgb(255 255 255 / 12%);
   --shadow-palette: 0 16px 48px rgb(0 0 0 / 45%), 0 2px 8px rgb(0 0 0 / 30%);
   /* Barre de recherche dans la page (mêmes fond et bordure que la palette).
      L'ombre doit tenir dans --find-bar-gap en haut et à droite, dans
@@ -438,6 +440,14 @@
   --palette-input-height: 52px;
   --palette-row-height: 40px;
   --palette-results-max-height: 400px;
+  /* Grille de couleurs (PLU-108) : largeur du nom d'une famille, pastille,
+     sa case dans la palette, sa taille une fois choisie, et l'épaisseur (et
+     l'écart) de l'anneau de la couleur en vigueur. */
+  --color-family-name-width: 120px;
+  --color-swatch-size: 22px;
+  --palette-color-cell: 40px;
+  --palette-color-selected-scale: 1.18;
+  --palette-color-ring: 2px;
   /* Taille de départ du panneau à l'ouverture, sans adresse visible (il
      grandit jusqu'à 1 ; sinon, il descend de l'adresse). */
   --palette-enter-scale: 0.98;
@@ -564,8 +574,8 @@
      dépliée, largeur de la liste quand un fil est ouvert, hauteur d'une
      conversation de la liste. */
   --mail-account-edge: 3px;
-  --mail-swatch-size: 10px;
-  --mail-swatch-checked-scale: 1.2;
+  --mail-swatch-size: 14px;
+  --mail-swatch-button-size: 28px;
   --mail-rail-width: 48px;
   --mail-sidebar-width: 220px;
   --mail-list-width: 340px;
@@ -791,6 +801,7 @@
     --color-palette-bg: #ffffff;
     --color-palette-border: rgb(0 0 0 / 8%);
     --color-palette-selected: rgb(0 0 0 / 5%);
+    --color-swatch-edge: rgb(0 0 0 / 12%);
     --color-kbd-bg: rgb(0 0 0 / 6%);
     --shadow-palette: 0 16px 48px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 8%);
     --shadow-find-bar: 0 2px 8px rgb(0 0 0 / 12%);
@@ -877,6 +888,7 @@
     --space-enter-offset: 0px;
     --profile-enter-offset: 0px;
     --palette-enter-scale: 1;
+    --palette-color-selected-scale: 1;
     --panel-enter-scale: 1;
     --find-enter-scale: 1;
     --zoom-bubble-enter-scale: 1;

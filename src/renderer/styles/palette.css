@@ -144,6 +144,53 @@ body {
   display: none;
 }
 
+/* Grille de couleurs (PLU-108) : le même fond glisse d'une pastille à l'autre,
+   dans les deux sens. */
+.palette__results.is-grid {
+  padding: var(--space-3) var(--space-4);
+}
+
+.is-grid .palette__highlight {
+  right: auto;
+  left: 0;
+  width: var(--palette-color-cell);
+  height: var(--palette-color-cell);
+}
+
+.palette-color {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--palette-color-cell);
+  height: var(--palette-color-cell);
+}
+
+.palette-color .color-swatch {
+  transition: transform var(--duree-court) var(--ease-ressort);
+}
+
+.palette-color.is-selected .color-swatch {
+  transform: scale(var(--palette-color-selected-scale));
+}
+
+/* Couleur en vigueur : un anneau autour de la pastille. */
+.palette-color.is-current .color-swatch {
+  outline: var(--palette-color-ring) solid var(--swatch);
+  outline-offset: var(--palette-color-ring);
+}
+
+.palette__caption {
+  padding-top: var(--space-2);
+  padding-left: calc(var(--color-family-name-width) + var(--space-3) + var(--space-2));
+  color: var(--color-text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .palette-color .color-swatch {
+    transition: none;
+  }
+}
+
 .palette-result {
   position: relative;
   display: flex;

@@ -8,7 +8,8 @@
 // jamais en retour, elle sait seulement qu'ils sont renseignés. Une fenêtre
 // privée n'affiche pas la section.
 //
-// « Signature » déplie, sous la ligne d'un compte, sa signature (PLU-78,
+// La pastille d'un compte déplie, sous sa ligne, la grille des couleurs
+// (color-grid.ts, PLU-108). « Signature » déplie, sous la ligne d'un compte, sa signature (PLU-78,
 // settings-mail-signature.ts).
 
 import type { CommandId } from '../shared/commands'
@@ -20,22 +21,19 @@ import {
   type MailAccount,
   type MailAccountsState
 } from '../shared/mail'
-import { isSpaceColorId, SPACE_COLORS, type SpaceColorId } from '../shared/space-colors'
+import {
+  isSpaceColorId,
+  SPACE_COLOR_IDS,
+  SPACE_COLORS,
+  type SpaceColorId
+} from '../shared/space-colors'
+import { renderColorFamilies } from './color-grid'
 import { commandTitle } from './commands'
 import { signaturePanel } from './settings-mail-signature'
 
 export interface MailSettings {
   // La page s'ouvre ; showSection : sur la section « Mail ».
   open: (showSection: boolean) => void
-}
-
-const COLOR_NAMES: Readonly<Record<SpaceColorId, string>> = {
-  gray: 'Gris',
-  blue: 'Bleu',
-  green: 'Vert',
-  violet: 'Violet',
-  rose: 'Rose',
-  amber: 'Ambre'
 }
 
 function button(label: string, action: string, id: string, command: CommandId): HTMLElement {
@@ -49,34 +47,59 @@ function button(label: string, action: string, id: string, command: CommandId): 
   return element
 }
 
-// Ligne d'un compte : sa couleur (un choix parmi celles des espaces), son nom
-// court, modifiable sur place, son adresse et ses boutons ; dessous, sa
-// signature si on l'a dépliée (hasSignatureOpen).
-function accountRow(account: MailAccount, hasSignatureOpen: boolean): HTMLElement {
+// Pastille cliquable : la couleur d'un compte, ou l'une de celles proposées.
+function swatchButton(color: SpaceColorId, action: string, account: MailAccount): HTMLElement {
+  const element = document.createElement('button')
+  element.type = 'button'
+  element.className = 'mail-account__color'
+  element.dataset['mailAction'] = action
+  element.dataset['mailAccount'] = account.id
+  const swatch = document.createElement('span')
+  swatch.className = 'color-swatch'
+  swatch.style.setProperty('--swatch', SPACE_COLORS[color].swatch)
+  element.append(swatch)
+  return element
+}
+
+// Couleurs proposées pour un compte : celles des espaces, par famille.
+function colorPanel(account: MailAccount): HTMLElement {
+  const panel = document.createElement('div')
+  panel.className = 'mail-account__colors'
+  panel.setAttribute('role', 'radiogroup')
+  panel.setAttribute('aria-label', `Couleur de ${account.email}`)
+  panel.append(
+    ...renderColorFamilies(SPACE_COLOR_IDS, (color) => {
+      const option = swatchButton(color, 'color', account)
+      const { name } = SPACE_COLORS[color]
+      option.setAttribute('role', 'radio')
+      option.setAttribute('aria-checked', String(color === account.color))
+      option.setAttribute('aria-label', name)
+      option.title = name
+      option.dataset['value'] = color
+      return option
+    })
+  )
+  return panel
+}
+
+// Ligne d'un compte : sa couleur, son nom court, modifiable sur place, son
+// adresse et ses boutons ; dessous, les couleurs proposées et sa signature si
+// on les a dépliées.
+function accountRow(
+  account: MailAccount,
+  hasColorsOpen: boolean,
+  hasSignatureOpen: boolean
+): HTMLElement {
   const row = document.createElement('div')
   row.className = 'mail-account'
   row.setAttribute('role', 'listitem')
   row.dataset['mailAccountRow'] = account.id
   row.style.setProperty('--mail-account-color', SPACE_COLORS[account.color].swatch)
 
-  const colors = document.createElement('div')
-  colors.className = 'mail-account__colors'
-  colors.setAttribute('role', 'radiogroup')
-  colors.setAttribute('aria-label', `Couleur de ${account.email}`)
-  for (const [color, { swatch }] of Object.entries(SPACE_COLORS)) {
-    if (!isSpaceColorId(color)) continue
-    const option = document.createElement('button')
-    option.type = 'button'
-    option.className = 'mail-account__color'
-    option.setAttribute('role', 'radio')
-    option.setAttribute('aria-checked', String(color === account.color))
-    option.title = COLOR_NAMES[color]
-    option.style.setProperty('--swatch', swatch)
-    option.dataset['mailAction'] = 'color'
-    option.dataset['mailAccount'] = account.id
-    option.dataset['value'] = color
-    colors.append(option)
-  }
+  const color = swatchButton(account.color, 'colors', account)
+  color.title = `${commandTitle('mail.colorAccount')} (${SPACE_COLORS[account.color].name})`
+  color.setAttribute('aria-label', color.title)
+  color.setAttribute('aria-expanded', String(hasColorsOpen))
 
   const text = document.createElement('div')
   text.className = 'mail-account__text'
@@ -107,7 +130,8 @@ function accountRow(account: MailAccount, hasSignatureOpen: boolean): HTMLElemen
     actions.append(button('Reconnecter', 'reconnect', account.id, 'mail.reconnect'))
   }
   actions.append(button('Retirer', 'remove', account.id, 'mail.removeAccount'))
-  row.append(colors, text, actions)
+  row.append(color, text, actions)
+  if (hasColorsOpen) row.append(colorPanel(account))
   if (hasSignatureOpen) row.append(signaturePanel(account))
   return row
 }
@@ -148,7 +172,8 @@ export function setupMailSettings(panel: HTMLElement): MailSettings {
     encryption: true,
     accounts: []
   }
-  // Comptes dont la signature est dépliée.
+  // Comptes dont les couleurs, ou la signature, sont dépliées.
+  const openColors = new Set<string>()
   const openSignatures = new Set<string>()
 
   const render = (): void => {
@@ -166,7 +191,9 @@ export function setupMailSettings(panel: HTMLElement): MailSettings {
       (editing instanceof HTMLInputElement || editing.isContentEditable)
     if (!isEditing) {
       list.replaceChildren(
-        ...state.accounts.map((account) => accountRow(account, openSignatures.has(account.id)))
+        ...state.accounts.map((account) =>
+          accountRow(account, openColors.has(account.id), openSignatures.has(account.id))
+        )
       )
     }
     clientStatus.textContent = !state.encryption
@@ -233,6 +260,13 @@ export function setupMailSettings(panel: HTMLElement): MailSettings {
       // Dépliée : le clavier va à son éditeur.
       list
         .querySelector<HTMLElement>(`[data-mail-account-row="${id}"] .mail-signature__editor`)
+        ?.focus()
+    } else if (action === 'colors') {
+      if (!openColors.delete(id)) openColors.add(id)
+      render()
+      // La liste est refaite : le clavier reste sur la pastille.
+      list
+        .querySelector<HTMLElement>(`[data-mail-account-row="${id}"] [data-mail-action="colors"]`)
         ?.focus()
     } else if (action === 'reconnect') commands.run('mail.reconnect', id)
     else if (action === 'remove') commands.run('mail.removeAccount', id)

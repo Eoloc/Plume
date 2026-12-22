@@ -8,7 +8,7 @@
 // Le main les enregistre (src/main/spaces.ts) ; l'interface les reçoit avec
 // l'état du cadre (FrameState) pour les afficher dans la barre et la palette.
 
-import { fold } from './fold'
+import { fold } from './fold.ts'
 import type { SpaceColorId } from './space-colors'
 import type { SpaceProtection } from './tab-sleep'
 

@@ -14,16 +14,18 @@
 
 import { BrowserWindow, nativeTheme } from 'electron'
 import { DEFAULT_SPACE_COLOR, PRIVATE_FRAME_COLOR, SPACE_COLORS } from '../shared/space-colors'
+import { previewedSpace } from './color-preview'
 import { isPrivateWindow } from './private-window'
 import { getTabManager } from './tabs'
 import { windowBackground } from './window-material'
 
-// Couleur du cadre d'une fenêtre (normale ou privée) dans le thème affiché.
+// Couleur du cadre d'une fenêtre (normale ou privée) dans le thème affiché,
+// aperçu compris (src/main/color-preview.ts).
 export function frameColor(window: Electron.BrowserWindow): string {
   const space = getTabManager(window)?.getSpace()
   const color = isPrivateWindow(window)
     ? PRIVATE_FRAME_COLOR
-    : SPACE_COLORS[space?.color ?? DEFAULT_SPACE_COLOR]
+    : SPACE_COLORS[space ? previewedSpace(window, space).color : DEFAULT_SPACE_COLOR]
   return nativeTheme.shouldUseDarkColors ? color.dark : color.light
 }
 

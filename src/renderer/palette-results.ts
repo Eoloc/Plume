@@ -37,6 +37,7 @@ import {
 } from '../shared/bookmarks'
 import type { ImportContent, ImportSource } from '../shared/browser-import'
 import {
+  colorCommands,
   COMMANDS,
   type CommandArgs,
   type CommandChoice,
@@ -76,7 +77,7 @@ import type {
   TabsState
 } from '../shared/ipc'
 import { DEFAULT_SETTINGS, SEARCH_ENGINES, type Settings } from '../shared/settings'
-import { SPACE_COLORS } from '../shared/space-colors'
+import { SPACE_COLORS, type SpaceColorId } from '../shared/space-colors'
 import {
   MAX_PROFILE_NAME_LENGTH,
   MAX_SPACE_NAME_LENGTH,
@@ -90,6 +91,7 @@ import {
 import { DEFAULT_ZOOM, nextZoom } from '../shared/zoom'
 import { commandShortcutKeys, spaceCommand } from './commands'
 import { fuzzyMatch } from './fuzzy'
+import { searchColors } from './palette-colors'
 import { IS_MAC } from './platform'
 import type { IconName } from './icons'
 
@@ -171,6 +173,9 @@ const ICON_PUZZLE = 'puzzle-piece'
 const ICON_SHIELD = 'shield'
 // Informations : « À propos de Plume ».
 const ICON_INFO = 'info'
+
+// Pastille d'une couleur, d'un espace, d'un profil ou d'un compte mail.
+const ICON_SWATCH = 'circle-filled'
 
 // Icônes des commandes. TypeScript exige une icône par commande du registre.
 const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
@@ -459,12 +464,8 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'space.move': ICON_PROFILE,
   'space.delete': 'delete',
   'space.color': 'color',
-  'space.colorGray': 'circle-filled',
-  'space.colorBlue': 'circle-filled',
-  'space.colorGreen': 'circle-filled',
-  'space.colorViolet': 'circle-filled',
-  'space.colorRose': 'circle-filled',
-  'space.colorAmber': 'circle-filled',
+  'space.previewColor': 'color',
+  ...colorCommands('space', (): IconName => ICON_SWATCH),
   // Protection de l'espace (PLU-93) : un cadenas.
   'space.protection': 'lock-closed',
   'space.protectionNormal': 'lock-closed',
@@ -481,12 +482,8 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'profile.rename': ICON_RENAME,
   'profile.setName': ICON_RENAME,
   'profile.color': 'color',
-  'profile.colorGray': 'circle-filled',
-  'profile.colorBlue': 'circle-filled',
-  'profile.colorGreen': 'circle-filled',
-  'profile.colorViolet': 'circle-filled',
-  'profile.colorRose': 'circle-filled',
-  'profile.colorAmber': 'circle-filled',
+  'profile.previewColor': 'color',
+  ...colorCommands('profile', (): IconName => ICON_SWATCH),
   'profile.delete': 'delete',
   'profile.settings': 'settings',
   // Plume Mail : enveloppe, ajouter, se reconnecter, retirer, actualiser, réglages.
@@ -896,7 +893,7 @@ function spaceResult(
   return {
     action: { type: 'space', id: space.id },
     // La pastille de sa couleur, comme dans la liste des couleurs.
-    icon: COMMAND_ICONS['space.colorGray'],
+    icon: ICON_SWATCH,
     iconColor: SPACE_COLORS[space.color].swatch,
     favicon: null,
     title: space.name,
@@ -976,7 +973,7 @@ function profileResult(
   const spaces = spacesOfProfile(frame.spaces, profile.id).map(({ name }) => name)
   return {
     action,
-    icon: COMMAND_ICONS['space.colorGray'],
+    icon: ICON_SWATCH,
     iconColor: SPACE_COLORS[profile.color].swatch,
     favicon: null,
     title: profile.name,
@@ -1031,7 +1028,7 @@ function buildMailAccountResults(text: string, current: CurrentState): PaletteRe
     return [
       {
         action: { type: 'mailAccount', id: account.id } as const,
-        icon: COMMAND_ICONS['space.colorGray'],
+        icon: ICON_SWATCH,
         iconColor: SPACE_COLORS[account.color].swatch,
         favicon: null,
         title: account.name,
@@ -1367,9 +1364,9 @@ function isCurrentChoice(choice: CommandChoice | undefined, current: CurrentStat
     case 'tabPosition':
       return choice.value === frame?.bar.position
     case 'spaceColor':
-      return choice.value === frame?.spaceColor
+      return choice.value === frame?.savedColors.space
     case 'profileColor':
-      return choice.value === frame?.profiles.find(({ id }) => id === frame.activeProfileId)?.color
+      return choice.value === frame?.savedColors.profile
     case 'theme':
       return choice.value === settings?.theme
     case 'windowControlsStyle':
@@ -1515,6 +1512,59 @@ function bookmarkResult(
 // correspondent aux mots-clés ou à l'adresse cherchés avec lui).
 function titleMatches(positions: readonly number[], title: string): number[] {
   return positions.filter((position) => position < title.length)
+}
+
+// Couleurs de l'espace ou du profil (PLU-108) : une grille de pastilles
+// (color-grid.ts), où seul le nom de chaque couleur s'affiche.
+export type ColorMenu = 'spaceColor' | 'profileColor'
+
+export function isColorMenu(mode: PaletteMode): mode is ColorMenu {
+  return mode === 'spaceColor' || mode === 'profileColor'
+}
+
+// Couleur que choisit un résultat ; null pour tout autre résultat.
+export function resultColor(result: PaletteResult | undefined): SpaceColorId | null {
+  if (result?.action.type !== 'command') return null
+  const { choice } = COMMANDS[result.action.id]
+  return choice?.menu === 'spaceColor' || choice?.menu === 'profileColor' ? choice.value : null
+}
+
+function buildColorResults(text: string, menu: ColorMenu, current: CurrentState): PaletteResult[] {
+  const ids =
+    menu === 'spaceColor'
+      ? colorCommands('space', (color) => color)
+      : colorCommands('profile', (color) => color)
+  const { colors } = searchColors(text)
+  return (Object.entries(ids) as [CommandId, SpaceColorId][])
+    .filter(([, color]) => colors.includes(color))
+    .map(([id, color]) => ({ ...commandResult(id, current), title: SPACE_COLORS[color].name }))
+}
+
+// Dans la recherche générale, une couleur par liste au plus, celle qui répond
+// le mieux : « bleu » propose le bleu de l'espace et celui du profil, pas les
+// six bleus de chacun. Un texte qui vaut pour toutes (« couleur ») n'en propose
+// aucune : « Couleur de l'espace » y répond déjà.
+function matchColorCommands(
+  folded: string,
+  current: CurrentState
+): { result: PaletteResult; score: number }[] {
+  return (['space', 'profile'] as const).flatMap((scope) => {
+    const generic = fuzzyMatch(folded, `${COMMANDS[`${scope}.color`].label} teinte pastille`)
+    const found = (Object.keys(colorCommands(scope, () => null)) as CommandId[]).flatMap((id) => {
+      const { label, keywords } = COMMANDS[id]
+      const match = fuzzyMatch(folded, [label, ...keywords].join(' '))
+      if (!match || match.score <= (generic?.score ?? 0)) return []
+      return [{ id, label, score: match.score, matches: titleMatches(match.positions, label) }]
+    })
+    // À score égal, le nom l'emporte sur un mot-clé, et « bleu » sur « bleu nuit ».
+    const [best] = found.sort(
+      (a, b) =>
+        b.score - a.score || b.matches.length - a.matches.length || a.label.length - b.label.length
+    )
+    return best
+      ? [{ score: best.score, result: commandResult(best.id, current, best.matches) }]
+      : []
+  })
 }
 
 // Liste de choix : ses seules commandes, filtrées par le texte saisi.
@@ -1756,6 +1806,7 @@ export function buildResults(
   importSources: readonly ImportSource[]
 ): PaletteResult[] {
   const text = query.trim()
+  if (isColorMenu(mode)) return buildColorResults(text, mode, current)
   if (isMenu(mode)) return buildMenuResults(text, mode, current)
   if (mode === 'bookmarkFolders') return buildFolderResults(text, bookmarks.folders)
   if (mode === 'bookmarkPinFolders') return buildFolderResults(text, bookmarks.folders, true)
@@ -1878,7 +1929,8 @@ export function buildResults(
     }
   }
   for (const id of commandIds) {
-    const { label, keywords } = COMMANDS[id]
+    const { label, keywords, choice } = COMMANDS[id]
+    if (choice && isColorMenu(choice.menu)) continue
     const match = fuzzyMatch(folded, [label, ...keywords].join(' '))
     if (match) {
       scored.push({
@@ -1887,6 +1939,8 @@ export function buildResults(
       })
     }
   }
+
+  scored.push(...matchColorCommands(folded, current))
 
   // Les comptes enregistrés dont on tape le site : copier leur mot de passe.
   scored.push(...matchPasswords(folded, current.passwords))
