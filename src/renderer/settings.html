@@ -968,11 +968,27 @@
             </div>
             <span class="setting__hint about__version" data-about="widevine"></span>
           </div>
-          <p
-            class="setting__hint settings__notice about__status"
-            role="status"
-            data-about="status"
-          ></p>
+          <!-- État d'Electron (PLU-119) : en rouge, avec un bouton, seulement quand une
+               mise à jour de Plume est à installer ; sinon une note grise, le détail
+               technique replié. La commande ne sert qu'au développeur. -->
+          <div class="settings__notice about-status">
+            <p class="setting__hint about-status__text" role="status" data-about="status"></p>
+            <button
+              class="button"
+              type="button"
+              data-command="update.install"
+              data-about="status-install"
+              hidden
+            ></button>
+            <p class="setting__hint about-status__text" data-about="status-command" hidden>
+              Pour l’embarquer :
+              <code class="about__command" data-about="status-command-code"></code>
+            </p>
+            <details class="setting__hint" data-about="status-details" hidden>
+              <summary class="about-status__summary">Détails</summary>
+              <p class="about-status__detail" data-about="status-detail"></p>
+            </details>
+          </div>
           <p class="setting__hint settings__notice">
             Plume embarque le Chromium de sa version d’Electron : les failles corrigées dans Chrome
             ne le sont dans Plume qu’après une mise à jour de Plume, construite avec un Electron

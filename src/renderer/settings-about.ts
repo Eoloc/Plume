@@ -9,11 +9,10 @@
 
 import type { AboutCheck, AboutState, WidevineState } from '../shared/about'
 import { blockedThisMonthLabel } from '../shared/adblock-stats'
-import { ecsInstallCommand } from '../shared/electron-releases'
+import { electronStatus, formatReleaseDate } from '../shared/electron-status'
 import type { UpdateFailure, UpdateState } from '../shared/updates'
 import { createFeather } from './feather'
 
-const DATE_FORMAT = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'UTC' })
 const CHECKED_AT_FORMAT = new Intl.DateTimeFormat('fr-FR', {
   dateStyle: 'short',
   timeStyle: 'short'
@@ -23,15 +22,9 @@ const PERCENT_FORMAT = new Intl.NumberFormat('fr-FR', {
   maximumFractionDigits: 0
 })
 
-// « 24 novembre 2026 », pour une date AAAA-MM-JJ.
-function formatDate(date: string): string {
-  const time = Date.parse(`${date}T00:00:00Z`)
-  return Number.isNaN(time) ? date : DATE_FORMAT.format(time)
-}
-
 function chromiumDateLabel(check: AboutCheck): string {
   if (check.status !== 'done' || check.chromiumDate === null) return 'Moteur de rendu'
-  return `Sorti le ${formatDate(check.chromiumDate)}`
+  return `Sorti le ${formatReleaseDate(check.chromiumDate)}`
 }
 
 // Widevine : sa version, et une phrase sous son nom.
@@ -50,71 +43,6 @@ function widevineLabels(widevine: WidevineState): { version: string; hint: strin
         hint: 'Pas de réseau pour le télécharger : je réessaie dans quelques minutes.'
       }
   }
-}
-
-// Une mise à jour de Plume est-elle annoncée, en téléchargement ou prête ?
-// Elle embarque alors l'Electron le plus récent.
-function hasPlumeUpdate(update: UpdateState | null): boolean {
-  if (update === null || update.method === 'none') return false
-  const { type } = update.status
-  return type === 'available' || type === 'downloading' || type === 'ready'
-}
-
-// État d'Electron : une ou deux phrases, et la commande qui embarque la
-// version corrective (seulement hors version installée, pour le développeur).
-// Electron ne s'installe jamais seul : il arrive avec une version de Plume.
-// outdated : une version plus récente d'Electron corrige des failles.
-function statusLabel(
-  state: AboutState,
-  update: UpdateState | null
-): { text: string; command: string | null; outdated: boolean } {
-  const { check } = state
-  if (check.status === 'checking') {
-    return { text: 'Vérification des mises à jour…', command: null, outdated: false }
-  }
-  if (check.status === 'failed' || check.electron === null) {
-    return {
-      text: 'Pas de réponse pour les versions d’Electron : je réessaie à ta prochaine visite ici.',
-      command: null,
-      outdated: false
-    }
-  }
-  const { patch, pending, isSupported, latestMajor } = check.electron
-  const major = state.electron.split('.')[0] ?? state.electron
-  if (!isSupported) {
-    const latest = String(latestMajor)
-    return {
-      text: `Electron ${major} n’est plus maintenu (dernière version : ${latest}) : ses failles ne sont plus corrigées. La prochaine version de Plume devra passer à Electron ${latest}.`,
-      command: null,
-      outdated: true
-    }
-  }
-  if (patch) {
-    const chromium = patch.chrome === '' ? '' : ` (Chromium ${patch.chrome})`
-    const released = `Electron ${patch.version} avec Widevine est sorti le ${formatDate(patch.date)}${chromium} avec des correctifs de sécurité.`
-    if (hasPlumeUpdate(update)) {
-      return {
-        text: `${released} Installe la mise à jour de Plume ci-dessus : chaque nouvelle version embarque l’Electron le plus récent.`,
-        command: null,
-        outdated: true
-      }
-    }
-    return {
-      text: `${released} Il arrivera avec la prochaine version de Plume.`,
-      command: update?.method === 'none' ? ecsInstallCommand(patch.version) : null,
-      outdated: true
-    }
-  }
-  // Electron a publié une version corrective, castlabs pas encore : rien à
-  // installer pour l'instant.
-  if (pending) {
-    return {
-      text: `Electron ${pending.version} est sorti le ${formatDate(pending.date)} avec des correctifs de sécurité, mais castlabs ne l’a pas encore repris avec Widevine : il arrivera avec une prochaine version de Plume.`,
-      command: null,
-      outdated: true
-    }
-  }
-  return { text: 'Electron est à jour.', command: null, outdated: false }
 }
 
 // Raison d'un échec de vérification, en une phrase.
@@ -200,6 +128,11 @@ export function setupAboutSettings(panel: HTMLElement): AboutSettings {
   const widevine = field('widevine')
   const widevineHint = field('widevine-hint')
   const status = field('status')
+  const statusCommand = field('status-command')
+  const statusCommandCode = field('status-command-code')
+  const statusInstall = field('status-install')
+  const statusDetails = field('status-details')
+  const statusDetail = field('status-detail')
   const blocked = field('blocked')
   field('feather').append(createFeather('about-hero__feather'))
   const updateField = (name: string): HTMLElement => {
@@ -223,16 +156,19 @@ export function setupAboutSettings(panel: HTMLElement): AboutSettings {
 
   const renderStatus = (): void => {
     if (aboutState === null) return
-    const { text, command, outdated } = statusLabel(aboutState, updateState)
-    if (command === null) {
-      status.textContent = text
-    } else {
-      const code = document.createElement('code')
-      code.className = 'about__command'
-      code.textContent = command
-      status.replaceChildren(`${text} Pour l’embarquer : `, code)
-    }
-    status.classList.toggle('is-outdated', outdated)
+    const { tone, text, detail, command } = electronStatus(aboutState, updateState)
+    status.textContent = text
+    status.dataset['tone'] = tone
+    statusCommand.hidden = command === null
+    statusCommandCode.textContent = command ?? ''
+    // Même bouton que sur la ligne « Mises à jour », là où le message invite à
+    // installer (rien pendant le téléchargement).
+    const install =
+      tone === 'action' && updateState !== null ? installButtonLabel(updateState) : null
+    statusInstall.hidden = install === null
+    statusInstall.textContent = install ?? ''
+    statusDetails.hidden = detail === null
+    statusDetail.textContent = detail ?? ''
   }
 
   const render = (state: AboutState): void => {
