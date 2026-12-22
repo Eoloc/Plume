@@ -6,7 +6,9 @@
 // à une commande du registre (src/shared/commands.ts) la lancent ; les autres
 // (copier, coller…) agissent directement sur la page. Les extensions du
 // profil de la page y ajoutent leurs entrées (chrome.contextMenus), juste
-// avant les outils de développement, comme dans Chrome.
+// avant les outils de développement, comme dans Chrome. Sous macOS, le système
+// complète lui-même le menu d'un champ de saisie (PLU-114) : son remplissage
+// automatique y propose les mots de passe du trousseau.
 
 import { clipboard, Menu } from 'electron'
 import { isWebUrl } from '../shared/address'
@@ -25,6 +27,9 @@ type MenuItem = Electron.MenuItemConstructorOptions | Electron.MenuItem
 const MAX_SELECTION_LABEL_LENGTH = 30
 // Suggestions du correcteur orthographique affichées, au plus.
 const MAX_SPELLING_SUGGESTIONS = 5
+
+// Le remplissage automatique du système dans ce menu n'existe que sous macOS.
+const IS_MAC = process.platform === 'darwin'
 
 // « Rechercher « un très long texte sélect… » avec Google ».
 function quoteSelection(text: string): string {
@@ -232,6 +237,12 @@ function buildMenu(
 export function watchContextMenu(window: Electron.BrowserWindow, page: Electron.WebContents): void {
   page.on('context-menu', (_event, params) => {
     // Le menu apparaît sous le pointeur, par-dessus la page et la barre.
-    Menu.buildFromTemplate(buildMenu(window, page, params)).popup({ window })
+    const options: Electron.PopupOptions = { window }
+    // Champ de saisie sous macOS : rattaché au cadre cliqué, le menu reçoit les
+    // entrées du système, dont le remplissage depuis l'app Mots de passe. C'est
+    // macOS qui demande le compte et remplit le champ : Plume ne lit pas le
+    // trousseau. Ailleurs, le menu reste celui de Plume seul.
+    if (IS_MAC && params.isEditable && params.frame) options.frame = params.frame
+    Menu.buildFromTemplate(buildMenu(window, page, params)).popup(options)
   })
 }

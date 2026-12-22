@@ -109,6 +109,16 @@ Sur Mac :
   dans le trousseau de macOS (« Plume Safe Storage »). Si macOS demande l'accès au trousseau,
   répondre **Toujours autoriser** ; Plume n'étant pas signé, la question peut revenir après une
   mise à jour.
+- **Remplir depuis le trousseau iCloud** (PLU-114) : dans un champ de connexion, clic droit >
+  « Remplir » > « Mots de passe… » (« AutoFill » > « Passwords… » en anglais), puis le compte.
+  C'est macOS (Sonoma ou plus récent) qui ajoute cette entrée, ouvre l'app Mots de passe et
+  remplit le champ : Plume ne lit pas le trousseau, et rien n'est proposé sans clic droit. Après la
+  connexion, Plume peut proposer d'enregistrer le mot de passe dans son propre coffre : « Jamais
+  pour ce site » l'évite. Rappel dans Paramètres > Mots de passe, ou « Utiliser le trousseau iCloud » dans la palette.
+  L'extension « Mots de passe iCloud » ne peut pas marcher dans Plume : depuis macOS 15.5, Apple
+  réserve son programme aux navigateurs d'une [liste signée dans
+  macOS](https://github.com/apple/password-manager-resources#how-apple-uses-web-browser-extension-distribution-information),
+  ce qui demande un compte développeur Apple.
 - **Import depuis un autre navigateur** : Chrome, Edge, Brave et Arc sont cherchés dans
   `~/Library/Application Support`. Safari n'est pas pris en charge.
 

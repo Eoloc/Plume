@@ -2231,6 +2231,13 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       panels.open('settings', null, 'passwords')
     }
   },
+  'passwords.keychain': {
+    isValidArg: isNothing,
+    run: ({ palette, panels }) => {
+      palette.requestClose()
+      panels.open('settings', null, 'passwords')
+    }
+  },
   'passwords.site': {
     isValidArg: isNothing,
     run: ({ palette }) => {
