@@ -400,6 +400,7 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'adblock.settings': 'settings',
   // Mots de passe : une clé ; importer, exporter, supprimer, copier.
   'passwords.open': ICON_KEY,
+  'passwords.keychain': ICON_KEY,
   'passwords.site': ICON_KEY,
   'passwords.fill': ICON_KEY,
   'passwords.autofill': ICON_KEY,

@@ -423,6 +423,9 @@ export interface CommandArgs {
   'adblock.settings': undefined
   // Ouvre les paramètres sur la section « Mots de passe ».
   'passwords.open': undefined
+  // macOS : ouvre la même section, où est expliqué le remplissage depuis le
+  // trousseau (menu du clic droit, src/main/context-menu.ts).
+  'passwords.keychain': undefined
   // Ouvre la palette sur les comptes enregistrés du site affiché.
   'passwords.site': undefined
   // Remplit la page affichée avec ce compte de son site.
@@ -1944,6 +1947,21 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
       'paramètres'
     ],
     shortcuts: []
+  },
+  'passwords.keychain': {
+    label: 'Utiliser le trousseau iCloud',
+    keywords: [
+      'mots de passe',
+      'trousseau',
+      'icloud',
+      'apple',
+      'keychain',
+      'identifiants',
+      'remplir',
+      'connexion'
+    ],
+    shortcuts: [],
+    macOnly: true
   },
   'passwords.site': {
     label: 'Mots de passe de ce site',
