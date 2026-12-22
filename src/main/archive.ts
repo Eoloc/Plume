@@ -23,7 +23,7 @@ import { IPC_CHANNELS } from '../shared/ipc'
 import type { SpaceId } from '../shared/spaces'
 import { parseVolume } from '../shared/tab-audio'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
-import { parseHistory, type SavedHistory } from './session-store'
+import { parseBookmarkUrl, parseHistory, type SavedHistory } from './session-store'
 import { readSettings, writeSettings } from './settings-file'
 import { isSpaceId } from './spaces'
 
@@ -35,12 +35,14 @@ const ARCHIVE_VERSION = 2
 const MAX_ARCHIVED_TABS = 100
 
 // Onglet à archiver, ou à rouvrir : son historique, son icône, son espace
-// d'origine (null : inconnu) et son volume (PLU-96).
+// d'origine (null : inconnu), son volume (PLU-96) et l'adresse du favori
+// depuis lequel il a été ouvert (PLU-111, null sinon).
 export interface ArchiveEntry {
   history: SavedHistory
   favicon: string | null
   spaceId: SpaceId | null
   volume: number
+  bookmarkUrl: string | null
 }
 
 // Onglet archivé, avec de quoi le rouvrir tel qu'il était.
@@ -73,11 +75,12 @@ function commit(next: StoredTab[]): void {
   archived = next.slice(0, MAX_ARCHIVED_TABS)
   writeSettings(ARCHIVE_FILE, {
     version: ARCHIVE_VERSION,
-    tabs: archived.map(({ history, favicon, spaceId, volume, archivedAt }) => ({
+    tabs: archived.map(({ history, favicon, spaceId, volume, bookmarkUrl, archivedAt }) => ({
       history,
       favicon,
       spaceId,
       volume,
+      bookmarkUrl,
       archivedAt
     }))
   })
@@ -94,12 +97,13 @@ function commit(next: StoredTab[]): void {
 export function archiveTabs(tabs: readonly ArchiveEntry[]): ArchivedTabId[] {
   if (tabs.length === 0) return []
   const archivedAt = Date.now()
-  const added = tabs.map(({ history, favicon, spaceId, volume }) => ({
+  const added = tabs.map(({ history, favicon, spaceId, volume, bookmarkUrl }) => ({
     id: nextArchivedTabId++,
     history,
     favicon,
     spaceId,
     volume,
+    bookmarkUrl,
     archivedAt
   }))
   const urls = new Set(added.map(({ history }) => currentEntry(history).url))
@@ -116,7 +120,13 @@ export function takeArchivedTabs(ids: readonly ArchivedTabId[]): (ArchiveEntry |
   }
   return taken.map((tab) =>
     tab
-      ? { history: tab.history, favicon: tab.favicon, spaceId: tab.spaceId, volume: tab.volume }
+      ? {
+          history: tab.history,
+          favicon: tab.favicon,
+          spaceId: tab.spaceId,
+          volume: tab.volume,
+          bookmarkUrl: tab.bookmarkUrl
+        }
       : null
   )
 }
@@ -128,7 +138,7 @@ export function takeArchivedTab(id: ArchivedTabId): ArchiveEntry | null {
 
 // Le fichier vient du disque : un onglet invalide est ignoré, les autres sont
 // gardés. La version 1 n'a pas d'espace d'origine ; un onglet archivé avant
-// PLU-96 n'a pas de volume : il revient à 100 %.
+// PLU-96 n'a pas de volume : il revient à 100 %. Avant PLU-111, pas de favori.
 function loadArchive(): StoredTab[] {
   const data = readSettings(ARCHIVE_FILE)
   const version = data?.['version']
@@ -136,7 +146,10 @@ function loadArchive(): StoredTab[] {
   if (!Array.isArray(list)) return []
   return list.flatMap((item: unknown) => {
     if (typeof item !== 'object' || item === null) return []
-    const { history, favicon, spaceId, volume, archivedAt } = item as Record<string, unknown>
+    const { history, favicon, spaceId, volume, bookmarkUrl, archivedAt } = item as Record<
+      string,
+      unknown
+    >
     const savedHistory = parseHistory(history)
     if (!savedHistory || typeof archivedAt !== 'number' || !Number.isFinite(archivedAt)) return []
     return [
@@ -146,6 +159,7 @@ function loadArchive(): StoredTab[] {
         favicon: typeof favicon === 'string' && isFaviconUrl(favicon) ? favicon : null,
         spaceId: isSpaceId(spaceId) ? spaceId : null,
         volume: parseVolume(volume),
+        bookmarkUrl: parseBookmarkUrl(bookmarkUrl),
         archivedAt
       }
     ]

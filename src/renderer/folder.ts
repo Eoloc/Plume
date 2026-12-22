@@ -5,7 +5,8 @@
 // place comme dans la barre latérale (src/renderer/favorites.ts) : c'est une
 // liste déroulante, sous la tuile (au-dessus si la barre est en bas).
 // - clic : ouvrir le favori (son onglet s'il est déjà ouvert), ou entrer dans
-//   le sous-dossier ; clic du milieu : nouvel onglet ; clic droit : menu ;
+//   le sous-dossier ; Ctrl+clic (Cmd+clic sous macOS) ou clic du milieu :
+//   nouvel onglet ; clic droit : menu ;
 // - ↑ ↓ : choisir ; Entrée : ouvrir ; ← : dossier parent ; Échap : fermer ;
 // - glisser : réordonner, entrer dans un sous-dossier (lâché en son milieu),
 //   ou sortir du dossier (lâché hors de la liste : retour dans la grille).
@@ -29,6 +30,7 @@ import type { FolderPanelRequest, PanelRequest } from '../shared/ipc'
 import { hapticCue } from './haptics'
 import { cancelExit, playExit, setOrigin } from './panel-exit'
 import { setIcon } from './icons'
+import { isNewTabClick, NEW_TAB_CLICK_HINT } from './platform'
 
 const ICON_GLOBE = 'globe'
 const ICON_FOLDER = 'folder'
@@ -97,7 +99,7 @@ function renderRow(node: BookmarkNode, index: number): HTMLElement {
   } else {
     name.textContent = bookmarkName(node)
     detail.textContent = formatAddress(node.url)
-    row.title = `${bookmarkName(node)}\n${formatAddress(node.url)}`
+    row.title = `${bookmarkName(node)}\n${formatAddress(node.url)}\n${NEW_TAB_CLICK_HINT}`
   }
   row.append(renderIcon(node), name, detail)
   return row
@@ -190,7 +192,7 @@ function setupFolderPanel(): void {
     render()
   }
 
-  const activate = (index: number): void => {
+  const activate = (index: number, inNewTab = false): void => {
     const node = nodes[index]
     if (!node) return
     if (isBookmarkFolder(node)) {
@@ -198,7 +200,7 @@ function setupFolderPanel(): void {
       return
     }
     close()
-    commands.run('bookmark.open', node.id)
+    commands.run(inNewTab ? 'bookmark.openNewTab' : 'bookmark.open', node.id)
   }
 
   const open = (request: Extract<PanelRequest, { type: 'open' }>): void => {
@@ -369,7 +371,7 @@ function setupFolderPanel(): void {
     if (isStarted) finishDrag()
     else {
       cancelDrag()
-      activate(index)
+      activate(index, isNewTabClick(event))
     }
   })
   list.addEventListener('pointercancel', cancelDrag)
@@ -384,7 +386,9 @@ function setupFolderPanel(): void {
   list.addEventListener('auxclick', (event) => {
     const index = rowIndex(event.target)
     const node = index === null ? undefined : nodes[index]
-    if (event.button === 1 && node && !isBookmarkFolder(node)) commands.run('tab.new', node.url)
+    if (event.button === 1 && node && !isBookmarkFolder(node)) {
+      commands.run('bookmark.openNewTab', node.id)
+    }
   })
   // Clic droit : menu du favori ou du sous-dossier, affiché par le main.
   list.addEventListener('contextmenu', (event) => {

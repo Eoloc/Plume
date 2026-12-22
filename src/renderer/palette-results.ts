@@ -340,6 +340,7 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'bookmark.toggle': 'star',
   'bookmark.list': 'star-line-horizontal-3',
   'bookmark.open': 'star',
+  'bookmark.openNewTab': 'star',
   'bookmark.add': 'star',
   'bookmark.move': 'star',
   'bookmark.togglePin': 'pin',

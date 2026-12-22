@@ -158,6 +158,7 @@ import { CALL_ARTIST } from '../shared/media-call'
 import type { MediaModeKind } from '../shared/media-modes'
 import { clampVolume, stepVolume, TAB_VOLUME_MAX, tabsToMute } from '../shared/tab-audio'
 import { isSameSite, isWebUrl, resolveAddress } from '../shared/address'
+import type { BookmarkTab } from '../shared/bookmark-tab'
 import { isMailUrl, isTabUrl, MAIL_TITLE, MAIL_URL } from '../shared/mail'
 import {
   sessionKey,
@@ -261,6 +262,9 @@ interface Tab {
   // Onglet épinglé : l'adresse de la page où il a été épinglé, où Ctrl+W le
   // ramène. null pour un onglet qui n'est pas épinglé.
   pinnedUrl: string | null
+  // Adresse du favori depuis lequel l'onglet a été ouvert, null sinon : un
+  // clic sur ce favori y revient (PLU-111, src/shared/bookmark-tab.ts).
+  bookmarkUrl: string | null
   // La page a obtenu la caméra, le micro.
   usesCamera: boolean
   usesMicrophone: boolean
@@ -314,6 +318,7 @@ interface ReopenedTab {
   history: SavedHistory
   favicon: string | null
   volume: number
+  bookmarkUrl: string | null
 }
 
 // Onglet fermé, de quoi le rouvrir tel qu'il était.
@@ -325,6 +330,7 @@ interface ClosedTab {
   history: SavedHistory
   favicon: string | null
   volume: number
+  bookmarkUrl: string | null
 }
 
 // Onglets rangés automatiquement d'un coup (PLU-93) : de quoi les remettre à
@@ -379,6 +385,8 @@ interface CreateTabOptions {
   // Faux pour un onglet ouvert en arrière-plan (Ctrl+clic sur un lien).
   activate: boolean
   openerId: TabId | null
+  // Adresse du favori ouvert dans cet onglet (Tab.bookmarkUrl).
+  bookmarkUrl?: string
 }
 
 // Appelée pour l'interface de la fenêtre (frame), pour chaque nouvelle page
@@ -669,6 +677,7 @@ export class TabManager {
                 history: getHistory(tab),
                 favicon: tab.favicon.image,
                 pinnedUrl: tab.pinnedUrl,
+                bookmarkUrl: tab.bookmarkUrl,
                 lastActiveAt: isShown ? usage : tab.lastActiveAt,
                 asleepAt: tab.asleepAt,
                 lastSeenAt: isShown ? now : tab.lastSeenAt,
@@ -736,6 +745,7 @@ export class TabManager {
       tab.pendingHistory = savedTab.history
       tab.favicon.restore(savedTab.favicon, currentUrl(history))
       tab.pinnedUrl = savedTab.pinnedUrl
+      tab.bookmarkUrl = savedTab.bookmarkUrl
       tab.lastActiveAt = savedTab.lastActiveAt
       tab.lastSeenAt = savedTab.lastSeenAt
       tab.asleepAt = savedTab.asleepAt
@@ -766,6 +776,33 @@ export class TabManager {
   getTabState(id = this.getActiveTab()?.id): TabState | null {
     const tab = this.tabs.find((other) => other.id === id)
     return tab ? getTabState(tab) : null
+  }
+
+  // Onglets de l'espace affiché, de quoi retrouver celui d'un favori
+  // (PLU-111). Ceux affichés (ou sur lesquels Plume Mail reviendra) le sont
+  // encore à l'instant, et l'onglet actif passe avant l'autre onglet de sa
+  // vue partagée.
+  getBookmarkTabs(): BookmarkTab<TabId>[] {
+    const shown = this.selectedTabs()
+    const now = Date.now()
+    const lastSeenAt = (tab: Tab): number => {
+      if (tab.id === this.activeTabId) return Infinity
+      return shown.includes(tab) ? now : tab.lastSeenAt
+    }
+    return this.tabs.map((tab) => ({
+      id: tab.id,
+      url: getTabState(tab).url,
+      bookmarkUrl: tab.bookmarkUrl,
+      lastSeenAt: lastSeenAt(tab)
+    }))
+  }
+
+  // Lie un onglet au favori qui vient de le retrouver (Tab.bookmarkUrl).
+  linkBookmark(id: TabId, bookmarkUrl: string): void {
+    const tab = this.tabs.find((other) => other.id === id)
+    if (!tab) return
+    tab.bookmarkUrl = bookmarkUrl
+    this.scheduleNotify()
   }
 
   // Onglet actif ; null si Plume Mail est affiché à la place des onglets.
@@ -983,9 +1020,10 @@ export class TabManager {
 
   // Un onglet ouvert par une page rejoint l'espace de celle-ci, même s'il
   // n'est pas affiché : il ne devient alors pas actif.
-  create({ url, activate, openerId }: CreateTabOptions): Tab {
+  create({ url, activate, openerId, bookmarkUrl }: CreateTabOptions): Tab {
     const group = this.groupOfTab(openerId) ?? this.current
     const tab = this.addTab(this.createPage(group), openerId, group)
+    tab.bookmarkUrl = bookmarkUrl ?? null
     if (url) this.load(tab, url)
     if (activate && group === this.current) this.activate(tab.id)
     else this.scheduleNotify()
@@ -2008,7 +2046,8 @@ export class TabManager {
         history,
         favicon: tab.favicon.image,
         spaceId: group.spaceId,
-        volume: tab.volume
+        volume: tab.volume,
+        bookmarkUrl: tab.bookmarkUrl
       }
       return [{ entry, index }]
     })
@@ -2089,8 +2128,9 @@ export class TabManager {
   }
 
   // De même, en dernier dans un espace, affiché ou non.
-  private reopenIn(group: SpaceTabs, { history, favicon, volume }: ReopenedTab): Tab {
+  private reopenIn(group: SpaceTabs, { history, favicon, volume, bookmarkUrl }: ReopenedTab): Tab {
     const tab = this.addTab(this.createPage(group), null, group)
+    tab.bookmarkUrl = bookmarkUrl
     tab.hasPage = true
     tab.pendingHistory = history
     tab.favicon.restore(favicon, currentUrl(history))
@@ -2123,6 +2163,7 @@ export class TabManager {
       openerId,
       pendingHistory: null,
       pinnedUrl: null,
+      bookmarkUrl: null,
       usesCamera: false,
       usesMicrophone: false,
       lastActiveAt: usageNow(),
@@ -2567,7 +2608,8 @@ export class TabManager {
       index,
       history,
       favicon: tab.favicon.image,
-      volume: tab.volume
+      volume: tab.volume,
+      bookmarkUrl: tab.bookmarkUrl
     })
     if (group.closedTabs.length > MAX_CLOSED_TABS) group.closedTabs.shift()
   }
@@ -2649,7 +2691,15 @@ export class TabManager {
       group.tabs.flatMap((tab) => {
         const history = getHistory(tab)
         return history
-          ? [{ history, favicon: tab.favicon.image, spaceId: null, volume: tab.volume }]
+          ? [
+              {
+                history,
+                favicon: tab.favicon.image,
+                spaceId: null,
+                volume: tab.volume,
+                bookmarkUrl: tab.bookmarkUrl
+              }
+            ]
           : []
       })
     )

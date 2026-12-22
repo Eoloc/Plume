@@ -28,6 +28,7 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { copyFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isFaviconUrl, isWebUrl } from '../shared/address'
+import { findBookmarkTab, isOnBookmarkSite } from '../shared/bookmark-tab'
 import { MAX_FAVICON_LENGTH } from '../shared/favicon'
 import {
   countBookmarks,
@@ -44,7 +45,7 @@ import {
   type BookmarkParent,
   type BookmarksState
 } from '../shared/bookmarks'
-import { IPC_CHANNELS, MAX_ADDRESS_LENGTH, type TabId, type TabState } from '../shared/ipc'
+import { IPC_CHANNELS, MAX_ADDRESS_LENGTH, type TabState } from '../shared/ipc'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { writeSettings } from './settings-file'
 import type { TabManager } from './tabs'
@@ -64,11 +65,6 @@ let state: BookmarksState = { grid: [], folders: [] }
 // Compteur global, commun aux favoris et aux dossiers : un identifiant n'est
 // jamais réutilisé.
 let nextBookmarkId = 1
-
-// Onglet ouvert depuis chaque favori, dans chaque fenêtre. Comme dans Arc, un
-// clic sur le favori revient à cet onglet, même si on y a navigué ailleurs
-// depuis, au lieu d'en ouvrir un nouveau à chaque fois.
-const openedTabs = new WeakMap<TabManager, Map<BookmarkId, TabId>>()
 
 function keptFavicon(favicon: unknown): string | null {
   return typeof favicon === 'string' &&
@@ -556,28 +552,30 @@ export function recordBookmarkFavicon(url: string, favicon: string, source: stri
   commit()
 }
 
-// Ouvre un favori : l'onglet déjà ouvert depuis ce favori, sinon un onglet qui
-// affiche son adresse, sinon un nouvel onglet.
+// Ouvre un favori. Comme dans Arc, un clic revient à son onglet s'il est déjà
+// ouvert dans l'espace affiché, même si on y a navigué depuis (PLU-111,
+// src/shared/bookmark-tab.ts) ; sinon il ouvre un nouvel onglet.
 export function openBookmark(tabs: TabManager, id: BookmarkId): void {
   const bookmark = getBookmark(id)
   if (!bookmark) return
-  let opened = openedTabs.get(tabs)
-  if (!opened) {
-    opened = new Map()
-    openedTabs.set(tabs, opened)
-  }
-  const openTabs = tabs.getState().tabs
-  const remembered = opened.get(id)
-  const target =
-    openTabs.find((tab) => tab.id === remembered) ??
-    openTabs.find((tab) => tab.url === bookmark.url)
-  if (target) {
-    opened.set(id, target.id)
-    tabs.activate(target.id)
+  const { url } = bookmark
+  const urls = allBookmarks().map((other) => other.url)
+  const target = findBookmarkTab(url, tabs.getBookmarkTabs(), urls)
+  if (!target) {
+    openBookmarkInNewTab(tabs, id)
     return
   }
-  const tab = tabs.create({ url: bookmark.url, activate: true, openerId: null })
-  opened.set(id, tab.id)
+  // Un onglet ouvert autrement devient celui de ce favori ; celui d'un autre
+  // favori du même site lui reste.
+  if (!isOnBookmarkSite(target)) tabs.linkBookmark(target.id, url)
+  tabs.activate(target.id)
+}
+
+// Ouvre un favori dans un nouvel onglet, même s'il en a déjà un (Ctrl+clic,
+// clic du milieu), et l'affiche.
+export function openBookmarkInNewTab(tabs: TabManager, id: BookmarkId): void {
+  const url = getBookmark(id)?.url
+  if (url !== undefined) tabs.create({ url, activate: true, openerId: null, bookmarkUrl: url })
 }
 
 // Ouvre tous les favoris d'un dossier (sous-dossiers compris), chacun dans un
@@ -605,7 +603,7 @@ export async function openBookmarkFolder(
     if (response !== 1 || window.isDestroyed()) return
   }
   urls.forEach((url, index) => {
-    tabs.create({ url, activate: index === 0, openerId: null })
+    tabs.create({ url, activate: index === 0, openerId: null, bookmarkUrl: url })
   })
 }
 

@@ -3,8 +3,9 @@
 // montre que les favoris et les dossiers qu'on y met soi-même ; les autres
 // dossiers (favoris importés, rangés) sont dans le panneau Favoris
 // (src/renderer/bookmarks.ts). Un clic ouvre le favori (son onglet s'il est
-// déjà ouvert), le clic du milieu l'ouvre dans un nouvel onglet, le clic
-// droit affiche son menu (renommer, changer l'adresse, retirer).
+// déjà ouvert), Ctrl+clic (Cmd+clic sous macOS) ou le clic du milieu l'ouvre
+// toujours dans un nouvel onglet, le clic droit affiche son menu (renommer,
+// changer l'adresse, retirer).
 //
 // Dossiers de la grille : leur tuile montre les icônes de leurs premiers
 // favoris. Un clic l'ouvre : dans la barre latérale, il se déplie sur place,
@@ -46,6 +47,7 @@ import {
 import type { TabId, TabsState } from '../shared/ipc'
 import { closeDropCase, openDropCase } from './drop-case'
 import { haptic, hapticCue } from './haptics'
+import { isNewTabClick, NEW_TAB_CLICK_HINT } from './platform'
 import { barZonesOf } from './tab-bar'
 import { listAxis, type TabDropTarget } from './tab-drag'
 
@@ -214,7 +216,7 @@ function updateFavoriteItem(
   const name = bookmarkName(node)
   root.classList.toggle('is-active', node.url === activeUrl)
   root.setAttribute('aria-label', name)
-  root.title = `${name}\n${formatAddress(node.url)}`
+  root.title = `${name}\n${formatAddress(node.url)}\n${NEW_TAB_CLICK_HINT}`
   if (node.favicon !== item.faviconUrl && item.favicon) {
     item.faviconUrl = node.favicon
     root.classList.remove('has-favicon')
@@ -912,7 +914,8 @@ export function setupFavorites(bar: HTMLElement): Favorites {
     update(drag, pointer)
   })
 
-  // Relâché sans avoir glissé : c'est un clic. Un favori s'ouvre ; un
+  // Relâché sans avoir glissé : c'est un clic. Un favori s'ouvre (dans un
+  // nouvel onglet si Ctrl, ou Cmd sous macOS, est enfoncé) ; un
   // dossier de la grille s'ouvre ou se ferme, un sous-dossier s'affiche dans
   // le cadre.
   grid.addEventListener('pointerup', (event) => {
@@ -922,7 +925,7 @@ export function setupFavorites(bar: HTMLElement): Favorites {
     if (isStarted) return
     if (!isFolder) {
       if (isFrameTile(item)) lastFrameAction = performance.now()
-      commands.run('bookmark.open', id)
+      commands.run(isNewTabClick(event) ? 'bookmark.openNewTab' : 'bookmark.open', id)
     } else if (isFrameTile(item) && open) {
       openFolder([...open.trail, id])
     } else {
@@ -941,7 +944,7 @@ export function setupFavorites(bar: HTMLElement): Favorites {
     const node = item ? nodeOf(item) : null
     if (node && !isBookmarkFolder(node) && event.button === 1) {
       if (item && isFrameTile(item)) lastFrameAction = performance.now()
-      commands.run('tab.new', node.url)
+      commands.run('bookmark.openNewTab', node.id)
     }
   })
 
