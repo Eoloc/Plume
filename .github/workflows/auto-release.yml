@@ -4,9 +4,10 @@
 # transmis à la publication :
 #   1. la CI (ci.yml) d'un push sur main se termine en succès ;
 #   2. ce workflow regarde si l'application a changé depuis la dernière
-#      release (src/, build/, resources/, package.json, package-lock.json,
-#      electron-builder.yml, electron.vite.config.*) : un changement seulement
-#      dans .github/, la documentation ou scripts/ ne publie rien ;
+#      release (src/, native/, build/, resources/, package.json,
+#      package-lock.json, electron-builder.yml, electron.vite.config.*) : un
+#      changement seulement dans .github/, la documentation ou scripts/ ne
+#      publie rien ;
 #   3. il choisit le niveau (scripts/release-level.mjs, PLU-98) : le plus
 #      haut des labels « version: patch|minor|major » des pull requests
 #      fusionnées depuis la dernière release (une PR sans label compte comme
@@ -122,7 +123,7 @@ jobs:
             exit 0
           fi
           fichiers=$(git diff --name-only "$derniere_release...$COMMIT")
-          application=$(echo "$fichiers" | grep -E '^(src/|build/|resources/|package\.json$|package-lock\.json$|electron-builder\.yml$|electron\.vite\.config\.)' || true)
+          application=$(echo "$fichiers" | grep -E '^(src/|native/|build/|resources/|package\.json$|package-lock\.json$|electron-builder\.yml$|electron\.vite\.config\.)' || true)
           if [ -z "$application" ]; then
             publier false "Rien à publier : l'application n'a pas changé depuis $derniere_release (documentation, workflows ou scripts seulement)."
             exit 0

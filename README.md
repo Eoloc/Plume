@@ -9,6 +9,10 @@ Chromium avec [Electron](https://www.electronjs.org/) et TypeScript.
 - Windows 11 (Plume tourne aussi sur Mac : voir « Installer Plume sur Mac »)
 - [Node.js](https://nodejs.org/) 22.12 ou plus récent (npm est fourni avec)
 - Git
+- Pour Windows Hello (PLU-120) : les outils C++ de Visual Studio, charge de travail
+  « Développement Desktop en C++ » (Build Tools ou Community). Sans eux, `npm install` et
+  `npm run dev` marchent, avec un avertissement et sans rien demander avant d'afficher un mot de
+  passe ; `npm run build` s'arrête.
 
 ## Installation
 
@@ -109,6 +113,8 @@ Sur Mac :
   dans le trousseau de macOS (« Plume Safe Storage »). Si macOS demande l'accès au trousseau,
   répondre **Toujours autoriser** ; Plume n'étant pas signé, la question peut revenir après une
   mise à jour.
+- **Touch ID** (PLU-120) : demandé avant d'afficher, copier ou exporter un mot de passe enregistré, ou
+  le mot de passe de la session sur un Mac sans Touch ID ; voir « Mots de passe ».
 - **Remplir depuis le trousseau iCloud** (PLU-114) : dans un champ de connexion, clic droit >
   « Remplir » > « Mots de passe… » (« AutoFill » > « Passwords… » en anglais), puis le compte.
   C'est macOS (Sonoma ou plus récent) qui ajoute cette entrée, ouvre l'app Mots de passe et
@@ -619,6 +625,36 @@ sur le disque) : le renommer ne déplace rien. Le profil créé avant PLU-45 uti
 défaut (`session: null`). À la mise à jour depuis l'ancien format (un espace = un profil,
 PLU-43), chaque session devient un profil avec ses espaces, sans toucher aux données ; une copie
 de l'ancien fichier est gardée dans `spaces.v1.json`.
+
+## Mots de passe
+
+Plume enregistre et remplit les mots de passe des sites (Paramètres > Mots de passe), dans un coffre
+par profil, chiffré par le système.
+
+**Windows Hello ou Touch ID avant de les montrer** (PLU-120) : afficher, modifier, copier ou exporter
+un mot de passe demande d'abord le visage, l'empreinte ou le code PIN (Windows), Touch ID ou le mot de
+passe de la session (macOS).
+
+- Une réponse acceptée vaut 60 secondes pour afficher, modifier et copier ; l'export la redemande
+  toujours. Verrouiller la session ou mettre l'ordinateur en veille y met fin et masque les mots de
+  passe affichés.
+- Annuler ne montre, ne copie et n'exporte rien.
+- Rien de configuré sur l'ordinateur (pas de Windows Hello, pas de mot de passe sur le Mac) : Plume
+  montre les mots de passe comme avant, et les paramètres le disent.
+- « Demander Windows Hello » (ou « Demander Touch ID ») se désactive dans Paramètres > Mots de passe,
+  après une dernière vérification.
+- Remplir un formulaire ne demande rien.
+
+**Limites** : cette vérification protège contre quelqu'un devant ta session ouverte, pas contre un
+logiciel malveillant qui y tourne. Quelqu'un devant l'écran peut encore remplir un site, puis lire le
+champ avec les outils de développement. Et si tu quittes Plume pendant que Windows Hello est ouvert, sa
+fenêtre reste à l'écran : « Annuler » la ferme.
+
+Côté code : la logique est dans `src/shared/user-verification.ts`, la demande dans
+`src/main/user-verification.ts`. Electron ne propose que Touch ID : Windows Hello passe par un module
+natif (`native/user-verification/windows.cpp`), compilé par `scripts/build-user-verification.mjs`
+pendant `npm install` et copié à côté de `app.asar`. Dans Plume installé, si ce fichier manque, les mots
+de passe restent masqués : le supprimer ne contourne pas la protection.
 
 ## Extensions du Chrome Web Store
 

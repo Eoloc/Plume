@@ -202,6 +202,7 @@ import {
 import { getTabManager, type TabManager } from './tabs'
 import { setTheme, toggleTheme } from './theme'
 import { applyUpdateSetting, checkForUpdates, getUpdateState, installUpdate } from './updates'
+import { toggleUserVerification } from './user-verification'
 import { clearProfileSession, clearSiteCache } from './web-session'
 import { setSiteZoom } from './zoom'
 import { getZoomBubble, type ZoomBubble } from './zoom-bubble'
@@ -2404,6 +2405,13 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isNothing,
     run: ({ window }) => {
       void exportPasswordsCsv(window)
+    }
+  },
+  // La désactiver demande de s'identifier (src/main/user-verification.ts).
+  'passwords.toggleVerification': {
+    isValidArg: isNothing,
+    run: ({ window }) => {
+      void toggleUserVerification(window)
     }
   },
   // Les extensions sont celles du profil de l'espace affiché (src/main/extensions.ts).

@@ -40,6 +40,13 @@ win:
     - target: nsis
       arch: x64
   icon: build/icon.png
+  # Windows Hello avant de montrer un mot de passe (PLU-120) : module natif
+  # compilé par scripts/build-user-verification.mjs, copié dans resources/, à
+  # côté de app.asar (un module natif doit être un vrai fichier pour être
+  # chargé, src/main/user-verification.ts).
+  extraResources:
+    - from: native/user-verification/build/plume_user_verification.node
+      to: plume_user_verification.node
 
 # Installeur en un clic, pour l'utilisateur courant : aucun droit
 # d'administrateur demandé. Plume va dans %LOCALAPPDATA%\Programs\Plume, avec
@@ -86,10 +93,13 @@ mac:
   # x86_64) : identique dans les deux moitiés de l'application universelle,
   # @electron/universal le garde tel quel au lieu de les fusionner
   # (x64ArchFiles), et n'a donc rien à recompiler pour l'autre architecture.
+  # De même pour celui qui dit si la session a un mot de passe (PLU-120).
   extraResources:
     - from: native/haptics/build/plume_haptics.node
       to: plume_haptics.node
-  x64ArchFiles: Contents/Resources/plume_haptics.node
+    - from: native/user-verification/build/plume_user_verification.node
+      to: plume_user_verification.node
+  x64ArchFiles: Contents/Resources/plume_*.node
   # Plume sait ouvrir les liens http et https (PLU-75) : inscrit dans
   # Info.plist, il peut devenir le navigateur par défaut de macOS. Sous
   # Windows, c'est build/installer.nsh qui s'en charge.

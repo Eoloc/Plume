@@ -24,6 +24,7 @@ import type { Settings, WindowControlsStyle } from './settings'
 import type { CustomColor, TintColor } from './custom-color'
 import type { ProfileId, ProfileState, SpaceId, SpaceState } from './spaces'
 import type { UpdateState } from './updates'
+import type { VerificationState } from './user-verification'
 
 export const IPC_CHANNELS = {
   windowMinimize: 'window:minimize',
@@ -93,6 +94,9 @@ export const IPC_CHANNELS = {
   passwordsGetState: 'passwords:get-state',
   passwordsStateChanged: 'passwords:state-changed',
   passwordsReveal: 'passwords:reveal',
+  passwordsCopied: 'passwords:copied',
+  passwordsHide: 'passwords:hide',
+  userVerificationGetState: 'user-verification:get-state',
   autofillRequest: 'autofill:request',
   autofillDismiss: 'autofill:dismiss',
   autofillHidden: 'autofill:hidden',
@@ -914,8 +918,16 @@ export interface PasswordsApi {
   onStateChange: (listener: (state: PasswordsState) => void) => () => void
   // Mot de passe en clair d'un compte, pour l'afficher : seule la page des
   // paramètres l'obtient (le main refuse toute autre interface). null s'il
-  // n'est pas disponible.
+  // n'est pas disponible, ou si l'utilisateur ne s'est pas identifié (Windows
+  // Hello, Touch ID ; PLU-120).
   reveal: (id: PasswordId) => Promise<string | null>
+  // Le mot de passe d'un compte vient d'arriver dans le presse-papiers
+  // (commande passwords.copy) : rien n'est envoyé après un refus.
+  onCopied: (listener: (id: PasswordId) => void) => () => void
+  // Session verrouillée ou ordinateur en veille : masquer les mots de passe affichés.
+  onHide: (listener: () => void) => () => void
+  // Vérification de l'identité de cet ordinateur (section « Mots de passe »).
+  getVerification: () => Promise<VerificationState>
 }
 
 // Demande du main à la liste des comptes posée sous un champ de connexion,

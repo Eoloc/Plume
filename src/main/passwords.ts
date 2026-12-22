@@ -17,7 +17,9 @@
 //    remplit aussi (« Mots de passe de ce site », icône clé de l'adresse).
 // 3. Gérer. La section « Mots de passe » des paramètres liste les comptes du
 //    profil de l'espace affiché : chercher, afficher, copier, modifier,
-//    supprimer ; importer et exporter au format CSV de Chrome.
+//    supprimer ; importer et exporter au format CSV de Chrome. Afficher,
+//    modifier, copier et exporter demandent d'abord Windows Hello ou Touch ID
+//    (src/main/user-verification.ts, PLU-120) ; remplir ne demande rien.
 //
 // Sécurité :
 // - les coffres sont chiffrés avec safeStorage (src/main/password-vault.ts) ;
@@ -89,6 +91,7 @@ import {
 } from './password-vault'
 import { isPrivateWindow } from './private-window'
 import { getTabManager } from './tabs'
+import { mayShowPasswords } from './user-verification'
 import { sessionProfileKey } from './web-session'
 
 // Une connexion envoyée plus tôt que ce délai ne déclenche plus l'invite.
@@ -462,13 +465,31 @@ async function clearCopiedPassword(digest: string): Promise<void> {
   if (digestOf(text) === digest) clipboard.clear()
 }
 
+// Mot de passe d'un compte du profil de l'espace affiché, pour le montrer à
+// l'utilisateur, une fois son identité vérifiée ; null s'il refuse. action :
+// « Afficher » ou « Copier ». La vérification est ici et non dans
+// revealPassword, qui sert aussi au remplissage.
+async function showablePassword(
+  window: Electron.BrowserWindow,
+  id: PasswordId,
+  action: 'Afficher' | 'Copier'
+): Promise<string | null> {
+  const entry = entryIn(windowVault(window), id)
+  if (!entry) return null
+  const reason = `${action} le mot de passe de ${formatSite(entry.origin)}`
+  if (!(await mayShowPasswords(window, reason)) || window.isDestroyed()) return null
+  // Le profil affiché a pu changer pendant la vérification.
+  return entryIn(windowVault(window), id) ? revealPassword(id) : null
+}
+
 // Copie un mot de passe, effacé du presse-papiers 30 secondes plus tard s'il
-// y est encore. On ne garde que son empreinte pour le reconnaître.
+// y est encore. On ne garde que son empreinte pour le reconnaître. Les
+// interfaces sont prévenues une fois la copie faite.
 export async function copyPassword(window: Electron.BrowserWindow, id: PasswordId): Promise<void> {
-  if (!entryIn(windowVault(window), id)) return
-  const password = await revealPassword(id)
+  const password = await showablePassword(window, id, 'Copier')
   if (password === null) return
   await clipboard.writeText(password)
+  if (!window.isDestroyed()) sendToInterfaces(window, IPC_CHANNELS.passwordsCopied, id)
   if (copied) clearTimeout(copied.timer)
   const digest = digestOf(password)
   copied = {
@@ -653,6 +674,7 @@ export async function importPasswordsCsv(window: Electron.BrowserWindow): Promis
 
 // Exporte les comptes de l'espace affiché au format CSV de Chrome, après une
 // confirmation explicite : le fichier contiendra les mots de passe en clair.
+// L'identité est vérifiée à chaque export, même juste après une autre fois.
 export async function exportPasswordsCsv(window: Electron.BrowserWindow): Promise<void> {
   const vault = await readyWindowVault(window)
   if (vault === null) return
@@ -667,6 +689,10 @@ export async function exportPasswordsCsv(window: Electron.BrowserWindow): Promis
     noLink: true
   })
   if (response !== 1 || window.isDestroyed()) return
+  const isAllowed = await mayShowPasswords(window, 'Exporter tous les mots de passe', {
+    isAlwaysAsked: true
+  })
+  if (!isAllowed || window.isDestroyed()) return
   const { canceled, filePath } = await dialog.showSaveDialog(window, {
     title: 'Exporter les mots de passe',
     defaultPath: join(app.getPath('documents'), EXPORT_FILE_NAME),
@@ -708,13 +734,13 @@ export function setupPasswords(): void {
     return passwordsState(window)
   })
   // Seule la page des paramètres peut afficher un mot de passe, et seulement
-  // un compte du profil de l'espace affiché.
+  // un compte du profil de l'espace affiché, une fois l'identité vérifiée.
   ipcMain.handle(IPC_CHANNELS.passwordsReveal, (event, id: unknown) => {
     const window = windowFromEvent(event)
     if (!window || !getPanels(window)?.isSettings(event.sender)) {
       throw new Error('Émetteur IPC non autorisé')
     }
-    return isPasswordId(id) && entryIn(windowVault(window), id) ? revealPassword(id) : null
+    return isPasswordId(id) ? showablePassword(window, id, 'Afficher') : null
   })
 
   ipcMain.on(WEB_PAGE_CHANNELS.loginField, (event, message: unknown) => {

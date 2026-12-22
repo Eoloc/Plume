@@ -40,10 +40,11 @@ import type { Download } from '../shared/downloads'
 import type { ExtensionsState } from '../shared/extensions'
 import type { HistoryEntry, HistoryList } from '../shared/history'
 import type { MailAccountsState } from '../shared/mail'
-import type { PasswordsState } from '../shared/passwords'
+import type { PasswordId, PasswordsState } from '../shared/passwords'
 import type { SitePermissions } from '../shared/permissions'
 import { systemWindowControlsStyle, type Settings } from '../shared/settings'
 import type { UpdateState } from '../shared/updates'
+import type { VerificationState } from '../shared/user-verification'
 
 // Donnée transportée par chaque message envoyé du main vers l'interface.
 interface MainEvents {
@@ -69,6 +70,8 @@ interface MainEvents {
   [IPC_CHANNELS.pageDropRequest]: PageDropRequest
   [IPC_CHANNELS.errorPageRequest]: ErrorPageRequest
   [IPC_CHANNELS.passwordsStateChanged]: PasswordsState
+  [IPC_CHANNELS.passwordsCopied]: PasswordId
+  [IPC_CHANNELS.passwordsHide]: null
   [IPC_CHANNELS.autofillRequest]: AutofillRequest
   [IPC_CHANNELS.adblockStateChanged]: AdblockState
   [IPC_CHANNELS.extensionsStateChanged]: ExtensionsState
@@ -268,7 +271,11 @@ const api: PlumeApi = {
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.passwordsGetState) as Promise<PasswordsState>,
     onStateChange: (listener) => subscribe(IPC_CHANNELS.passwordsStateChanged, listener),
     // L'identifiant est vérifié par le main, qui ne répond qu'à la page des paramètres.
-    reveal: (id) => ipcRenderer.invoke(IPC_CHANNELS.passwordsReveal, id) as Promise<string | null>
+    reveal: (id) => ipcRenderer.invoke(IPC_CHANNELS.passwordsReveal, id) as Promise<string | null>,
+    onCopied: (listener) => subscribe(IPC_CHANNELS.passwordsCopied, listener),
+    onHide: (listener) => subscribe(IPC_CHANNELS.passwordsHide, listener),
+    getVerification: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.userVerificationGetState) as Promise<VerificationState>
   },
   autofill: {
     onRequest: (listener) => subscribe(IPC_CHANNELS.autofillRequest, listener),

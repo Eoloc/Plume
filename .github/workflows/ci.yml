@@ -45,6 +45,12 @@ jobs:
       - name: Build et installeur
         run: npm run build
 
+      # Sans ce module natif (Windows Hello, PLU-120), Plume installé refuserait
+      # d'afficher les mots de passe.
+      - name: Module Windows Hello présent
+        shell: bash
+        run: test -s dist/win-unpacked/resources/plume_user_verification.node
+
       # Failles connues des dépendances, à partir du niveau « high ».
       - name: Audit des dépendances
         run: npm audit --audit-level=high

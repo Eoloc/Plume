@@ -7,6 +7,9 @@
 // Les comptes arrivent du main sans leur mot de passe : il n'est demandé
 // (passwords.reveal) que pour l'afficher ou le modifier, et oublié à la
 // fermeture de la page. Toute modification passe par les commandes du registre.
+// Avant de le donner ou de le copier, le main demande Windows Hello ou Touch
+// ID (PLU-120) : après un refus, rien ne change ici. Le réglage qui le demande
+// est en haut de la section.
 
 import { fold } from '../shared/fold'
 import {
@@ -19,6 +22,7 @@ import {
   type SavedPassword
 } from '../shared/passwords'
 import { formatSite, isSiteOrigin } from '../shared/permissions'
+import type { VerificationMethod, VerificationState } from '../shared/user-verification'
 import { commandTitle } from './commands'
 import { IS_MAC } from './platform'
 import { setIcon, type IconName } from './icons'
@@ -76,6 +80,24 @@ const ENCRYPTION_NOTE = IS_MAC
   ? 'Chiffrés avec le trousseau de macOS.'
   : 'Chiffrés avec ta session Windows.'
 
+// Nom du réglage : ce que demande cet ordinateur.
+const VERIFICATION_LABELS: Readonly<Record<VerificationMethod, string>> = {
+  windowsHello: 'Demander Windows Hello',
+  touchId: 'Demander Touch ID',
+  macPassword: 'Demander le mot de passe du Mac'
+}
+
+// Sous le réglage : ce qu'il fait, ou pourquoi il ne peut rien protéger.
+function verificationHint({ status }: VerificationState): string {
+  if (status === 'missing') {
+    return 'Il manque un fichier à Plume pour ouvrir Windows Hello : tes mots de passe restent masqués. Réinstalle Plume pour le retrouver.'
+  }
+  if (status === 'ready') return 'Avant d’afficher, copier ou exporter un mot de passe.'
+  return IS_MAC
+    ? 'Ajoute un mot de passe à ta session macOS pour protéger l’affichage de tes mots de passe.'
+    : 'Configure Windows Hello dans Windows pour protéger l’affichage de tes mots de passe.'
+}
+
 // « 3 comptes · profil Travail », ou pourquoi le coffre n'est pas disponible.
 function summaryOf(state: PasswordsState): string {
   if (state.status !== 'ready') return VAULT_STATUS_MESSAGES[state.status]
@@ -106,7 +128,21 @@ export function setupPasswordSettings(panel: HTMLElement): PasswordSettings {
   const list = panel.querySelector<HTMLElement>('[data-passwords-list]')
   const neverSaved = panel.querySelector<HTMLElement>('[data-never-saved]')
   const neverList = panel.querySelector<HTMLElement>('[data-never-saved-list]')
-  if (!section || !summary || !body || !search || !list || !neverSaved || !neverList) {
+  const verification = panel.querySelector<HTMLElement>('[data-verification]')
+  const verificationLabel = panel.querySelector<HTMLElement>('[data-verification-label]')
+  const verificationText = panel.querySelector<HTMLElement>('[data-verification-hint]')
+  if (
+    !section ||
+    !summary ||
+    !body ||
+    !search ||
+    !list ||
+    !neverSaved ||
+    !neverList ||
+    !verification ||
+    !verificationLabel ||
+    !verificationText
+  ) {
     throw new Error('Éléments des mots de passe introuvables')
   }
 
@@ -333,8 +369,9 @@ export function setupPasswordSettings(panel: HTMLElement): PasswordSettings {
     commands.run('passwords.delete', id)
   }
 
-  const copy = (id: PasswordId): void => {
-    commands.run('passwords.copy', id)
+  // Le mot de passe est dans le presse-papiers : le main ne le dit qu'une
+  // fois la copie faite.
+  const showCopied = (id: PasswordId): void => {
     copiedId = id
     window.clearTimeout(copiedTimer)
     copiedTimer = window.setTimeout(() => {
@@ -360,7 +397,7 @@ export function setupPasswordSettings(panel: HTMLElement): PasswordSettings {
         reveal(id)
         break
       case 'copy':
-        copy(id)
+        commands.run('passwords.copy', id)
         break
       case 'edit':
         startEdit(id)
@@ -400,10 +437,26 @@ export function setupPasswordSettings(panel: HTMLElement): PasswordSettings {
   }
   passwords.onStateChange(onPasswordsChange)
   void passwords.getState().then(onPasswordsChange)
+  passwords.onCopied(showCopied)
+  // Session verrouillée, ordinateur en veille.
+  passwords.onHide(() => {
+    revealed.clear()
+    render()
+  })
+
+  // Relu à chaque ouverture : Windows Hello a pu être configuré entre-temps.
+  const renderVerification = async (): Promise<void> => {
+    const current = await passwords.getVerification()
+    verification.hidden = current.method === null
+    if (current.method === null) return
+    verificationLabel.textContent = VERIFICATION_LABELS[current.method]
+    verificationText.textContent = verificationHint(current)
+  }
 
   return {
     open: (showSection) => {
       render()
+      void renderVerification()
       if (!showSection) return
       section.scrollIntoView({ block: 'start' })
       if (body.hidden) section.focus({ preventScroll: true })
