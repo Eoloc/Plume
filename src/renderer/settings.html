@@ -15,22 +15,31 @@
     <link rel="stylesheet" href="./styles/feather.css" />
     <link rel="stylesheet" href="./styles/color-grid.css" />
     <link rel="stylesheet" href="./styles/settings.css" />
+    <link rel="stylesheet" href="./styles/sky.css" />
+    <link rel="stylesheet" href="./styles/settings-sky.css" />
     <link rel="stylesheet" href="./styles/extension-icon.css" />
   </head>
   <body>
-    <!-- Page transparente posée sur toute la fenêtre : un voile et le panneau des
+    <!-- Page transparente posée sur toute la fenêtre : un ciel et le panneau des
          paramètres. Elle reste masquée par le main tant qu'elle est fermée.
          Chaque contrôle lance une commande du registre (data-menu : une liste de
          choix, remplie par settings.ts ; data-command : une commande ;
          data-setting : le réglage qu'un interrupteur affiche). -->
-    <div class="settings" id="settings">
-      <div
-        class="settings__panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="settings-title"
-        tabindex="-1"
-      >
+    <div
+      class="settings"
+      id="settings"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="settings-title"
+    >
+      <!-- Le ciel (PLU-122) : ses deux teintes, nuit et aube, tout de suite ;
+           les nuages, les étoiles et la plume sont ajoutés par settings-sky.ts
+           à la première ouverture. -->
+      <div class="settings-sky" aria-hidden="true">
+        <div class="settings-sky__night"></div>
+        <div class="settings-sky__dawn"></div>
+      </div>
+      <div class="settings__panel" tabindex="-1">
         <h1 class="settings__title" id="settings-title">Paramètres</h1>
 
         <!-- Navigateur par défaut (PLU-75), rempli par settings-general.ts :

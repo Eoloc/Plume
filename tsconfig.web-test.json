@@ -31,6 +31,7 @@
     "src/renderer/icons.ts",
     "src/renderer/palette-colors.ts",
     "src/renderer/palette-target.ts",
+    "src/renderer/settings-sky-math.ts",
     "src/renderer/shortcut-list.ts",
     "src/renderer/swipe-gesture.ts",
     "src/renderer/tab-changes.ts",

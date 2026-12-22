@@ -1,0 +1,225 @@
+/* Le ciel de Plume (PLU-122, src/renderer/sky.ts) : couleurs et mouvements
+   propres à chaque dessin. Sa taille et sa place viennent de l'écran qui le
+   montre. Les boucles ne tournent que tant que le dessin est affiché, et
+   aucune en mouvements réduits. */
+.cloud,
+.star,
+.moon,
+.sun,
+.comet,
+.gust,
+.down,
+.logo-feather {
+  display: block;
+  overflow: visible;
+}
+
+.cloud__body {
+  fill: var(--color-cloud);
+}
+
+.cloud__light {
+  fill: var(--color-cloud-light);
+}
+
+/* Petits nuages, devant la lune ou le soleil. */
+.cloud.is-small .cloud__body {
+  fill: var(--color-cloud-small);
+}
+
+.cloud.is-small .cloud__light {
+  fill: var(--color-cloud-small-light);
+}
+
+/* Une bosse gonfle autour de son centre (posé par sky.ts), son reflet aussi. */
+.cloud__puff {
+  transform-box: view-box;
+}
+
+.star {
+  fill: var(--color-sky-star);
+}
+
+.moon__disc {
+  fill: var(--color-moon);
+}
+
+.moon__shade {
+  fill: var(--color-moon-shade);
+}
+
+.moon__crater {
+  fill: var(--color-moon-crater);
+}
+
+.sun__halo {
+  fill: var(--color-sun-halo);
+}
+
+.sun__disc {
+  fill: var(--color-sun);
+}
+
+.sun__light {
+  fill: var(--color-sun-light);
+}
+
+.comet__tail-start {
+  stop-color: var(--color-comet);
+  stop-opacity: 0;
+}
+
+.comet__tail-end {
+  stop-color: var(--color-comet);
+}
+
+.comet__head {
+  fill: var(--color-comet);
+}
+
+/* Souffle : un tiret plus court que le trait le parcourt ; caché avant le
+   départ et après l'arrivée (l'opacité efface aussi les bouts arrondis). */
+.gust__line {
+  fill: none;
+  stroke: var(--color-sky-wind);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-dasharray: 0.7 2;
+  stroke-dashoffset: 0.7;
+  opacity: 0;
+}
+
+/* Duvet : pâle par défaut. */
+.down {
+  fill: var(--color-down-pale);
+}
+
+.down.is-accent,
+.star.is-accent {
+  fill: var(--color-feather-middle);
+}
+
+.down.is-joy,
+.star.is-joy {
+  fill: var(--color-feather-tip);
+}
+
+/* Plume du logo : contour, puis la couleur, pâle et pleine. */
+.logo-feather__outline {
+  fill: none;
+  stroke: var(--color-feather-outline);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.logo-feather__pale {
+  opacity: 0.38;
+}
+
+.logo-feather__shade {
+  fill: var(--color-feather-shade);
+}
+
+.logo-feather__rachis {
+  fill: none;
+  stroke: var(--color-feather-rachis);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+
+.logo-feather__quill {
+  fill: none;
+  stroke: var(--color-feather-base);
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+
+.logo-feather__tip {
+  stop-color: var(--color-feather-tip);
+}
+
+.logo-feather__middle {
+  stop-color: var(--color-feather-middle);
+}
+
+.logo-feather__base {
+  stop-color: var(--color-feather-base);
+}
+
+/* Effets d'un instant (burstStars, releaseDown) : centrés sur leur point. */
+.sky-spark,
+.sky-strand {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  pointer-events: none;
+}
+
+.sky-strand {
+  width: 14px;
+  height: 14px;
+  margin: -14px 0 0 -7px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cloud__puff {
+    animation: cloud-puff calc(var(--duree-bosse) * var(--rythme, 1)) var(--ease-balancement)
+      calc(var(--duree-bosse) * var(--phase, 0) * -1) infinite;
+  }
+
+  .star.is-twinkling {
+    animation: star-twinkle calc(var(--duree-scintillement) * var(--rythme, 1))
+      var(--ease-balancement) calc(var(--duree-scintillement) * var(--phase, 0) * -1) infinite;
+  }
+
+  .gust.is-blowing .gust__line {
+    animation: gust-blow calc(var(--duree-souffle) * var(--rythme, 1)) var(--ease-continu)
+      calc(var(--duree-souffle) * var(--phase, 0) * -1) infinite;
+  }
+}
+
+@keyframes cloud-puff {
+  0%,
+  100% {
+    transform: scale(var(--cloud-puff-low));
+  }
+
+  50% {
+    transform: scale(var(--cloud-puff-high));
+  }
+}
+
+@keyframes star-twinkle {
+  0%,
+  100% {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.25;
+    transform: scale(0.7);
+  }
+}
+
+/* Le trait se dessine puis s'efface dans le premier cinquième de la boucle :
+   moins de 3 s. */
+@keyframes gust-blow {
+  0% {
+    opacity: 0;
+    stroke-dashoffset: 0.7;
+  }
+
+  3%,
+  17% {
+    opacity: 1;
+  }
+
+  21%,
+  100% {
+    opacity: 0;
+    stroke-dashoffset: -1;
+  }
+}

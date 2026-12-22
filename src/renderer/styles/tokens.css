@@ -109,6 +109,42 @@
   --color-wheel-pupil: #201a33;
   --color-wheel-ring: #ffffff;
   --color-wheel-ring-shadow: rgb(20 14 36 / 24%);
+  /* Le ciel (PLU-122, styles/sky.css ; docs/DA.md), aux couleurs de l'icône :
+     ses deux teintes, la nuit violette et l'aube (l'une couvre l'autre selon
+     le thème, --opacity-sky-dawn), les astres, les nuages (corps et reflet ;
+     ceux du lointain se fondent dans le ciel), les étoiles, le vent, et la
+     plume du logo, de la pointe rose à la hampe. */
+  --color-night-top: #151024;
+  --color-night-middle: #241c40;
+  --color-night-bottom: #46336a;
+  --color-dawn-top: #e6deff;
+  --color-dawn-middle: #fbe3ef;
+  --color-dawn-bottom: #fff1e4;
+  --opacity-sky-dawn: 0;
+  --color-moon: #f4e6ff;
+  --color-moon-shade: #d9c8ff;
+  --color-moon-crater: #e3d3fb;
+  --color-sun: #ffc9ad;
+  --color-sun-halo: rgb(255 217 196 / 55%);
+  --color-sun-light: rgb(255 217 192 / 80%);
+  --color-cloud: #6a559a;
+  --color-cloud-light: #7f6ab0;
+  --color-cloud-far: #523f7d;
+  --color-cloud-far-light: #5e4a8c;
+  --color-cloud-small: #8b78ba;
+  --color-cloud-small-light: #a392d0;
+  --color-sky-star: #efe6ff;
+  --color-sky-wind: rgb(226 214 255 / 60%);
+  --color-comet: #fbe9f5;
+  --color-down-pale: rgb(205 189 255 / 30%);
+  --color-feather-tip: #f6bfd9;
+  --color-feather-middle: #cdbdff;
+  --color-feather-base: #8f74ea;
+  --color-feather-shade: rgb(32 26 51 / 13%);
+  --color-feather-rachis: rgb(32 26 51 / 50%);
+  --color-feather-outline: rgb(214 200 255 / 50%);
+  /* Bande de la plume survolée (sommaire des paramètres). */
+  --color-feather-band: rgb(255 255 255 / 16%);
   --wheel-dim: 0.92;
   /* Fenêtres miniatures sous le cercle, une par thème, quel que soit le
      thème affiché : carte de la page, et traits de la barre. */
@@ -541,6 +577,35 @@
 
   /* Paramètres */
   --settings-width: 560px;
+  /* Le ciel des paramètres (PLU-122, settings-sky.css) : astre, écart dont il
+     descend pour se coucher (celui qui n'est pas de ce thème est couché),
+     nuages du bas, petits nuages, souffles et comètes. Une bosse de nuage
+     gonfle et dégonfle entre ses deux tailles. */
+  --sky-orb-size: 132px;
+  --sky-orb-set-offset: 50vh;
+  --moon-offset: 0px;
+  --sun-offset: var(--sky-orb-set-offset);
+  --sky-cloud-width: 38vw;
+  --sky-cloud-far-width: 46vw;
+  --sky-cloud-small-width: 92px;
+  --sky-star-size: 11px;
+  --sky-gust-width: 150px;
+  --sky-comet-width: 72px;
+  --sky-comet-angle: 24deg;
+  --sky-down-size: 16px;
+  --cloud-puff-low: 0.96;
+  --cloud-puff-high: 1.08;
+  /* La plume à gauche du panneau : hauteur (sa largeur suit le dessin),
+     balancement au repos, largeur des bandes qui la découpent, duvet au bord
+     de la couleur et son flottement, nom de la section en cours. */
+  --settings-feather-height: 248px;
+  --settings-feather-sway-angle: 1.6deg;
+  --settings-feather-tuft-size: 26px;
+  --settings-feather-tuft-float: 5px;
+  --font-size-settings-feather: 26px;
+  /* Duvet devant le titre d'une section, plus gros quand elle est en cours. */
+  --settings-mark-size: 11px;
+  --settings-mark-current-scale: 1.45;
   /* « À propos » (PLU-86) : la plume sur son carré, comme l'icône. */
   --about-mark-size: 48px;
   /* Champ « Ton prénom » (Général, PLU-86). */
@@ -791,6 +856,34 @@
   /* Étoile qui s'échappe de la pastille du cercle de couleurs (PLU-118) :
      le temps de scintiller et de s'éteindre. */
   --duree-etoile: 650ms;
+  /* Le ciel (PLU-122). Boucles : une bosse de nuage qui gonfle et dégonfle
+     (2 à 3 s selon la bosse), une étoile qui scintille, un nuage qui traverse
+     la fenêtre (proche, lointain, petit devant l'astre), un souffle de vent
+     (toutes les 8 à 13 s selon le trait, visible moins de 3 s), les trois
+     comètes, un duvet
+     qui tombe, le flottement du duvet de la plume et le balancement de
+     celle-ci. */
+  --duree-bosse: 2000ms;
+  --duree-scintillement: 3400ms;
+  --duree-nuage: 130000ms;
+  --duree-nuage-loin: 190000ms;
+  --duree-petit-nuage: 58000ms;
+  --duree-souffle: 8000ms;
+  --duree-comete: 11000ms;
+  --duree-comete-2: 17000ms;
+  --duree-comete-3: 23000ms;
+  --duree-duvet: 27000ms;
+  --duree-flottement: 3200ms;
+  --duree-balancement-plume: 7000ms;
+  /* Un instant : lune et soleil qui se croisent au changement de thème,
+     couleur qui rejoint sa place dans la plume (settings-sky.ts), brins de
+     duvet qui s'envolent, sursaut de la plume entière, gerbe d'étoiles d'un
+     interrupteur. */
+  --duree-astre: 1400ms;
+  --duree-remplissage: 340ms;
+  --duree-envol-duvet: 1500ms;
+  --duree-sursaut: 720ms;
+  --duree-gerbe: 620ms;
 }
 
 /* Couleurs — thème clair */
@@ -838,6 +931,21 @@
     --color-palette-selected: rgb(0 0 0 / 5%);
     --color-swatch-edge: rgb(0 0 0 / 12%);
     --wheel-dim: 1;
+    --opacity-sky-dawn: 1;
+    --moon-offset: var(--sky-orb-set-offset);
+    --sun-offset: 0px;
+    --color-cloud: #fff8fc;
+    --color-cloud-light: #ffffff;
+    --color-cloud-far: #f3e3f4;
+    --color-cloud-far-light: #f9edf8;
+    --color-cloud-small: #fdf3fa;
+    --color-cloud-small-light: #ffffff;
+    --color-sky-star: #a893ea;
+    --color-sky-wind: rgb(143 116 234 / 45%);
+    --color-comet: #b79cf0;
+    --color-down-pale: rgb(107 82 209 / 22%);
+    --color-feather-outline: rgb(107 82 209 / 42%);
+    --color-feather-band: rgb(255 255 255 / 45%);
     --color-kbd-bg: rgb(0 0 0 / 6%);
     --shadow-palette: 0 16px 48px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 8%);
     --shadow-find-bar: 0 2px 8px rgb(0 0 0 / 12%);
@@ -945,5 +1053,8 @@
     --welcome-feather-sway: 0px;
     --welcome-feather-sway-angle: 0deg;
     --duree-chute-plume: 100ms;
+    --moon-offset: 0px;
+    --sun-offset: 0px;
+    --duree-astre: 100ms;
   }
 }

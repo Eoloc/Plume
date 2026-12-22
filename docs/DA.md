@@ -52,7 +52,9 @@ sur la courbe `--ease-balancement`),
 `--duree-defilement` (barre « en cours sans taille connue »), `--duree-surbrillance` (message
 d'origine d'un transfert dans Plume Mail), `--duree-joie` (pastille de l'icône Mail en rose aube à
 l'arrivée d'un mail, yeux rieurs du cercle de couleurs), `--duree-etoile` (étoile du cercle de couleurs), `--duree-chute-plume` (plume d'une boîte de réception vide) et
-`--duree-facteur` (un tour de la plume factrice de Plume Mail).
+`--duree-facteur` (un tour de la plume factrice de Plume Mail). Celles du ciel (`--duree-nuage`,
+`--duree-comete`, `--duree-souffle`, `--duree-remplissage`…) sont rangées ensemble dans
+`tokens.css`.
 
 Côté main : `DUREE_*`, `CASCADE`, `easePose()` et `easeEnvol()` dans `src/shared/motion.ts`
 (exemple : `src/main/bar.ts`). Côté script du renderer, lire le jeton plutôt que recopier sa
@@ -132,6 +134,7 @@ parce que seule la page affichée est redimensionnée pendant l'animation.
   l'onglet actif (`--color-tab-active`, `.tab__highlight`), les boutons principaux
   (`--color-button-primary-*`), les interrupteurs actifs (`--color-switch-on`) et les barres de
   progression (`--color-progress`). Ailleurs, rester neutre : l'accent signale, il ne décore pas.
+  Seule exception : le ciel des écrans de Plume (« Le ciel », plus bas), aux couleurs de l'icône.
 - La **couleur d'un espace** reste prioritaire là où elle s'applique déjà (cadre de la fenêtre,
   pastilles, nom du profil).
 
@@ -144,8 +147,8 @@ parce que seule la page affichée est redimensionnée pendant l'animation.
   de l'icône (#201A33 très dilué), jamais neutres. Une nouvelle couleur sombre suit la même
   règle.
 - **Instrument Serif** (`--font-family-display`, `styles/fonts.css`) : seulement les grands
-  titres (écran d'accueil, boîte de réception vide, titre des Paramètres, « À propos de Plume »,
-  pages d'erreur), toujours en graisse normale. Tout le reste en Segoe UI Variable
+  titres (écran d'accueil, boîte de réception vide, titre des Paramètres et nom de la section en
+  cours sous leur plume, « À propos de Plume », pages d'erreur), toujours en graisse normale. Tout le reste en Segoe UI Variable
   (`--font-family`).
 - **Icônes** (PLU-99) : Fluent UI System Icons, au trait fin (style « regular », grille de 16),
   de la couleur du texte ; une icône pleine seulement pour un état (punaise d'une extension
@@ -192,8 +195,33 @@ quelques endroits, discrets et rares :
 - **« À propos de Plume »** : sur son carré nuit violette, à côté du compteur du bloqueur
   (« Plume t'a évité 1 284 pubs ce mois-ci. »).
 
+- **paramètres** (PLU-122) : à gauche du panneau, en traits fins, elle se colore avec le
+  défilement, de la pointe rose à la hampe violette, et sert de sommaire (une bande par section).
+  Un petit duvet flotte au bord de la couleur ; quelques brins s'envolent à chaque section. Ni
+  étoile, ni point, ni compteur.
+
 Avant d'en ajouter une, se demander si elle reste rare : la plume surprend parce qu'on la voit
 peu.
+
+## Le ciel (PLU-122)
+
+Le décor des écrans de Plume : nuages, étoiles fines, lune, soleil, comètes, souffles de vent,
+duvets. Tout est dessiné par `src/renderer/sky.ts` (styles `styles/sky.css`), sans image ; chaque
+écran règle la place et la taille des dessins dans sa propre feuille (modèle :
+`src/renderer/settings-sky.ts`, `styles/settings-sky.css`).
+
+- **Seulement sur les écrans de Plume** : paramètres, première ouverture du jour, petits
+  bonheurs. **Jamais sur une page web au repos**, ni dans la barre en permanence. Toujours autour
+  de ce qu'on lit, jamais derrière un texte.
+- **Des formes rondes et moelleuses**, aux couleurs de l'icône : nuit violette et lune en thème
+  sombre, aube lavande et rose et soleil pêche en thème clair. **Aucun visage**, sur aucun objet.
+- **Le vent se voit surtout à ce qu'il bouge** : les nuages gigotent (chaque bosse à son rythme),
+  la plume et les nuages penchent dans le sens du défilement. S'y ajoutent quelques traits
+  courts, qui disparaissent en moins de 3 s ; le vent ne remplit jamais l'écran.
+- **Pas d'aile ni de plumes géantes en arrière-plan** : essayé en maquette, refusé par Alexandre.
+- **Rien ne tourne quand l'écran est fermé** : le décor n'est alors plus affiché
+  (`display: none`), ce qui arrête ses boucles CSS. En mouvements réduits, tout est fixe, sans
+  souffle, comète, duvet qui tombe ni gerbe d'étoiles.
 
 ## Le ton des textes
 
