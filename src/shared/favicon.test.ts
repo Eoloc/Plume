@@ -1,43 +1,43 @@
-// Tests de l'icône des onglets (favicon.ts), lancés par npm test (lanceur de
-// tests intégré à Node, sans Electron).
+// Tests de l'icône des sites (favicon.ts), lancés par npm test (lanceur de
+// tests de Node, sans dépendance).
 
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { faviconAfterNavigation, faviconAfterUpdate } from './favicon.ts'
+import { faviconAfterNavigation, faviconCandidates, sendsFaviconCredentials } from './favicon.ts'
 
 const YOUTUBE_ICON = 'https://www.youtube.com/s/desktop/edd99d59/img/favicon.ico'
 
 describe('faviconAfterNavigation', () => {
-  test('une recherche sur le même site garde son icône', () => {
+  test('même site, page suivante ou rechargée : garde son icône', () => {
     assert.equal(
       faviconAfterNavigation(
         YOUTUBE_ICON,
         'https://www.youtube.com/',
-        'https://www.youtube.com/results?search_query=lofi'
+        'https://www.youtube.com/results?search_query=plume'
       ),
       YOUTUBE_ICON
     )
   })
 
-  test('un autre sous-domaine du même site garde son icône', () => {
+  test('même site, autre sous-domaine : garde son icône', () => {
     assert.equal(
       faviconAfterNavigation(YOUTUBE_ICON, 'https://www.youtube.com/', 'https://m.youtube.com/'),
       YOUTUBE_ICON
     )
   })
 
-  test('un changement de site efface l’icône', () => {
+  test('autre site : aucune icône, en attendant la sienne', () => {
     assert.equal(
       faviconAfterNavigation(YOUTUBE_ICON, 'https://www.youtube.com/', 'https://fr.wikipedia.org/'),
       null
     )
   })
 
-  test('la première page d’un onglet part sans icône', () => {
+  test('première page : aucune icône', () => {
     assert.equal(faviconAfterNavigation(YOUTUBE_ICON, '', 'https://www.youtube.com/'), null)
   })
 
-  test('une page qui n’est pas une page web n’en garde pas', () => {
+  test("page qui n'est pas du web : aucune icône", () => {
     assert.equal(
       faviconAfterNavigation(YOUTUBE_ICON, 'file:///C:/a.html', 'file:///C:/b.html'),
       null
@@ -45,32 +45,74 @@ describe('faviconAfterNavigation', () => {
   })
 })
 
-describe('faviconAfterUpdate', () => {
-  test('la première icône acceptée est retenue', () => {
-    assert.equal(
-      faviconAfterUpdate(null, [YOUTUBE_ICON, 'https://www.youtube.com/favicon_32x32.png']),
-      YOUTUBE_ICON
+describe('faviconCandidates', () => {
+  const page = 'https://git.exemple.fr/groupe/projet?x=1#y'
+  const fallback = 'https://git.exemple.fr/favicon.ico'
+
+  test('toutes les icônes annoncées, puis /favicon.ico', () => {
+    const icons = ['https://git.exemple.fr/a.png', 'https://cdn.exemple.fr/b.svg']
+    assert.deepEqual(faviconCandidates(page, icons), [...icons, fallback])
+  })
+
+  test('/favicon.ico déjà annoncé : essayé une seule fois', () => {
+    assert.deepEqual(faviconCandidates(page, [fallback, fallback]), [fallback])
+  })
+
+  test("garde le port de la page (site d'un réseau local)", () => {
+    assert.deepEqual(faviconCandidates('http://frx-a1-git-01:8080/', ['http://x.fr/i.png']), [
+      'http://x.fr/i.png',
+      'http://frx-a1-git-01:8080/favicon.ico'
+    ])
+  })
+
+  test('taille idéale, puis inconnue, puis trop grande, puis trop petite', () => {
+    const [small, big, ideal, unknown] = [
+      'https://e.fr/icon-16x16.png',
+      'https://e.fr/icon-192x192.png',
+      'https://e.fr/icon-32x32.png',
+      'https://e.fr/icon.png'
+    ] as const
+    assert.deepEqual(faviconCandidates('https://e.fr/', [small, big, ideal, unknown]), [
+      ideal,
+      unknown,
+      big,
+      small,
+      'https://e.fr/favicon.ico'
+    ])
+  })
+
+  test('écarte les adresses refusées (file:, javascript:)', () => {
+    const icon = 'data:image/png;base64,AAAA'
+    assert.deepEqual(
+      faviconCandidates(page, ['javascript:alert(1)', 'file:///C:/icone.png', icon]),
+      [icon, fallback]
     )
   })
 
-  test('une adresse refusée est sautée', () => {
-    assert.equal(
-      faviconAfterUpdate(null, ['javascript:alert(1)', 'data:image/png;base64,AAAA']),
-      'data:image/png;base64,AAAA'
-    )
+  test("la page n'annonce rien, ou refuse d'avoir une icône (data:,) : aucune", () => {
+    assert.deepEqual(faviconCandidates(page, []), [])
+    assert.deepEqual(faviconCandidates(page, ['data:,']), [])
   })
 
-  test('la nouvelle icône du site remplace l’ancienne', () => {
-    const icon = 'https://github.githubassets.com/favicons/favicon-dark.png'
-    assert.equal(faviconAfterUpdate('https://github.com/favicon.ico', [icon]), icon)
+  test('nombre limité, avec toujours /favicon.ico en dernier', () => {
+    const icons = Array.from({ length: 500 }, (_, index) => `https://e.fr/${String(index)}.png`)
+    const candidates = faviconCandidates(page, icons)
+    assert.equal(candidates.length, 9)
+    assert.equal(candidates.at(-1), fallback)
+  })
+})
+
+describe('sendsFaviconCredentials', () => {
+  test('même hôte, sous-domaine ou domaine parent : avec les cookies', () => {
+    assert.ok(sendsFaviconCredentials('http://frx-a1-git-01/', 'http://frx-a1-git-01/i.ico'))
+    assert.ok(sendsFaviconCredentials('https://exemple.fr/', 'https://static.exemple.fr/i.ico'))
+    assert.ok(sendsFaviconCredentials('https://git.exemple.fr/', 'https://exemple.fr/i.ico'))
   })
 
-  test('une liste vide garde l’icône affichée', () => {
-    assert.equal(faviconAfterUpdate(YOUTUBE_ICON, []), YOUTUBE_ICON)
-  })
-
-  test('« data:, » (pas d’icône) garde l’icône affichée, ou aucune', () => {
-    assert.equal(faviconAfterUpdate(YOUTUBE_ICON, ['data:,']), YOUTUBE_ICON)
-    assert.equal(faviconAfterUpdate(null, ['data:,']), null)
+  test('autre site : sans les cookies', () => {
+    assert.ok(!sendsFaviconCredentials('https://a.co.uk/', 'https://b.co.uk/i.ico'))
+    assert.ok(!sendsFaviconCredentials('https://exemple.fr/', 'https://faux-exemple.fr/i.ico'))
+    assert.ok(!sendsFaviconCredentials('https://exemple.fr/', 'https://banque.fr/i.ico'))
+    assert.ok(!sendsFaviconCredentials('', 'https://banque.fr/i.ico'))
   })
 })

@@ -158,7 +158,6 @@ import { CALL_ARTIST } from '../shared/media-call'
 import type { MediaModeKind } from '../shared/media-modes'
 import { clampVolume, stepVolume, TAB_VOLUME_MAX, tabsToMute } from '../shared/tab-audio'
 import { isSameSite, isWebUrl, resolveAddress } from '../shared/address'
-import { faviconAfterNavigation, faviconAfterUpdate } from '../shared/favicon'
 import { isMailUrl, isTabUrl, MAIL_TITLE, MAIL_URL } from '../shared/mail'
 import {
   sessionKey,
@@ -186,6 +185,7 @@ import {
 } from './devtools'
 import { selectExtensionTab, trackExtensionTab } from './extensions'
 import { getPageErrors, hasPageError, watchPageErrors } from './page-errors'
+import { faviconOf, type PageFavicon } from './favicons'
 import { recordFavicon, recordTitle, recordVisit } from './history'
 import { registerMailPage, sendToInterfaces, windowFromEvent } from './ipc-guard'
 import {
@@ -250,10 +250,8 @@ interface Tab {
   // Vrai dès qu'une page s'est affichée. Une adresse qui ne mène qu'à un
   // fichier à télécharger n'affiche rien : l'onglet reste vide.
   hasShownPage: boolean
-  favicon: string | null
-  // Adresse de la page à laquelle l'icône appartient : une nouvelle page du
-  // même site garde l'icône (src/shared/favicon.ts).
-  faviconPageUrl: string
+  // Icône du site, celle de sa page (src/main/favicons.ts).
+  favicon: PageFavicon
   // Onglet depuis lequel celui-ci a été ouvert par un lien : on y revient
   // quand on le ferme.
   openerId: TabId | null
@@ -669,7 +667,7 @@ export class TabManager {
               const isShown = shown.includes(tab)
               return {
                 history: getHistory(tab),
-                favicon: tab.favicon,
+                favicon: tab.favicon.image,
                 pinnedUrl: tab.pinnedUrl,
                 lastActiveAt: isShown ? usage : tab.lastActiveAt,
                 asleepAt: tab.asleepAt,
@@ -736,8 +734,7 @@ export class TabManager {
       const tab = this.addTab(this.createPage(group), null, group)
       tab.hasPage = savedTab.history !== null
       tab.pendingHistory = savedTab.history
-      tab.favicon = savedTab.favicon
-      tab.faviconPageUrl = currentUrl(history)
+      tab.favicon.restore(savedTab.favicon, currentUrl(history))
       tab.pinnedUrl = savedTab.pinnedUrl
       tab.lastActiveAt = savedTab.lastActiveAt
       tab.lastSeenAt = savedTab.lastSeenAt
@@ -997,13 +994,11 @@ export class TabManager {
 
   // L'aperçu d'un lien devient un onglet, ouvert juste après celui au-dessus
   // duquel il s'affichait, et actif. Sa page est gardée telle quelle : ni
-  // rechargée, ni ramenée en haut, et son historique suit.
-  adopt(view: WebContentsView, openerId: TabId | null, favicon: string | null): void {
+  // rechargée, ni ramenée en haut, et son historique et son icône suivent.
+  adopt(view: WebContentsView, openerId: TabId | null): void {
     const tab = this.addTab(view, openerId, this.current)
     tab.hasPage = true
     tab.hasShownPage = view.webContents.getURL() !== ''
-    tab.favicon = favicon
-    tab.faviconPageUrl = view.webContents.getURL()
     this.activate(tab.id)
   }
 
@@ -2009,7 +2004,12 @@ export class TabManager {
       const group = this.groupOfTab(tab.id)
       if (!history || !group) return []
       const index = group.tabs.indexOf(tab) - this.pinnedCount(group)
-      const entry = { history, favicon: tab.favicon, spaceId: group.spaceId, volume: tab.volume }
+      const entry = {
+        history,
+        favicon: tab.favicon.image,
+        spaceId: group.spaceId,
+        volume: tab.volume
+      }
       return [{ entry, index }]
     })
     const ids = archiveTabs(kept.map(({ entry }) => entry))
@@ -2093,8 +2093,7 @@ export class TabManager {
     const tab = this.addTab(this.createPage(group), null, group)
     tab.hasPage = true
     tab.pendingHistory = history
-    tab.favicon = favicon
-    tab.faviconPageUrl = currentUrl(history)
+    tab.favicon.restore(favicon, currentUrl(history))
     this.applyVolume(tab, volume)
     this.scheduleNotify()
     return tab
@@ -2120,8 +2119,7 @@ export class TabManager {
       view,
       hasPage: false,
       hasShownPage: false,
-      favicon: null,
-      faviconPageUrl: '',
+      favicon: faviconOf(view.webContents),
       openerId,
       pendingHistory: null,
       pinnedUrl: null,
@@ -2491,21 +2489,16 @@ export class TabManager {
     webContents.on('did-navigate', () => {
       this.mediaQueue = this.mediaQueue.filter((entry) => entry.tabId !== tab.id)
     })
-    // Nouvelle page : l'icône reste sur le même site ; sur un autre, l'ancienne
-    // disparaît en attendant celle du nouveau site.
-    webContents.on('did-navigate', (_event, url) => {
+    // Nouvelle page : son icône a déjà été mise à jour (faviconOf() a posé
+    // son écouteur avant celui-ci).
+    webContents.on('did-navigate', () => {
       tab.hasShownPage = true
-      tab.favicon = faviconAfterNavigation(tab.favicon, tab.faviconPageUrl, url)
-      tab.faviconPageUrl = url
       onChange()
     })
     // Navigation sans rechargement (sites qui changent d'adresse en JavaScript).
     webContents.on('did-navigate-in-page', onChange)
     webContents.on('page-title-updated', onChange)
-    webContents.on('page-favicon-updated', (_event, favicons) => {
-      tab.favicon = faviconAfterUpdate(tab.favicon, favicons)
-      onChange()
-    })
+    tab.favicon.onLoad(onChange)
 
     // Lien suivi dans la page même : seul celui d'un onglet épinglé vers un
     // autre site part dans un aperçu.
@@ -2569,7 +2562,13 @@ export class TabManager {
     if (this.isPrivate) return
     const history = getHistory(tab)
     if (!history) return
-    group.closedTabs.push({ id: tab.id, index, history, favicon: tab.favicon, volume: tab.volume })
+    group.closedTabs.push({
+      id: tab.id,
+      index,
+      history,
+      favicon: tab.favicon.image,
+      volume: tab.volume
+    })
     if (group.closedTabs.length > MAX_CLOSED_TABS) group.closedTabs.shift()
   }
 
@@ -2649,7 +2648,9 @@ export class TabManager {
     archiveTabs(
       group.tabs.flatMap((tab) => {
         const history = getHistory(tab)
-        return history ? [{ history, favicon: tab.favicon, spaceId: null, volume: tab.volume }] : []
+        return history
+          ? [{ history, favicon: tab.favicon.image, spaceId: null, volume: tab.volume }]
+          : []
       })
     )
     for (const tab of group.tabs) {
@@ -2692,6 +2693,10 @@ export class TabManager {
   ): void {
     const old = tab.view
     tab.view = this.createPage(group)
+    // L'icône reste affichée en attendant celle de la page rouverte.
+    const { image } = tab.favicon
+    tab.favicon = faviconOf(tab.view.webContents)
+    tab.favicon.restore(image, currentUrl(history))
     tab.view.webContents.setAudioMuted(isMuted)
     // Le volume aussi, avant que la nouvelle page ne charge quoi que ce soit.
     setPageVolume(tab.view.webContents, tab.volume)
@@ -2762,7 +2767,7 @@ function getTabState(tab: Tab): TabState {
       id: tab.id,
       title: entry.title || entry.url,
       url: entry.url,
-      favicon: tab.favicon,
+      favicon: tab.favicon.image,
       isLoading: false,
       canGoBack: pending.index > 0,
       canGoForward: pending.index < pending.entries.length - 1,
@@ -2787,7 +2792,7 @@ function getTabState(tab: Tab): TabState {
     // getTitle() renvoie l'adresse quand la page n'a pas (encore) de titre.
     title: webContents.getTitle() || NEW_TAB_TITLE,
     url,
-    favicon: tab.favicon,
+    favicon: tab.favicon.image,
     isLoading: webContents.isLoading(),
     canGoBack: webContents.navigationHistory.canGoBack(),
     canGoForward: webContents.navigationHistory.canGoForward(),
@@ -2937,21 +2942,22 @@ function isPageVisible(tab: Tab): boolean {
 }
 
 // Historique : chaque page visitée, puis son titre et son icône une fois
-// connus (l'icône sert aussi aux favoris). L'icône suit la même règle que
-// celle de l'onglet (src/shared/favicon.ts) : une nouvelle page du même site,
-// rechargée ou non, reçoit celle de la page précédente. Recharger la page ou passer d'une
-// ancre à l'autre (#section) n'est pas une nouvelle visite, ni un échec :
-// Chromium ne signale pas sa page d'erreur par did-navigate. Appelée une fois
+// connus (l'icône sert aussi aux favoris). L'icône est celle de l'onglet
+// (src/main/favicons.ts) : une nouvelle page du même site, rechargée ou non,
+// reçoit celle de la page précédente. Recharger la page ou passer d'une ancre
+// à l'autre (#section) n'est pas une nouvelle visite, ni un échec : Chromium
+// ne signale pas sa page d'erreur par did-navigate. Appelée une fois
 // par page, hors navigation privée : le suivi continue quand un aperçu
 // devient un onglet.
 function watchHistory(webContents: Electron.WebContents): void {
   let visitedUrl = ''
   let recordedTitle = ''
-  let favicon: string | null = null
-  let faviconPageUrl = ''
+  const favicon = faviconOf(webContents)
   const saveFavicon = (url: string): void => {
-    recordFavicon(url, favicon)
-    recordBookmarkFavicon(url, favicon)
+    if (!favicon.loaded) return
+    const { image, source } = favicon.loaded
+    recordFavicon(url, image, source)
+    recordBookmarkFavicon(url, image, source)
   }
   const visit = (url: string): void => {
     const page = url.split('#')[0] ?? url
@@ -2959,7 +2965,7 @@ function watchHistory(webContents: Electron.WebContents): void {
     visitedUrl = page
     recordedTitle = ''
     recordVisit(url)
-    if (favicon) saveFavicon(url)
+    saveFavicon(url)
   }
   // Le titre est relu à la fin du chargement : une page rouverte depuis la
   // session garde son titre enregistré, et Chromium ne signale alors aucun
@@ -2976,17 +2982,16 @@ function watchHistory(webContents: Electron.WebContents): void {
 
   webContents.on('did-stop-loading', saveTitle)
   webContents.on('did-navigate', (_event, url) => {
-    favicon = faviconAfterNavigation(favicon, faviconPageUrl, url)
-    faviconPageUrl = url
     visit(url)
   })
   webContents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
     if (isMainFrame) visit(url)
   })
   webContents.on('page-title-updated', saveTitle)
-  webContents.on('page-favicon-updated', (_event, favicons) => {
-    favicon = faviconAfterUpdate(favicon, favicons)
-    saveFavicon(webContents.getURL())
+  // La page qui a annoncé l'icône a pu être quittée pendant le
+  // téléchargement, pour une autre du même site : les deux la reçoivent.
+  favicon.onLoad((pageUrl) => {
+    for (const url of new Set([pageUrl, webContents.getURL()])) saveFavicon(url)
   })
 }
 

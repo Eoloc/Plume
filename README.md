@@ -293,6 +293,26 @@ Ctrl+L ou Ctrl+K :
 Ctrl+Entrée. Ctrl+T ouvre toujours un nouvel onglet. Le pied de la palette rappelle ce que font
 les deux touches.
 
+### Icônes des sites
+
+L'icône d'un onglet est téléchargée par le main **dans la session de la page**, avec ses cookies
+(PLU-109, `src/main/favicons.ts`) : un site qui demande une connexion pour la servir (GitLab privé,
+intranet, VPN) la donne aussi à Plume. L'interface reçoit l'image elle-même (`data:image/…`),
+jamais une adresse à charger ; les favoris, l'historique, la palette, le mini-lecteur et les
+onglets rouverts affichent la même.
+
+- **Ordre** : les icônes annoncées par la page (32 à 64 px d'abord, d'après leur adresse), puis
+  `/favicon.ico`, jusqu'à la première qui se charge. Le globe ne reste que si aucune ne se charge ;
+  une nouvelle tentative part 5 secondes après, puis à chaque page suivante du même site (on vient
+  peut-être de s'y connecter).
+- **Sécurité** : `http:`, `https:` et `data:image/` seulement, 256 Ko au plus, format reconnu au
+  contenu du fichier, SVG nettoyé (ni script ni ressource externe). Les cookies ne partent que vers
+  l'hôte de la page, un de ses sous-domaines ou son domaine parent, redirections comprises.
+- **Cache** : en mémoire, par profil (une heure) ; dans `history.sqlite`, une seule fois par icône,
+  effacée avec la dernière page qui s'en sert.
+- **Limite** : pour un site au certificat accepté à la main (« Continuer vers ce site »), l'icône
+  passe par la connexion déjà ouverte par la page ; un serveur qui la ferme aussitôt garde le globe.
+
 ### Son des onglets
 
 Un onglet qui joue du son (musique, vidéo, appel) affiche un **haut-parleur** après son titre,

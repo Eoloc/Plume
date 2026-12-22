@@ -15,6 +15,7 @@ import { join } from 'node:path'
 import { app, session } from 'electron'
 import { sessionKey } from '../shared/spaces'
 import { watchAdblock } from './adblock'
+import { forgetFavicons } from './favicons'
 import { forgetPrivateDownloads, watchDownloads } from './downloads'
 import { addMediaScript } from './media'
 import { profilesWithExtensions } from './extension-files'
@@ -131,6 +132,7 @@ export function sessionProfileKey(webSession: Electron.Session): string | null {
 // (src/main/interface-page.ts) : vider la session par défaut n'y touche pas.
 export async function clearProfileSession(name: string | null): Promise<void> {
   const webSession = profileSession(name)
+  forgetFavicons(webSession)
   await Promise.all([
     webSession.clearStorageData(),
     webSession.clearCache(),
@@ -157,6 +159,7 @@ export function createPrivateSession(): Electron.Session {
 export function endPrivateSession(privateSession: Electron.Session): void {
   forgetPrivateDownloads(privateSession)
   forgetPrivateZoom(privateSession)
+  forgetFavicons(privateSession)
   const report = (error: unknown): void => {
     console.error('Plume : impossible de vider la session privée', error)
   }
