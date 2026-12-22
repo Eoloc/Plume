@@ -1,0 +1,572 @@
+/* Le ciel des paramètres et la plume qui se remplit (PLU-122,
+   src/renderer/settings-sky.ts). Tout est derrière le panneau (z-index de
+   .settings__panel). Fermés, le ciel et la plume ne sont pas affichés
+   (sans .is-live) : aucune animation ne tourne. */
+.settings-sky:not(.is-live),
+.settings-feather:not(.is-live) {
+  display: none;
+}
+
+.settings-sky,
+.settings-sky__night,
+.settings-sky__dawn,
+.settings-sky__decor {
+  position: absolute;
+  inset: 0;
+}
+
+.settings-sky {
+  overflow: hidden;
+}
+
+/* Deux teintes superposées : au changement de thème, l'aube se fond sur la nuit. */
+.settings-sky__night {
+  background: linear-gradient(
+    var(--color-night-top),
+    var(--color-night-middle) 52%,
+    var(--color-night-bottom)
+  );
+}
+
+.settings-sky__dawn {
+  background: linear-gradient(
+    var(--color-dawn-top),
+    var(--color-dawn-middle) 58%,
+    var(--color-dawn-bottom)
+  );
+  opacity: var(--opacity-sky-dawn);
+  transition: opacity var(--duree-astre) var(--ease-balancement);
+}
+
+.settings.is-open .settings-sky,
+.settings.is-open .settings-feather,
+.settings.is-open .settings-sky__decor {
+  animation: settings-fade-in var(--duree-moyen) var(--ease-pose);
+}
+
+.settings.is-closing .settings-sky,
+.settings.is-closing .settings-feather {
+  animation: settings-fade-out var(--duree-moyen-sortie) var(--ease-envol) forwards;
+}
+
+/* ----- Les marges, de part et d'autre du panneau ----- */
+
+.settings-sky__side {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: calc(50% - var(--settings-width) / 2);
+}
+
+.settings-sky__side--left {
+  left: 0;
+}
+
+.settings-sky__side--right {
+  right: 0;
+}
+
+/* Étoiles : au-dessus des nuages, dans les deux tiers du haut. */
+.settings-sky__star {
+  position: absolute;
+  top: calc(3% + var(--y) * 60%);
+  left: calc(var(--x) * 96%);
+  width: calc(var(--sky-star-size) * var(--taille));
+  height: calc(var(--sky-star-size) * var(--taille));
+}
+
+.settings-sky__moon,
+.settings-sky__sun {
+  position: absolute;
+  top: 13%;
+  left: calc(50% - var(--sky-orb-size) / 2);
+  width: var(--sky-orb-size);
+  height: var(--sky-orb-size);
+  transition:
+    transform var(--duree-astre) var(--ease-balancement),
+    opacity var(--duree-astre) var(--ease-balancement);
+}
+
+/* L'une se couche pendant que l'autre se lève. */
+.settings-sky__moon {
+  opacity: calc(1 - var(--opacity-sky-dawn));
+  transform: translateY(var(--moon-offset));
+}
+
+.settings-sky__sun {
+  opacity: var(--opacity-sky-dawn);
+  transform: translateY(var(--sun-offset));
+}
+
+/* Petits nuages : ils sortent de derrière le panneau, passent devant l'astre
+   et quittent la fenêtre à droite. */
+.settings-sky__passing {
+  position: absolute;
+  top: calc(13% + var(--sky-orb-size) * 0.62);
+  left: 0;
+  width: 100%;
+  transform: translateX(34%);
+}
+
+.settings-sky__passing .cloud {
+  position: absolute;
+  right: 100%;
+  width: var(--sky-cloud-small-width);
+}
+
+.settings-sky__passing.is-far {
+  top: calc(13% + var(--sky-orb-size) * 0.08);
+  transform: translateX(88%);
+}
+
+.settings-sky__passing.is-far .cloud {
+  width: calc(var(--sky-cloud-small-width) * 0.72);
+}
+
+/* Souffles de vent : trois places à droite, deux à gauche. */
+.settings-sky__gust {
+  position: absolute;
+  width: min(var(--sky-gust-width), 80%);
+}
+
+.settings-sky__gust[data-place='1'] {
+  top: 14%;
+  left: 12%;
+}
+
+.settings-sky__gust[data-place='2'] {
+  top: 72%;
+  left: 46%;
+}
+
+.settings-sky__gust[data-place='3'] {
+  top: 40%;
+  left: 10%;
+}
+
+.settings-sky__gust[data-place='4'] {
+  top: 54%;
+  left: 48%;
+}
+
+.settings-sky__gust[data-place='5'] {
+  top: 66%;
+  left: 18%;
+}
+
+/* Comètes : elles filent vers le bas et la droite, cachées le reste du temps. */
+.settings-sky__comet {
+  position: absolute;
+  top: 6%;
+  left: 4%;
+  width: 70%;
+  opacity: 0;
+  transform: rotate(var(--sky-comet-angle));
+  transform-origin: 0 0;
+}
+
+.settings-sky__comet[data-place='2'] {
+  top: 4%;
+  left: 20%;
+}
+
+.settings-sky__comet[data-place='3'] {
+  top: 34%;
+  left: 24%;
+}
+
+.settings-sky__comet-body {
+  width: var(--sky-comet-width);
+}
+
+/* Un duvet qui tombe de temps en temps, caché le reste du temps. */
+.settings-sky__falling {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 30%;
+  opacity: 0;
+}
+
+.settings-sky__falling-down {
+  width: var(--sky-down-size);
+  fill: var(--color-feather-tip);
+}
+
+/* ----- Le banc de nuages, en bas de la fenêtre ----- */
+
+/* Il se penche dans le sens du défilement (transform posé par le script). */
+.settings-sky__bank {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 0;
+  transform-origin: 50% 100%;
+}
+
+/* --phase : part de la traversée déjà faite (0 : juste avant le bord gauche,
+   1 : juste après le bord droit). --hauteur : 0 à 1, plus ou moins haut. */
+.settings-sky__cloud {
+  --largeur: var(--sky-cloud-width);
+
+  position: absolute;
+  bottom: calc(var(--largeur) * (var(--hauteur) * 0.07 - 0.13));
+  left: 0;
+  width: var(--largeur);
+  transform: translateX(calc(var(--phase) * (100vw + var(--largeur)) - var(--largeur)));
+}
+
+.settings-sky__cloud.is-far {
+  --largeur: var(--sky-cloud-far-width);
+
+  bottom: calc(var(--largeur) * (var(--hauteur) * 0.06 - 0.1));
+}
+
+.settings-sky__cloud.is-far .cloud__body {
+  fill: var(--color-cloud-far);
+}
+
+.settings-sky__cloud.is-far .cloud__light {
+  fill: var(--color-cloud-far-light);
+}
+
+.settings-sky .cloud__body,
+.settings-sky .cloud__light,
+.settings-sky .star {
+  transition: fill var(--duree-astre) var(--ease-balancement);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .settings-sky__cloud {
+    animation: settings-sky-drift var(--duree-nuage) var(--ease-continu)
+      calc(var(--duree-nuage) * var(--phase) * -1) infinite;
+  }
+
+  .settings-sky__cloud.is-far {
+    animation-duration: var(--duree-nuage-loin);
+    animation-delay: calc(var(--duree-nuage-loin) * var(--phase) * -1);
+  }
+
+  .settings-sky__passing {
+    animation: settings-sky-pass var(--duree-petit-nuage) var(--ease-continu)
+      calc(var(--duree-petit-nuage) * -0.22) infinite;
+  }
+
+  .settings-sky__passing.is-far {
+    animation-duration: calc(var(--duree-petit-nuage) * 1.4);
+    animation-delay: calc(var(--duree-petit-nuage) * -0.9);
+  }
+
+  .settings-sky__comet,
+  .settings-sky__comet-path {
+    animation: settings-sky-comet var(--duree-comete) var(--ease-continu)
+      calc(var(--duree-comete) * var(--phase) * -1) infinite;
+  }
+
+  .settings-sky__comet-path {
+    animation-name: settings-sky-comet-path;
+  }
+
+  .settings-sky__comet[data-place='2'],
+  .settings-sky__comet[data-place='2'] .settings-sky__comet-path {
+    animation-duration: var(--duree-comete-2);
+  }
+
+  .settings-sky__comet[data-place='3'],
+  .settings-sky__comet[data-place='3'] .settings-sky__comet-path {
+    animation-duration: var(--duree-comete-3);
+  }
+
+  .settings-sky__falling {
+    animation: settings-sky-fall var(--duree-duvet) var(--ease-continu)
+      calc(var(--duree-duvet) * -0.7) infinite;
+  }
+}
+
+@keyframes settings-sky-drift {
+  from {
+    transform: translateX(calc(var(--largeur) * -1));
+  }
+
+  to {
+    transform: translateX(100vw);
+  }
+}
+
+@keyframes settings-sky-pass {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(calc(100% + var(--sky-cloud-small-width)));
+  }
+}
+
+@keyframes settings-sky-comet {
+  0%,
+  9%,
+  100% {
+    opacity: 0;
+  }
+
+  2%,
+  6% {
+    opacity: 0.9;
+  }
+}
+
+@keyframes settings-sky-comet-path {
+  0% {
+    transform: translateX(0);
+  }
+
+  9%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* Il tombe en se balançant, puis se fond dans les nuages. */
+@keyframes settings-sky-fall {
+  0% {
+    opacity: 0;
+    transform: translate(0, -4%) rotate(-24deg);
+  }
+
+  3% {
+    opacity: 0.9;
+  }
+
+  8% {
+    transform: translate(26px, 16%) rotate(20deg);
+  }
+
+  16% {
+    transform: translate(-6px, 34%) rotate(-22deg);
+  }
+
+  24% {
+    transform: translate(28px, 52%) rotate(18deg);
+  }
+
+  28% {
+    opacity: 0.9;
+  }
+
+  32%,
+  100% {
+    opacity: 0;
+    transform: translate(4px, 70%) rotate(-14deg);
+  }
+}
+
+/* ----- La plume, à gauche du panneau ----- */
+
+/* Elle demande une marge de 240px : au moins 560 (--settings-width) + 2 × 240
+   de large. En dessous, le ciel et les nuages seuls. */
+.settings-feather {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  width: calc(50% - var(--settings-width) / 2);
+  pointer-events: none;
+}
+
+@media (max-width: 1039px) {
+  .settings-feather {
+    display: none;
+  }
+}
+
+/* Trop peu de place pour un astre entier à droite du panneau. */
+@media (max-width: 839px) {
+  .settings-sky__moon,
+  .settings-sky__sun {
+    display: none;
+  }
+}
+
+.settings-feather__body {
+  position: relative;
+  flex-shrink: 0;
+  height: var(--settings-feather-height);
+  aspect-ratio: 256 / 308;
+}
+
+.settings-feather__sway,
+.settings-feather__lean,
+.settings-feather__jump,
+.settings-feather__strands,
+.settings-feather__tuft,
+.settings-feather__drawing {
+  position: absolute;
+  inset: 0;
+}
+
+.settings-feather__drawing {
+  width: 100%;
+  height: 100%;
+}
+
+/* Elle penche autour du bout de sa tige. */
+.settings-feather__sway,
+.settings-feather__lean {
+  transform-origin: 6% 96%;
+}
+
+/* Au changement de thème, le contour et le nom suivent le fondu du ciel. */
+.settings-feather .logo-feather__outline {
+  transition: stroke var(--duree-astre) var(--ease-balancement);
+}
+
+.settings-feather__tuft-float {
+  position: absolute;
+  bottom: 100%;
+  left: calc(var(--settings-feather-tuft-size) / -2);
+  width: var(--settings-feather-tuft-size);
+}
+
+/* Bandes en travers de la plume : de vrais boutons, dans un cadre tourné sur
+   l'axe qui va de la pointe au bout de la tige (364 unités de long). */
+.settings-feather__bands {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  width: calc(364 / 256 * 100%);
+  height: calc(150 / 308 * 100%);
+  transform: translate(-50%, -50%) rotate(128.76deg);
+}
+
+.settings-feather__band {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  pointer-events: auto;
+}
+
+/* Survol et focus : un voile de la largeur de la plume, plus étroit que la
+   bande, qui reste facile à viser. */
+.settings-feather__band::before {
+  position: absolute;
+  inset: 24% 0;
+  border-radius: var(--radius-small);
+  background: var(--color-feather-band);
+  content: '';
+  opacity: 0;
+  transition: opacity var(--duree-instant) var(--ease-pose);
+}
+
+.settings-feather__band:hover::before,
+.settings-feather__band:focus-visible::before {
+  opacity: 1;
+}
+
+.settings-feather__band:focus-visible::before {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+.settings.is-closing .settings-feather__band {
+  pointer-events: none;
+}
+
+/* Nom de la section en cours, en Instrument Serif. */
+.settings-feather__name {
+  max-width: 100%;
+  margin: 0;
+  font-family: var(--font-family-display);
+  font-size: var(--font-size-settings-feather);
+  font-weight: var(--font-weight-display);
+  line-height: 1.2;
+  text-align: center;
+  transition: color var(--duree-astre) var(--ease-balancement);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .settings-feather__sway {
+    animation: settings-feather-sway var(--duree-balancement-plume) var(--ease-balancement) infinite
+      alternate;
+  }
+
+  .settings-feather__tuft-float {
+    animation: settings-feather-float var(--duree-flottement) var(--ease-balancement) infinite
+      alternate;
+  }
+}
+
+@keyframes settings-feather-sway {
+  from {
+    transform: rotate(calc(var(--settings-feather-sway-angle) * -1));
+  }
+
+  to {
+    transform: rotate(var(--settings-feather-sway-angle));
+  }
+}
+
+@keyframes settings-feather-float {
+  from {
+    transform: translateY(0) rotate(-6deg);
+  }
+
+  to {
+    transform: translateY(calc(var(--settings-feather-tuft-float) * -1)) rotate(8deg);
+  }
+}
+
+/* ----- Dans le panneau ----- */
+
+/* Repère d'une section, dans la marge de son titre : pâle, lavande une fois
+   passée, rose et plus gros quand elle est en cours. */
+.settings__section-title {
+  position: relative;
+}
+
+.settings__section-mark {
+  position: absolute;
+  top: 2px;
+  left: calc((var(--space-1) + var(--settings-mark-size)) * -1 + 2px);
+  width: var(--settings-mark-size);
+  transform-origin: 50% 80%;
+  transition:
+    transform var(--duree-court) var(--ease-ressort),
+    fill var(--duree-court) var(--ease-pose);
+}
+
+.settings__section.is-passed .settings__section-mark {
+  fill: var(--color-feather-middle);
+}
+
+.settings__section.is-current .settings__section-mark {
+  fill: var(--color-feather-tip);
+  transform: scale(var(--settings-mark-current-scale));
+}
+
+/* Gerbes d'étoiles des interrupteurs : au-dessus du panneau, sans rien cacher
+   aux clics. */
+.settings__sparks {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* Mouvements réduits : les repères changent sans grossir peu à peu. */
+@media (prefers-reduced-motion: reduce) {
+  .settings__section-mark {
+    transition: none;
+  }
+}

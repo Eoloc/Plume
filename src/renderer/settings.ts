@@ -25,6 +25,7 @@
 // règle la place des outils de développement des pages (F12). La section
 // « Raccourcis clavier » (settings-shortcuts.ts) les liste tous, avec les
 // gestes ; la commande du même nom (Ctrl+/) ouvre la page sur elle.
+// Autour du panneau, le ciel et la plume qui se remplit : settings-sky.ts.
 
 import { ADBLOCK_LEVEL_LABELS } from '../shared/adblock'
 import { COMMANDS, isCommandId, type CommandChoice, type CommandId } from '../shared/commands'
@@ -62,6 +63,7 @@ import { setupPasswordSettings } from './settings-passwords'
 import { setupProfileSettings } from './settings-profiles'
 import { setupShortcutSettings } from './settings-shortcuts'
 import { cancelExit, playExit, setOrigin } from './panel-exit'
+import { setupSettingsSky } from './settings-sky'
 
 // Listes de choix affichées dans la page, et le réglage dont chacune dépend.
 type SettingsMenu =
@@ -353,6 +355,7 @@ function setupSettings(): void {
   const mailSettings = setupMailSettings(panel)
   const shortcutSettings = setupShortcutSettings(panel)
   const aboutSettings = setupAboutSettings(panel)
+  const sky = setupSettingsSky(root, panel)
   // Infobulle des interrupteurs et des boutons : le libellé de leur commande.
   for (const control of document.querySelectorAll<HTMLElement>('.switch, .button')) {
     const id = control.dataset['command']
@@ -462,6 +465,12 @@ function setupSettings(): void {
       panel.scrollTop = 0
       panel.focus()
     }
+    // Le titre d'une section porte son nom (« settings-about »…).
+    sky.open(
+      request.section === null
+        ? null
+        : panel.querySelector<HTMLElement>(`[aria-labelledby="settings-${request.section}"]`)
+    )
     // Il sort du bouton qui l'a ouvert, ou du bord de la barre.
     setOrigin(panel, request.origin)
   }
@@ -474,12 +483,14 @@ function setupSettings(): void {
     focusedSite = null
     passwordSettings.close()
     const closingId = openId
+    sky.close()
     playExit(
       root,
       () => !isOpen,
       () => {
         settingsPanel.close(closingId)
-      }
+      },
+      sky.stop
     )
   }
 
@@ -532,9 +543,10 @@ function setupSettings(): void {
     next?.click()
   })
 
-  // Un clic à côté du panneau ferme la page.
+  // Un clic dans le ciel ferme la page ; sur la plume, il mène à une section.
   root.addEventListener('mousedown', (event) => {
-    if (event.target instanceof Node && !panel.contains(event.target)) close()
+    if (!(event.target instanceof Element) || panel.contains(event.target)) return
+    if (!sky.ownsClick(event.target)) close()
   })
 
   settingsPanel.onRequest((request) => {

@@ -1,5 +1,5 @@
-/* Page des paramètres : voile sur toute la fenêtre et panneau centré, du même
-   style que la palette de commandes. */
+/* Page des paramètres : ciel sur toute la fenêtre (settings-sky.css) et panneau
+   centré, du même style que la palette de commandes. */
 
 .settings {
   position: fixed;
@@ -15,18 +15,7 @@
   visibility: hidden;
 }
 
-.settings::before {
-  position: absolute;
-  inset: 0;
-  background: var(--color-backdrop);
-  content: '';
-}
-
 /* Animation d'ouverture : seules l'opacité et la transformation changent. */
-.settings.is-open::before {
-  animation: settings-fade-in var(--duree-moyen) var(--ease-pose);
-}
-
 .settings.is-open .settings__panel {
   animation: settings-panel-enter var(--duree-moyen) var(--ease-pose);
 }
@@ -37,16 +26,14 @@
   pointer-events: none;
 }
 
-.settings.is-closing::before {
-  animation: settings-fade-out var(--duree-moyen-sortie) var(--ease-envol) forwards;
-}
-
 .settings.is-closing .settings__panel {
   animation: settings-exit var(--duree-moyen-sortie) var(--ease-envol) forwards;
 }
 
 .settings__panel {
   position: relative;
+  /* Au-dessus du ciel et de la plume : rien ne passe devant lui. */
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
