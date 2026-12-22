@@ -689,6 +689,12 @@ Fonctionnement et limites constatées (Electron 45) :
 - **Gestionnaires de mots de passe** : ils fonctionnent à côté de celui de Plume ; les deux
   peuvent proposer de remplir le même champ. Le lien avec leur application de bureau
   (`nativeMessaging`) passe par les programmes déclarés pour Chrome dans Windows.
+- **Liaison avec une application de bureau** (PLU-121) : Plume remplace celle de la bibliothèque,
+  qui ne trouvait le programme que sur un Windows en anglais et abîmait les messages avec accents,
+  découpés ou collés. `src/main/native-host.ts` cherche le programme dans le registre (utilisateur
+  puis ordinateur, 32 puis 64 bits, comme Chrome), vérifie que son manifeste autorise l'extension, le
+  lance et échange les messages (1 Mo au plus venant du programme) ; `src/main/native-messaging.ts`
+  le relie aux extensions. Une conversation ouverte garde l'extension active, comme dans Chrome.
 - **Popups** : chacune s'ouvre dans une petite fenêtre au coin de la page, qui se ferme quand
   elle perd le focus.
 - **Non pris en charge** : panneau latéral (`sidePanel`), raccourcis clavier des extensions
@@ -704,14 +710,17 @@ Fonctionnement et limites constatées (Electron 45) :
   s'affiche sans elle.
 - **Journal des installations** : chaque tentative (store, palette, installation directe, mises à
   jour) est notée dans `%APPDATA%\Plume\extensions.log` (date, profil, extension, résultat,
-  message d'erreur complet ; 512 Ko au plus, puis `extensions.1.log`). « Ouvrir le journal des
-  extensions » (palette, ou Paramètres > Extensions) l'ouvre pour le transmettre.
+  message d'erreur complet ; 512 Ko au plus, puis `extensions.1.log`). Un échec de la liaison avec
+  une application de bureau y est noté aussi (« introuvable », « non_autorisée », « arrêt »…), sans
+  le contenu des messages, et une fois toutes les 10 minutes au plus s'il se répète. « Ouvrir le
+  journal des extensions » (palette, ou Paramètres > Extensions) l'ouvre pour le transmettre.
 - **Mises à jour** automatiques une minute après le démarrage, puis toutes les 5 heures ; la
   commande « Mettre à jour les extensions » les cherche tout de suite. Les paquets viennent
   uniquement des serveurs de Google, en HTTPS ; leur signature n'est pas revérifiée par Plume.
 - Les deux bibliothèques utilisées (`electron-chrome-extensions`, `electron-chrome-web-store`)
   ont leur version figée dans `package.json` : Plume s'appuie sur une partie interne de la
-  première pour dessiner les boutons, et remplace la réponse de la seconde au bouton « Ajouter »
+  première pour dessiner les boutons et répondre à la liaison avec les applications de bureau
+  (`ctx.router`, canaux `crx-native-msg-…`), et remplace la réponse de la seconde au bouton « Ajouter »
   (elle n'enregistre ce canal qu'une fois) ; à revérifier à chaque mise à jour.
 
 ## Connexion Google
