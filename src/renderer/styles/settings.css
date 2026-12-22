@@ -515,8 +515,6 @@
   display: none;
 }
 
-/* À propos : les numéros de version alignés, et l'état d'Electron mis en
-   avant quand il est en retard. */
 /* Navigateur par défaut (section « Général ») : une coche discrète à la place
    du bouton quand Plume l'est déjà. */
 .default-browser__done {
@@ -546,8 +544,43 @@
   user-select: text;
 }
 
-.about__status.is-outdated {
+/* État d'Electron : gris, sauf quand une mise à jour de Plume est à installer
+   (PLU-119). Le détail technique est replié. */
+.about-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.about-status__text,
+.about-status__detail {
+  margin: 0;
+}
+
+.about-status__text[data-tone='action'] {
   color: var(--color-danger);
+}
+
+.about-status__summary {
+  width: fit-content;
+  border-radius: var(--radius-small);
+  outline: none;
+  cursor: default;
+  user-select: none;
+}
+
+.about-status__summary:hover {
+  color: var(--color-text);
+}
+
+.about-status__summary:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-focus-ring);
+}
+
+.about-status__detail {
+  margin-top: var(--space-1);
+  user-select: text;
 }
 
 /* Commande qui embarque la version corrective d'Electron (hors version

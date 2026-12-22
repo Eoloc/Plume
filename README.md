@@ -800,8 +800,9 @@ bon, à refaire après chaque `npm install` qui change Electron.
   En ajouter ou en changer un ferait refuser la signature (« Binary signature denied »).
 - **Un peu de retard sur Electron** : castlabs reprend chaque version d'Electron quelques jours à
   quelques semaines après sa sortie ; les correctifs de sécurité de Chromium arrivent donc dans
-  Plume un peu plus tard qu'avec l'Electron officiel. « À propos » le signale (« castlabs ne l'a
-  pas encore repris »).
+  Plume un peu plus tard qu'avec l'Electron officiel. « À propos » le dit par une note grise (« Une
+  mise à jour de sécurité arrive bientôt… »), le détail sous « Détails » ; le rouge est réservé à une
+  mise à jour de Plume à installer (PLU-119).
 - **Linux** (PLU-36) : Widevine y fonctionne sans VMP, mais Netflix peut refuser ; hors périmètre
   pour l'instant.
 - **Electron 46** : ECS n'y installe plus Widevine qu'après `components.whenReady()` (ou
