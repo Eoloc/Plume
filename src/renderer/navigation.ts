@@ -3,7 +3,9 @@
 // de l'onglet actif ; l'état des onglets revient pour mettre l'interface à jour.
 // L'adresse n'est pas un champ de saisie : elle n'affiche que le domaine de la
 // page, et un clic ouvre la palette (comme Ctrl+L), qui sert de barre d'adresse.
-// Une page zoomée affiche son zoom au bout de l'adresse ; un clic la remet à 100 %.
+// Une page zoomée affiche son zoom au bout de l'adresse (loupe et pourcentage) ;
+// un clic la remet à 100 %. La bulle du zoom (zoom-bubble.ts) apparaît, elle, au
+// moment du changement.
 // Une page qui utilise la caméra ou le micro le signale au même endroit ; un
 // clic ouvre ses autorisations. Une clé discrète signale un site dont des
 // mots de passe sont enregistrés ; un clic propose ses comptes dans la palette.
@@ -16,9 +18,10 @@
 
 import { blockedTotal } from '../shared/adblock'
 import { formatDomain } from '../shared/address'
+import { COMMANDS } from '../shared/commands'
 import type { TabState, TabsState } from '../shared/ipc'
 import { passwordsForUrl, type PasswordsState } from '../shared/passwords'
-import { DEFAULT_ZOOM, formatZoom } from '../shared/zoom'
+import { DEFAULT_ZOOM, formatZoom, zoomLabel } from '../shared/zoom'
 import { commandTitle, labelButton } from './commands'
 
 const EMPTY_ADDRESS = 'Rechercher ou saisir une adresse'
@@ -48,6 +51,7 @@ export function setupNavigation(container: HTMLElement): void {
   const addressButton = container.querySelector<HTMLButtonElement>('.address__open')
   const addressText = container.querySelector<HTMLElement>('.address__text')
   const zoomButton = container.querySelector<HTMLButtonElement>('.address__zoom')
+  const zoomValue = container.querySelector<HTMLElement>('.address__zoom-value')
   const mediaButton = container.querySelector<HTMLButtonElement>('.address__media')
   const passwordsButton = container.querySelector<HTMLButtonElement>('.address__passwords')
   const adblockButton = container.querySelector<HTMLButtonElement>('.address__adblock')
@@ -60,6 +64,7 @@ export function setupNavigation(container: HTMLElement): void {
     !addressButton ||
     !addressText ||
     !zoomButton ||
+    !zoomValue ||
     !mediaButton ||
     !passwordsButton ||
     !adblockButton ||
@@ -73,7 +78,6 @@ export function setupNavigation(container: HTMLElement): void {
   labelButton(backButton, 'navigation.back')
   labelButton(forwardButton, 'navigation.forward')
   labelButton(reloadButton, 'navigation.reload')
-  labelButton(zoomButton, 'zoom.reset')
   labelButton(passwordsButton, 'passwords.site')
 
   let isLoading = false
@@ -111,8 +115,12 @@ export function setupNavigation(container: HTMLElement): void {
     // l'action du clic.
     const zoom = tab?.zoom ?? DEFAULT_ZOOM
     zoomButton.hidden = zoom === DEFAULT_ZOOM
-    zoomButton.textContent = formatZoom(zoom)
-    zoomButton.title = `Zoom : ${formatZoom(zoom)}\n${commandTitle('zoom.reset')}`
+    address.classList.toggle('is-zoomed', !zoomButton.hidden)
+    // Loupe avec + pour une page agrandie, avec − pour une page réduite.
+    zoomButton.classList.toggle('is-out', zoom < DEFAULT_ZOOM)
+    zoomValue.textContent = formatZoom(zoom)
+    zoomButton.setAttribute('aria-label', `${zoomLabel(zoom)}. ${COMMANDS['zoom.reset'].label}`)
+    zoomButton.title = `${zoomLabel(zoom)}\n${commandTitle('zoom.reset')}`
 
     // Le bouclier n'apparaît que si le bloqueur a bloqué quelque chose sur la
     // page, ou s'il est désactivé pour ce site (barré, sans nombre).

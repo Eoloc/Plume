@@ -88,7 +88,8 @@
            nombre d'éléments bloqués par le bloqueur de publicités (un clic ouvre son
            panneau), la caméra ou le
            micro quand la page les utilise (un clic ouvre ses autorisations), puis le
-           zoom de la page, seulement quand il n'est pas à 100 % : un clic revient à
+           zoom de la page (loupe et pourcentage, PLU-116), seulement quand il n'est
+           pas à 100 % : un clic revient à
            la taille réelle (Ctrl+0). Puis les extensions : les icônes épinglées et
            le bouton Extensions, qui ouvre leur menu, seulement quand une extension a
            un bouton. Tout au bout, dans une fenêtre privée seulement, l'icône de la
@@ -104,7 +105,10 @@
           <span class="address__adblock-count"></span>
         </button>
         <button class="address__media" type="button" hidden></button>
-        <button class="address__zoom" type="button" hidden></button>
+        <button class="address__zoom" type="button" hidden>
+          <span class="address__zoom-icon" aria-hidden="true"></span>
+          <span class="address__zoom-value"></span>
+        </button>
         <!-- Rempli par extension-buttons.ts. -->
         <div class="address__extensions" role="group" aria-label="Extensions" hidden>
           <div class="address__pinned-extensions"></div>

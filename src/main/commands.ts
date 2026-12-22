@@ -196,6 +196,7 @@ import { setTheme, toggleTheme } from './theme'
 import { applyUpdateSetting, checkForUpdates, getUpdateState, installUpdate } from './updates'
 import { clearProfileSession, clearSiteCache } from './web-session'
 import { setSiteZoom } from './zoom'
+import { getZoomBubble, type ZoomBubble } from './zoom-bubble'
 
 // Ce sur quoi agissent les commandes dans une fenêtre.
 interface CommandContext {
@@ -205,6 +206,7 @@ interface CommandContext {
   bar: Bar
   panels: Panels
   findBar: FindBar
+  zoomBubble: ZoomBubble
   permissionPrompt: PermissionPrompt
   preview: Preview
 }
@@ -529,13 +531,17 @@ function targetBookmark(tabs: TabManager, id: BookmarkId | undefined): BookmarkI
 // d'un palier (direction 1 ou -1), ou la remet à 100 % (0). Le zoom est
 // mémorisé pour son site : tous les onglets ouverts sur ce site le prennent,
 // dans toutes les fenêtres (dans une fenêtre privée, seulement dans celle-ci).
-function zoomActivePage(tabs: TabManager, direction: 1 | -1 | 0): void {
+// La bulle montre le pourcentage, même déjà au bout des paliers (PLU-116).
+function zoomActivePage({ tabs, zoomBubble }: CommandContext, direction: 1 | -1 | 0): void {
   const page = tabs.getShownPage()
   if (!page) return
   const zoom = Math.round(page.getZoomFactor() * 100)
   const next = direction === 0 ? DEFAULT_ZOOM : nextZoom(zoom, direction)
-  if (next === zoom || !setSiteZoom(page.getURL(), next, page.session)) return
-  for (const window of BrowserWindow.getAllWindows()) getTabManager(window)?.applySiteZoom()
+  if (next !== zoom) {
+    if (!setSiteZoom(page.getURL(), next, page.session)) return
+    for (const window of BrowserWindow.getAllWindows()) getTabManager(window)?.applySiteZoom()
+  }
+  zoomBubble.show(page, next)
 }
 
 // Site de la page affichée, tel que le bloqueur de publicités le retient ;
@@ -1543,11 +1549,13 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   // il faut d'abord l'ouvrir dans un onglet.
   'find.open': {
     isValidArg: isNothing,
-    run: ({ palette, panels, findBar, preview }) => {
+    run: ({ palette, panels, findBar, zoomBubble, preview }) => {
       if (preview.isOpen) return
       palette.requestClose()
       panels.requestClose()
       findBar.open()
+      // La bulle du zoom, si elle est là, laisse la place à la barre.
+      zoomBubble.layout()
     }
   },
   'find.next': {
@@ -1576,20 +1584,20 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   },
   'zoom.in': {
     isValidArg: isNothing,
-    run: ({ tabs }) => {
-      zoomActivePage(tabs, 1)
+    run: (context) => {
+      zoomActivePage(context, 1)
     }
   },
   'zoom.out': {
     isValidArg: isNothing,
-    run: ({ tabs }) => {
-      zoomActivePage(tabs, -1)
+    run: (context) => {
+      zoomActivePage(context, -1)
     }
   },
   'zoom.reset': {
     isValidArg: isNothing,
-    run: ({ tabs }) => {
-      zoomActivePage(tabs, 0)
+    run: (context) => {
+      zoomActivePage(context, 0)
     }
   },
   'palette.open': {
@@ -3045,6 +3053,7 @@ export function runCommand<Id extends CommandId>(
   const bar = getBar(window)
   const panels = getPanels(window)
   const findBar = getFindBar(window)
+  const zoomBubble = getZoomBubble(window)
   const permissionPrompt = getPermissionPrompt(window)
   const preview = getPreview(window)
   const handler: CommandHandler<CommandArgs[Id]> = HANDLERS[id]
@@ -3054,11 +3063,15 @@ export function runCommand<Id extends CommandId>(
     bar &&
     panels &&
     findBar &&
+    zoomBubble &&
     permissionPrompt &&
     preview &&
     handler.isValidArg(arg)
   ) {
-    handler.run({ window, tabs, palette, bar, panels, findBar, permissionPrompt, preview }, arg)
+    handler.run(
+      { window, tabs, palette, bar, panels, findBar, zoomBubble, permissionPrompt, preview },
+      arg
+    )
   }
 }
 

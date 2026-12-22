@@ -63,6 +63,7 @@ import { MIN_WINDOW_SIZE, type WindowPlacement } from './window-bounds'
 import { watchWindowMaterial, windowMaterialOptions } from './window-material'
 import { cascadeWindowPlacement, savedWindowPlacement, watchWindowPlacement } from './window-state'
 import { setupZoom } from './zoom'
+import { attachZoomBubble, registerZoomBubble } from './zoom-bubble'
 
 // Identifiant de Plume pour Windows (celui de electron-builder.yml) : il relie
 // la fenêtre et ses notifications au raccourci posé par l'installeur. macOS
@@ -231,6 +232,12 @@ function createWindow(isPrivate = false): BrowserWindow {
   // interfaces, qui concernent la page de l'onglet, mais sous la barre.
   const preview = attachPreview(window, tabs)
   watchShortcuts(window, preview.webContents)
+  // La bulle du zoom (« 125 % ») flotte au-dessus de la page zoomée, celle
+  // d'un aperçu comprise, sous la barre. Ctrl+molette sur la bulle elle-même
+  // zoome aussi : elle peut naître sous la souris.
+  const zoomBubble = attachZoomBubble(window, tabs, findBar, preview)
+  watchShortcuts(window, zoomBubble.webContents)
+  watchZoomWheel(window, zoomBubble.webContents)
   // Le voile qui fait sortir Plume Mail de son icône (PLU-82) : au-dessus des
   // pages, de Plume Mail et de l'aperçu, sous la barre.
   const mailPanel = attachMailPanel(window, tabs)
@@ -290,6 +297,7 @@ function createWindow(isPrivate = false): BrowserWindow {
     watchDevToolsKey(window.webContents)
     watchDevToolsKey(bar.webContents)
     watchDevToolsKey(findBar.webContents)
+    watchDevToolsKey(zoomBubble.webContents)
     watchDevToolsKey(permissionPrompt.webContents)
     watchDevToolsKey(autofill.webContents)
     watchDevToolsKey(preview.webContents)
@@ -383,6 +391,7 @@ void app.whenReady().then(async () => {
   registerPalette()
   registerPanels()
   registerFindBar()
+  registerZoomBubble()
   registerPermissionPrompt()
   registerAutofill()
   registerPreview()

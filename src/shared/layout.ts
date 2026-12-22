@@ -122,6 +122,15 @@ export const FIND_BAR_HEIGHT = 40
 export const FIND_BAR_GAP = 8
 export const FIND_BAR_SHADOW_SIZE = 12
 
+// Bulle du zoom (PLU-116), au même coin de la page que la barre de recherche
+// (sous elle quand elle est ouverte) : --zoom-bubble-width,
+// --zoom-bubble-height. Sa vue l'entoure du même écart (--zoom-bubble-gap)
+// et de la place de son ombre (--zoom-bubble-shadow-size).
+export const ZOOM_BUBBLE_WIDTH = 236
+export const ZOOM_BUBBLE_HEIGHT = 40
+export const ZOOM_BUBBLE_GAP = 8
+export const ZOOM_BUBBLE_SHADOW_SIZE = 12
+
 // Bandeau d'une page qui ne répond plus, posé en haut au centre de la page
 // (--unresponsive-banner-width, --unresponsive-banner-height). Comme la
 // barre de recherche, sa vue l'entoure d'un écart avec le haut de la page

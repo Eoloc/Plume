@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Même politique de sécurité que les autres interfaces, sans images : seuls
+         les scripts et styles de l'application. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Zoom</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/zoom-bubble.css" />
+  </head>
+  <body>
+    <!-- Petite page transparente posée en haut à droite de la page web : seule la
+         bulle est dessinée. Le main masque sa vue tant qu'elle est fermée. -->
+    <div class="zoom" id="zoom">
+      <div class="zoom__bubble" role="group" aria-label="Zoom de la page">
+        <button class="zoom__button" type="button" data-zoom="out"></button>
+        <span class="zoom__value" role="status"></span>
+        <button class="zoom__button" type="button" data-zoom="in"></button>
+        <span class="zoom__separator" aria-hidden="true"></span>
+        <button class="zoom__reset" type="button">Réinitialiser</button>
+      </div>
+    </div>
+    <script type="module" src="./zoom-bubble.ts"></script>
+  </body>
+</html>

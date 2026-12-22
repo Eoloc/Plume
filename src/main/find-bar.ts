@@ -117,6 +117,11 @@ export class FindBar {
     return this.view.webContents
   }
 
+  // Vrai si la barre est affichée sur cette page.
+  isOpenOn(page: Electron.WebContents): boolean {
+    return this.shownPage === page
+  }
+
   // Ctrl+F : ouvre la barre sur la page affichée, avec le dernier texte
   // cherché (déjà sélectionné : il suffit de taper pour le remplacer). Si elle
   // est déjà ouverte, le clavier y retourne et son texte est sélectionné.

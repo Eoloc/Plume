@@ -1,5 +1,5 @@
 // Chargement des pages de l'interface (src/renderer) : la fenêtre, la barre,
-// la palette, la recherche dans la page, les demandes d'autorisation, la
+// la palette, la recherche dans la page, la bulle du zoom, les demandes d'autorisation, la
 // liste des comptes sous un champ de connexion, le voile de l'aperçu d'un
 // lien, les pages d'erreur posées sur une page et les panneaux (paramètres, historique, favoris, téléchargements,
 // bloqueur de publicités, menu des extensions, dossier de la grille).
@@ -12,6 +12,7 @@ export type InterfacePage =
   | 'bar.html'
   | 'palette.html'
   | 'find.html'
+  | 'zoom-bubble.html'
   | 'permission.html'
   | 'autofill.html'
   | 'preview.html'

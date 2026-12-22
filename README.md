@@ -328,6 +328,22 @@ grille comme dans un dossier.
 Ctrl+Entrée. Ctrl+T ouvre toujours un nouvel onglet. Le pied de la palette rappelle ce que font
 les deux touches.
 
+### Zoom d'une page
+
+Ctrl + `+`, Ctrl + `-` et Ctrl + `0` (Cmd sous macOS), Ctrl+molette ou la palette (« Zoom avant »,
+« Zoom arrière », « Taille réelle ») changent le zoom de la page, mémorisé par site. À chaque
+changement (PLU-116) :
+
+- une **bulle** apparaît en haut à droite de la page : le pourcentage, mis à jour en direct,
+  `−`, `+` et « Réinitialiser ». Elle s'efface 1,5 s après le dernier changement, et reste tant
+  que la souris est dessus. Elle répond à une action : un site qui s'ouvre à son zoom mémorisé ne
+  l'affiche pas ;
+- un **badge** (loupe et pourcentage) reste au bout de l'adresse tant que la page n'est pas à
+  100 % ; un clic l'y ramène. L'infobulle de l'onglet le rappelle (« Zoom : 125 % »).
+
+La bulle a sa propre vue (`src/main/zoom-bubble.ts`, `src/renderer/zoom-bubble.ts`), chargée au
+premier changement de zoom seulement.
+
 ### Icônes des sites
 
 L'icône d'un onglet est téléchargée par le main **dans la session de la page**, avec ses cookies

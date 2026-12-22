@@ -1,5 +1,5 @@
 // Preload : seul pont entre le renderer (le cadre de la fenêtre, la barre, la
-// palette, la recherche dans la page, les demandes d'autorisation, la liste
+// palette, la recherche dans la page, la bulle du zoom, les demandes d'autorisation, la liste
 // des comptes sous un champ de connexion, le voile de l'aperçu d'un lien, le
 // voile du panneau Plume Mail, le voile de dépôt d'un onglet sur la page, les pages d'erreur et les panneaux : paramètres, historique, favoris, téléchargements, bloqueur
 // de publicités, menu des extensions) et le main. Il s'exécute isolé (contextIsolation) et
@@ -27,7 +27,8 @@ import {
   type PlumeApi,
   type PreviewRequest,
   type TabsState,
-  type WindowState
+  type WindowState,
+  type ZoomBubbleRequest
 } from '../shared/ipc'
 import type { AboutState } from '../shared/about'
 import type { DefaultBrowserState } from '../shared/default-browser'
@@ -59,6 +60,7 @@ interface MainEvents {
   [IPC_CHANNELS.bookmarksStateChanged]: BookmarksState
   [IPC_CHANNELS.downloadsStateChanged]: Download[]
   [IPC_CHANNELS.findRequest]: FindRequest
+  [IPC_CHANNELS.zoomBubbleRequest]: ZoomBubbleRequest
   [IPC_CHANNELS.permissionsStateChanged]: SitePermissions[]
   [IPC_CHANNELS.permissionPromptRequest]: PermissionPromptRequest
   [IPC_CHANNELS.previewRequest]: PreviewRequest
@@ -192,6 +194,12 @@ const api: PlumeApi = {
     onRequest: (listener) => subscribe(IPC_CHANNELS.findRequest, listener),
     hidden: (openId) => {
       ipcRenderer.send(IPC_CHANNELS.findHidden, openId)
+    }
+  },
+  zoomBubble: {
+    onRequest: (listener) => subscribe(IPC_CHANNELS.zoomBubbleRequest, listener),
+    hidden: (openId) => {
+      ipcRenderer.send(IPC_CHANNELS.zoomBubbleHidden, openId)
     }
   },
   permissions: {

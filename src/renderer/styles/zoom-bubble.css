@@ -1,0 +1,153 @@
+/* Bulle du zoom (PLU-116) : le pourcentage, − et +, et « Réinitialiser », en
+   haut à droite de la page, juste après un changement de zoom. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Page transparente : seule la bulle est dessinée, la page web reste visible
+   autour. La vue est à peine plus grande que la bulle : l'écart avec les bords
+   de la page en haut et à droite, la place de l'ombre à gauche et en bas. */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-address);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+.zoom {
+  display: flex;
+  justify-content: flex-end;
+  height: 100%;
+  padding: var(--zoom-bubble-gap) var(--zoom-bubble-gap) var(--zoom-bubble-shadow-size)
+    var(--zoom-bubble-shadow-size);
+}
+
+/* Fermée : rien n'est dessiné. Le main masque la vue juste après. */
+.zoom:not(.is-open) {
+  visibility: hidden;
+}
+
+/* Accrochée au coin haut droit de la page : elle en vient et y retourne. */
+.zoom__bubble {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: var(--zoom-bubble-width);
+  height: var(--zoom-bubble-height);
+  padding: 0 var(--space-1);
+  border: var(--border-width) solid var(--color-palette-border);
+  border-radius: var(--radius-panel);
+  background: var(--color-palette-bg);
+  box-shadow: var(--shadow-find-bar);
+  transform-origin: top right;
+}
+
+.zoom.is-open .zoom__bubble {
+  animation: zoom-bubble-enter var(--duree-court) var(--ease-pose);
+}
+
+.zoom.is-closing .zoom__bubble {
+  animation: zoom-bubble-exit var(--duree-court-sortie) var(--ease-envol) forwards;
+}
+
+/* Chiffres de largeur fixe : rien ne bouge quand les crans s'enchaînent. */
+.zoom__value {
+  flex: 1;
+  font-weight: var(--font-weight-strong);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.zoom__separator {
+  flex-shrink: 0;
+  width: var(--border-width);
+  height: var(--separator-length);
+  margin: 0 var(--space-1);
+  background: var(--color-separator);
+}
+
+.zoom__button,
+.zoom__reset {
+  flex-shrink: 0;
+  height: var(--control-size);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  transition:
+    background-color var(--duree-instant) var(--ease-pose),
+    opacity var(--duree-instant) var(--ease-pose);
+}
+
+.zoom__button {
+  display: grid;
+  place-items: center;
+  width: var(--control-size);
+  font-size: var(--icon-size-navigation);
+}
+
+.zoom__reset {
+  padding: 0 var(--space-2);
+}
+
+.zoom__button:hover:not(:disabled),
+.zoom__reset:hover:not(:disabled) {
+  background: var(--color-control-hover);
+}
+
+.zoom__button:active:not(:disabled),
+.zoom__reset:active:not(:disabled) {
+  background: var(--color-control-pressed);
+}
+
+.zoom__button:disabled,
+.zoom__reset:disabled {
+  opacity: var(--opacity-disabled);
+}
+
+.zoom__button:focus-visible,
+.zoom__reset:focus-visible {
+  outline: var(--border-width) solid var(--color-focus-ring);
+}
+
+.zoom__button::before {
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/subtract.svg') center / contain no-repeat;
+}
+
+[data-zoom='in']::before {
+  mask-image: url('../icons/add.svg');
+}
+
+@keyframes zoom-bubble-enter {
+  from {
+    opacity: 0;
+    transform: scale(var(--zoom-bubble-enter-scale));
+  }
+}
+
+@keyframes zoom-bubble-exit {
+  to {
+    opacity: 0;
+    transform: scale(var(--zoom-bubble-enter-scale));
+  }
+}

@@ -23,3 +23,8 @@ export function nextZoom(zoom: number, direction: 1 | -1): number {
 export function formatZoom(zoom: number): string {
   return `${String(zoom)}\u202f%`
 }
+
+// « Zoom : 125 % » : infobulles du badge de l'adresse et de l'onglet.
+export function zoomLabel(zoom: number): string {
+  return `Zoom\u00a0: ${formatZoom(zoom)}`
+}

@@ -30,6 +30,7 @@ import {
   volumeLabel
 } from '../shared/tab-audio'
 import { asleepNote } from '../shared/tab-sleep'
+import { DEFAULT_ZOOM, zoomLabel } from '../shared/zoom'
 import { labelButton, withShortcut } from './commands'
 import { closeDropCase, dropCaseSize, openDropCase } from './drop-case'
 import { createFeather } from './feather'
@@ -230,9 +231,11 @@ function updateTabItem(item: TabItem, tab: TabState, isActive: boolean): void {
   if (item.title.textContent !== tab.title) item.title.textContent = tab.title
   updateAudio(item, tab)
   const tooltip = tab.url === '' ? tab.title : `${tab.title}\n${tab.url}`
-  const notes = [mediaUsage(tab), tab.isCrashed ? CRASHED_NOTE : null].filter(
-    (note): note is string => note !== null
-  )
+  const notes = [
+    tab.url === '' || tab.zoom === DEFAULT_ZOOM ? null : zoomLabel(tab.zoom),
+    mediaUsage(tab),
+    tab.isCrashed ? CRASHED_NOTE : null
+  ].filter((note): note is string => note !== null)
   item.tooltip = [tooltip, ...notes].join('\n')
   item.asleepSince = tab.isAsleep ? tab.lastSeenAt : null
   updateTooltip(item)
