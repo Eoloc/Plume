@@ -313,6 +313,9 @@ export interface TabsState {
   // Onglet tout juste envoyé vers un autre espace (PLU-106) : la barre
   // l'annonce quelques secondes, avec « Y aller » ; null le reste du temps.
   sentNotice: SentNotice | null
+  // Site dont le cache vient d'être vidé (PLU-115), « exemple.fr » : la barre
+  // l'annonce quelques secondes ; null le reste du temps.
+  cacheNotice: string | null
 }
 
 // Onglets rangés d'un coup par la mise en veille (PLU-93) : leur nombre, et

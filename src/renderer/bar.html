@@ -174,6 +174,12 @@
         <span class="bar-indicator__label"></span>
         <span class="bar-indicator__detail"></span>
       </button>
+      <!-- Cache d'un site tout juste vidé (PLU-115), remplie par cache-notice.ts :
+           « Cache de exemple.fr vidé », quelques secondes. Rien à y cliquer. -->
+      <div class="bar-indicator cache-notice" role="status" hidden>
+        <span class="bar-indicator__icon" aria-hidden="true"></span>
+        <span class="bar-indicator__label"></span>
+      </div>
       <!-- Une pastille par espace du profil affiché, remplie par
            space-switcher.ts ; invisible avec un seul espace. -->
       <div class="bar__spaces" role="tablist" aria-label="Espaces" hidden></div>

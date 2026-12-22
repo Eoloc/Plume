@@ -187,6 +187,12 @@ export interface CommandArgs {
   'navigation.back': undefined
   'navigation.forward': undefined
   'navigation.reload': undefined
+  // Recharge la page en redemandant tous ses fichiers au serveur (PLU-115) ;
+  // la seconde vide d'abord le cache du site, sans toucher à ses cookies.
+  'navigation.reloadHard': undefined
+  'navigation.clearSiteCache': undefined
+  // Menu du clic droit sur le bouton Actualiser de la barre.
+  'navigation.reloadMenu': undefined
   'navigation.stop': undefined
   // Page d'erreur de la page affichée (PLU-74) : « Rechercher « exemple.fr » »
   // pour un site introuvable, « Continuer vers ce site (dangereux) » pour un
@@ -1179,6 +1185,25 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     label: 'Recharger la page',
     keywords: ['actualiser', 'rafraîchir'],
     shortcuts: ['CmdOrCtrl+R', 'F5']
+  },
+  // Les raccourcis de Chrome. Sous macOS, Ctrl+F5 appartient au système (il
+  // donne le clavier à la barre d'outils de la fenêtre).
+  'navigation.reloadHard': {
+    label: 'Recharger sans le cache',
+    keywords: ['actualiser', 'rafraîchir', 'forcer', 'cache', 'vider', 'hard reload', 'page'],
+    shortcuts: ['CmdOrCtrl+Shift+R', 'Ctrl+F5', 'Shift+F5'],
+    macShortcuts: ['CmdOrCtrl+Shift+R', 'Shift+F5']
+  },
+  'navigation.clearSiteCache': {
+    label: 'Vider le cache du site et recharger',
+    keywords: ['actualiser', 'effacer', 'forcer', 'nettoyer', 'hard reload', 'page'],
+    shortcuts: []
+  },
+  'navigation.reloadMenu': {
+    label: 'Menu du bouton Actualiser',
+    keywords: ['recharger', 'cache', 'clic droit'],
+    shortcuts: [],
+    hiddenInPalette: true
   },
   'navigation.stop': {
     label: 'Arrêter le chargement',

@@ -217,6 +217,13 @@ export class Panels {
     panel.open(site, section, folder, folder ? centerOf(folder.anchor) : origin)
   }
 
+  // Vrai si une page interne de Plume (paramètres, historique, favoris,
+  // téléchargements) couvre la page web ; les petits panneaux n'en sont pas.
+  get coversPage(): boolean {
+    const { settings, history, bookmarks, downloads } = this.panels
+    return [settings, history, bookmarks, downloads].some((panel) => panel.isShown)
+  }
+
   // Vrai pour la page des paramètres de la fenêtre.
   isSettings(webContents: Electron.WebContents): boolean {
     return this.panels.settings.webContents === webContents

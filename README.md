@@ -286,6 +286,25 @@ fenêtre, Précédent, Suivant, Actualiser et l'**icône Mail** (PLU-69) :
 Dans une barre latérale étroite, les boutons de l'en-tête rétrécissent un peu plutôt que de
 déborder.
 
+### Recharger une page (Ctrl+R, Ctrl+Maj+R)
+
+Comme dans Chrome (PLU-115), sur la page affichée :
+
+- **Recharger** (Ctrl+R, F5 ; Cmd+R sous macOS) se sert du cache quand le site le permet ;
+- **Recharger sans le cache** (Ctrl+Maj+R, Ctrl+F5, Maj+F5 ; Cmd+Maj+R ou Maj+F5 sous macOS)
+  redemande tous les fichiers de la page au serveur. Le cache n'est pas effacé, il est ignoré
+  cette fois-ci, puis mis à jour. Dans Plume Mail, la boîte s'actualise ; rien quand les
+  paramètres, l'historique, les favoris ou les téléchargements couvrent la page. Depuis une page
+  d'erreur, Chromium ne redemande que le document : une fois la page revenue, un second
+  Ctrl+Maj+R redemande aussi ses fichiers ;
+- **Vider le cache du site et recharger** (palette) efface les fichiers gardés pour ce site, dans
+  le profil affiché seulement, puis recharge sans le cache. Les cookies, les connexions et le
+  cache des autres sites restent. La barre l'annonce quelques secondes (« Cache de exemple.fr
+  vidé »). « Ce site » est l'adresse de la page (`https://www.exemple.fr`) : les fichiers venus
+  d'un autre domaine (un CDN) restent en cache, mais sont redemandés par ce rechargement.
+
+Un clic droit sur le bouton Actualiser de la barre propose les trois (sauf dans Plume Mail).
+
 ### Adresse et recherche (Ctrl+L, Ctrl+K)
 
 La barre d'adresse est la palette (PLU-92). Une adresse, une recherche ou un favori choisi avec
