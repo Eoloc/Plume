@@ -421,6 +421,7 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'passwords.allowSite': ICON_KEY,
   'passwords.import': ICON_IMPORT,
   'passwords.export': 'arrow-upload',
+  'passwords.toggleVerification': ICON_KEY,
   'extensions.open': ICON_PUZZLE,
   'extensions.menu': ICON_PUZZLE,
   'extensions.activate': ICON_PUZZLE,

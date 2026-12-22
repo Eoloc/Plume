@@ -514,6 +514,28 @@
               </button>
             </div>
           </div>
+          <!-- Windows Hello ou Touch ID (PLU-120) : settings-passwords.ts écrit
+               le nom et l'explication d'après le système. -->
+          <div class="setting setting--inline" data-verification hidden>
+            <div class="setting__text">
+              <span class="setting__label" id="setting-verification" data-verification-label></span>
+              <span
+                class="setting__hint"
+                id="setting-verification-hint"
+                data-verification-hint
+              ></span>
+            </div>
+            <button
+              class="switch"
+              type="button"
+              role="switch"
+              aria-checked="false"
+              aria-labelledby="setting-verification"
+              aria-describedby="setting-verification-hint"
+              data-command="passwords.toggleVerification"
+              data-setting="verifyBeforePasswords"
+            ></button>
+          </div>
           <div class="passwords" data-passwords>
             <input
               class="passwords__search"

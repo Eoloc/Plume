@@ -112,6 +112,7 @@ type SwitchSetting =
   | 'mailNotifications'
   | 'mailBarIcon'
   | 'trackpadHaptics'
+  | 'verifyBeforePasswords'
 
 function isSwitchSetting(value: unknown): value is SwitchSetting {
   return (
@@ -123,7 +124,8 @@ function isSwitchSetting(value: unknown): value is SwitchSetting {
     value === 'mailNewsletterSound' ||
     value === 'mailNotifications' ||
     value === 'mailBarIcon' ||
-    value === 'trackpadHaptics'
+    value === 'trackpadHaptics' ||
+    value === 'verifyBeforePasswords'
   )
 }
 

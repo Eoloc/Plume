@@ -41,6 +41,7 @@ import { attachPreview, registerPreview } from './preview'
 import { markPrivateWindow } from './private-window'
 import { attachTabs, getTabManager, registerTabs, windowName } from './tabs'
 import { consumeUpdateRestart, setupUpdates } from './updates'
+import { setupUserVerification } from './user-verification'
 import { extractLaunchUrls, parseLaunchUrl } from '../shared/launch-urls'
 import { updateWindowBackground } from './space-color'
 import { setupSpaces } from './spaces'
@@ -379,6 +380,7 @@ void app.whenReady().then(async () => {
   setupCertificates()
   setupDefaultBrowser()
   setupPasswords()
+  setupUserVerification()
   setupDownloads()
   setupSpaces()
   setupTheme()

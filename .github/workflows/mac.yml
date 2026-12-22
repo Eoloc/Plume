@@ -7,8 +7,8 @@
 # Une construction sur Mac dure une dizaine de minutes : elle ne part donc pas
 # à chaque pull request, seulement :
 # - à la demande : onglet Actions > macOS > Run workflow, sur une branche au choix ;
-# - quand l'empaquetage change (configuration, dépendances, icônes, module
-#   natif du retour haptique, ce fichier),
+# - quand l'empaquetage change (configuration, dépendances, icônes, modules
+#   natifs, ce fichier),
 #   sauf dans les pull requests de Dependabot : leur mise à jour est vérifiée
 #   une fois fusionnée dans main ;
 # - pour une nouvelle version (appelé par release.yml, avec la version : le
@@ -37,6 +37,7 @@ on:
       - build/**
       - native/**
       - scripts/build-haptics.mjs
+      - scripts/build-user-verification.mjs
       - .github/workflows/mac.yml
   push:
     branches: [main]
@@ -47,6 +48,7 @@ on:
       - build/**
       - native/**
       - scripts/build-haptics.mjs
+      - scripts/build-user-verification.mjs
       - .github/workflows/mac.yml
 
 # Un nouveau push sur la même branche annule la construction précédente. Une
@@ -122,12 +124,15 @@ jobs:
           PLUME_VMP_OBLIGATOIRE: ${{ (inputs.version != '' || github.event_name == 'workflow_dispatch') && '1' || '' }}
 
       # L'application doit être signée (ad hoc) et contenir les deux
-      # processeurs, son module de retour haptique (PLU-100) aussi.
+      # processeurs, ses modules natifs aussi : retour haptique (PLU-100) et
+      # vérification de l'identité (PLU-120). lipo échoue si l'un d'eux manque ;
+      # verify_arch, s'il lui manque un processeur.
       - name: Vérifier la signature et les architectures
         run: |
           codesign --verify --deep --strict --verbose=2 dist/mac-universal/Plume.app
           lipo -archs dist/mac-universal/Plume.app/Contents/MacOS/Plume
           lipo -archs dist/mac-universal/Plume.app/Contents/Resources/plume_haptics.node
+          lipo dist/mac-universal/Plume.app/Contents/Resources/plume_user_verification.node -verify_arch arm64 x86_64
 
       # La signature VMP doit rester valide après la signature ad hoc.
       - name: Vérifier la signature VMP

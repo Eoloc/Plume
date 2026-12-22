@@ -202,7 +202,10 @@ jobs:
 
       - name: Build et publication
         run: |
+          node scripts/build-user-verification.mjs --required
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           npm run compile
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           npx electron-builder --win --publish always
         env:
           GH_TOKEN: ${{ github.token }}
@@ -213,6 +216,12 @@ jobs:
       # n'est pas publiée (« Publier la release » attend ce job).
       - name: Vérifier la signature VMP
         run: python -m castlabs_evs.vmp --no-ask verify-pkg dist/win-unpacked
+
+      # Sans ce module natif (Windows Hello, PLU-120), Plume installé refuserait
+      # d'afficher les mots de passe.
+      - name: Module Windows Hello présent
+        shell: bash
+        run: test -s dist/win-unpacked/resources/plume_user_verification.node
 
   mac:
     name: Image disque macOS

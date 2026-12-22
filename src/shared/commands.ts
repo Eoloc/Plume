@@ -460,6 +460,8 @@ export interface CommandArgs extends Record<SpaceColorCommand | ProfileColorComm
   // les comptes au même format (après confirmation : le fichier est en clair).
   'passwords.import': undefined
   'passwords.export': undefined
+  // Demander Windows Hello ou Touch ID avant de montrer un mot de passe (PLU-120).
+  'passwords.toggleVerification': undefined
   // Ouvre les paramètres sur la section « Extensions ».
   'extensions.open': undefined
   // Ouvre le menu des extensions (bouton Extensions de la barre) : leurs
@@ -2080,6 +2082,22 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'passwords.export': {
     label: 'Exporter les mots de passe (CSV)',
     keywords: ['mots de passe', 'csv', 'sauvegarde', 'identifiants', 'clair'],
+    shortcuts: []
+  },
+  'passwords.toggleVerification': {
+    label: 'Activer / désactiver la vérification avant d’afficher un mot de passe',
+    keywords: [
+      'windows hello',
+      'touch id',
+      'empreinte',
+      'visage',
+      'code pin',
+      'sécurité',
+      'protéger',
+      'copier',
+      'exporter',
+      'paramètres'
+    ],
     shortcuts: []
   },
   // Extensions du Chrome Web Store, par profil, comme dans Chrome ou Arc.

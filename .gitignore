@@ -6,3 +6,5 @@ dist/
 *.tsbuildinfo
 # Module natif du retour haptique, compilé sous macOS (scripts/build-haptics.mjs).
 native/haptics/build/
+# Windows Hello et Touch ID, compilé à l'installation (scripts/build-user-verification.mjs).
+native/user-verification/build/
