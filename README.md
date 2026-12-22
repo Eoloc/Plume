@@ -482,6 +482,14 @@ dans ses thèmes clair et sombre. L'adresse reste celle demandée (barre, palett
 | Page plantée                                                   | « Cette page a planté » (ou « …, faute de mémoire »), avec Recharger                       |
 | Page bloquée (script qui tourne en boucle)                     | Un bandeau « Cette page ne répond pas · Attendre · Recharger »                             |
 
+- **Penser au VPN** (PLU-113) : pour un site introuvable, injoignable ou trop lent, une adresse
+  qui ressemble à un site interne (nom sans point comme `frx-a1-git-01`, fin en `.local`, `.lan`,
+  `.corp`, `.internal`, `.intra`, `.home.arpa`, adresse IP privée) affiche d'abord « Vérifie que
+  ton VPN est connecté » ; les autres sites l'ajoutent en seconde phrase (rien pour `localhost`).
+  Tant que la page d'erreur est affichée, Plume relève les réseaux du PC toutes les 3 s, sans
+  requête : dès qu'ils changent (VPN qui se connecte), elle réessaie la page, quatre fois au plus
+  en une trentaine de secondes. Un onglet en arrière-plan le fait quand on y revient. Un VPN qui
+  n'ajoute aucune interface réseau à Windows n'est pas vu : il reste **Recharger**.
 - Sous **Détails**, le code de l'erreur (`net::ERR_NAME_NOT_RESOLVED`…). Pour un certificat
   invalide, « Continuer vers ce site (dangereux) » accepte ce certificat-là, pour ce site
   seulement, jusqu'à la fermeture de Plume (rien n'est enregistré). Jamais pour Plume Mail.

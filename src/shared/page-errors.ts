@@ -148,11 +148,67 @@ export function errorHost(url: string): string {
   return url
 }
 
+// Fins de nom réservées aux réseaux privés (PLU-113).
+const INTERNAL_SUFFIXES = ['.local', '.lan', '.corp', '.internal', '.intra', '.home.arpa']
+
+// Plages d'adresses IPv4 privées : 10.x, 172.16.x à 172.31.x, 192.168.x.
+const PRIVATE_IPV4 = /^(10\.\d+|172\.(1[6-9]|2\d|3[01])|192\.168)\.\d+\.\d+$/
+
+// Vrai pour ce PC lui-même (serveur de développement…) : aucun réseau n'y mène.
+function isThisComputer(host: string): boolean {
+  return /^(localhost|.+\.localhost|127\.\d+\.\d+\.\d+|\[::1\])$/i.test(host)
+}
+
+// Vrai si le nom d'un site (errorHost) ressemble à celui d'un site interne,
+// joignable seulement depuis le réseau d'une entreprise ou d'une maison : nom
+// sans point (« frx-a1-git-01 »), fin de nom réservée, adresse IP privée.
+export function isInternalHost(host: string): boolean {
+  // Un nom complet peut finir par un point (« wiki.corp. »).
+  const name = host.toLowerCase().replace(/\.$/, '')
+  if (isThisComputer(name)) return false
+  return (
+    /^[\p{L}\d_-]+$/u.test(name) ||
+    INTERNAL_SUFFIXES.some((suffix) => name.endsWith(suffix)) ||
+    PRIVATE_IPV4.test(name)
+  )
+}
+
+// Vrai si l'erreur peut disparaître avec un autre réseau (VPN qui se connecte).
+export function dependsOnNetwork(kind: PageErrorKind): boolean {
+  return kind === 'notFound' || kind === 'unreachable' || kind === 'timeout'
+}
+
+// Empreinte des réseaux du PC (os.networkInterfaces()) : elle change quand un
+// VPN ou un Wi-Fi se connecte ou se coupe, pas selon l'ordre des interfaces.
+export function networkSignature(
+  interfaces: Record<string, readonly { address: string; internal: boolean }[] | undefined>
+): string {
+  return Object.entries(interfaces)
+    .flatMap(([name, addresses]) =>
+      (addresses ?? [])
+        .filter(({ internal }) => !internal)
+        .map(({ address }) => `${name} ${address}`)
+    )
+    .sort()
+    .join('\n')
+}
+
 // Titre et explication d'une erreur, en français. host : le site concerné.
+// Quand le réseau peut être en cause, l'explication pense au VPN : d'abord
+// pour un site interne, en seconde phrase pour les autres.
 export function pageErrorText(
   kind: PageErrorKind,
   host: string
 ): { title: string; message: string } {
+  const text = baseErrorText(kind, host)
+  if (!dependsOnNetwork(kind) || isThisComputer(host)) return text
+  const message = isInternalHost(host)
+    ? `« ${host} » ressemble à un site interne : il n’est peut-être joignable que depuis le réseau de ton entreprise. Vérifie que ton VPN est connecté, puis réessaie.`
+    : `${text.message} Si ce site n’est accessible que par un VPN, vérifie qu’il est connecté.`
+  return { title: text.title, message }
+}
+
+function baseErrorText(kind: PageErrorKind, host: string): { title: string; message: string } {
   switch (kind) {
     case 'offline':
       return {
