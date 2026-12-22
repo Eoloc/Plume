@@ -38,6 +38,8 @@ export const IPC_CHANNELS = {
   commandsRun: 'commands:run',
   tabsGetState: 'tabs:get-state',
   tabsStateChanged: 'tabs:state-changed',
+  // Menu d'une piste du mini-lecteur, ouvert puis fermé (PLU-112).
+  tabsMediaMenu: 'tabs:media-menu',
   paletteRequest: 'palette:request',
   paletteClose: 'palette:close',
   paletteHidden: 'palette:hidden',
@@ -340,6 +342,16 @@ export interface TabsApi {
   getState: () => Promise<TabsState>
   // Renvoie une fonction qui annule l'abonnement.
   onStateChange: (listener: (state: TabsState) => void) => () => void
+  // Menu natif d'une piste du mini-lecteur (commande media.menu), ouvert ou
+  // refermé : la barre n'en voit rien elle-même (PLU-112).
+  onMediaMenu: (listener: (menu: MediaMenuState) => void) => () => void
+}
+
+export interface MediaMenuState {
+  isOpen: boolean
+  // Position de la souris, en coordonnées de la barre : au retour d'un menu
+  // natif, la barre ne sait pas si la souris l'a quittée entre-temps.
+  cursor: { x: number; y: number }
 }
 
 // Contenu de la palette à son ouverture : « search » (Ctrl+K) part d'un champ

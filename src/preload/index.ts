@@ -17,6 +17,7 @@ import {
   type FindRequest,
   type FrameState,
   type MailPanelRequest,
+  type MediaMenuState,
   type PageMotionRequest,
   type PageDropRequest,
   type PageDropZone,
@@ -48,6 +49,7 @@ interface MainEvents {
   [IPC_CHANNELS.windowStateChanged]: WindowState
   [IPC_CHANNELS.trackpadScrollBegan]: null
   [IPC_CHANNELS.tabsStateChanged]: TabsState
+  [IPC_CHANNELS.tabsMediaMenu]: MediaMenuState
   [IPC_CHANNELS.paletteRequest]: PaletteRequest
   [IPC_CHANNELS.frameStateChanged]: FrameState
   [IPC_CHANNELS.framePageLayout]: PageLayout
@@ -128,7 +130,8 @@ const api: PlumeApi = {
   },
   tabs: {
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.tabsGetState) as Promise<TabsState>,
-    onStateChange: (listener) => subscribe(IPC_CHANNELS.tabsStateChanged, listener)
+    onStateChange: (listener) => subscribe(IPC_CHANNELS.tabsStateChanged, listener),
+    onMediaMenu: (listener) => subscribe(IPC_CHANNELS.tabsMediaMenu, listener)
   },
   palette: {
     onRequest: (listener) => subscribe(IPC_CHANNELS.paletteRequest, listener),

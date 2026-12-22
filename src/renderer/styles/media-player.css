@@ -712,6 +712,35 @@
   animation: media-player-others-leave var(--duree-court-sortie) var(--ease-envol) forwards;
 }
 
+/* Repli dans la barre latérale (PLU-112) : le fond du lecteur descend jusqu'à
+   la piste en grand pendant que la liste s'efface, découpée avec lui
+   (clip-path, sans refaire la mise en page à chaque image). La liste ne quitte
+   la mise en page qu'à la fin. --media-player-fold : la hauteur perdue
+   (media-player.ts). Le fond est dessiné à part, pour ne pas découper la
+   pilule de l'aléatoire, posée par-dessus. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-orientation='vertical'] .media-player.is-folding {
+    position: relative;
+    background: transparent;
+  }
+
+  :root[data-orientation='vertical'] .media-player.is-folding::before {
+    position: absolute;
+    z-index: -1;
+    border-radius: var(--radius-control);
+    background: var(--color-field-bg);
+    animation: media-player-fold var(--duree-moyen-sortie) var(--ease-envol) forwards;
+    content: '';
+    inset: 0;
+  }
+
+  :root[data-orientation='vertical'] .media-player__others.is-collapsing {
+    animation:
+      media-player-others-leave var(--duree-moyen-sortie) var(--ease-envol) forwards,
+      media-player-others-fold var(--duree-moyen-sortie) var(--ease-envol) forwards;
+  }
+}
+
 /* Ligne : pochette, titre et site (le curseur de volume prend la place du
    site au survol), lecture / pause, ×. */
 .media-player__row {
@@ -1042,6 +1071,26 @@
 @keyframes media-player-others-leave {
   to {
     opacity: 0;
+  }
+}
+
+@keyframes media-player-others-fold {
+  from {
+    clip-path: inset(0);
+  }
+
+  to {
+    clip-path: inset(var(--media-player-fold, 0) 0 0);
+  }
+}
+
+@keyframes media-player-fold {
+  from {
+    clip-path: inset(0 round var(--radius-control));
+  }
+
+  to {
+    clip-path: inset(var(--media-player-fold, 0) 0 0 round var(--radius-control));
   }
 }
 

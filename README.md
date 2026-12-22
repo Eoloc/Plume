@@ -409,7 +409,8 @@ pause ou jamais lancés.
   pause (le plus récemment entendu d'abord), puis ce qui n'a jamais été lancé (le plus récent
   d'abord). Les autres pochettes s'empilent derrière celle en grand, avec leur nombre
   (« +2 ») ; la pile se déploie en liste au survol du lecteur ou d'un clic sur le nombre (trois
-  lignes visibles, puis elle défile), et se replie quand on quitte la barre. Chaque ligne a sa
+  lignes visibles, puis elle défile), et se replie quand la souris quitte le lecteur (PLU-112 ;
+  pas pendant un glissement ni tant que le menu d'une piste est ouvert). Chaque ligne a sa
   lecture / pause et, au survol, son curseur de volume ; une piste relancée de la liste passe en
   grand. Un égaliseur sur la pochette de ce qui joue, une pochette estompée en pause, un bouton
   lecture d'accent pour ce qui n'a jamais été lancé. En barre horizontale, les autres sons sont
