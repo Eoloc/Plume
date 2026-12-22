@@ -1,0 +1,27 @@
+/* Grille de couleurs (color-grid.ts, PLU-108), comme un nuancier : une rangée
+   par famille, chaque pastille avec son nom. Palette et paramètres de Plume
+   Mail. */
+
+.color-family {
+  display: grid;
+  grid-template-columns: repeat(var(--color-grid-columns), minmax(0, 1fr));
+}
+
+.color-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Le liseré garde visibles les pastilles pâles sur un fond clair. */
+.color-swatch {
+  display: block;
+  width: var(--color-swatch-size);
+  height: var(--color-swatch-size);
+  border-radius: 50%;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-swatch-edge);
+}

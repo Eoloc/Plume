@@ -897,33 +897,47 @@ kbd {
 }
 
 .mail-account__colors {
+  --color-swatch-size: var(--mail-swatch-size);
+
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+/* Pastille du compte, et chacune des couleurs proposées. */
+.mail-account__color {
+  --color-swatch-size: var(--mail-swatch-size);
+
   display: grid;
   flex-shrink: 0;
-  grid-template-columns: repeat(3, var(--mail-swatch-size));
-  gap: var(--space-1);
-}
-
-.mail-account__color {
-  width: var(--mail-swatch-size);
-  height: var(--mail-swatch-size);
+  place-items: center;
+  width: var(--mail-swatch-button-size);
+  height: var(--mail-swatch-button-size);
   padding: 0;
   border: none;
-  border-radius: 50%;
+  border-radius: var(--radius-control);
   outline: none;
-  background: var(--swatch);
-  opacity: var(--opacity-space-inactive);
-  transition:
-    opacity var(--duree-instant) var(--ease-pose),
-    transform var(--duree-court) var(--ease-pose);
+  background: transparent;
+  font-family: var(--font-family);
+  transition: background-color var(--duree-instant) var(--ease-pose);
 }
 
-.mail-account__color:hover,
-.mail-account__color[aria-checked='true'] {
-  opacity: 1;
+.mail-account__colors .mail-account__color {
+  gap: var(--space-1);
+  width: auto;
+  height: auto;
+  padding: var(--space-1) 0;
+}
+
+.mail-account__color:hover {
+  background: var(--color-control-hover);
 }
 
 .mail-account__color[aria-checked='true'] {
-  transform: scale(var(--mail-swatch-checked-scale));
+  background: var(--color-segment-selected);
+}
+
+.mail-account__color[aria-checked='true'] .color-name {
+  color: var(--color-text);
 }
 
 .mail-account__color:focus-visible {

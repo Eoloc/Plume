@@ -33,14 +33,19 @@ import type {
   WindowControlsSetting
 } from './settings'
 import type { Shortcut } from './shortcuts'
-import type { SpaceColorId } from './space-colors'
+import { SPACE_COLOR_IDS, SPACE_COLORS, type SpaceColorId } from './space-colors.ts'
 import type { ProfileId, SpaceId } from './spaces'
 import type { SpaceProtection } from './tab-sleep'
 import type { TabSendArg } from './tab-transfer'
 
+// Commandes qui choisissent une couleur, une par teinte de la liste
+// (src/shared/space-colors.ts) : space.colorBlue, profile.colorNight…
+export type SpaceColorCommand = `space.color${Capitalize<SpaceColorId>}`
+export type ProfileColorCommand = `profile.color${Capitalize<SpaceColorId>}`
+
 // Argument attendu par chaque commande ; undefined : aucun ou facultatif.
 // Ce sont aussi les identifiants des commandes.
-export interface CommandArgs {
+export interface CommandArgs extends Record<SpaceColorCommand | ProfileColorCommand, undefined> {
   // Adresse à ouvrir dans le nouvel onglet ; sans adresse, la palette s'ouvre
   // pour la saisir (comme dans Arc : pas de page blanche).
   'tab.new': string | undefined
@@ -532,14 +537,12 @@ export interface CommandArgs {
   'space.move': ProfileId
   // Supprime l'espace affiché ; ses onglets rejoignent les onglets archivés.
   'space.delete': undefined
-  // Ouvre la palette sur les couleurs de l'espace affiché (teinte du cadre).
+  // Ouvre la palette sur les couleurs de l'espace affiché (teinte du cadre) ;
+  // chacune a sa commande (SpaceColorCommand).
   'space.color': undefined
-  'space.colorGray': undefined
-  'space.colorBlue': undefined
-  'space.colorGreen': undefined
-  'space.colorViolet': undefined
-  'space.colorRose': undefined
-  'space.colorAmber': undefined
+  // Aperçu d'une couleur de l'espace affiché, dans cette fenêtre, sans rien
+  // enregistrer (PLU-108) ; null : l'aperçu s'arrête.
+  'space.previewColor': SpaceColorId | null
   // Onglets inactifs (PLU-93) : ouvre la palette sur la protection de
   // l'espace affiché.
   'space.protection': undefined
@@ -573,14 +576,11 @@ export interface CommandArgs {
   'profile.rename': undefined
   // Nouveau nom du profil affiché (sa session ne change pas).
   'profile.setName': string
-  // Ouvre la palette sur les couleurs du profil affiché (sa pastille).
+  // Ouvre la palette sur les couleurs du profil affiché (sa pastille) ;
+  // chacune a sa commande (ProfileColorCommand).
   'profile.color': undefined
-  'profile.colorGray': undefined
-  'profile.colorBlue': undefined
-  'profile.colorGreen': undefined
-  'profile.colorViolet': undefined
-  'profile.colorRose': undefined
-  'profile.colorAmber': undefined
+  // Aperçu d'une couleur du profil affiché, comme space.previewColor.
+  'profile.previewColor': SpaceColorId | null
   // Supprime le profil affiché, après confirmation : ses espaces (leurs
   // onglets rejoignent les onglets archivés) et ses données de connexion.
   'profile.delete': undefined
@@ -740,6 +740,27 @@ export interface CommandInfo {
   // Choix d'une liste de la palette. Sans texte saisi, la palette ne le montre
   // que dans sa liste ; une recherche le trouve partout.
   choice?: CommandChoice
+}
+
+// Une entrée par couleur de la liste, sous le nom de sa commande :
+// colorCommands('space', …) donne space.colorGray, space.colorSlate… Le main
+// (ses actions) et la palette (ses icônes) s'en servent aussi.
+export function colorCommands<Scope extends 'space' | 'profile', Value>(
+  scope: Scope,
+  valueOf: (color: SpaceColorId) => Value
+): Record<`${Scope}.color${Capitalize<SpaceColorId>}`, Value> {
+  return Object.fromEntries(
+    SPACE_COLOR_IDS.map((color) => [
+      `${scope}.color${color.charAt(0).toUpperCase()}${color.slice(1)}`,
+      valueOf(color)
+    ])
+  ) as Record<`${Scope}.color${Capitalize<SpaceColorId>}`, Value>
+}
+
+// Nom courant d'une couleur (« bleu » pour Bleuet), puis ses autres mots.
+function colorKeywords(color: SpaceColorId): string[] {
+  const { common, keywords } = SPACE_COLORS[color]
+  return common === undefined ? [...keywords] : [common, ...keywords]
 }
 
 export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
@@ -2313,42 +2334,18 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['teinte', 'changer', 'cadre', 'fenêtre', 'apparence', 'thème'],
     shortcuts: []
   },
-  'space.colorGray': {
-    label: 'Couleur grise',
-    keywords: ['teinte', 'espace', 'neutre'],
+  'space.previewColor': {
+    label: 'Aperçu de la couleur de l’espace',
+    keywords: ['espace', 'couleur'],
     shortcuts: [],
-    choice: { menu: 'spaceColor', value: 'gray' }
+    hiddenInPalette: true
   },
-  'space.colorBlue': {
-    label: 'Couleur bleue',
-    keywords: ['teinte', 'espace'],
+  ...colorCommands('space', (color): CommandInfo => ({
+    label: `Couleur de l’espace : ${SPACE_COLORS[color].name.toLowerCase()}`,
+    keywords: ['teinte', ...colorKeywords(color)],
     shortcuts: [],
-    choice: { menu: 'spaceColor', value: 'blue' }
-  },
-  'space.colorGreen': {
-    label: 'Couleur verte',
-    keywords: ['teinte', 'espace'],
-    shortcuts: [],
-    choice: { menu: 'spaceColor', value: 'green' }
-  },
-  'space.colorViolet': {
-    label: 'Couleur violette',
-    keywords: ['teinte', 'espace', 'mauve'],
-    shortcuts: [],
-    choice: { menu: 'spaceColor', value: 'violet' }
-  },
-  'space.colorRose': {
-    label: 'Couleur rose',
-    keywords: ['teinte', 'espace'],
-    shortcuts: [],
-    choice: { menu: 'spaceColor', value: 'rose' }
-  },
-  'space.colorAmber': {
-    label: 'Couleur ambre',
-    keywords: ['teinte', 'espace', 'jaune', 'orange', 'sable'],
-    shortcuts: [],
-    choice: { menu: 'spaceColor', value: 'amber' }
-  },
+    choice: { menu: 'spaceColor', value: color }
+  })),
   // Espace protégé (PLU-93) : un espace « musique » garde ses pages vivantes.
   'space.protection': {
     label: 'Protection de l’espace',
@@ -2437,42 +2434,18 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['teinte', 'changer', 'pastille', 'profile'],
     shortcuts: []
   },
-  'profile.colorGray': {
-    label: 'Pastille grise',
-    keywords: ['teinte', 'couleur', 'neutre'],
+  'profile.previewColor': {
+    label: 'Aperçu de la couleur du profil',
+    keywords: ['profil', 'couleur'],
     shortcuts: [],
-    choice: { menu: 'profileColor', value: 'gray' }
+    hiddenInPalette: true
   },
-  'profile.colorBlue': {
-    label: 'Pastille bleue',
-    keywords: ['teinte', 'couleur'],
+  ...colorCommands('profile', (color): CommandInfo => ({
+    label: `Couleur du profil : ${SPACE_COLORS[color].name.toLowerCase()}`,
+    keywords: ['teinte', 'pastille', ...colorKeywords(color)],
     shortcuts: [],
-    choice: { menu: 'profileColor', value: 'blue' }
-  },
-  'profile.colorGreen': {
-    label: 'Pastille verte',
-    keywords: ['teinte', 'couleur'],
-    shortcuts: [],
-    choice: { menu: 'profileColor', value: 'green' }
-  },
-  'profile.colorViolet': {
-    label: 'Pastille violette',
-    keywords: ['teinte', 'couleur', 'mauve'],
-    shortcuts: [],
-    choice: { menu: 'profileColor', value: 'violet' }
-  },
-  'profile.colorRose': {
-    label: 'Pastille rose',
-    keywords: ['teinte', 'couleur'],
-    shortcuts: [],
-    choice: { menu: 'profileColor', value: 'rose' }
-  },
-  'profile.colorAmber': {
-    label: 'Pastille ambre',
-    keywords: ['teinte', 'couleur', 'jaune', 'orange', 'sable'],
-    shortcuts: [],
-    choice: { menu: 'profileColor', value: 'amber' }
-  },
+    choice: { menu: 'profileColor', value: color }
+  })),
   'profile.delete': {
     label: 'Supprimer le profil',
     keywords: ['retirer', 'effacer', 'compte', 'connexions', 'profile'],

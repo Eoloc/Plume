@@ -24,7 +24,13 @@ import {
   type BookmarkParent
 } from '../shared/bookmarks'
 import { isImportContent, MAX_IMPORT_SOURCE_ID_LENGTH } from '../shared/browser-import'
-import { COMMANDS, isCommandId, type CommandArgs, type CommandId } from '../shared/commands'
+import {
+  colorCommands,
+  COMMANDS,
+  isCommandId,
+  type CommandArgs,
+  type CommandId
+} from '../shared/commands'
 import type { DownloadId } from '../shared/downloads'
 import type { Bounds, DevToolsDock } from '../shared/layout'
 import {
@@ -62,7 +68,7 @@ import {
   siteOrigin
 } from '../shared/permissions'
 import { isFirstName, type SleepDelay, type TidyDelay } from '../shared/settings'
-import { SPACE_COLORS, type SpaceColorId } from '../shared/space-colors'
+import { isSpaceColorId, SPACE_COLORS, type SpaceColorId } from '../shared/space-colors'
 import {
   sessionKey,
   SPACE_SHORTCUT_COUNT,
@@ -712,18 +718,28 @@ function protectSpace(protection: SpaceProtection): CommandHandler<SpaceId | und
   }
 }
 
-function colorSpace({ tabs, palette }: CommandContext, color: SpaceColorId): void {
+// Couleur à montrer en aperçu, null pour arrêter l'aperçu.
+function isPreviewColor(arg: unknown): arg is SpaceColorId | null {
+  return arg === null || isSpaceColorId(arg)
+}
+
+// Nouvelle couleur de l'espace affiché. Un espace encore vide ouvre ensuite la
+// palette, pour y saisir la première adresse.
+function colorSpace({ tabs, bar, palette }: CommandContext, color: SpaceColorId): void {
   const space = tabs.getSpace()
   if (!space) return
   updateSpace(space.id, { color })
+  // L'aperçu s'arrête une fois la couleur enregistrée, sans clignoter.
+  bar.setColorPreview(null)
   if (!tabs.isShowingPage()) palette.open('search')
 }
 
 // Nouvelle couleur du profil affiché (sa pastille), de même.
-function colorProfile({ tabs, palette }: CommandContext, color: SpaceColorId): void {
+function colorProfile({ tabs, bar, palette }: CommandContext, color: SpaceColorId): void {
   const profile = tabs.getProfile()
   if (!profile) return
   updateProfile(profile.id, { color })
+  bar.setColorPreview(null)
   if (!tabs.isShowingPage()) palette.open('search')
 }
 
@@ -2601,42 +2617,21 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       palette.toggle('spaceColor')
     }
   },
-  'space.colorGray': {
-    isValidArg: isNothing,
-    run: (context) => {
-      colorSpace(context, 'gray')
+  // Envoyée par la palette à chaque pastille choisie, puis avec null si elle
+  // se ferme sans choix.
+  'space.previewColor': {
+    isValidArg: isPreviewColor,
+    run: ({ tabs, bar }, color) => {
+      const space = tabs.getSpace()
+      bar.setColorPreview(space && color ? { target: 'space', id: space.id, color } : null)
     }
   },
-  'space.colorBlue': {
+  ...colorCommands('space', (color): CommandHandler<undefined> => ({
     isValidArg: isNothing,
     run: (context) => {
-      colorSpace(context, 'blue')
+      colorSpace(context, color)
     }
-  },
-  'space.colorGreen': {
-    isValidArg: isNothing,
-    run: (context) => {
-      colorSpace(context, 'green')
-    }
-  },
-  'space.colorViolet': {
-    isValidArg: isNothing,
-    run: (context) => {
-      colorSpace(context, 'violet')
-    }
-  },
-  'space.colorRose': {
-    isValidArg: isNothing,
-    run: (context) => {
-      colorSpace(context, 'rose')
-    }
-  },
-  'space.colorAmber': {
-    isValidArg: isNothing,
-    run: (context) => {
-      colorSpace(context, 'amber')
-    }
-  },
+  })),
   'space.protection': {
     isValidArg: isNothing,
     run: ({ tabs, palette }) => {
@@ -2781,42 +2776,19 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       palette.toggle('profileColor')
     }
   },
-  'profile.colorGray': {
-    isValidArg: isNothing,
-    run: (context) => {
-      colorProfile(context, 'gray')
+  'profile.previewColor': {
+    isValidArg: isPreviewColor,
+    run: ({ tabs, bar }, color) => {
+      const profile = tabs.getProfile()
+      bar.setColorPreview(profile && color ? { target: 'profile', id: profile.id, color } : null)
     }
   },
-  'profile.colorBlue': {
+  ...colorCommands('profile', (color): CommandHandler<undefined> => ({
     isValidArg: isNothing,
     run: (context) => {
-      colorProfile(context, 'blue')
+      colorProfile(context, color)
     }
-  },
-  'profile.colorGreen': {
-    isValidArg: isNothing,
-    run: (context) => {
-      colorProfile(context, 'green')
-    }
-  },
-  'profile.colorViolet': {
-    isValidArg: isNothing,
-    run: (context) => {
-      colorProfile(context, 'violet')
-    }
-  },
-  'profile.colorRose': {
-    isValidArg: isNothing,
-    run: (context) => {
-      colorProfile(context, 'rose')
-    }
-  },
-  'profile.colorAmber': {
-    isValidArg: isNothing,
-    run: (context) => {
-      colorProfile(context, 'amber')
-    }
-  },
+  })),
   'profile.delete': {
     isValidArg: isNothing,
     run: (context) => {

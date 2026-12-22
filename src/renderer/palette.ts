@@ -7,6 +7,9 @@
 //   Ctrl+Entrée (Cmd+Entrée sous macOS) fait l'inverse, Alt+Entrée ouvre
 //   toujours un nouvel onglet (palette-target.ts, PLU-92) ;
 // - Échap : fermer.
+// Sur les couleurs de l'espace ou du profil (PLU-108), elle affiche une grille
+// de pastilles (color-grid.ts) : les quatre flèches s'y déplacent, et la
+// fenêtre montre aussitôt la couleur choisie ; Échap rend celle d'avant.
 // Ouverte par Ctrl+T, elle ouvre toujours un nouvel onglet ; ouverte sur une
 // liste de choix, elle n'affiche que ses commandes ; ouverte pour renommer
 // un favori (ou un dossier) ou changer son adresse, elle part de son nom ou
@@ -52,15 +55,20 @@ import type { PasswordsState } from '../shared/passwords'
 import type { FrameState, PaletteMode, PaletteRequest, TabState, TabsState } from '../shared/ipc'
 import type { Bounds } from '../shared/layout'
 import { DEFAULT_SETTINGS, type Settings } from '../shared/settings'
+import { SPACE_COLORS, type SpaceColorId } from '../shared/space-colors'
 import {
   buildResults,
+  isColorMenu,
+  resultColor,
   splitCandidates,
   suggestsPages,
   tidyCandidates,
   type BookmarkLists,
   type PaletteResult
 } from './palette-results'
+import { createColorPreview, createNamedSwatch, renderColorFamilies } from './color-grid'
 import { createIcon } from './icons'
+import { searchColors, verticalNeighbor } from './palette-colors'
 import { openTarget, type OpenTarget } from './palette-target'
 import { IS_MAC } from './platform'
 
@@ -263,6 +271,21 @@ function renderResult(result: PaletteResult, index: number): HTMLElement {
   return row
 }
 
+// Case de la grille de couleurs : la pastille et son nom. La couleur en vigueur
+// est entourée d'un anneau.
+function renderColor(color: SpaceColorId, isCurrent: boolean, index: number): HTMLElement {
+  const cell = document.createElement('div')
+  cell.className = 'palette-color'
+  cell.id = `palette-result-${String(index)}`
+  cell.classList.toggle('is-current', isCurrent)
+  cell.setAttribute('role', 'option')
+  const { name } = SPACE_COLORS[color]
+  cell.setAttribute('aria-label', isCurrent ? `${name} · couleur actuelle` : name)
+  cell.dataset['index'] = String(index)
+  cell.append(...createNamedSwatch(color))
+  return cell
+}
+
 function setupPalette(): void {
   const {
     commands,
@@ -286,6 +309,8 @@ function setupPalette(): void {
   const list = document.querySelector<HTMLElement>('.palette__results')
   const field = document.querySelector<HTMLElement>('.palette__search')
   const footerEnter = document.querySelector<HTMLElement>('[data-footer="enter"]')
+  const footerEscape = document.querySelector<HTMLElement>('[data-footer="escape"]')
+  const footerGridKeys = document.querySelector<HTMLElement>('[data-footer="grid-keys"]')
   const footerPrimary = document.querySelector<HTMLElement>('[data-footer="primary"]')
   const footerPrimaryKey = document.querySelector<HTMLElement>('[data-footer="primary-key"]')
   const footerPrimaryLabel = document.querySelector<HTMLElement>('[data-footer="primary-label"]')
@@ -296,6 +321,8 @@ function setupPalette(): void {
     !list ||
     !field ||
     !footerEnter ||
+    !footerEscape ||
+    !footerGridKeys ||
     !footerPrimary ||
     !footerPrimaryKey ||
     !footerPrimaryLabel
@@ -307,6 +334,7 @@ function setupPalette(): void {
   const highlight = document.createElement('div')
   highlight.className = 'palette__highlight'
   highlight.setAttribute('aria-hidden', 'true')
+  const colorPreview = createColorPreview(commands)
 
   let tabsState: TabsState = {
     tabs: [],
@@ -345,6 +373,8 @@ function setupPalette(): void {
   let historyRequest = 0
   let results: PaletteResult[] = []
   let rows: HTMLElement[] = []
+  // Grille de couleurs affichée : elle n'est refaite que si elle change.
+  let gridKey = ''
   let selected = 0
   let isOpen = false
   // Numéro de l'ouverture en cours, rappelé au main à la fermeture.
@@ -359,7 +389,8 @@ function setupPalette(): void {
     const row = rows[selected]
     highlight.hidden = !row
     if (!row) return
-    const to = `translateY(${String(row.offsetTop)}px)`
+    const x = isColorMenu(mode) ? row.offsetLeft : 0
+    const to = `translate(${String(x)}px, ${String(row.offsetTop)}px)`
     const from = getComputedStyle(highlight).transform
     for (const animation of highlight.getAnimations()) animation.cancel()
     highlight.style.transform = to
@@ -382,6 +413,28 @@ function setupPalette(): void {
     row?.scrollIntoView({ block: 'nearest' })
     input.setAttribute('aria-activedescendant', row?.id ?? '')
     placeHighlight(animate)
+    showColor()
+  }
+
+  // Grille de couleurs : la fenêtre montre la couleur choisie (celle
+  // enregistrée si c'est elle, ou si la recherche ne trouve rien).
+  const showColor = (): void => {
+    if (!isColorMenu(mode)) return
+    const result = results[selected]
+    colorPreview.show(
+      mode === 'spaceColor' ? 'space.previewColor' : 'profile.previewColor',
+      result?.isCurrent ? null : resultColor(result)
+    )
+  }
+
+  // Couleur choisie d'office : la plus proche du texte saisi ; sans texte, la
+  // couleur en vigueur.
+  const startColor = (): number => {
+    const { best } = searchColors(input.value)
+    const index = results.findIndex((result) =>
+      best === null ? result.isCurrent : resultColor(result) === best
+    )
+    return Math.max(0, index)
   }
 
   // Onglet actif de l'espace affiché ; null sur l'écran d'accueil ou Plume Mail.
@@ -414,7 +467,14 @@ function setupPalette(): void {
     const enter = targetOf(false, false, false)
     const primary = targetOf(true, false, false)
     const hasChoice = suggestsPages(mode) && enter !== primary
-    footerEnter.textContent = hasChoice || mode === 'newTab' ? TARGET_LABELS[enter] : 'ouvrir'
+    const isGrid = isColorMenu(mode)
+    footerEnter.textContent = isGrid
+      ? 'garder'
+      : hasChoice || mode === 'newTab'
+        ? TARGET_LABELS[enter]
+        : 'ouvrir'
+    footerEscape.textContent = isGrid ? 'annuler' : 'fermer'
+    footerGridKeys.hidden = !isGrid
     footerPrimary.hidden = !hasChoice
     footerPrimaryLabel.textContent = TARGET_LABELS[primary]
   }
@@ -440,20 +500,48 @@ function setupPalette(): void {
       editedId === null ? null : findBookmarkNode(bookmarksState, editedId),
       importSources
     )
-    rows = results.map(renderResult)
-    list.replaceChildren(highlight, ...rows)
+    const isGrid = isColorMenu(mode)
+    list.classList.toggle('is-grid', isGrid)
+    if (isGrid) {
+      // L'aperçu change l'état du cadre à chaque pastille : la grille reste
+      // en place, et le fond de la pastille choisie finit de glisser.
+      const key = JSON.stringify([mode, results.map((result) => [result.title, result.isCurrent])])
+      if (keepSelection && key === gridKey) return
+      gridKey = key
+      const cells = new Map<SpaceColorId, HTMLElement>()
+      results.forEach((result, index) => {
+        const color = resultColor(result)
+        if (color) cells.set(color, renderColor(color, result.isCurrent, index))
+      })
+      rows = [...cells.values()]
+      list.replaceChildren(highlight, ...renderColorFamilies(cells))
+    } else {
+      rows = results.map(renderResult)
+      list.replaceChildren(highlight, ...rows)
+    }
     list.classList.toggle('is-empty', results.length === 0)
-    selected = keepSelection ? Math.max(0, Math.min(selected, results.length - 1)) : 0
+    selected = keepSelection
+      ? Math.max(0, Math.min(selected, results.length - 1))
+      : isGrid
+        ? startColor()
+        : 0
     if (!keepSelection) list.scrollTop = 0
     select(selected, false)
-    if (results.length === 0) placeHighlight(false)
+    if (results.length === 0) {
+      placeHighlight(false)
+      showColor()
+    }
   }
 
   // Les premiers résultats arrivent l'un après l'autre, à l'ouverture
   // seulement : une frappe remplace la liste sans l'animer.
   const cascadeResults = (): void => {
     const motion = readMotion()
-    for (const [index, row] of rows.slice(0, MAX_CASCADE * 2).entries()) {
+    // Dans la grille de couleurs, une famille après l'autre.
+    const items = isColorMenu(mode)
+      ? [...list.querySelectorAll<HTMLElement>('.color-family')]
+      : rows.slice(0, MAX_CASCADE * 2)
+    for (const [index, row] of items.entries()) {
       row.animate(
         [
           { opacity: 0, transform: `translateY(${String(motion.glisseCourt)}px)` },
@@ -543,6 +631,8 @@ function setupPalette(): void {
   }
 
   const open = (request: Extract<PaletteRequest, { type: 'open' }>): void => {
+    // Déjà ouverte sur une grille de couleurs, elle change de contenu.
+    colorPreview.stop()
     isOpen = true
     openId = request.openId
     mode = request.mode
@@ -644,6 +734,7 @@ function setupPalette(): void {
   const close = (): void => {
     if (!isOpen) return
     isOpen = false
+    colorPreview.stop()
     const closingId = openId
     palette.close(closingId)
     historyRequest++
@@ -687,6 +778,7 @@ function setupPalette(): void {
         event.altKey,
         action.url === activeTab()?.url
       ) === 'newTab'
+    if (isColorMenu(mode)) colorPreview.keep()
     close()
     switch (action.type) {
       case 'command':
@@ -778,9 +870,28 @@ function setupPalette(): void {
     else earlyText = input.value
   })
 
+  // Flèches dans la grille de couleurs ; avec Maj, Ctrl ou Alt, elles restent
+  // au texte saisi. Vrai si la touche a servi.
+  const moveInGrid = (event: KeyboardEvent): boolean => {
+    if (!isColorMenu(mode) || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) {
+      return false
+    }
+    const cells = rows.map((row) => ({ x: row.offsetLeft, y: row.offsetTop }))
+    if (event.key === 'ArrowLeft') select(selected - 1)
+    else if (event.key === 'ArrowRight') select(selected + 1)
+    else if (event.key === 'ArrowUp') select(verticalNeighbor(cells, selected, -1))
+    else if (event.key === 'ArrowDown') select(verticalNeighbor(cells, selected, 1))
+    else return false
+    return true
+  }
+
   input.addEventListener('keydown', (event) => {
     // Pas encore ouverte : la frappe est gardée pour l'ouverture.
     if (!isOpen) return
+    if (moveInGrid(event)) {
+      event.preventDefault()
+      return
+    }
     switch (event.key) {
       case 'ArrowDown':
         select(selected + 1)
@@ -806,7 +917,7 @@ function setupPalette(): void {
   // Souris : survol pour choisir, clic pour lancer. Le clavier reste dans le champ.
   list.addEventListener('mousemove', (event) => {
     if (!(event.target instanceof Element)) return
-    const index = event.target.closest<HTMLElement>('.palette-result')?.dataset['index']
+    const index = event.target.closest<HTMLElement>('[data-index]')?.dataset['index']
     if (index !== undefined && Number(index) !== selected) select(Number(index))
   })
   list.addEventListener('mousedown', (event) => {
@@ -814,7 +925,7 @@ function setupPalette(): void {
   })
   list.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return
-    const index = event.target.closest<HTMLElement>('.palette-result')?.dataset['index']
+    const index = event.target.closest<HTMLElement>('[data-index]')?.dataset['index']
     if (index !== undefined) run(results[Number(index)], event)
   })
 

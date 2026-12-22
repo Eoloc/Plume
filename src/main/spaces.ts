@@ -19,7 +19,7 @@ import { app } from 'electron'
 import {
   DEFAULT_SPACE_COLOR,
   isSpaceColorId,
-  SPACE_COLORS,
+  nextFreeColor,
   type SpaceColorId
 } from '../shared/space-colors'
 import {
@@ -149,12 +149,7 @@ function commit(): void {
 
 // Couleur que les autres n'ont pas encore, tant qu'il en reste.
 function freeColor(used: readonly { color: SpaceColorId }[]): SpaceColorId {
-  const taken = new Set(used.map(({ color }) => color))
-  const colors = Object.keys(SPACE_COLORS) as SpaceColorId[]
-  return (
-    colors.find((candidate) => candidate !== DEFAULT_SPACE_COLOR && !taken.has(candidate)) ??
-    DEFAULT_SPACE_COLOR
-  )
+  return nextFreeColor(used.map(({ color }) => color)) ?? DEFAULT_SPACE_COLOR
 }
 
 // Nouveau profil, en dernier, avec un premier espace « Perso » de sa couleur.

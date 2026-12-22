@@ -569,6 +569,13 @@ Il y a toujours au moins un profil, et au moins un espace par profil.
   ou « Aller au profil… ». Le profil s'ouvre sur le dernier espace qu'on y a affiché.
 - **Nouvel espace** / **Nouveau profil** (palette, menu du nom) : on saisit son nom, puis sa
   couleur. Un nouveau profil a ses propres connexions et un premier espace « Perso ».
+- **Couleur de l'espace** / **Couleur du profil** (palette, PLU-108) : une grille de 27 couleurs
+  prêtes, chacune avec son nom (Jade, Saphir, Mimosa…), une rangée par famille. En passant sur une pastille (souris ou flèches), la fenêtre prend
+  la couleur ; Entrée ou un clic la garde, Échap rend celle d'avant. Taper un nom, même
+  courant (« bleu », « jaune »), filtre la grille. Les comptes de Plume Mail utilisent les mêmes couleurs
+  (Paramètres > Mail, pastille du compte). Pour en ajouter une : une entrée dans
+  `src/shared/space-colors.ts`, dont les commandes et la grille sont tirées ; `npm test` vérifie
+  que le texte de la barre y reste lisible et qu'elle se distingue des autres.
 - **Déplacer l'espace vers le profil…** : l'espace et ses onglets passent dans un autre
   profil ; ses pages se rouvrent avec les connexions de celui-ci.
 - **Envoyer un onglet vers un autre espace** (PLU-106) : glisser l'onglet sur la pastille de

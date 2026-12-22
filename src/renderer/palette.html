@@ -11,6 +11,7 @@
     <title>Palette de commandes</title>
     <link rel="stylesheet" href="./styles/tokens.css" />
     <link rel="stylesheet" href="./styles/icons.css" />
+    <link rel="stylesheet" href="./styles/color-grid.css" />
     <link rel="stylesheet" href="./styles/palette.css" />
   </head>
   <body>
@@ -43,13 +44,16 @@
         <!-- Ce que font Entrée et Ctrl+Entrée : mis à jour par palette.ts selon le
              contenu de la palette, l'onglet actif et le réglage (PLU-92). -->
         <footer class="palette__footer" aria-hidden="true">
-          <span><kbd>↑</kbd><kbd>↓</kbd> choisir</span>
+          <span
+            ><span data-footer="grid-keys" hidden><kbd>←</kbd><kbd>→</kbd></span
+            ><kbd>↑</kbd><kbd>↓</kbd> choisir</span
+          >
           <span><kbd>Entrée</kbd> <span data-footer="enter">ouvrir</span></span>
           <span data-footer="primary" hidden
             ><kbd data-footer="primary-key">Ctrl</kbd><kbd>Entrée</kbd>
             <span data-footer="primary-label">cet onglet</span></span
           >
-          <span><kbd>Échap</kbd> fermer</span>
+          <span><kbd>Échap</kbd> <span data-footer="escape">fermer</span></span>
         </footer>
       </div>
     </div>
