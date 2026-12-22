@@ -54,6 +54,7 @@ type ShortcutKey =
   | '='
   | '-'
   | 'Plus'
+  | '/'
 
 // Les modificateurs sont toujours écrits dans cet ordre : CmdOrCtrl ou Ctrl,
 // Shift, Alt. Une faute de frappe (« Ctlr+T ») est donc refusée dès la compilation.
@@ -114,14 +115,20 @@ const MAC_DISPLAY_NAMES: Readonly<Record<string, string>> = {
 // Ordre des modificateurs dans les menus du Mac : ⌃ ⌥ ⇧ ⌘, puis la touche.
 const MAC_ORDER = ['Ctrl', 'Alt', 'Shift', 'CmdOrCtrl']
 
+// Nom affiché d'une touche ou d'un modificateur (« Shift ») sur ce système :
+// « Maj » sous Windows, « ⇧ » sous macOS.
+export function keyName(part: string, isMac: boolean): string {
+  return (isMac ? MAC_DISPLAY_NAMES : DISPLAY_NAMES)[part] ?? part
+}
+
 // Touches du raccourci, telles qu'on les affiche une à une (palette) :
 // ['Ctrl', 'Maj', 'T'] sous Windows, ['⇧', '⌘', 'T'] sous macOS.
 export function shortcutKeys(shortcut: Shortcut, isMac: boolean): string[] {
   const parts = shortcut.split('+')
-  if (!isMac) return parts.map((part) => DISPLAY_NAMES[part] ?? part)
+  if (!isMac) return parts.map((part) => keyName(part, isMac))
   const key = parts.pop() ?? ''
   parts.sort((a, b) => MAC_ORDER.indexOf(a) - MAC_ORDER.indexOf(b))
-  return [...parts, key].map((part) => MAC_DISPLAY_NAMES[part] ?? part)
+  return [...parts, key].map((part) => keyName(part, isMac))
 }
 
 // « CmdOrCtrl+Shift+T » devient « Ctrl+Maj+T » sous Windows, « ⇧⌘T » sous macOS.

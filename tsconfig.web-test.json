@@ -26,19 +26,15 @@
     "src/renderer/mail-send-status.ts",
     "src/renderer/mail-note.ts",
     "src/renderer/color-wheel-math.ts",
+    "src/renderer/fuzzy.ts",
     "src/renderer/haptic-cue.ts",
     "src/renderer/icons.ts",
     "src/renderer/palette-colors.ts",
     "src/renderer/palette-target.ts",
+    "src/renderer/shortcut-list.ts",
     "src/renderer/swipe-gesture.ts",
     "src/renderer/tab-changes.ts",
     "src/renderer/tab-drop-intent.ts",
-    "src/shared/fold.ts",
-    "src/shared/custom-color.ts",
-    "src/shared/layout.ts",
-    "src/shared/motion-origin.ts",
-    "src/shared/space-colors.ts",
-    "src/shared/mail-text.ts",
-    "src/shared/mail-safety.ts"
+    "src/shared/**/*"
   ]
 }

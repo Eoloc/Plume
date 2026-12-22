@@ -55,6 +55,7 @@ export const ICON_NAMES = [
   'image',
   'info',
   'key',
+  'keyboard',
   'laptop',
   'link',
   'location',

@@ -61,6 +61,7 @@ l'ajouter à cette liste, à `ICON_NAMES` (src/renderer/icons.ts) et à
 | `image.svg`                  | `image_16_regular.svg`                  |
 | `info.svg`                   | `info_16_regular.svg`                   |
 | `key.svg`                    | `key_16_regular.svg`                    |
+| `keyboard.svg`               | `keyboard_16_regular.svg`               |
 | `laptop.svg`                 | `laptop_16_regular.svg`                 |
 | `link.svg`                   | `link_16_regular.svg`                   |
 | `location.svg`               | `location_16_regular.svg`               |

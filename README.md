@@ -328,6 +328,17 @@ grille comme dans un dossier.
 Ctrl+Entrée. Ctrl+T ouvre toujours un nouvel onglet. Le pied de la palette rappelle ce que font
 les deux touches.
 
+### Raccourcis clavier (Ctrl+/)
+
+« Raccourcis clavier » (Ctrl+/, Cmd+/ sous macOS ; palette ; menu Aide sous macOS) ouvre les
+Paramètres sur la liste de tous les raccourcis (PLU-117), rangés par thème, puis les gestes à la
+souris et au pavé tactile. Seuls ceux du système où tourne Plume sont affichés. Le champ de
+recherche filtre par nom (« onglet ») ou par touche (« ctrl+maj », « ⌘K »).
+
+La liste est tirée du registre des commandes (`src/shared/commands.ts`) : une commande qui a un
+raccourci y apparaît d'elle-même, `npm test` le vérifie. Les gestes, eux, sont écrits dans
+`src/renderer/shortcut-list.ts` : en ajouter un là quand Plume en gagne un.
+
 ### Zoom d'une page
 
 Ctrl + `+`, Ctrl + `-` et Ctrl + `0` (Cmd sous macOS), Ctrl+molette ou la palette (« Zoom avant »,

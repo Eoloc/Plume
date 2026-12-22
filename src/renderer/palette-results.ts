@@ -309,6 +309,7 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'palette.enterNewTab': 'add',
   'palette.enterCurrentTab': 'globe',
   'settings.open': 'settings',
+  'shortcuts.show': 'keyboard',
   'settings.setFirstName': 'settings',
   'app.about': ICON_INFO,
   // Flèches qui tournent : chercher ; flèche vers le bas : télécharger et installer.
