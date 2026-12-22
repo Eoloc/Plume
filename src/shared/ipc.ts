@@ -557,7 +557,7 @@ export interface ColorWheelRequest {
 
 // Section des paramètres qu'une commande peut ouvrir directement.
 export type SettingsSection =
-  'general' | 'profiles' | 'passwords' | 'privacy' | 'extensions' | 'mail' | 'about'
+  'general' | 'profiles' | 'passwords' | 'privacy' | 'extensions' | 'mail' | 'shortcuts' | 'about'
 
 // Panneau de l'interface (paramètres, historique, téléchargements), exposé par
 // le preload. Comme la palette, chaque panneau s'affiche dans sa propre vue,

@@ -1,5 +1,5 @@
 // Menu de l'application, sous macOS seulement : la barre des menus en haut de
-// l'écran (Plume, Édition, Fenêtre). Sous Windows, Plume n'affiche aucun menu.
+// l'écran (Plume, Édition, Fenêtre, Aide). Sous Windows, Plume n'affiche aucun menu.
 //
 // Le menu Édition n'est pas décoratif : sous macOS, couper, copier, coller et
 // tout sélectionner (Cmd+X, Cmd+C, Cmd+V, Cmd+A) passent par ses entrées.
@@ -79,6 +79,12 @@ export function setupAppMenu(openWindow: () => Electron.BrowserWindow): void {
         { type: 'separator' },
         { role: 'front', label: 'Tout ramener au premier plan' }
       ]
+    },
+    {
+      // macOS y ajoute son champ de recherche dans les menus.
+      role: 'help',
+      label: 'Aide',
+      submenu: [commandItem(COMMANDS['shortcuts.show'].label, 'shortcuts.show', openWindow)]
     }
   ]
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))

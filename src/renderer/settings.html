@@ -858,6 +858,40 @@
           </p>
         </section>
 
+        <!-- Tous les raccourcis de Plume (PLU-117), tirés du registre des commandes
+             par settings-shortcuts.ts (commande « Raccourcis clavier », Ctrl+/) :
+             seulement ceux du système où tourne Plume. Puis les gestes à la
+             souris et au pavé tactile (shortcut-list.ts). -->
+        <section
+          class="settings__section"
+          aria-labelledby="settings-shortcuts"
+          tabindex="-1"
+          data-shortcuts-section
+        >
+          <h2 class="settings__section-title" id="settings-shortcuts">Raccourcis clavier</h2>
+          <div class="shortcuts">
+            <input
+              class="passwords__search"
+              type="search"
+              placeholder="Rechercher une action ou une touche"
+              aria-label="Rechercher une action ou une touche"
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="64"
+              data-shortcuts-search
+            />
+            <div class="shortcuts__groups" data-shortcuts-list></div>
+            <p class="setting__hint shortcuts__empty" role="status" data-shortcuts-empty></p>
+          </div>
+        </section>
+
+        <section class="settings__section" aria-labelledby="settings-gestures">
+          <h2 class="settings__section-title" id="settings-gestures">Gestes</h2>
+          <div class="shortcuts">
+            <div role="list" aria-labelledby="settings-gestures" data-gestures></div>
+          </div>
+        </section>
+
         <!-- Versions de Plume, d'Electron et de Chromium, et si Electron est à
              jour, remplies par settings-about.ts (commande « À propos de Plume »). -->
         <section

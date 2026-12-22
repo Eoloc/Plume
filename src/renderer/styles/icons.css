@@ -234,6 +234,10 @@
   mask-image: url('../icons/key.svg');
 }
 
+.icon[data-icon='keyboard'] {
+  mask-image: url('../icons/keyboard.svg');
+}
+
 .icon[data-icon='laptop'] {
   mask-image: url('../icons/laptop.svg');
 }

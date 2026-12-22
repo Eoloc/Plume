@@ -2,7 +2,7 @@
 // trouve l'onglet Wikipédia. Sans accents ni majuscules, chaque mot saisi doit
 // se retrouver dans le texte, d'un seul tenant ou lettre par lettre dans l'ordre.
 
-import { fold } from '../shared/fold'
+import { fold } from '../shared/fold.ts'
 
 export interface FuzzyMatch {
   // De 0 à 1 : 1 si le texte commence par la recherche.

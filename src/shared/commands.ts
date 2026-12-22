@@ -257,6 +257,7 @@ export interface CommandArgs extends Record<SpaceColorCommand | ProfileColorComm
   'palette.enterCurrentTab': undefined
   // Ouvre la page des paramètres, ou la ferme si elle est déjà ouverte.
   'settings.open': undefined
+  'shortcuts.show': undefined
   // Prénom de la salutation de l'écran d'accueil (PLU-86, Paramètres >
   // Général) ; vide : aucun prénom.
   'settings.setFirstName': string
@@ -1413,6 +1414,13 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     label: 'Ouvrir les paramètres',
     keywords: ['réglages', 'préférences', 'options', 'configuration'],
     shortcuts: ['CmdOrCtrl+,']
+  },
+  // Paramètres, section « Raccourcis clavier » (PLU-117). Sur un clavier
+  // AZERTY, « / » s'écrit avec Maj : Ctrl+/ y est donc Ctrl+Maj+/.
+  'shortcuts.show': {
+    label: 'Raccourcis clavier',
+    keywords: ['raccourcis', 'touches', 'clavier', 'aide', 'shortcuts', 'gestes'],
+    shortcuts: ['CmdOrCtrl+/', 'CmdOrCtrl+Shift+/']
   },
   'settings.setFirstName': {
     label: 'Changer de prénom',

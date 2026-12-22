@@ -1669,6 +1669,13 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       panels.toggle('settings')
     }
   },
+  'shortcuts.show': {
+    isValidArg: isNothing,
+    run: ({ palette, panels }) => {
+      palette.requestClose()
+      panels.open('settings', null, 'shortcuts')
+    }
+  },
   'settings.setFirstName': {
     isValidArg: isFirstName,
     run: (_context, firstName) => {

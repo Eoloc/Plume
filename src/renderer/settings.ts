@@ -22,7 +22,9 @@
 // ouvre la page sur elle. La section « Mail » (settings-mail.ts) gère les
 // comptes de Plume Mail et les identifiants de son client OAuth ; la commande
 // « Paramètres de Plume Mail » ouvre la page sur elle. La section « Avancé »
-// règle la place des outils de développement des pages (F12).
+// règle la place des outils de développement des pages (F12). La section
+// « Raccourcis clavier » (settings-shortcuts.ts) les liste tous, avec les
+// gestes ; la commande du même nom (Ctrl+/) ouvre la page sur elle.
 
 import { ADBLOCK_LEVEL_LABELS } from '../shared/adblock'
 import { COMMANDS, isCommandId, type CommandChoice, type CommandId } from '../shared/commands'
@@ -58,6 +60,7 @@ import { setupGeneralSettings } from './settings-general'
 import { setupMailSettings } from './settings-mail'
 import { setupPasswordSettings } from './settings-passwords'
 import { setupProfileSettings } from './settings-profiles'
+import { setupShortcutSettings } from './settings-shortcuts'
 import { cancelExit, playExit, setOrigin } from './panel-exit'
 
 // Listes de choix affichées dans la page, et le réglage dont chacune dépend.
@@ -346,6 +349,7 @@ function setupSettings(): void {
   const adblockSettings = setupAdblockSettings(panel)
   const extensionSettings = setupExtensionSettings(panel)
   const mailSettings = setupMailSettings(panel)
+  const shortcutSettings = setupShortcutSettings(panel)
   const aboutSettings = setupAboutSettings(panel)
   // Infobulle des interrupteurs et des boutons : le libellé de leur commande.
   for (const control of document.querySelectorAll<HTMLElement>('.switch, .button')) {
@@ -441,11 +445,12 @@ function setupSettings(): void {
     adblockSettings.open(request.section === 'privacy')
     extensionSettings.open(request.section === 'extensions')
     mailSettings.open(request.section === 'mail')
+    shortcutSettings.open(request.section === 'shortcuts')
     aboutSettings.open(request.section === 'about')
     const card = sitesList.querySelector<HTMLElement>('.site-permission.is-focused')
     if (request.section !== null) {
       // « Général », « Profils », « Mots de passe », « Confidentialité »,
-      // « Extensions », « Mail », « À propos » : la section a pris le clavier.
+      // « Extensions », « Mail », « Raccourcis clavier », « À propos » : la section a pris le clavier.
     } else if (card) {
       // « Autorisations de ce site » : la page s'ouvre sur le site, qui prend le clavier.
       card.focus({ preventScroll: true })
