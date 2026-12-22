@@ -25,6 +25,7 @@ import { app, ipcMain } from 'electron'
 import { join } from 'node:path'
 import { DatabaseSync, type SQLInputValue, type SQLOutputValue } from 'node:sqlite'
 import { formatAddress, isFaviconUrl, isWebUrl } from '../shared/address'
+import { MAX_FAVICON_LENGTH } from '../shared/favicon'
 import { fold } from '../shared/fold'
 import type {
   HistoryClearPeriod,
@@ -44,10 +45,8 @@ const SCHEMA_VERSION = 1
 // Délai entre une visite et son écriture : les visites, titres et icônes
 // arrivés entre-temps sont écrits en même temps.
 const FLUSH_DELAY_MS = 2000
-// Au-delà, le titre est coupé et l'icône (une image data: peut être longue)
-// n'est pas gardée.
+// Au-delà, le titre est coupé.
 const MAX_TITLE_LENGTH = 1000
-const MAX_FAVICON_LENGTH = 32_768
 // Nombre de suggestions proposées à la palette.
 const SUGGESTION_COUNT = 8
 // Nombre de pages envoyées à la fois à la page historique.
@@ -89,16 +88,31 @@ const SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS visits_time ON visits (time);
   CREATE INDEX IF NOT EXISTS visits_page ON visits (page_id);
+  -- Images des icônes (PLU-109), une seule fois par icône : une page garde
+  -- l'adresse de la sienne (pages.favicon), comme avant cette table.
+  CREATE TABLE IF NOT EXISTS icons (
+    url TEXT PRIMARY KEY,
+    image TEXT NOT NULL
+  );
 `
 
-// Colonnes lues pour chaque page, avec les noms de HistoryEntry.
-const ENTRY_COLUMNS = 'id, url, title, favicon, visit_count AS visitCount, last_visit AS lastVisit'
+// Colonnes lues pour chaque page, avec les noms de HistoryEntry. L'icône est
+// son image si elle est connue, sinon ce que la page a gardé.
+const ENTRY_COLUMNS = `
+  id, url, title,
+  coalesce((SELECT image FROM icons WHERE icons.url = pages.favicon), favicon) AS favicon,
+  visit_count AS visitCount, last_visit AS lastVisit`
+
+// Retire les icônes dont plus aucune page ne se sert : une page effacée ne
+// laisse pas la sienne.
+const DELETE_UNUSED_ICONS =
+  'DELETE FROM icons WHERE url NOT IN (SELECT favicon FROM pages WHERE favicon IS NOT NULL)'
 
 // Changement en attente d'écriture.
 type PendingChange =
   | { type: 'visit'; url: string; time: number }
   | { type: 'title'; url: string; title: string }
-  | { type: 'favicon'; url: string; favicon: string | null }
+  | { type: 'favicon'; url: string; image: string; source: string | null }
 
 // null si la base n'a pas pu être ouverte : Plume fonctionne alors sans historique.
 let database: DatabaseSync | null = null
@@ -167,9 +181,19 @@ function applyChange(db: DatabaseSync, change: PendingChange): void {
         change.url
       )
       break
-    case 'favicon':
-      db.prepare('UPDATE pages SET favicon = ? WHERE url = ?').run(change.favicon, change.url)
+    case 'favicon': {
+      const { url, image, source } = change
+      const { changes } = db
+        .prepare('UPDATE pages SET favicon = ? WHERE url = ?')
+        .run(source ?? image, url)
+      // Page effacée entre-temps : son icône n'est pas gardée non plus.
+      if (source === null || Number(changes) === 0) break
+      db.prepare(
+        `INSERT INTO icons (url, image) VALUES (?, ?)
+         ON CONFLICT (url) DO UPDATE SET image = excluded.image WHERE image <> excluded.image`
+      ).run(source, image)
       break
+    }
   }
 }
 
@@ -229,11 +253,11 @@ export function recordTitle(url: string, title: string): void {
   if (isRecorded(url)) queue({ type: 'title', url, title: title.slice(0, MAX_TITLE_LENGTH) })
 }
 
-// Icône du site, connue après le titre ; null si le site n'en a pas.
-export function recordFavicon(url: string, favicon: string | null): void {
-  if (!isRecorded(url)) return
-  const kept = favicon && favicon.length <= MAX_FAVICON_LENGTH ? favicon : null
-  queue({ type: 'favicon', url, favicon: kept })
+// Icône du site, connue après le titre : son image, et l'adresse d'où elle
+// vient (null pour une image intégrée à la page).
+export function recordFavicon(url: string, image: string, source: string | null): void {
+  if (!isRecorded(url) || image.length > MAX_FAVICON_LENGTH) return
+  queue({ type: 'favicon', url, image, source })
 }
 
 function asText(value: SQLOutputValue | undefined): string {
@@ -375,6 +399,7 @@ export function deleteHistoryEntry(id: HistoryEntryId): void {
     transaction(db, () => {
       db.prepare('DELETE FROM visits WHERE page_id = ?').run(id)
       db.prepare('DELETE FROM pages WHERE id = ?').run(id)
+      db.exec(DELETE_UNUSED_ICONS)
     })
   } catch (error) {
     console.error("Plume : impossible de modifier l'historique", error)
@@ -399,7 +424,7 @@ export function clearHistory(period: HistoryClearPeriod): void {
   flush()
   try {
     if (period === 'all') {
-      db.exec('DELETE FROM visits; DELETE FROM pages;')
+      db.exec('DELETE FROM visits; DELETE FROM pages; DELETE FROM icons;')
       // Reconstruit le fichier : il ne garde aucune trace des pages effacées.
       db.exec('VACUUM')
     } else {
@@ -413,6 +438,7 @@ export function clearHistory(period: HistoryClearPeriod): void {
            WHERE last_visit >= ?`
         ).run(start)
         db.prepare('DELETE FROM pages WHERE visit_count = 0').run()
+        db.exec(DELETE_UNUSED_ICONS)
       })
     }
     // Vide aussi le journal (WAL), qui contient encore les pages effacées.

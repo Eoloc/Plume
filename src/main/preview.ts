@@ -27,7 +27,6 @@
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
 import { formatDomain, isWebUrl } from '../shared/address'
-import { faviconAfterNavigation, faviconAfterUpdate } from '../shared/favicon'
 import { IPC_CHANNELS, type PreviewRequest, type TabId } from '../shared/ipc'
 import { PREVIEW_RADIUS, previewCard, type Bounds } from '../shared/layout'
 import { clampPoint, type Point } from '../shared/motion-origin'
@@ -48,8 +47,6 @@ interface OpenPreview {
   view: WebContentsView
   // Onglet au-dessus duquel il s'affiche : changer d'onglet ferme l'aperçu.
   tabId: TabId
-  // Icône du site, reprise par l'onglet si l'aperçu en devient un.
-  favicon: string | null
   // La carte a fini d'apparaître.
   isRevealed: boolean
   // Le document de la page est prêt (ou son chargement a échoué) : la page
@@ -72,9 +69,8 @@ interface LeavingPreview {
   view: WebContentsView
   openId: number
   kind: 'close' | 'expand'
-  // Onglet au-dessus duquel il s'affichait, et icône du site (expand).
+  // Onglet au-dessus duquel il s'affichait.
   tabId: TabId
-  favicon: string | null
   // L'onglet a été créé (expand).
   isAdopted: boolean
 }
@@ -163,7 +159,6 @@ export class Preview {
     const current: OpenPreview = {
       view,
       tabId: tab.id,
-      favicon: null,
       // Voile pas encore chargé (au démarrage) : rien à attendre.
       isRevealed: !this.isReady,
       isPageReady: false,
@@ -225,7 +220,6 @@ export class Preview {
       openId: this.openId,
       kind: 'close',
       tabId: current.tabId,
-      favicon: current.favicon,
       isAdopted: false
     }
     this.leaving = leaving
@@ -243,14 +237,13 @@ export class Preview {
   openInTab(): void {
     const current = this.current
     if (!current) return
-    const { view, tabId, favicon } = current
+    const { view, tabId } = current
     this.release(current)
     const leaving: LeavingPreview = {
       view,
       openId: this.openId,
       kind: 'expand',
       tabId,
-      favicon,
       isAdopted: false
     }
     this.leaving = leaving
@@ -278,7 +271,7 @@ export class Preview {
     }
     if (leaving.isAdopted) return
     leaving.isAdopted = true
-    this.tabs.adopt(leaving.view, leaving.tabId, leaving.favicon)
+    this.tabs.adopt(leaving.view, leaving.tabId)
     leaving.view.setVisible(false)
   }
 
@@ -327,7 +320,7 @@ export class Preview {
       this.window.contentView.removeChildView(view)
       view.webContents.close()
     } else if (!leaving.isAdopted) {
-      this.tabs.adopt(view, leaving.tabId, leaving.favicon)
+      this.tabs.adopt(view, leaving.tabId)
     } else if (this.tabs.getActiveTab()?.view === view) {
       view.setVisible(!(getPageErrors(view.webContents)?.coversPage ?? false))
     }
@@ -370,16 +363,8 @@ export class Preview {
       current.isPageReady = true
       this.showPage()
     }
-    // Icône de la page, d'une page à l'autre, comme pour un onglet
-    // (src/shared/favicon.ts) : elle le suit quand l'aperçu en devient un.
-    let faviconPageUrl = ''
-    const onNavigate = (_event: Electron.Event, url: string): void => {
+    const onNavigate = (): void => {
       current.hasShownPage = true
-      current.favicon = faviconAfterNavigation(current.favicon, faviconPageUrl, url)
-      faviconPageUrl = url
-    }
-    const onFavicon = (_event: Electron.Event, favicons: string[]): void => {
-      current.favicon = faviconAfterUpdate(current.favicon, favicons)
     }
     // Échap ferme l'aperçu, même quand sa page a le clavier.
     const onInput = (event: Electron.Event, input: Electron.Input): void => {
@@ -396,7 +381,6 @@ export class Preview {
     // arrêté ; une page en erreur, sa page d'erreur.
     webContents.on('did-stop-loading', onReady)
     webContents.on('did-navigate', onNavigate)
-    webContents.on('page-favicon-updated', onFavicon)
     webContents.on('before-input-event', onInput)
 
     // Liens de l'aperçu qui demandent un nouvel onglet : un Ctrl+clic ouvre
@@ -420,7 +404,6 @@ export class Preview {
       webContents.off('dom-ready', onReady)
       webContents.off('did-stop-loading', onReady)
       webContents.off('did-navigate', onNavigate)
-      webContents.off('page-favicon-updated', onFavicon)
       webContents.off('before-input-event', onInput)
     }
   }

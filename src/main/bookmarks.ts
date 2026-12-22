@@ -28,6 +28,7 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { copyFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isFaviconUrl, isWebUrl } from '../shared/address'
+import { MAX_FAVICON_LENGTH } from '../shared/favicon'
 import {
   countBookmarks,
   flattenBookmarks,
@@ -51,9 +52,6 @@ import type { TabManager } from './tabs'
 const BOOKMARKS_FILE = 'bookmarks.json'
 // Version du format du fichier, enregistrée dans le fichier lui-même.
 const BOOKMARKS_VERSION = 3
-// Au-delà, l'icône (une image data: peut être longue) n'est pas gardée : le
-// fichier reste lisible.
-const MAX_FAVICON_LENGTH = 32_768
 // Au-delà de ce nombre de favoris, « Ouvrir tous les favoris du dossier »
 // demande confirmation avant d'ouvrir autant d'onglets.
 const OPEN_ALL_CONFIRM_COUNT = 10
@@ -542,12 +540,16 @@ export function updateBookmark(id: BookmarkId, changes: { title: string } | { ur
 
 // Icône d'une page, signalée par son onglet : les favoris de cette adresse la
 // prennent (un favori ajouté pendant le chargement n'en a pas encore, et un
-// site peut changer d'icône).
-export function recordBookmarkFavicon(url: string, favicon: string | null): void {
+// site peut changer d'icône). source : l'adresse d'où elle vient. Les favoris
+// d'avant PLU-109 ont gardé cette adresse, que l'interface ne sait pas
+// toujours charger : ils reçoivent l'image à la place.
+export function recordBookmarkFavicon(url: string, favicon: string, source: string | null): void {
   const kept = keptFavicon(favicon)
   if (!kept) return
   const changed = allBookmarks().filter(
-    (bookmark) => bookmark.url === url && bookmark.favicon !== kept
+    (bookmark) =>
+      bookmark.favicon !== kept &&
+      (bookmark.url === url || (source !== null && bookmark.favicon === source))
   )
   if (changed.length === 0) return
   for (const bookmark of changed) bookmark.favicon = kept
