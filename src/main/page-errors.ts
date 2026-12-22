@@ -26,6 +26,7 @@
 // d'erreur comme une nouvelle page (pas de did-navigate), et son titre
 // (l'hôte) n'est pas enregistré (src/main/tabs.ts).
 
+import { networkInterfaces } from 'node:os'
 import { net, WebContentsView, type BrowserWindow } from 'electron'
 import { searchUrl } from '../shared/address'
 import { IPC_CHANNELS, type ErrorPageRequest } from '../shared/ipc'
@@ -39,8 +40,10 @@ import {
 import {
   classifyCrash,
   classifyLoadError,
+  dependsOnNetwork,
   errorCode,
   errorHost,
+  networkSignature,
   pageErrorActions,
   type PageError
 } from '../shared/page-errors'
@@ -59,6 +62,14 @@ const TRANSPARENT = '#00000000'
 // sans l'être).
 const OFFLINE_CHECK_MS = 2000
 const OFFLINE_CHECK_MAX_MS = 30_000
+// Site introuvable, injoignable ou trop lent (PLU-113) : il attend peut-être
+// un VPN. Tant que sa page d'erreur est affichée, les réseaux du PC sont
+// relevés toutes les NETWORK_CHECK_MS (quelques millisecondes, sans requête).
+const NETWORK_CHECK_MS = 3000
+// Un réseau a changé : la page est réessayée après chacun de ces délais, tant
+// qu'elle échoue. Un VPN met souvent quelques secondes à servir les noms et
+// les routes de l'entreprise.
+const NETWORK_RETRY_DELAYS_MS = [1000, 4000, 10_000, 20_000]
 
 // Ce qui affiche la page : son onglet, ou l'aperçu d'un lien.
 export interface PageErrorHost {
@@ -96,6 +107,11 @@ export class PageErrors {
   private isRestarting = false
   private offlineTimer: NodeJS.Timeout | null = null
   private offlineDelay = OFFLINE_CHECK_MS
+  private networkTimer: NodeJS.Timeout | null = null
+  // Réseaux du PC au dernier relevé, et délais des essais qui restent depuis
+  // leur dernier changement.
+  private network = ''
+  private networkRetries: number[] = []
 
   constructor(
     window: BrowserWindow,
@@ -147,8 +163,12 @@ export class PageErrors {
       this.error = null
       this.page.reload()
     }
+    const isChange = shown !== this.isShown
     this.isShown = shown
     this.update()
+    // Réaffichée, la page d'erreur regarde tout de suite si le réseau a changé.
+    if (isChange && shown) this.checkNetwork()
+    else if (isChange) this.stopNetworkCheck()
   }
 
   // Donne le clavier à la page d'erreur si elle couvre la page. Renvoie faux
@@ -240,14 +260,30 @@ export class PageErrors {
     })
     page.once('destroyed', () => {
       this.stopOfflineCheck()
+      this.stopNetworkCheck()
       this.removeOverlay()
     })
   }
 
   private setError(error: PageError | null): void {
+    const previous = this.error
     this.error = error
     this.stopOfflineCheck()
+    this.stopNetworkCheck()
     if (error?.kind === 'offline') this.checkOnline()
+    if (error && dependsOnNetwork(error.kind)) {
+      // Un essai de plus qui échoue garde les suivants ; une autre page repart
+      // de zéro. « Hors ligne » juste avant : le réseau vient de changer
+      // (Chromium coupe les chargements en cours quand un VPN se connecte).
+      if (previous?.url !== error.url || !dependsOnNetwork(previous.kind)) {
+        this.network = networkSignature(networkInterfaces())
+        this.networkRetries =
+          previous?.url === error.url && previous.kind === 'offline'
+            ? [...NETWORK_RETRY_DELAYS_MS]
+            : []
+      }
+      this.watchNetwork()
+    }
     this.update()
     this.host?.onChange()
   }
@@ -270,6 +306,37 @@ export class PageErrors {
   private stopOfflineCheck(): void {
     if (this.offlineTimer) clearTimeout(this.offlineTimer)
     this.offlineTimer = null
+  }
+
+  // Prochain relevé des réseaux, ou prochain essai s'ils viennent de changer.
+  private watchNetwork(): void {
+    this.stopNetworkCheck()
+    if (!this.isShown || !this.error || !dependsOnNetwork(this.error.kind)) return
+    this.networkTimer = setTimeout(() => {
+      this.networkTimer = null
+      this.checkNetwork()
+    }, this.networkRetries[0] ?? NETWORK_CHECK_MS)
+  }
+
+  // Le réseau a changé (VPN connecté) : la page est réessayée sans rien
+  // toucher à la page d'erreur, qui ne disparaît que si le site répond.
+  private checkNetwork(): void {
+    if (!this.error || !dependsOnNetwork(this.error.kind) || this.page.isDestroyed()) return
+    const network = networkSignature(networkInterfaces())
+    if (network !== this.network) {
+      this.network = network
+      this.networkRetries = [...NETWORK_RETRY_DELAYS_MS]
+    } else if (this.networkRetries.length > 0 && !this.page.isLoadingMainFrame()) {
+      // Un chargement en cours (autre adresse saisie, Recharger) n'est jamais coupé.
+      this.networkRetries.shift()
+      this.page.reload()
+    }
+    this.watchNetwork()
+  }
+
+  private stopNetworkCheck(): void {
+    if (this.networkTimer) clearTimeout(this.networkTimer)
+    this.networkTimer = null
   }
 
   // Crée, met à jour ou retire la vue d'erreur selon ce qu'il y a à montrer.

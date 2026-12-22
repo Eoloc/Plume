@@ -60,11 +60,14 @@ describe('ton des textes', () => {
 
   test('pages d’erreur', () => {
     assertTone(
-      PAGE_ERROR_KINDS.flatMap((kind) => {
-        const { title, message } = pageErrorText(kind, 'exemple.fr')
-        const { primary, secondary } = pageErrorActions(kind, 'exemple.fr', false, 'tab.close')
-        return [title, message, primary.label, secondary?.label ?? '']
-      })
+      // Un site public, un site interne (indice du VPN, PLU-113).
+      ['exemple.fr', 'frx-a1-git-01'].flatMap((host) =>
+        PAGE_ERROR_KINDS.flatMap((kind) => {
+          const { title, message } = pageErrorText(kind, host)
+          const { primary, secondary } = pageErrorActions(kind, host, false, 'tab.close')
+          return [title, message, primary.label, secondary?.label ?? '']
+        })
+      )
     )
   })
 

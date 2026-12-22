@@ -7,9 +7,12 @@ import { describe, test } from 'node:test'
 import {
   classifyCrash,
   classifyLoadError,
+  dependsOnNetwork,
   ERR_ABORTED,
   errorCode,
   errorHost,
+  isInternalHost,
+  networkSignature,
   pageErrorActions,
   pageErrorText,
   type PageErrorKind
@@ -127,6 +130,101 @@ describe('pageErrorText', () => {
   test('le site concerné est nommé', () => {
     assert.match(pageErrorText('notFound', 'exemple.fr').message, /«\u00a0exemple\.fr\u00a0»/)
     assert.match(pageErrorText('unreachable', 'exemple.fr').message, /exemple\.fr/)
+  })
+
+  test('site interne : le réseau et le VPN d’abord, titre inchangé', () => {
+    for (const kind of ['notFound', 'unreachable', 'timeout'] as const) {
+      const { title, message } = pageErrorText(kind, 'frx-a1-git-01')
+      assert.equal(title, pageErrorText(kind, 'exemple.fr').title, kind)
+      assert.equal(
+        message,
+        '«\u00a0frx-a1-git-01\u00a0» ressemble à un site interne\u00a0: il n’est peut-être joignable que depuis le réseau de ton entreprise. Vérifie que ton VPN est connecté, puis réessaie.'
+      )
+    }
+  })
+
+  test('autre site : le VPN en seconde phrase', () => {
+    for (const kind of ['notFound', 'unreachable', 'timeout'] as const) {
+      const { message } = pageErrorText(kind, 'exemple.fr')
+      assert.doesNotMatch(message, /site interne/, kind)
+      assert.match(
+        message,
+        /\. Si ce site n’est accessible que par un VPN, vérifie qu’il est connecté\.$/,
+        kind
+      )
+    }
+  })
+
+  test('pas de VPN pour les autres erreurs, ni pour ce PC', () => {
+    for (const kind of kinds.filter((kind) => !dependsOnNetwork(kind))) {
+      assert.doesNotMatch(pageErrorText(kind, 'frx-a1-git-01').message, /VPN/, kind)
+    }
+    for (const host of ['localhost', '127.0.0.1', '[::1]']) {
+      assert.doesNotMatch(pageErrorText('unreachable', host).message, /VPN/, host)
+    }
+  })
+})
+
+describe('isInternalHost', () => {
+  test('nom sans point, fin de nom réservée, adresse IP privée', () => {
+    for (const host of [
+      'frx-a1-git-01',
+      'intranet',
+      'imprimante.local',
+      'nas.lan',
+      'wiki.CORP',
+      'git.equipe.internal',
+      'rh.intra',
+      'box.home.arpa',
+      'wiki.corp.',
+      '10.0.0.1',
+      '172.16.0.1',
+      '172.31.255.254',
+      '192.168.1.1'
+    ]) {
+      assert.equal(isInternalHost(host), true, host)
+    }
+  })
+
+  test('sites publics, ce PC et adresses qui ne sont pas des pages web', () => {
+    for (const host of [
+      'exemple.fr',
+      'local.exemple.fr',
+      'corp.com',
+      '10.exemple.fr',
+      '8.8.8.8',
+      '172.15.0.1',
+      '172.32.0.1',
+      '192.169.1.1',
+      'localhost',
+      'app.localhost',
+      '127.0.0.1',
+      '[::1]',
+      'plume://mail',
+      ''
+    ]) {
+      assert.equal(isInternalHost(host), false, host)
+    }
+  })
+})
+
+describe('networkSignature', () => {
+  const loopback = { address: '127.0.0.1', internal: true }
+  const wifi = { address: '192.168.1.20', internal: false }
+  const vpn = { address: '10.8.0.2', internal: false }
+
+  test('un VPN qui se connecte la change', () => {
+    assert.notEqual(
+      networkSignature({ wifi: [wifi] }),
+      networkSignature({ wifi: [wifi], vpn: [vpn] })
+    )
+  })
+
+  test('ni l’ordre des interfaces ni la boucle locale ne la changent', () => {
+    assert.equal(
+      networkSignature({ wifi: [wifi], vpn: [vpn] }),
+      networkSignature({ lo: [loopback], vpn: [vpn], wifi: [wifi], vide: undefined })
+    )
   })
 })
 
