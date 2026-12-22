@@ -422,6 +422,7 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   // Sac de courses : la boutique des extensions.
   'extensions.store': 'shopping-bag',
   'extensions.update': 'arrow-sync',
+  'extensions.openLog': 'document',
   'bar.toggle': 'panel-left',
   'bar.resize': 'panel-left',
   'bar.peek': 'panel-left',

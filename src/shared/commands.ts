@@ -469,6 +469,9 @@ export interface CommandArgs {
   'extensions.store': undefined
   // Cherche tout de suite les mises à jour des extensions du profil.
   'extensions.update': undefined
+  // Ouvre le journal des installations d'extensions (store, palette, mises
+  // à jour, PLU-107) dans l'éditeur de texte du système.
+  'extensions.openLog': undefined
   // Masque la barre (onglets, navigation, adresse) ou la réaffiche.
   'bar.toggle': undefined
   // Nouvelle largeur de la barre latérale, en pixels (en tirant son bord).
@@ -2075,6 +2078,19 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'extensions.update': {
     label: 'Mettre à jour les extensions',
     keywords: ['extensions', 'version', 'actualiser', 'télécharger'],
+    shortcuts: []
+  },
+  'extensions.openLog': {
+    label: 'Ouvrir le journal des extensions',
+    keywords: [
+      'extensions',
+      'journal',
+      'log',
+      'erreurs',
+      'installation',
+      'chrome web store',
+      'diagnostic'
+    ],
     shortcuts: []
   },
   'bar.toggle': {

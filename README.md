@@ -551,12 +551,24 @@ Fonctionnement et limites constatées (Electron 45) :
   (`chrome.commands`), fenêtres ouvertes par une extension (`chrome.windows.create`),
   autorisations demandées après coup (`chrome.permissions.request`, toujours refusées),
   synchronisation entre appareils (`chrome.storage.sync` reste local).
+- **Échecs d'installation** (PLU-107) : Plume répond lui-même au bouton « Ajouter » du store
+  (canal `chromeWebstore.beginInstall`, repris à la bibliothèque) ; chaque échec s'affiche sur la
+  page avec un message en français (« déjà installée mais désactivée », téléchargement
+  impossible…), et Plume propose alors l'installation directe, celle de la palette. Une extension
+  désactivée se réactive depuis le bouton « Ajouter ». L'icône de la confirmation est chargée par
+  la session du profil (proxy et certificats du système) ; si elle ne vient pas, la confirmation
+  s'affiche sans elle.
+- **Journal des installations** : chaque tentative (store, palette, installation directe, mises à
+  jour) est notée dans `%APPDATA%\Plume\extensions.log` (date, profil, extension, résultat,
+  message d'erreur complet ; 512 Ko au plus, puis `extensions.1.log`). « Ouvrir le journal des
+  extensions » (palette, ou Paramètres > Extensions) l'ouvre pour le transmettre.
 - **Mises à jour** automatiques une minute après le démarrage, puis toutes les 5 heures ; la
   commande « Mettre à jour les extensions » les cherche tout de suite. Les paquets viennent
   uniquement des serveurs de Google, en HTTPS ; leur signature n'est pas revérifiée par Plume.
 - Les deux bibliothèques utilisées (`electron-chrome-extensions`, `electron-chrome-web-store`)
   ont leur version figée dans `package.json` : Plume s'appuie sur une partie interne de la
-  première pour dessiner les boutons, à revérifier à chaque mise à jour.
+  première pour dessiner les boutons, et remplace la réponse de la seconde au bouton « Ajouter »
+  (elle n'enregistre ce canal qu'une fois) ; à revérifier à chaque mise à jour.
 
 ## Connexion Google
 
