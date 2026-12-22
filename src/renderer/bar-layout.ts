@@ -8,7 +8,8 @@
 import type { FrameState } from '../shared/ipc'
 import { BAR_PEEK_HIDE_DELAY_MS, isVertical, SIDEBAR_DEFAULT_WIDTH } from '../shared/layout'
 import { DUREE_MOYEN } from '../shared/motion'
-import { PRIVATE_FRAME_COLOR, SPACE_COLORS } from '../shared/space-colors'
+import { tintOf } from '../shared/custom-color'
+import { PRIVATE_FRAME_COLOR } from '../shared/space-colors'
 
 interface Resize {
   pointerId: number
@@ -76,7 +77,7 @@ export function setupBarLayout(bar: HTMLElement): void {
     root.toggleAttribute('data-private', next.isPrivate)
     // Teinte du cadre, dans les deux thèmes : light-dark() choisit selon le
     // thème affiché. Une fenêtre privée a sa propre teinte.
-    const color = next.isPrivate ? PRIVATE_FRAME_COLOR : SPACE_COLORS[next.spaceColor]
+    const color = next.isPrivate ? PRIVATE_FRAME_COLOR : tintOf(next.spaceColor)
     root.style.setProperty('--color-frame', `light-dark(${color.light}, ${color.dark})`)
 
     if (isPeeking && !wasPeeking) startPeek()

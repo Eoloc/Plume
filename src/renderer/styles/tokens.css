@@ -99,6 +99,23 @@
   /* Liseré d'une pastille de couleur. */
   --color-swatch-edge: rgb(255 255 255 / 12%);
   --shadow-palette: 0 16px 48px rgb(0 0 0 / 45%), 0 2px 8px rgb(0 0 0 / 30%);
+  /* Cercle de couleurs (PLU-118) : centre du disque (CENTER dans
+     src/shared/custom-color.ts), yeux des pastilles (blanc, contour qui les
+     détache des couleurs claires, pupille), anneau et ombre d'une pastille,
+     part de clarté gardée par le disque. */
+  --color-wheel-center: #f4f3f8;
+  --color-wheel-eye: #ffffff;
+  --color-wheel-eye-edge: rgb(32 26 51 / 38%);
+  --color-wheel-pupil: #201a33;
+  --color-wheel-ring: #ffffff;
+  --color-wheel-ring-shadow: rgb(20 14 36 / 24%);
+  --wheel-dim: 0.92;
+  /* Fenêtres miniatures sous le cercle, une par thème, quel que soit le
+     thème affiché : carte de la page, et traits de la barre. */
+  --color-mini-light-page: #ffffff;
+  --color-mini-light-line: rgb(0 0 0 / 14%);
+  --color-mini-dark-page: #1e1b26;
+  --color-mini-dark-line: rgb(255 255 255 / 18%);
   /* Barre de recherche dans la page (mêmes fond et bordure que la palette).
      L'ombre doit tenir dans --find-bar-gap en haut et à droite, dans
      --find-bar-shadow-size à gauche et en bas. */
@@ -459,6 +476,20 @@
   --panel-enter-scale: 0.9;
   --kbd-size: 20px;
 
+  /* Cercle de couleurs (PLU-118) : diamètre du disque (réduit dans une petite
+     fenêtre), marge où débordent la pastille et les étoiles (un dixième du
+     diamètre, OVERFLOW dans color-wheel-scene.ts), colonne à côté du disque,
+     couleurs récentes, fenêtres miniatures. */
+  --wheel-size: min(320px, 100vh - 168px, 100vw - 336px);
+  --wheel-overflow: calc(var(--wheel-size) / 10);
+  --wheel-side-width: 216px;
+  --wheel-recent-size: 24px;
+  --wheel-mini-height: 76px;
+  --wheel-mini-bar-width: 30%;
+  --wheel-mini-dot-size: 8px;
+  --wheel-mini-line-height: 4px;
+  --wheel-recent-hover-scale: 1.12;
+
   /* Recherche dans la page : doivent rester égales à FIND_BAR_WIDTH,
      FIND_BAR_HEIGHT, FIND_BAR_GAP et FIND_BAR_SHADOW_SIZE (src/shared/layout.ts). */
   --find-bar-width: 340px;
@@ -757,6 +788,9 @@
   /* Réunion dans le mini-lecteur (PLU-104) : une respiration de l'onde du
      micro actif, et du point « à l'antenne ». */
   --duree-respiration: 2400ms;
+  /* Étoile qui s'échappe de la pastille du cercle de couleurs (PLU-118) :
+     le temps de scintiller et de s'éteindre. */
+  --duree-etoile: 650ms;
 }
 
 /* Couleurs — thème clair */
@@ -803,6 +837,7 @@
     --color-palette-border: rgb(0 0 0 / 8%);
     --color-palette-selected: rgb(0 0 0 / 5%);
     --color-swatch-edge: rgb(0 0 0 / 12%);
+    --wheel-dim: 1;
     --color-kbd-bg: rgb(0 0 0 / 6%);
     --shadow-palette: 0 16px 48px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 8%);
     --shadow-find-bar: 0 2px 8px rgb(0 0 0 / 12%);
@@ -891,6 +926,7 @@
     --palette-enter-scale: 1;
     --palette-color-selected-scale: 1;
     --panel-enter-scale: 1;
+    --wheel-recent-hover-scale: 1;
     --find-enter-scale: 1;
     --zoom-bubble-enter-scale: 1;
     --preview-enter-offset: 0px;

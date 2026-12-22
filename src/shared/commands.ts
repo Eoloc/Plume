@@ -33,6 +33,7 @@ import type {
   WindowControlsSetting
 } from './settings'
 import type { Shortcut } from './shortcuts'
+import type { TintColor } from './custom-color'
 import { SPACE_COLOR_IDS, SPACE_COLORS, type SpaceColorId } from './space-colors.ts'
 import type { ProfileId, SpaceId } from './spaces'
 import type { SpaceProtection } from './tab-sleep'
@@ -542,7 +543,11 @@ export interface CommandArgs extends Record<SpaceColorCommand | ProfileColorComm
   'space.color': undefined
   // Aperçu d'une couleur de l'espace affiché, dans cette fenêtre, sans rien
   // enregistrer (PLU-108) ; null : l'aperçu s'arrête.
-  'space.previewColor': SpaceColorId | null
+  'space.previewColor': TintColor | null
+  // Cercle de couleurs (PLU-118) : l'ouvre sur l'espace affiché, puis
+  // enregistre la couleur choisie, personnalisée ou prête, pour cet espace.
+  'space.customColor': undefined
+  'space.setColor': { id: SpaceId; color: TintColor }
   // Onglets inactifs (PLU-93) : ouvre la palette sur la protection de
   // l'espace affiché.
   'space.protection': undefined
@@ -580,7 +585,10 @@ export interface CommandArgs extends Record<SpaceColorCommand | ProfileColorComm
   // chacune a sa commande (ProfileColorCommand).
   'profile.color': undefined
   // Aperçu d'une couleur du profil affiché, comme space.previewColor.
-  'profile.previewColor': SpaceColorId | null
+  'profile.previewColor': TintColor | null
+  // Cercle de couleurs du profil affiché, comme pour l'espace.
+  'profile.customColor': undefined
+  'profile.setColor': { id: ProfileId; color: TintColor }
   // Supprime le profil affiché, après confirmation : ses espaces (leurs
   // onglets rejoignent les onglets archivés) et ses données de connexion.
   'profile.delete': undefined
@@ -2340,6 +2348,17 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: [],
     hiddenInPalette: true
   },
+  'space.customColor': {
+    label: 'Couleur personnalisée de l’espace…',
+    keywords: ['cercle', 'roue', 'pastille', 'teinte', 'créer', 'nuance', 'cadre', 'apparence'],
+    shortcuts: []
+  },
+  'space.setColor': {
+    label: 'Choisir la couleur de l’espace',
+    keywords: ['espace', 'couleur'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
   ...colorCommands('space', (color): CommandInfo => ({
     label: `Couleur de l’espace : ${SPACE_COLORS[color].name.toLowerCase()}`,
     keywords: ['teinte', ...colorKeywords(color)],
@@ -2436,6 +2455,17 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   },
   'profile.previewColor': {
     label: 'Aperçu de la couleur du profil',
+    keywords: ['profil', 'couleur'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'profile.customColor': {
+    label: 'Couleur personnalisée du profil…',
+    keywords: ['cercle', 'roue', 'pastille', 'teinte', 'créer', 'nuance', 'profile'],
+    shortcuts: []
+  },
+  'profile.setColor': {
+    label: 'Choisir la couleur du profil',
     keywords: ['profil', 'couleur'],
     shortcuts: [],
     hiddenInPalette: true

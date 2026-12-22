@@ -166,6 +166,11 @@ body {
   height: var(--palette-color-height);
 }
 
+/* « Personnalisée… » (PLU-118) : au bout de la rangée des neutres, à part. */
+.palette-color--custom:not(:first-child) {
+  grid-column: -2 / -1;
+}
+
 .palette-color .color-swatch {
   transition: transform var(--duree-court) var(--ease-ressort);
 }
@@ -182,6 +187,11 @@ body {
 
 .palette-color .color-name {
   transition: color var(--duree-instant) var(--ease-pose);
+}
+
+/* Aucune couleur personnalisée en vigueur : pas de couleur unique à reprendre. */
+.palette-color .color-swatch--wheel {
+  --swatch: var(--color-text-muted);
 }
 
 .palette-color.is-selected .color-name,

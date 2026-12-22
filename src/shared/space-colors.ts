@@ -313,6 +313,6 @@ export function isSpaceColorId(value: unknown): value is SpaceColorId {
 }
 
 // Première couleur que les autres n'ont pas encore ; null si toutes sont prises.
-export function nextFreeColor(used: readonly SpaceColorId[]): SpaceColorId | null {
+export function nextFreeColor(used: readonly unknown[]): SpaceColorId | null {
   return AUTOMATIC_COLORS.find((color) => !used.includes(color)) ?? null
 }

@@ -9,6 +9,10 @@
 //     "spaces": [{ "id": 1, "name": "Perso", "color": "gray", "profileId": 1,
 //                  "protection": "normal" }] }
 // « protection » (PLU-93) est absent des fichiers d'avant : « normal ».
+// Une couleur personnalisée (PLU-118) est un objet : { "hue": 210,
+// "intensity": 0.6 }. Inconnue ou invalide (fichier d'une version plus récente
+// de Plume, ou modifié à la main), une couleur devient grise plutôt que de
+// faire perdre l'espace ou le profil.
 //
 // Version 1 (PLU-27 et PLU-43, sans champ « version ») : chaque espace portait
 // le nom de sa session (« profile », null pour la session par défaut) :
@@ -17,7 +21,7 @@
 // disque : les cookies, mots de passe et extensions restent où ils sont, et
 // les onglets de session.json, enregistrés par espace, retrouvent le leur.
 
-import { DEFAULT_SPACE_COLOR, isSpaceColorId, type SpaceColorId } from '../shared/space-colors.ts'
+import { parseTintColor, type TintColor } from '../shared/custom-color.ts'
 import { isSpaceProtection } from '../shared/tab-sleep.ts'
 import {
   MAX_PROFILE_NAME_LENGTH,
@@ -82,13 +86,6 @@ export function freeName(base: string, taken: ReadonlySet<string>, maxLength: nu
   return candidate
 }
 
-// Couleur lue sur le disque : inconnue (fichier d'une version plus récente de
-// Plume, ou modifié à la main), elle devient grise plutôt que de faire perdre
-// l'espace ou le profil.
-function parseColor(value: unknown): SpaceColorId {
-  return isSpaceColorId(value) ? value : DEFAULT_SPACE_COLOR
-}
-
 // Contenu du fichier lu sur le disque. migrated : il était à l'ancien format
 // (version 1) et doit être réécrit. null si le fichier ne donne aucun profil
 // ni aucun espace utilisable (absent, illisible, d'un format inconnu).
@@ -109,12 +106,12 @@ export function parseSpacesFile(
 function parseSpaceFields(
   item: unknown,
   ids: Set<SpaceId>
-): { id: SpaceId; name: string; color: SpaceColorId; raw: Record<string, unknown> } | null {
+): { id: SpaceId; name: string; color: TintColor; raw: Record<string, unknown> } | null {
   if (!isRecord(item)) return null
   const { id, name, color } = item
   if (!isSpaceId(id) || ids.has(id) || !isSpaceName(name)) return null
   ids.add(id)
-  return { id, name: name.trim(), color: parseColor(color), raw: item }
+  return { id, name: name.trim(), color: parseTintColor(color), raw: item }
 }
 
 // Version 1 : un profil par session, dans l'ordre où son premier espace
@@ -124,8 +121,8 @@ export function migrateVersion1(items: unknown): SpacesData | null {
   if (!Array.isArray(items)) return null
   const ids = new Set<SpaceId>()
   // Groupes par clé de session ('' : la session par défaut).
-  const groups = new Map<string, { session: string | null; color: SpaceColorId; ids: SpaceId[] }>()
-  const spaces: { id: SpaceId; name: string; color: SpaceColorId; key: string }[] = []
+  const groups = new Map<string, { session: string | null; color: TintColor; ids: SpaceId[] }>()
+  const spaces: { id: SpaceId; name: string; color: TintColor; key: string }[] = []
   for (const item of items) {
     const space = parseSpaceFields(item, ids)
     if (!space) continue
@@ -179,7 +176,7 @@ function parseVersion2(data: Record<string, unknown>): SpacesData | null {
     if (sessions.has(key)) return []
     profileIds.add(id)
     sessions.add(key)
-    return [{ id, name: name.trim(), color: parseColor(color), session }]
+    return [{ id, name: name.trim(), color: parseTintColor(color), session }]
   })
   const [firstProfile] = profiles
   if (!firstProfile) return null

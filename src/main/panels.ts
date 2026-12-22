@@ -3,7 +3,8 @@
 // celle des téléchargements (downloads.html), le petit panneau du bloqueur de publicités
 // (adblock.html) et le menu des extensions (extensions.html), accrochés au
 // coin de la page, et le contenu d'un dossier de la grille des favoris
-// (folder.html), sous sa tuile quand la barre est horizontale. Ce sont des pages de l'interface de
+// (folder.html), sous sa tuile quand la barre est horizontale, et le cercle de
+// couleurs (color-wheel.html, PLU-118). Ce sont des pages de l'interface de
 // Plume, pas des sites : comme la palette, chacune s'affiche dans sa propre
 // WebContentsView, transparente, posée au-dessus des pages, et n'est jamais
 // chargée dans un onglet. Les pages web n'ont donc aucun moyen d'atteindre
@@ -19,6 +20,7 @@
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
 import {
   IPC_CHANNELS,
+  type ColorWheelRequest,
   type FolderPanelRequest,
   type PanelRequest,
   type SettingsSection
@@ -31,7 +33,14 @@ import { getPrivateSession } from './private-window'
 import { getTabManager } from './tabs'
 
 export type PanelName =
-  'settings' | 'history' | 'bookmarks' | 'downloads' | 'adblock' | 'extensions' | 'folder'
+  | 'settings'
+  | 'history'
+  | 'bookmarks'
+  | 'downloads'
+  | 'adblock'
+  | 'extensions'
+  | 'folder'
+  | 'colorWheel'
 
 const PANEL_PAGES: Readonly<Record<PanelName, InterfacePage>> = {
   settings: 'settings.html',
@@ -40,7 +49,8 @@ const PANEL_PAGES: Readonly<Record<PanelName, InterfacePage>> = {
   downloads: 'downloads.html',
   adblock: 'adblock.html',
   extensions: 'extensions.html',
-  folder: 'folder.html'
+  folder: 'folder.html',
+  colorWheel: 'color-wheel.html'
 }
 
 // Couleur de fond transparente (#RRGGBBAA) : seuls le voile et le panneau
@@ -60,6 +70,7 @@ class Panel {
   private pendingSite: string | null = null
   private pendingSection: SettingsSection | null = null
   private pendingFolder: FolderPanelRequest | null = null
+  private pendingWheel: ColorWheelRequest | null = null
   private pendingOrigin: Point = { x: 0, y: 0 }
 
   constructor(window: BrowserWindow, page: InterfacePage) {
@@ -88,7 +99,13 @@ class Panel {
     this.view.webContents.once('did-finish-load', () => {
       this.isReady = true
       if (this.isPending) {
-        this.open(this.pendingSite, this.pendingSection, this.pendingFolder, this.pendingOrigin)
+        this.open(
+          this.pendingSite,
+          this.pendingSection,
+          this.pendingFolder,
+          this.pendingWheel,
+          this.pendingOrigin
+        )
       }
     })
     loadInterfacePage(this.view.webContents, page)
@@ -106,16 +123,19 @@ class Panel {
   // site : origine dont la page des paramètres montre les autorisations (ou
   // site dont le panneau du bloqueur montre le niveau) ; section : section
   // des paramètres à montrer ; folder : dossier de la grille à montrer ;
-  // origin : point d'où il sort, en coordonnées de la fenêtre.
+  // wheel : couleur à choisir sur le cercle ; origin : point d'où il sort, en
+  // coordonnées de la fenêtre.
   open(
     site: string | null,
     section: SettingsSection | null,
     folder: FolderPanelRequest | null,
+    wheel: ColorWheelRequest | null,
     origin: Point
   ): void {
     this.pendingSite = site
     this.pendingSection = section
     this.pendingFolder = folder
+    this.pendingWheel = wheel
     this.pendingOrigin = origin
     if (!this.isReady) {
       this.isPending = true
@@ -133,7 +153,7 @@ class Panel {
     this.view.webContents.focus()
     // Emplacement de la page, auquel s'accroche le panneau du bloqueur.
     const page = getTabManager(this.window)?.getPageArea() ?? { x: 0, y: 0, width: 0, height: 0 }
-    this.send({ type: 'open', openId: this.openId, site, section, page, folder, origin })
+    this.send({ type: 'open', openId: this.openId, site, section, page, folder, wheel, origin })
   }
 
   // Demande au panneau de se fermer ; il répond par close().
@@ -179,7 +199,8 @@ export class Panels {
       downloads: new Panel(window, PANEL_PAGES.downloads),
       adblock: new Panel(window, PANEL_PAGES.adblock),
       extensions: new Panel(window, PANEL_PAGES.extensions),
-      folder: new Panel(window, PANEL_PAGES.folder)
+      folder: new Panel(window, PANEL_PAGES.folder),
+      colorWheel: new Panel(window, PANEL_PAGES.colorWheel)
     }
   }
 
@@ -199,22 +220,24 @@ export class Panels {
   // dont la page des paramètres montre les autorisations (« Autorisations de
   // ce site »), ou site du panneau du bloqueur ; section : section des
   // paramètres à montrer (« Mots de passe », « Confidentialité ») ; folder :
-  // dossier de la grille à montrer (panneau du dossier).
+  // dossier de la grille à montrer (panneau du dossier) ; wheel : couleur à
+  // choisir (cercle de couleurs).
   open(
     name: PanelName,
     site: string | null = null,
     section: SettingsSection | null = null,
-    folder: FolderPanelRequest | null = null
+    folder: FolderPanelRequest | null = null,
+    wheel: ColorWheelRequest | null = null
   ): void {
     const panel = this.panels[name]
-    if (panel.isShown && site === null && section === null && folder === null) return
+    if (panel.isShown && !site && !section && !folder && !wheel) return
     for (const other of Object.values(this.panels)) {
       if (other !== panel) other.requestClose()
     }
     // Le dossier sort de sa tuile ; les autres panneaux, du bouton cliqué
     // ou du bord de la barre.
     const origin = getBar(this.window)?.takeOrigin() ?? { x: 0, y: 0 }
-    panel.open(site, section, folder, folder ? centerOf(folder.anchor) : origin)
+    panel.open(site, section, folder, wheel, folder ? centerOf(folder.anchor) : origin)
   }
 
   // Vrai si une page interne de Plume (paramètres, historique, favoris,

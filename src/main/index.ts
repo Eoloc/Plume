@@ -183,7 +183,7 @@ function createWindow(isPrivate = false): BrowserWindow {
   // Chaque interface (une dizaine de vues) et le gestionnaire d'onglets
   // suivent la fermeture de la fenêtre : plus que la limite d'avertissement
   // par défaut de Node (10 abonnés), sans qu'il y ait de fuite.
-  window.setMaxListeners(20)
+  window.setMaxListeners(24)
 
   registerInterface(window, window.webContents)
   watchWindowState(window)

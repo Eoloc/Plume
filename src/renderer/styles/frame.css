@@ -40,6 +40,10 @@ html:root {
   animation: tint-fade var(--duree-long) var(--ease-pose) forwards;
 }
 
+.frame__tint.is-quick {
+  animation-duration: var(--duree-court);
+}
+
 @keyframes tint-fade {
   to {
     opacity: 0;

@@ -1,11 +1,11 @@
 // Interfaces de Plume et vérification de l'émetteur des messages IPC reçus par le main.
-// Une fenêtre a quatorze interfaces : celle de la fenêtre (le cadre autour de la
+// Une fenêtre a quinze interfaces : celle de la fenêtre (le cadre autour de la
 // page), la barre (onglets, navigation), la palette de commandes, la barre de
 // recherche dans la page, la bulle du zoom, la demande d'autorisation d'un site, la liste des
 // comptes sous un champ de connexion, le voile de l'aperçu d'un lien, le
 // voile de dépôt d'un onglet glissé sur la page, les pages des paramètres, de
-// l'historique et des téléchargements, le panneau du bloqueur de publicités
-// et le menu des extensions, chacune dans sa propre vue. S'y ajoute la page
+// l'historique et des téléchargements, le panneau du bloqueur de publicités,
+// le menu des extensions et le cercle de couleurs, chacune dans sa propre vue. S'y ajoute la page
 // d'erreur d'une page qui ne s'affiche pas (src/main/page-errors.ts), le
 // temps de l'erreur.
 // Seules ces interfaces, déclarées ici, peuvent piloter le main ; les pages web jamais.

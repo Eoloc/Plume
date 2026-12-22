@@ -576,6 +576,15 @@ Il y a toujours au moins un profil, et au moins un espace par profil.
   (Paramètres > Mail, pastille du compte). Pour en ajouter une : une entrée dans
   `src/shared/space-colors.ts`, dont les commandes et la grille sont tirées ; `npm test` vérifie
   que le texte de la barre y reste lisible et qu'elle se distingue des autres.
+- **Couleur personnalisée** de l'espace ou du profil (PLU-118) : la case « Personnalisée… » de la
+  grille, ou la commande de la palette, ouvre un cercle de couleurs. L'angle donne la teinte, la
+  distance au centre l'intensité. On y fait glisser sa pastille (ou ← → et ↑ ↓, Maj pour un plus
+  grand pas) et le cadre change en direct ; lâchée tout près d'une couleur prête, elle s'y aimante.
+  Entrée, « Choisir » ou un clic à côté garde la couleur, Échap rend celle d'avant. Les six
+  dernières sont proposées sous le cercle (`custom-colors.json`). La couleur s'enregistre dans
+  `spaces.json` sous la forme `{ "hue": 210, "intensity": 0.6 }` ; `src/shared/custom-color.ts` en
+  tire le cadre, toujours de la même clarté dans chaque thème et de couleur plafonnée. Le dessin
+  (deux canvas) est dans `src/renderer/color-wheel-scene.ts`.
 - **Déplacer l'espace vers le profil…** : l'espace et ses onglets passent dans un autre
   profil ; ses pages se rouvrent avec les connexions de celui-ci.
 - **Envoyer un onglet vers un autre espace** (PLU-106) : glisser l'onglet sur la pastille de

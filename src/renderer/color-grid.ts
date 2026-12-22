@@ -4,6 +4,7 @@
 // (palette.ts), avec l'aperçu en direct de la pastille choisie ; les
 // paramètres de Plume Mail pour la couleur d'un compte (settings-mail.ts).
 
+import { isSameColor, tintOf, type CustomColor, type TintColor } from '../shared/custom-color'
 import type { CommandsApi } from '../shared/ipc'
 import { DUREE_INSTANT } from '../shared/motion'
 import { SPACE_COLOR_FAMILIES, SPACE_COLORS, type SpaceColorId } from '../shared/space-colors'
@@ -16,6 +17,22 @@ export function createNamedSwatch(color: SpaceColorId): HTMLElement[] {
   const name = document.createElement('span')
   name.className = 'color-name'
   name.textContent = SPACE_COLORS[color].name
+  return [swatch, name]
+}
+
+// Case « Personnalisée… » de la palette (PLU-118), qui ouvre le cercle de
+// couleurs : sa pastille en montre toutes les teintes, ou la couleur
+// personnalisée en vigueur.
+export function createCustomSwatch(current: CustomColor | null): HTMLElement[] {
+  const swatch = document.createElement('span')
+  swatch.className = 'color-swatch color-swatch--wheel'
+  if (current) {
+    swatch.classList.remove('color-swatch--wheel')
+    swatch.style.setProperty('--swatch', tintOf(current).swatch)
+  }
+  const name = document.createElement('span')
+  name.className = 'color-name'
+  name.textContent = 'Personnalisée…'
   return [swatch, name]
 }
 
@@ -33,12 +50,12 @@ export function renderColorFamilies(cells: ReadonlyMap<SpaceColorId, HTMLElement
   })
 }
 
-type PreviewCommand = 'space.previewColor' | 'profile.previewColor'
+export type PreviewCommand = 'space.previewColor' | 'profile.previewColor'
 
 export interface ColorPreviewSender {
   // Montre cette couleur ; null : celle qui est enregistrée.
-  show: (command: PreviewCommand, color: SpaceColorId | null) => void
-  // La palette se ferme sans choix : la couleur d'avant revient.
+  show: (command: PreviewCommand, color: TintColor | null) => void
+  // La palette (ou le cercle de couleurs) se ferme sans choix : la couleur d'avant revient.
   stop: () => void
   // La couleur montrée est validée : sa commande, qui part juste après,
   // l'enregistre et arrête l'aperçu elle-même, sans repasser par l'ancienne.
@@ -49,12 +66,12 @@ export interface ColorPreviewSender {
 // traverse la grille, les suivantes sont espacées et seule la dernière compte.
 export function createColorPreview(commands: CommandsApi): ColorPreviewSender {
   let command: PreviewCommand = 'space.previewColor'
-  let sent: SpaceColorId | null = null
-  let wanted: SpaceColorId | null = null
+  let sent: TintColor | null = null
+  let wanted: TintColor | null = null
   let timer: number | null = null
 
   const send = (): void => {
-    if (wanted === sent) return
+    if (isSameColor(wanted, sent)) return
     sent = wanted
     commands.run(command, sent)
     timer = window.setTimeout(() => {

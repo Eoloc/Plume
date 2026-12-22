@@ -16,6 +16,7 @@
 import { copyFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
+import { isSameColor, type TintColor } from '../shared/custom-color'
 import {
   DEFAULT_SPACE_COLOR,
   isSpaceColorId,
@@ -148,7 +149,7 @@ function commit(): void {
 }
 
 // Couleur que les autres n'ont pas encore, tant qu'il en reste.
-function freeColor(used: readonly { color: SpaceColorId }[]): SpaceColorId {
+function freeColor(used: readonly { color: TintColor }[]): SpaceColorId {
   return nextFreeColor(used.map(({ color }) => color)) ?? DEFAULT_SPACE_COLOR
 }
 
@@ -188,7 +189,7 @@ export function updateProfile(
   const profile = getProfile(id)
   if (!profile) return
   const next = { ...profile, ...changes }
-  if (next.name === profile.name && next.color === profile.color) return
+  if (next.name === profile.name && isSameColor(next.color, profile.color)) return
   profiles = profiles.map((other) => (other.id === id ? next : other))
   commit()
 }
@@ -233,7 +234,7 @@ export function updateSpace(
   const next = { ...space, ...changes }
   if (
     next.name === space.name &&
-    next.color === space.color &&
+    isSameColor(next.color, space.color) &&
     next.protection === space.protection
   ) {
     return

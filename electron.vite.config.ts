@@ -40,14 +40,14 @@ export default defineConfig({
       // des adresses data:, que la politique de sécurité des pages refuse.
       assetsInlineLimit: (filePath) => (filePath.endsWith('.svg') ? false : undefined),
       rolldownOptions: {
-        // Dix-huit pages : le cadre de la fenêtre, la barre, la palette de
+        // Dix-neuf pages : le cadre de la fenêtre, la barre, la palette de
         // commandes, la recherche dans la page, la bulle du zoom, les demandes d'autorisation,
         // la liste des comptes d'un site, le voile de l'aperçu d'un lien, le
         // voile de dépôt d'un onglet glissé sur la page, la page d'erreur
         // posée sur une page qui ne s'affiche pas, les paramètres,
         // l'historique, les favoris, les téléchargements, le panneau du
-        // bloqueur de publicités, le menu des extensions et le contenu d'un
-        // dossier de la grille (barre horizontale). Plus Plume Mail, servie
+        // bloqueur de publicités, le menu des extensions, le contenu d'un
+        // dossier de la grille (barre horizontale) et le cercle de couleurs. Plus Plume Mail, servie
         // dans un onglet par le protocole plume: (src/main/mail/session.ts).
         input: {
           index: resolve(__dirname, 'src/renderer/index.html'),
@@ -69,6 +69,7 @@ export default defineConfig({
           adblock: resolve(__dirname, 'src/renderer/adblock.html'),
           extensions: resolve(__dirname, 'src/renderer/extensions.html'),
           folder: resolve(__dirname, 'src/renderer/folder.html'),
+          'color-wheel': resolve(__dirname, 'src/renderer/color-wheel.html'),
           mail: resolve(__dirname, 'src/renderer/mail.html')
         }
       }

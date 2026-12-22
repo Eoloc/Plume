@@ -54,11 +54,13 @@ import { MAIL_URL, type MailAccountsState } from '../shared/mail'
 import type { PasswordsState } from '../shared/passwords'
 import type { FrameState, PaletteMode, PaletteRequest, TabState, TabsState } from '../shared/ipc'
 import type { Bounds } from '../shared/layout'
+import type { CustomColor } from '../shared/custom-color'
 import { DEFAULT_SETTINGS, type Settings } from '../shared/settings'
 import { SPACE_COLORS, type SpaceColorId } from '../shared/space-colors'
 import {
   buildResults,
   isColorMenu,
+  isCustomColor,
   resultColor,
   splitCandidates,
   suggestsPages,
@@ -66,7 +68,12 @@ import {
   type BookmarkLists,
   type PaletteResult
 } from './palette-results'
-import { createColorPreview, createNamedSwatch, renderColorFamilies } from './color-grid'
+import {
+  createColorPreview,
+  createCustomSwatch,
+  createNamedSwatch,
+  renderColorFamilies
+} from './color-grid'
 import { createIcon } from './icons'
 import { searchColors, verticalNeighbor } from './palette-colors'
 import { openTarget, type OpenTarget } from './palette-target'
@@ -274,15 +281,36 @@ function renderResult(result: PaletteResult, index: number): HTMLElement {
 // Case de la grille de couleurs : la pastille et son nom. La couleur en vigueur
 // est entourée d'un anneau.
 function renderColor(color: SpaceColorId, isCurrent: boolean, index: number): HTMLElement {
+  return colorCell(SPACE_COLORS[color].name, createNamedSwatch(color), isCurrent, index)
+}
+
+// Dernière case de la première rangée (PLU-118) : elle ouvre le cercle de
+// couleurs. current : la couleur personnalisée en vigueur, s'il y en a une.
+function renderCustomColor(current: CustomColor | null, index: number): HTMLElement {
+  const cell = colorCell(
+    'Couleur personnalisée…',
+    createCustomSwatch(current),
+    current !== null,
+    index
+  )
+  cell.classList.add('palette-color--custom')
+  return cell
+}
+
+function colorCell(
+  name: string,
+  content: readonly HTMLElement[],
+  isCurrent: boolean,
+  index: number
+): HTMLElement {
   const cell = document.createElement('div')
   cell.className = 'palette-color'
   cell.id = `palette-result-${String(index)}`
   cell.classList.toggle('is-current', isCurrent)
   cell.setAttribute('role', 'option')
-  const { name } = SPACE_COLORS[color]
   cell.setAttribute('aria-label', isCurrent ? `${name} · couleur actuelle` : name)
   cell.dataset['index'] = String(index)
-  cell.append(...createNamedSwatch(color))
+  cell.append(...content)
   return cell
 }
 
@@ -505,7 +533,11 @@ function setupPalette(): void {
     if (isGrid) {
       // L'aperçu change l'état du cadre à chaque pastille : la grille reste
       // en place, et le fond de la pastille choisie finit de glisser.
-      const key = JSON.stringify([mode, results.map((result) => [result.title, result.isCurrent])])
+      const key = JSON.stringify([
+        mode,
+        frameState?.savedColors,
+        results.map((result) => [result.title, result.isCurrent])
+      ])
       if (keepSelection && key === gridKey) return
       gridKey = key
       const cells = new Map<SpaceColorId, HTMLElement>()
@@ -513,8 +545,22 @@ function setupPalette(): void {
         const color = resultColor(result)
         if (color) cells.set(color, renderColor(color, result.isCurrent, index))
       })
+      const families = renderColorFamilies(cells)
       rows = [...cells.values()]
-      list.replaceChildren(highlight, ...renderColorFamilies(cells))
+      const customIndex = results.findIndex(isCustomColor)
+      if (customIndex >= 0) {
+        const saved = frameState?.savedColors[mode === 'spaceColor' ? 'space' : 'profile']
+        const custom = renderCustomColor(typeof saved === 'object' ? saved : null, customIndex)
+        rows.splice(customIndex, 0, custom)
+        // Avec les neutres ; seule si la recherche ne trouve aucune couleur.
+        if (!families[0]) {
+          const row = document.createElement('div')
+          row.className = 'color-family'
+          families.push(row)
+        }
+        families[0]?.append(custom)
+      }
+      list.replaceChildren(highlight, ...families)
     } else {
       rows = results.map(renderResult)
       list.replaceChildren(highlight, ...rows)
@@ -778,7 +824,8 @@ function setupPalette(): void {
         event.altKey,
         action.url === activeTab()?.url
       ) === 'newTab'
-    if (isColorMenu(mode)) colorPreview.keep()
+    // Le cercle de couleurs, lui, part de la couleur enregistrée.
+    if (isColorMenu(mode) && !isCustomColor(result)) colorPreview.keep()
     close()
     switch (action.type) {
       case 'command':

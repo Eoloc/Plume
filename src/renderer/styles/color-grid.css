@@ -25,3 +25,10 @@
   background: var(--swatch);
   box-shadow: inset 0 0 0 var(--border-width) var(--color-swatch-edge);
 }
+
+/* Cercle de couleurs (PLU-118) : toutes les teintes, douces au centre. */
+.color-swatch--wheel {
+  background:
+    radial-gradient(closest-side, var(--color-wheel-center), transparent),
+    conic-gradient(in oklch longer hue, red, red);
+}

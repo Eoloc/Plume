@@ -8,7 +8,7 @@
 // main ; une fenêtre privée, sans profils, ne l'affiche pas.
 
 import type { FrameState } from '../shared/ipc'
-import { SPACE_COLORS } from '../shared/space-colors'
+import { tintOf } from '../shared/custom-color'
 import { SPACE_SHORTCUT_COUNT, spacesOfProfile } from '../shared/spaces'
 import type { CommandId } from '../shared/commands'
 import { commandShortcutText, spaceCommand } from './commands'
@@ -118,7 +118,7 @@ export function setupProfileSettings(panel: HTMLElement): ProfileSettings {
             'profile',
             other.id,
             other.name,
-            SPACE_COLORS[other.color].swatch,
+            tintOf(other.color).swatch,
             `${count} · ses propres connexions`,
             isShown ? 'Affiché' : '',
             isShown
@@ -132,7 +132,7 @@ export function setupProfileSettings(panel: HTMLElement): ProfileSettings {
               'space',
               item.id,
               item.name,
-              SPACE_COLORS[item.color].swatch,
+              tintOf(item.color).swatch,
               '',
               isActive ? 'Affiché' : command ? commandShortcutText(command) : '',
               isActive

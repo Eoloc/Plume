@@ -62,7 +62,7 @@
 import type { FrameState, TabId, TabsState } from '../shared/ipc'
 import { formatMediaTime, isInCall, type MediaTrack } from '../shared/media'
 import { callDeviceLabel, type CallDevice, type CallDeviceState } from '../shared/media-call'
-import { SPACE_COLORS } from '../shared/space-colors'
+import { tintOf } from '../shared/custom-color'
 import type { SpaceId } from '../shared/spaces'
 import { muteToggleLabel, TAB_VOLUME_STEP, volumeIcon, volumeLabel } from '../shared/tab-audio'
 import { commandTitle, labelButton, withShortcut } from './commands'
@@ -921,7 +921,7 @@ export function setupMediaPlayer(bar: HTMLElement, volume: VolumeBubble): void {
 
   const onFrame = (state: FrameState): void => {
     shownSpaceId = state.activeSpaceId
-    spaceColors = new Map(state.spaces.map(({ id, color }) => [id, SPACE_COLORS[color].swatch]))
+    spaceColors = new Map(state.spaces.map(({ id, color }) => [id, tintOf(color).swatch]))
     if (tracks.length > 0) render()
   }
 
