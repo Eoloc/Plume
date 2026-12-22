@@ -93,6 +93,7 @@ import {
   moveBookmark,
   openBookmark,
   openBookmarkFolder,
+  openBookmarkInNewTab,
   removeBookmark,
   tidyGridBySite,
   togglePinnedBookmark,
@@ -1792,6 +1793,12 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isBookmarkId,
     run: ({ tabs }, id) => {
       openBookmark(tabs, id)
+    }
+  },
+  'bookmark.openNewTab': {
+    isValidArg: isBookmarkId,
+    run: ({ tabs }, id) => {
+      openBookmarkInNewTab(tabs, id)
     }
   },
   'bookmark.add': {

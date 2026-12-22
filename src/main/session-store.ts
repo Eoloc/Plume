@@ -21,11 +21,14 @@
 //
 // Volume des onglets (PLU-96) : chaque onglet garde le sien ; une session
 // d'avant n'en a pas, ses onglets reviennent à 100 %.
+//
+// Favori d'un onglet (PLU-111) : l'adresse du favori depuis lequel il a été
+// ouvert, pour qu'un clic sur ce favori y revienne même après un redémarrage.
 
 import { app, type BrowserWindow } from 'electron'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isFaviconUrl } from '../shared/address'
+import { isFaviconUrl, isWebUrl } from '../shared/address'
 import { clampSplitRatio } from '../shared/layout'
 import { isMailUrl, isTabUrl } from '../shared/mail'
 import { withoutMailTabs } from '../shared/mail-panel'
@@ -66,6 +69,8 @@ export interface SavedTab {
   favicon: string | null
   // Page d'origine d'un onglet épinglé, null pour un onglet qui ne l'est pas.
   pinnedUrl: string | null
+  // Adresse du favori depuis lequel l'onglet a été ouvert, null sinon.
+  bookmarkUrl: string | null
   // Dernière fois que l'onglet a été affiché, sur l'horloge d'usage : de là
   // part le délai de mise en veille (PLU-93).
   lastActiveAt: number
@@ -301,7 +306,7 @@ function parseSplits(
 // Instants du dernier affichage et de la mise en veille : voir parseTabTimes
 // (src/shared/tab-sleep.ts). Le volume est absent des sessions enregistrées
 // avant PLU-96 : ces onglets sont à 100 %, comme ceux dont le volume est
-// invalide (parseVolume).
+// invalide (parseVolume). De même pour le favori, d'avant PLU-111 : aucun.
 function parseTab(data: unknown, usage: number | null): SavedTab | null {
   if (!isRecord(data)) return null
   const { history, favicon, pinnedUrl = null } = data
@@ -309,9 +314,26 @@ function parseTab(data: unknown, usage: number | null): SavedTab | null {
   if (pinnedUrl !== null && !(typeof pinnedUrl === 'string' && isTabUrl(pinnedUrl))) return null
   const times = parseTabTimes(data, usage, Date.now())
   const volume = parseVolume(data['volume'])
-  if (history === null) return { history: null, favicon: null, pinnedUrl: null, ...times, volume }
+  if (history === null) {
+    return {
+      history: null,
+      favicon: null,
+      pinnedUrl: null,
+      bookmarkUrl: null,
+      ...times,
+      volume
+    }
+  }
   const savedHistory = parseHistory(history)
-  return savedHistory ? { history: savedHistory, favicon, pinnedUrl, ...times, volume } : null
+  if (!savedHistory) return null
+  const bookmarkUrl = parseBookmarkUrl(data['bookmarkUrl'])
+  return { history: savedHistory, favicon, pinnedUrl, bookmarkUrl, ...times, volume }
+}
+
+// Adresse du favori d'un onglet lue sur le disque (session, onglets
+// archivés) ; null si elle est absente ou invalide.
+export function parseBookmarkUrl(data: unknown): string | null {
+  return typeof data === 'string' && isWebUrl(data) ? data : null
 }
 
 // Historique d'un onglet lu sur le disque (session, onglets archivés), null

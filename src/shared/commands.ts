@@ -312,6 +312,8 @@ export interface CommandArgs {
   'bookmark.list': undefined
   // Favori à ouvrir : son onglet s'il est déjà ouvert, sinon un nouvel onglet.
   'bookmark.open': BookmarkId
+  // Favori à ouvrir dans un nouvel onglet, même s'il en a déjà un (PLU-111).
+  'bookmark.openNewTab': BookmarkId
   // Onglet glissé dans la grille des favoris, et sa position dans la grille
   // ou, s'il est lâché sur un dossier de la grille, dans ce dossier (folder).
   'bookmark.add': { tabId: TabId; index: number; folder?: BookmarkId }
@@ -1565,6 +1567,12 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'bookmark.open': {
     label: 'Ouvrir le favori',
     keywords: ['favori', 'site'],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'bookmark.openNewTab': {
+    label: 'Ouvrir le favori dans un nouvel onglet',
+    keywords: ['favori', 'site', 'onglet'],
     shortcuts: [],
     hiddenInPalette: true
   },

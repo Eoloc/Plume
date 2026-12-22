@@ -289,6 +289,12 @@ Ctrl+L ou Ctrl+K :
   Entrée) se recharge dans son onglet : jamais d'onglet en double ;
 - un favori déjà ouvert dans un onglet y est retrouvé au lieu d'être rouvert.
 
+Un clic sur un favori (PLU-111, `src/shared/bookmark-tab.ts`) cherche son onglet dans l'espace
+affiché : celui ouvert depuis ce favori, même s'il a navigué dans le même site (le lien est
+enregistré avec la session), sinon celui qui affiche sa page, sinon une page sous son adresse.
+**Ctrl+clic** (Cmd+clic sous macOS) ou le clic du milieu ouvre toujours un nouvel onglet, dans la
+grille comme dans un dossier.
+
 « Entrée dans la barre d'adresse ouvre » (Paramètres > Général, ou la palette) inverse Entrée et
 Ctrl+Entrée. Ctrl+T ouvre toujours un nouvel onglet. Le pied de la palette rappelle ce que font
 les deux touches.
