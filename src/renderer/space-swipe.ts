@@ -7,6 +7,9 @@
 // ceux de l'espace voisin arrivent du côté d'où on les a tirés (animation de
 // tab-bar.ts) : ils partent de là où les doigts ont laissé les précédents et
 // se posent avec un léger rebond (.is-swiped). En deçà, ils reviennent en place.
+// Au premier et au dernier espace, ils ne s'écartent que de quelques pixels et
+// reviennent dès que les doigts se lèvent, sans attendre la fin de l'inertie
+// (PLU-110).
 //
 // Dans la barre horizontale, le défilement horizontal reste aux onglets
 // (tab-bar.ts). Le geste précédent / suivant des pages (src/main/tabs.ts) ne
@@ -15,17 +18,15 @@
 import type { FrameState } from '../shared/ipc'
 import { isVertical as isVerticalPosition } from '../shared/layout'
 import { spacesOfProfile, type SpaceId } from '../shared/spaces'
-import { createSwipeGesture } from './swipe-gesture'
+import { createSwipeGesture, edgeOffset, GESTURE_END_MS, SETTLE_MS } from './swipe-gesture'
 
 // Part de la largeur de la barre à parcourir pour changer d'espace.
 const COMMIT_RATIO = 0.3
-// Sans nouvel événement pendant ce délai, les doigts ont quitté le pavé
-// tactile (ou l'inertie s'est arrêtée) : le geste est fini. Un nouveau geste
-// peut aussi commencer avant (swipe-gesture.ts).
-const GESTURE_END_MS = 140
-// Au premier ou au dernier espace du profil, les onglets ne suivent les
-// doigts qu'à moitié (effet élastique) : il n'y a rien de ce côté.
+// Au premier ou au dernier espace du profil, il n'y a rien de ce côté : les
+// onglets suivent à peine les doigts, et de moins en moins, jusqu'à ce
+// décalage maximal en pixels (effet élastique).
 const EDGE_RESISTANCE = 0.25
+const EDGE_MAX_OFFSET = 40
 // Opacité perdue par les onglets tirés jusqu'au seuil.
 const FADE_AT_COMMIT = 0.5
 // Hauteur d'une ligne, quand la souris compte en lignes plutôt qu'en pixels.
@@ -49,6 +50,7 @@ export function setupSpaceSwipe(bar: HTMLElement): void {
   // Distance tirée par les doigts, que paint() montre (null : ils ne tirent pas).
   let distance: number | null = null
   let endTimer: number | null = null
+  let settleTimer: number | null = null
   let frameRequest: number | null = null
   // Dernier décalage et opacité peints : d'où partent les onglets du nouvel espace.
   let painted = { offset: 0, opacity: 1 }
@@ -57,11 +59,10 @@ export function setupSpaceSwipe(bar: HTMLElement): void {
     activeSpaceId === null ? undefined : spaces[spaces.indexOf(activeSpaceId) + step]
 
   // Décalage des onglets : ils suivent les doigts (vers la gauche quand on
-  // glisse vers la gauche), à moitié s'il n'y a pas d'espace de ce côté.
-  const offsetOf = (pulled: number): number => {
-    const hasNeighbor = neighbor(pulled > 0 ? 1 : -1) !== undefined
-    return -pulled * (hasNeighbor ? 1 : EDGE_RESISTANCE)
-  }
+  // glisse vers la gauche), à peine s'il n'y a pas d'espace de ce côté.
+  const isEdge = (pulled: number): boolean => neighbor(pulled > 0 ? 1 : -1) === undefined
+  const offsetOf = (pulled: number): number =>
+    isEdge(pulled) ? -edgeOffset(pulled, EDGE_RESISTANCE, EDGE_MAX_OFFSET) : -pulled
 
   const paint = (): void => {
     frameRequest = null
@@ -91,12 +92,20 @@ export function setupSpaceSwipe(bar: HTMLElement): void {
     })
   }
 
-  // Geste fini : les onglets tirés sans changer d'espace reviennent en
-  // place (de même si le nouvel espace ne s'est pas affiché).
+  // Les onglets encore décalés que les doigts ne tirent plus reviennent en
+  // place : geste abandonné, bord, ou nouvel espace qui ne s'est pas affiché.
+  const settle = (): void => {
+    if (settleTimer !== null) window.clearTimeout(settleTimer)
+    settleTimer = null
+    distance = null
+    if (zones.some((zone) => zone.style.transform !== '')) release(true)
+  }
+
+  // Geste fini : plus aucun événement n'arrive.
   const endGesture = (): void => {
     endTimer = null
-    distance = null
-    if (gesture.end() || zones.some((zone) => zone.style.transform !== '')) release(true)
+    gesture.end()
+    settle()
   }
 
   // Le geste commence sur les onglets ; il continue ensuite même si la
@@ -122,18 +131,27 @@ export function setupSpaceSwipe(bar: HTMLElement): void {
         deltaY: delta(event.deltaY),
         now: performance.now(),
         canStart: isVertical && spaces.length >= 2 && isOnTabs(event),
-        reaches: (pulled) =>
-          neighbor(pulled > 0 ? 1 : -1) !== undefined &&
-          Math.abs(pulled) >= bar.clientWidth * COMMIT_RATIO
+        reaches: (pulled) => !isEdge(pulled) && Math.abs(pulled) >= bar.clientWidth * COMMIT_RATIO,
+        isEdge
       })
       if (action.type === 'pass') return
       event.preventDefault()
       if (endTimer !== null) window.clearTimeout(endTimer)
       endTimer = window.setTimeout(endGesture, GESTURE_END_MS)
+      if (action.type === 'hold') return
+      if (action.type === 'release') {
+        settle()
+        return
+      }
+      // Filet de sécurité : seuls les doigts qui tirent le repoussent, pas
+      // l'inertie qui suit un changement.
+      if (settleTimer !== null) window.clearTimeout(settleTimer)
+      settleTimer = window.setTimeout(settle, SETTLE_MS)
       // Nouveau geste (même pendant la fin du précédent) : les onglets
-      // partent de leur place.
-      if ((action.type === 'follow' || action.type === 'commit') && action.started) {
+      // partent de leur place, et suivent les doigts sans transition.
+      if (action.started) {
         painted = { offset: 0, opacity: 1 }
+        for (const zone of zones) zone.classList.remove('is-swipe-returning')
       }
 
       if (action.type === 'commit') {
@@ -148,10 +166,8 @@ export function setupSpaceSwipe(bar: HTMLElement): void {
         commands.run(action.step === 1 ? 'space.next' : 'space.previous')
         return
       }
-      if (action.type === 'follow') {
-        distance = action.distance
-        frameRequest ??= requestAnimationFrame(paint)
-      }
+      distance = action.distance
+      frameRequest ??= requestAnimationFrame(paint)
     },
     { passive: false }
   )

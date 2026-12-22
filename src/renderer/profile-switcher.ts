@@ -16,16 +16,13 @@ import type { FrameState } from '../shared/ipc'
 import { SPACE_COLORS } from '../shared/space-colors'
 import type { ProfileId } from '../shared/spaces'
 import { commandTitle, labelButton } from './commands'
-import { createSwipeGesture } from './swipe-gesture'
+import { createSwipeGesture, edgeOffset, GESTURE_END_MS, SETTLE_MS } from './swipe-gesture'
 
 // Distance à parcourir sur le nom pour changer de profil, en pixels.
 const SWIPE_DISTANCE = 48
 // Part du geste que le nom suit, et décalage maximal.
 const SWIPE_FOLLOW = 0.25
 const SWIPE_MAX_OFFSET = 12
-// Comme space-swipe.ts : sans nouvel événement pendant ce délai, le geste est
-// fini (un nouveau geste peut aussi commencer avant, swipe-gesture.ts).
-const GESTURE_END_MS = 140
 // Hauteur d'une ligne, quand la souris compte en lignes plutôt qu'en pixels.
 const LINE_HEIGHT = 16
 
@@ -48,9 +45,11 @@ export function setupProfileSwitcher(bar: HTMLElement): void {
   let activeProfileId: ProfileId | null = null
   const gesture = createSwipeGesture()
   let endTimer: number | null = null
+  let settleTimer: number | null = null
 
   const neighbor = (step: 1 | -1): ProfileId | undefined =>
     activeProfileId === null ? undefined : profiles[profiles.indexOf(activeProfileId) + step]
+  const isEdge = (distance: number): boolean => neighbor(distance > 0 ? 1 : -1) === undefined
 
   // Le nom du nouveau profil arrive du côté où il se trouve dans la liste
   // (animation profile-enter de bar.css).
@@ -103,11 +102,19 @@ export function setupProfileSwitcher(bar: HTMLElement): void {
     commands.run('profile.next')
   })
 
-  // Geste fini : le nom revient en place s'il a suivi les doigts sans changer de profil.
+  // Le nom que les doigts ne tirent plus revient en place : geste abandonné,
+  // premier ou dernier profil, ou nouveau profil qui ne s'est pas affiché.
+  const settle = (): void => {
+    if (settleTimer !== null) window.clearTimeout(settleTimer)
+    settleTimer = null
+    nameButton.style.transform = ''
+  }
+
+  // Geste fini : plus aucun événement n'arrive.
   const endGesture = (): void => {
     endTimer = null
     gesture.end()
-    nameButton.style.transform = ''
+    settle()
   }
 
   root.addEventListener(
@@ -120,8 +127,8 @@ export function setupProfileSwitcher(bar: HTMLElement): void {
         deltaY: delta(event.deltaY),
         now: performance.now(),
         canStart: profiles.length >= 2,
-        reaches: (distance) =>
-          neighbor(distance > 0 ? 1 : -1) !== undefined && Math.abs(distance) >= SWIPE_DISTANCE
+        reaches: (distance) => !isEdge(distance) && Math.abs(distance) >= SWIPE_DISTANCE,
+        isEdge
       })
       if (action.type === 'pass') return
       event.preventDefault()
@@ -130,18 +137,22 @@ export function setupProfileSwitcher(bar: HTMLElement): void {
 
       // Un seul changement par geste : l'inertie qui suit est ignorée
       // (swipe-gesture.ts).
+      if (action.type === 'hold') return
+      if (action.type === 'release') {
+        settle()
+        return
+      }
+      // Filet de sécurité, comme space-swipe.ts.
+      if (settleTimer !== null) window.clearTimeout(settleTimer)
+      settleTimer = window.setTimeout(settle, SETTLE_MS)
       if (action.type === 'commit') {
         commands.run(action.step === 1 ? 'profile.next' : 'profile.previous')
         return
       }
-      if (action.type !== 'follow') return
       // Le nom suit un peu les doigts, à peine s'il n'y a pas de profil de ce côté.
-      const follow =
-        neighbor(action.distance > 0 ? 1 : -1) === undefined ? SWIPE_FOLLOW / 2 : SWIPE_FOLLOW
-      const offset = Math.max(
-        -SWIPE_MAX_OFFSET,
-        Math.min(SWIPE_MAX_OFFSET, -action.distance * follow)
-      )
+      const offset = isEdge(action.distance)
+        ? -edgeOffset(action.distance, SWIPE_FOLLOW / 2, SWIPE_MAX_OFFSET)
+        : Math.max(-SWIPE_MAX_OFFSET, Math.min(SWIPE_MAX_OFFSET, -action.distance * SWIPE_FOLLOW))
       nameButton.style.transform = `translateX(${String(offset)}px)`
     },
     { passive: false }

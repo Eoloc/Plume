@@ -503,6 +503,7 @@ Il y a toujours au moins un profil, et au moins un espace par profil.
 - **Changer d'espace** (dans le profil affiché) : glisser à deux doigts vers la gauche ou la
   droite sur les onglets (barre latérale), cliquer sur une pastille en bas de la barre,
   Ctrl+Maj+Alt+← / →, Ctrl+1 à Ctrl+9, ou « Aller à l'espace… » dans la palette.
+  Au premier et au dernier espace, les onglets s'écartent un peu puis reviennent seuls (PLU-110).
 - **Changer de profil** : cliquer sur son nom en haut de la barre (menu des profils), sur les
   flèches ‹ › qui l'entourent au survol, glisser à deux doigts sur ce nom, Ctrl+Maj+Alt+↑ / ↓,
   ou « Aller au profil… ». Le profil s'ouvre sur le dernier espace qu'on y a affiché.
