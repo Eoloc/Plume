@@ -17,6 +17,7 @@
 import type { MailPanelRequest } from '../shared/ipc'
 import type { Bounds } from '../shared/layout'
 import { cardTransform } from '../shared/mail-panel'
+import { followPageCorners } from './page-corners'
 
 // Position de la carte : sa transformation et le rayon de ses coins.
 interface CardFrame {
@@ -331,3 +332,4 @@ function setupMailPanel(): void {
 }
 
 setupMailPanel()
+followPageCorners()

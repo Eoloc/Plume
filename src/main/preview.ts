@@ -100,6 +100,7 @@ export class Preview {
     this.backdrop.setVisible(false)
     window.contentView.addChildView(this.backdrop)
     registerInterface(window, this.backdrop.webContents)
+    tabs.watchPointer(this.backdrop.webContents)
 
     tabs.setPreviewOpener((url) => {
       this.open(url)
@@ -176,7 +177,7 @@ export class Preview {
       },
       onActivate: () => undefined,
       leave: 'preview.close',
-      radius: PREVIEW_RADIUS
+      radius: () => this.radiusOf(view)
     })
     this.layout()
     this.tabs.setPreview({
@@ -408,20 +409,26 @@ export class Preview {
     }
   }
 
-  // Le voile couvre la zone des pages ; la page de l'aperçu, sa carte.
+  // Coins de la page de l'aperçu : ceux de sa carte, sauf quand elle couvre
+  // tout l'écran (layout).
+  private radiusOf(view: WebContentsView): number {
+    return this.tabs.isCovering(view.webContents) ? 0 : PREVIEW_RADIUS
+  }
+
+  // Le voile couvre la zone des pages ; la page de l'aperçu, sa carte. Barre
+  // masquée, sa vidéo en plein écran couvre tout l'écran (PLU-126).
   private layout(): void {
     const area = this.tabs.getPageArea()
     this.backdrop.setBounds(area)
     if (!this.current) return
     const card = previewCard(area)
-    const bounds = {
-      x: area.x + card.x,
-      y: area.y + card.y,
-      width: card.width,
-      height: card.height
-    }
-    this.current.view.setBounds(bounds)
-    getPageErrors(this.current.view.webContents)?.place(bounds)
+    const { view } = this.current
+    const bounds = this.tabs.isCovering(view.webContents)
+      ? area
+      : { x: area.x + card.x, y: area.y + card.y, width: card.width, height: card.height }
+    view.setBorderRadius(this.radiusOf(view))
+    view.setBounds(bounds)
+    getPageErrors(view.webContents)?.place(bounds)
     this.send({ type: 'layout', card })
   }
 

@@ -275,8 +275,14 @@ npm run preview     # compile puis lance la version compilée
 ## La barre
 
 La barre se place à gauche (par défaut, barre latérale), à droite, en haut ou en bas (barre
-fine) ; Ctrl+S la masque, elle ressort au survol du bord. Son en-tête réunit les contrôles de la
-fenêtre, Précédent, Suivant, Actualiser et l'**icône Mail** (PLU-69) :
+fine) ; Ctrl+S la masque, elle ressort au survol du bord.
+
+Le plein écran (vidéo ou F11) ne masque jamais la barre : seul Ctrl+S le fait. Barre masquée, il ne
+laisse aucune bordure, la page touche les quatre bords de l'écran ; barre affichée, la vidéo remplit
+la zone de l'onglet (`src/main/full-screen.ts`, `src/main/bar.ts`, PLU-126).
+
+Son en-tête réunit les contrôles de la fenêtre, Précédent, Suivant, Actualiser et l'**icône
+Mail** (PLU-69) :
 
 - un clic (ou Ctrl+Maj+M) fait sortir Plume Mail de l'icône, sans ajouter d'onglet ; un nouveau
   clic l'y fait rentrer (PLU-82, voir « Plume Mail ») ; sans compte, il affiche « Connecter un

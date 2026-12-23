@@ -29,6 +29,7 @@ import {
 import { tintOf } from '../shared/custom-color'
 import { PRIVATE_FRAME_COLOR } from '../shared/space-colors'
 import { labelButton } from './commands'
+import { followPageCorners } from './page-corners'
 import newMailSound from './sounds/new-mail.wav'
 import { setupWelcome } from './welcome'
 
@@ -262,8 +263,9 @@ function setupFrame(): void {
     document.documentElement.classList.toggle('has-mica', state.hasMica)
     paintTint(state)
     // Barre en haut : c'est elle qui sert à déplacer la fenêtre, et le bord du
-    // haut fait ressortir la barre masquée.
-    drag.hidden = bar.position === 'top'
+    // haut fait ressortir la barre masquée. En plein écran sans marge, il n'y
+    // a plus de bande au-dessus de la page, ni de fenêtre à déplacer.
+    drag.hidden = bar.position === 'top' || state.isEdgeToEdge
     edge.dataset['edge'] = bar.position
     edge.hidden = bar.isDocked || bar.isPeeking
   }
@@ -277,6 +279,7 @@ function setupFrame(): void {
 }
 
 setupFrame()
+followPageCorners()
 
 // Son d'un nouveau mail, chargé au premier usage ; joué depuis le début, même
 // s'il n'avait pas fini.

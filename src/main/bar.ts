@@ -6,6 +6,9 @@
 //
 // Masquée (Ctrl+S), la barre sort de la fenêtre et la page prend toute la
 // place ; au survol du bord, elle ressort en flottant par-dessus la page.
+// Une marge reste autour de la page, sauf en plein écran (F11, vidéo) barre
+// masquée : la page touche alors les bords de l'écran (PLU-126). Le plein
+// écran ne masque jamais la barre lui-même : seul Ctrl+S le fait.
 // Toutes ces transitions sont animées ici, côté main : à chaque image, la vue
 // de la barre et celle de la page sont replacées. Déplacer une vue ne
 // recharge rien : les pages restent telles quelles.
@@ -19,6 +22,7 @@ import { IPC_CHANNELS, type FrameState } from '../shared/ipc'
 import {
   BAR_SHADOW_SIZE,
   CONTENT_INSET,
+  isAtBarEdge,
   isVertical,
   SIDEBAR_DEFAULT_WIDTH,
   SIDEBAR_MAX_WIDTH,
@@ -72,12 +76,17 @@ interface BarSettings {
 }
 
 // Avancement de l'apparition de la barre, de 0 (rangée) à 1 (affichée).
-interface Reveal {
+interface BarReveal {
   // Partie visible de la barre.
   bar: number
   // Place réservée à la barre à côté de la page : 0 quand elle est masquée,
   // ou quand elle flotte par-dessus la page.
   page: number
+}
+
+interface Reveal extends BarReveal {
+  // Marge autour de la page : 0 en plein écran, barre masquée ; 1 sinon.
+  margin: number
 }
 
 interface Animation {
@@ -122,6 +131,8 @@ export class Bar {
   private action = 0
   // Numéro de l'état envoyé aux interfaces, et du dernier appliqué par la barre.
   private revision = 1
+  // Dernier isEdgeToEdge envoyé aux interfaces.
+  private wasEdgeToEdge = false
   private appliedRevision = 0
   private applyWaiters: { revision: number; resolve: () => void }[] = []
   private saveTimer: NodeJS.Timeout | null = null
@@ -139,7 +150,7 @@ export class Bar {
     this.tabs = tabs
     this.settings = loadBarSettings()
     const shown = this.settings.isDocked ? 1 : 0
-    this.reveal = { bar: shown, page: shown }
+    this.reveal = { bar: shown, page: shown, margin: 1 }
 
     // Même isolation que les autres interfaces : la barre n'a accès qu'à
     // l'API du preload. Elle reste active masquée, pour ressortir sans attendre.
@@ -155,7 +166,18 @@ export class Bar {
     this.layout(true)
 
     window.on('resize', () => {
-      this.layout(true)
+      this.refresh()
+    })
+    // La page prévient de son plein écran après le « resize » de la fenêtre,
+    // ou sans lui si la fenêtre était déjà en plein écran.
+    tabs.onFullScreenChange(() => {
+      this.refresh()
+    })
+    // Pages au bord de l'écran : la bande du cadre qui fait ressortir la
+    // barre est sous elles, on suit donc la souris au-dessus d'elles.
+    tabs.onEdgeToEdgePointer((point) => {
+      const [width = 0, height = 0] = window.getContentSize()
+      if (isAtBarEdge(this.settings.position, point, { width, height })) this.peek(true)
     })
     // Autre espace affiché, ou liste des espaces modifiée : la barre et la
     // couleur du cadre suivent.
@@ -180,6 +202,12 @@ export class Bar {
   // Emplacement de la vue de la barre dans la fenêtre.
   get bounds(): Electron.Rectangle {
     return this.view.getBounds()
+  }
+
+  // Plein écran (fenêtre ou vidéo), barre masquée : aucune bordure autour des
+  // pages. Une vidéo met toujours la fenêtre elle-même en plein écran.
+  private get isEdgeToEdge(): boolean {
+    return !this.settings.isDocked && this.window.isFullScreen()
   }
 
   setMailIcon({ x, y, width, height }: Bounds): void {
@@ -244,6 +272,7 @@ export class Bar {
       },
       isPrivate,
       hasMica: hasMica(this.window),
+      isEdgeToEdge: this.isEdgeToEdge,
       revision: this.revision
     }
   }
@@ -283,9 +312,11 @@ export class Bar {
     void this.animate({ bar: shown, page: shown })
   }
 
-  // Barre masquée : la fait ressortir par-dessus la page, ou la range.
+  // Barre masquée : la fait ressortir par-dessus la page, ou la range. Elle
+  // ne ressort pas sur une vidéo en plein écran : seul Ctrl+S la ramène.
   peek(isPeeking: boolean): void {
     if (this.settings.isDocked || isPeeking === this.isPeeking) return
+    if (isPeeking && this.tabs.isPageCovering()) return
     this.action += 1
     this.isPeeking = isPeeking
     this.notify()
@@ -327,7 +358,7 @@ export class Bar {
 
   // Anime la barre et la page jusqu'à `target`. Résolue à vrai une fois
   // l'animation terminée, à faux si une autre l'a interrompue.
-  private animate(target: Reveal): Promise<boolean> {
+  private animate(target: BarReveal): Promise<boolean> {
     this.animation?.finish(false)
     const from = { ...this.reveal }
     // Apparition, disparition et changement de position de la barre (Ctrl+S,
@@ -344,7 +375,8 @@ export class Bar {
         const eased = easePose(progress)
         this.reveal = {
           bar: interpolate(from.bar, target.bar, eased),
-          page: interpolate(from.page, target.page, eased)
+          page: interpolate(from.page, target.page, eased),
+          margin: interpolate(from.margin, this.isEdgeToEdge ? 0 : 1, eased)
         }
         if (progress < 1) {
           // Pendant l'animation, seule la page affichée est redimensionnée.
@@ -367,6 +399,16 @@ export class Bar {
     })
   }
 
+  // La fenêtre a changé de taille, ou elle (ou une page) entre en plein écran
+  // ou en sort : tout reprend sa place d'un coup.
+  private refresh(): void {
+    if (this.window.isDestroyed()) return
+    if (this.isEdgeToEdge !== this.wasEdgeToEdge) this.notify()
+    this.layout(true)
+    // Ressortie au moment où la vidéo passe en plein écran, la barre se range.
+    if (this.isPeeking && this.tabs.isPageCovering()) this.peek(false)
+  }
+
   // Place la barre et la page selon la position et l'avancement des
   // animations. isFinal : faux pendant une animation (voir TabManager.setPageBounds).
   private layout(isFinal: boolean): void {
@@ -377,13 +419,17 @@ export class Bar {
     const thickness = vertical ? this.settings.width : TOPBAR_HEIGHT
 
     // La page occupe la fenêtre, moins une marge sur chaque bord et la place
-    // réservée à la barre (la marge de ce côté-là en fait partie).
+    // réservée à la barre (la marge de ce côté-là en fait partie). La marge
+    // n'est animée que par Ctrl+S ; le plein écran la change d'un coup.
+    const { isEdgeToEdge } = this
+    if (!this.animation) this.reveal.margin = isEdgeToEdge ? 0 : 1
+    const inset = Math.round(CONTENT_INSET * this.reveal.margin)
     const reserved = Math.round((thickness - CONTENT_INSET) * this.reveal.page)
     const page: Bounds = {
-      x: CONTENT_INSET + (position === 'left' ? reserved : 0),
-      y: CONTENT_INSET + (position === 'top' ? reserved : 0),
-      width: Math.max(0, width - 2 * CONTENT_INSET - (vertical ? reserved : 0)),
-      height: Math.max(0, height - 2 * CONTENT_INSET - (vertical ? 0 : reserved))
+      x: inset + (position === 'left' ? reserved : 0),
+      y: inset + (position === 'top' ? reserved : 0),
+      width: Math.max(0, width - 2 * inset - (vertical ? reserved : 0)),
+      height: Math.max(0, height - 2 * inset - (vertical ? 0 : reserved))
     }
 
     // La barre est collée à son bord, et sort de la fenêtre pour disparaître.
@@ -409,13 +455,14 @@ export class Bar {
 
     // Le gestionnaire d'onglets y place les pages (deux en vue partagée) et
     // en prévient l'interface de la fenêtre, qui dessine leur carte.
-    this.tabs.setPageBounds(page, isFinal)
+    this.tabs.setPageBounds(page, isFinal, isEdgeToEdge)
   }
 
   // Envoie le nouvel état aux interfaces de la fenêtre.
   private notify(): void {
     if (this.window.isDestroyed()) return
     this.revision += 1
+    this.wasEdgeToEdge = this.isEdgeToEdge
     sendToInterfaces(this.window, IPC_CHANNELS.frameStateChanged, this.getState())
   }
 
