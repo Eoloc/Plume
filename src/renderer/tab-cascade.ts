@@ -43,13 +43,17 @@ export function setupTabCascade(bar: HTMLElement): void {
           rect.right > area.left &&
           rect.left < area.right
       )
-    // Le dernier arrivé se pose quand le ciel a fini de partir.
-    const step = motion.reduced
-      ? 0
-      : Math.max(0, token('--duree-accueil-sortie') - motion.moyen) / (MAX_CASCADE - 1)
+    // Le ciel commence à s'effacer avant que le premier n'arrive.
+    const delay = motion.reduced ? 0 : token('--delai-accueil-onglets')
+    const step = motion.reduced ? 0 : token('--cascade-accueil')
+    const slow = {
+      ...motion,
+      moyen: motion.reduced ? motion.moyen : token('--duree-accueil-onglet')
+    }
     const offset = token('--glisse-long')
     tabs.forEach(({ element, rect }, index) => {
-      enter(element, startPoint(rect, offset), motion, Math.min(index, MAX_CASCADE - 1) * step)
+      const rank = Math.min(index, MAX_CASCADE - 1)
+      enter(element, startPoint(rect, offset), slow, delay + rank * step)
     })
   })
 }

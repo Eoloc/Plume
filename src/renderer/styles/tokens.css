@@ -732,24 +732,13 @@
   --welcome-feather-enter-offset: 40px;
   --welcome-feather-sway: 10px;
   --welcome-feather-sway-angle: 12deg;
-  /* Accueil du matin (PLU-123, day-opening.css) : tout suit la plus petite
-     dimension de la fenêtre. Astre, nuages (dont celui où la plume se pose),
-     plume posée (inclinaison), étoiles, distances du lever et du départ,
-     enfoncement du nuage. */
-  --opening-orb-size: clamp(64px, 18vmin, 180px);
-  --opening-cloud-width: min(40vw, 74vh);
-  --opening-landing-width: clamp(112px, 26vmin, 240px);
-  --opening-feather-height: clamp(56px, 16vmin, 148px);
-  --opening-feather-rest-angle: 30deg;
-  --opening-star-size: 11px;
-  --opening-trail-star-size: 13px;
-  --opening-gust-width: clamp(110px, 20vw, 260px);
-  --opening-rise-offset: 46vh;
-  --opening-part-offset: 78vw;
-  --opening-sink-offset: 12px;
-  --opening-letter-offset: 14px;
-  --font-size-opening: clamp(28px, 6.4vmin, 60px);
-  --font-size-opening-phrase: clamp(14px, 2.2vmin, 19px);
+  /* Accueil du matin (PLU-123, day-opening.css) : taille de la salutation, de
+     la phrase (et la plus petite), place des mots sous le nuage. Multipliées
+     par l'échelle de la scène (day-opening-scene.ts). */
+  --opening-greeting-size: 66px;
+  --opening-phrase-size: 17px;
+  --opening-phrase-min-size: 14px;
+  --opening-words-offset: 30px;
   /* Boîte de réception vide (PLU-85) : une plume tombe de cette hauteur en
      se balançant (écart et angle de chaque balancement), puis se pose. */
   --mail-feather-size: 44px;
@@ -906,19 +895,15 @@
   --duree-envol-duvet: 1500ms;
   --duree-sursaut: 720ms;
   --duree-gerbe: 620ms;
-  /* L'accueil du matin (PLU-123, day-opening.css) : tout ce qui se passe
+  /* L'accueil du matin (PLU-123, day-opening-scene.ts) : tout ce qui se passe
      avant le départ, puis le départ (src/shared/day-opening.ts : les garder
-     égales) ; nuages et astre qui se lèvent, plume qui tombe, nuage qui
-     s'enfonce sous elle et rebondit, moment où viennent les mots, temps que
-     met la salutation à s'écrire, un souffle. */
-  --duree-accueil: 4300ms;
-  --duree-accueil-sortie: 700ms;
-  --duree-accueil-lever: 1500ms;
-  --duree-accueil-chute: 1250ms;
-  --duree-accueil-rebond: 620ms;
-  --delai-accueil-mots: 1700ms;
-  --duree-accueil-mots: 620ms;
-  --duree-accueil-souffle: 1100ms;
+     égales) ; les onglets qui arrivent alors en cascade (tab-cascade.ts) :
+     attente, écart entre deux, durée de chacun. */
+  --duree-accueil: 5300ms;
+  --duree-accueil-sortie: 1050ms;
+  --delai-accueil-onglets: 280ms;
+  --cascade-accueil: 45ms;
+  --duree-accueil-onglet: 500ms;
 }
 
 /* Couleurs — thème clair */
@@ -1031,9 +1016,21 @@
   }
 }
 
-/* Ciel de l'accueil du matin (PLU-123) : l'heure choisit ses teintes, pas le
-   thème. Les jetons du ciel (et du texte posé dessus) reprennent, dans
-   l'élément qui porte data-ciel, les valeurs de l'un ou l'autre thème. */
+/* Ciel de l'accueil du matin (PLU-123, day-opening-palette.ts) : l'heure
+   choisit ses teintes, pas le thème. Les jetons du ciel (et du texte posé
+   dessus) prennent, dans l'élément qui porte data-ciel, des valeurs à lui ;
+   les nuages ont en plus une ombre, en bas. */
+[data-ciel] {
+  --color-sun-halo: rgb(255 217 196 / 50%);
+  --color-opening-sun-light: rgb(255 232 214 / 95%);
+  --color-opening-moon-crater-light: #ead9fd;
+  --color-opening-moon-shade: rgb(170 142 230 / 75%);
+  --color-opening-moon-shade-edge: #bea5f0;
+  --color-opening-barb: rgb(58 36 120 / 8%);
+  --color-opening-sheen: #ffffff;
+  --color-opening-down: #b9a5f7;
+}
+
 [data-ciel='aube'],
 [data-ciel='jour'] {
   --color-opening-top: var(--color-dawn-top);
@@ -1041,11 +1038,16 @@
   --color-opening-bottom: var(--color-dawn-bottom);
   --color-text: #33264f;
   --color-text-muted: #5d5178;
-  --color-cloud: #fff8fc;
+  --color-cloud: #fff3fa;
   --color-cloud-light: #ffffff;
-  --color-cloud-far: #f3e3f4;
+  --color-cloud-shade: #e6cdeb;
+  --color-cloud-far: #f1e0f3;
   --color-cloud-far-light: #f9edf8;
-  --color-sky-wind: rgb(143 116 234 / 45%);
+  --color-cloud-far-shade: #dcc6ea;
+  --color-sky-wind: rgb(143 116 234 / 62%);
+  --color-opening-shadow: #6848a0;
+  --color-opening-glow: #ffd6ba;
+  --color-opening-quill: #7d61d8;
   --color-opening-star: #8f74ea;
   --color-opening-star-joy: #e07fb2;
   --color-window-control-linux-bg: rgb(0 0 0 / 7%);
@@ -1056,9 +1058,14 @@
   --color-opening-top: var(--color-day-top);
   --color-opening-middle: var(--color-day-middle);
   --color-opening-bottom: var(--color-day-bottom);
-  --color-cloud: #fbf9ff;
-  --color-cloud-far: #e6e0fb;
+  --color-cloud: #f8f5ff;
+  --color-cloud-shade: #d5caf3;
+  --color-cloud-far: #e4ddfa;
   --color-cloud-far-light: #efeafd;
+  --color-cloud-far-shade: #cbbff0;
+  --color-sky-wind: rgb(125 98 222 / 60%);
+  --color-opening-shadow: #5c46aa;
+  --color-opening-glow: #ffe2c8;
 }
 
 [data-ciel='nuit'] {
@@ -1068,11 +1075,16 @@
   --color-text: #f1eaff;
   --color-text-muted: #bfb1df;
   --color-cloud: #6a559a;
-  --color-cloud-light: #7f6ab0;
+  --color-cloud-light: #8c77bd;
+  --color-cloud-shade: #47367a;
   --color-cloud-far: #523f7d;
   --color-cloud-far-light: #5e4a8c;
+  --color-cloud-far-shade: #3a2b60;
   --color-sky-star: #efe6ff;
-  --color-sky-wind: rgb(226 214 255 / 60%);
+  --color-sky-wind: rgb(226 214 255 / 72%);
+  --color-opening-shadow: #140c2c;
+  --color-opening-glow: #c4aaff;
+  --color-opening-quill: #a48cf0;
   --color-opening-star: #cdbdff;
   --color-opening-star-joy: #f6bfd9;
   --color-window-control-linux-bg: rgb(255 255 255 / 10%);

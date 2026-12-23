@@ -12,24 +12,19 @@
     <link rel="stylesheet" href="./styles/fonts.css" />
     <link rel="stylesheet" href="./styles/base.css" />
     <link rel="stylesheet" href="./styles/window-controls.css" />
-    <link rel="stylesheet" href="./styles/sky.css" />
     <link rel="stylesheet" href="./styles/day-opening.css" />
   </head>
   <body>
     <!-- Accueil du matin (PLU-123), posé par le main au-dessus de toute la fenêtre à
-         la première ouverture du jour, puis détruit. Le ciel, les nuages et la plume
-         sont dessinés par day-opening.ts, qui y écrit la salutation. -->
+         la première ouverture du jour, puis détruit. La scène est dessinée dans le
+         canvas (day-opening-scene.ts) ; la salutation reste du texte, écrit par
+         day-opening.ts. -->
     <div class="opening" id="opening">
-      <div class="opening__sky" aria-hidden="true"></div>
-      <div class="opening__clouds" aria-hidden="true"></div>
-      <div class="opening__center">
-        <div class="opening__landing" aria-hidden="true"></div>
-        <div class="opening__words">
-          <h1 class="opening__greeting"></h1>
-          <p class="opening__phrase"></p>
-        </div>
+      <canvas class="opening__canvas" aria-hidden="true"></canvas>
+      <div class="opening__words">
+        <h1 class="opening__greeting"></h1>
+        <p class="opening__phrase"></p>
       </div>
-      <div class="opening__effects" aria-hidden="true"></div>
       <!-- Le ciel couvre la barre : les contrôles de la fenêtre sont redessinés à
            leur place (window-controls.ts, le même script que la barre). -->
       <div class="opening__controls">

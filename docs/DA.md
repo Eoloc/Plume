@@ -19,7 +19,8 @@ n'écrit une durée ou une courbe en dur.
    ce coin ; un panneau ouvert au clavier, du centre ou du bord de la barre.
 2. **Ce qui arrive se pose, ce qui part s'envole.** Chaque apparition a sa disparition. Une sortie
    dure environ les **deux tiers** de l'entrée (`--duree-*-sortie`).
-3. **Seulement `transform` et `opacity`** (plus `clip-path` si besoin). Jamais `width`, `height`,
+3. **Seulement `transform` et `opacity`** (plus `clip-path` si besoin ; deux scènes dans un canvas
+   font exception, le cercle de couleurs et l'accueil du matin). Jamais `width`, `height`,
    `top`… animés sur des listes longues : 60 images/s même avec 40 onglets. Exception tolérée :
    la hauteur d'une ligne qui se replie, si c'est fluide.
 4. **Jamais d'attente.** Une animation ne bloque aucun clic ni raccourci ; une action pendant une
@@ -230,15 +231,30 @@ duvets. Tout est dessiné par `src/renderer/sky.ts` (styles `styles/sky.css`), s
 ### L'accueil du matin (PLU-123)
 
 À la première ouverture du jour (il commence à 5 h), un ciel couvre toute la fenêtre
-(`src/renderer/day-opening.ts`, `styles/day-opening.css` ; la vue : `src/main/day-opening.ts`).
+(`src/renderer/day-opening.ts` et `day-opening-*.ts` ; la vue : `src/main/day-opening.ts`). Maquette
+validée par Alexandre le 23/12/2026 : ses temps, ses ressorts et ses courbes sont voulus, ne pas
+les « simplifier ».
 
-| Moment      | Ce qu'on voit                                                                                |
-| ----------- | -------------------------------------------------------------------------------------------- |
-| 0 à 1,5 s   | Les nuages montent et gigotent, le soleil ou la lune se lève.                                |
-| 0 à 1,7 s   | La plume tombe en se balançant et sème des étoiles ; son nuage s'enfonce, puis rebondit.     |
-| 1,7 à 2,9 s | La salutation arrive lettre par lettre, puis une petite phrase ; trois souffles passent.     |
-| 4,3 à 5 s   | La plume s'envole, les nuages s'écartent, le ciel s'efface, les onglets arrivent en cascade. |
+| Moment        | Ce qu'on voit                                                                                            |
+| ------------- | -------------------------------------------------------------------------------------------------------- |
+| 0 à 1,6 s     | Les nuages montent, le soleil ou la lune se lève.                                                        |
+| 0,15 à 2,75 s | Un souffle amène la plume, qui plane comme une feuille morte et sème étoiles et duvet.                   |
+| 2,75 s        | Elle se pose : le nuage se creuse et gonfle sur les côtés, un peu de brume s'échappe, sa pointe retombe. |
+| 2,35 à 3,9 s  | Les lettres de la salutation arrivent portées par le vent, puis la phrase.                               |
+| 5,3 à 6,35 s  | Une bourrasque emporte la plume, les nuages s'écartent, les onglets de la barre arrivent en cascade.     |
 
+- **Rien n'est un dessin rigide qu'on fait glisser.** Un même vent traverse la scène et tout y
+  répond : la hampe de la plume plie et ses barbes frémissent, chaque bosse d'un nuage est tenue par
+  un ressort et pousse ses voisines. La plume est **dans** le nuage : les bosses de devant couvrent
+  son tuyau.
+- **Un souffle est un ruban** : il s'allonge, s'affine aux deux bouts, s'enroule et se résorbe.
+  Jamais une ligne entière qui se déplace.
+- **Un canvas, exception à la règle 3** (`transform` et `opacity` seulement), comme les ressorts du
+  cercle de couleurs (PLU-118) : une plume qui plie ne se dessine pas autrement. Une seule boucle,
+  arrêtée avec la scène ; une simulation à pas fixe (1/120 s), la même sur tous les écrans, et
+  jamais plus d'environ 120 à 165 images par seconde. Les tracés viennent de `feather.ts` et
+  `sky.ts`, les couleurs de `tokens.css` (`day-opening-palette.ts`). La salutation reste du texte,
+  lisible par un lecteur d'écran.
 - **L'heure choisit le ciel, pas le thème** : aube rose et lavande (5 h à 12 h), lavande clair
   (12 h à 18 h), nuit étoilée et lune (18 h à 5 h). `data-ciel` remplace les jetons du ciel et du
   texte posé dessus (`tokens.css`).

@@ -52,8 +52,9 @@ const TRANSPARENT = '#00000000'
 // palette, il n'a personne à faire attendre.
 const LATE_LIMIT_MS = 200
 const REPLAY_LIMIT_MS = 3000
-// Marge laissée à la scène pour annoncer sa fin avant de la retirer d'office.
-const END_MARGIN_MS = 400
+// Marge laissée à la scène pour annoncer sa fin avant de la retirer d'office :
+// sur un ordinateur très chargé, elle prend un peu de retard.
+const END_MARGIN_MS = 1500
 
 // loading : la scène se prépare. ready : elle est dessinée, la fenêtre pas
 // encore affichée. leaving : elle s'efface.
@@ -95,6 +96,9 @@ export class DayOpening {
     registerInterface(window, webContents)
     window.on('resize', this.layout)
     window.on('closed', this.end)
+    // Fenêtre réduite ou cachée : personne ne le regarde, il s'arrête là.
+    window.on('minimize', this.end)
+    window.on('hide', this.end)
     webContents.on('focus', this.releaseKeyboard)
     webContents.once('render-process-gone', this.end)
     loadInterfacePage(webContents, 'day-opening.html')
@@ -166,6 +170,8 @@ export class DayOpening {
     if (!this.window.isDestroyed()) {
       this.window.off('resize', this.layout)
       this.window.off('closed', this.end)
+      this.window.off('minimize', this.end)
+      this.window.off('hide', this.end)
       const hadKeyboard = !webContents.isDestroyed() && webContents.isFocused()
       this.window.contentView.removeChildView(this.view)
       if (hadKeyboard) this.releaseKeyboard()

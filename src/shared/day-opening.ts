@@ -10,10 +10,10 @@ import { greeting } from './greeting.ts'
 const DAY_START_HOUR = 5
 
 // Durées de l'animation, égales aux jetons de tokens.css (day-opening.test.ts) :
-// jusqu'au départ, et le départ. Le main s'en sert pour retirer la vue même si
-// elle ne répond plus.
-export const DUREE_ACCUEIL = 4300
-export const DUREE_ACCUEIL_SORTIE = 700
+// jusqu'au départ, et le départ. La scène les suit ; le main s'en sert pour
+// retirer la vue même si elle ne répond plus.
+export const DUREE_ACCUEIL = 5300
+export const DUREE_ACCUEIL_SORTIE = 1050
 
 // Ambiance du ciel : aube (5 h à 12 h), jour (12 h à 18 h), nuit (18 h à 5 h).
 export type SkyMood = 'aube' | 'jour' | 'nuit'
