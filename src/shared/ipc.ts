@@ -485,6 +485,9 @@ export interface FrameState {
   // Fond Mica sous Windows 11 (src/main/window-material.ts) : le cadre pose
   // la teinte de l'espace en semi-transparence, par-dessus la matière.
   hasMica: boolean
+  // Plein écran, barre masquée (PLU-126) : les pages touchent les bords de
+  // l'écran, sans marge ni coins arrondis.
+  isEdgeToEdge: boolean
   // Numéro de l'état, augmenté à chaque changement (voir FrameApi.applied).
   revision: number
 }

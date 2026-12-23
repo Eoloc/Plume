@@ -80,8 +80,8 @@ export interface PageErrorHost {
   onActivate: () => void
   // Commande qui ferme ce qui affiche la page, quand elle n'a pas de page précédente.
   leave: 'tab.close' | 'preview.close'
-  // Rayon des coins de la page, que reprend la page d'erreur.
-  radius: number
+  // Rayon des coins de la page en ce moment, que reprend la page d'erreur.
+  radius: () => number
 }
 
 export class PageErrors {
@@ -135,6 +135,11 @@ export class PageErrors {
     return this.error !== null
   }
 
+  // Vue de la page d'erreur ou du bandeau, null s'il n'y en a pas.
+  get overlayView(): WebContentsView | null {
+    return this.overlay
+  }
+
   // Vrai quand la page a planté et n'a pas encore été rechargée.
   get isCrashed(): boolean {
     return this.error?.kind === 'crashed' || this.error?.kind === 'oom'
@@ -144,7 +149,7 @@ export class PageErrors {
   setHost(host: PageErrorHost): void {
     this.host = host
     if (this.overlay) {
-      this.overlay.setBorderRadius(host.radius)
+      this.overlay.setBorderRadius(host.radius())
       this.send()
     }
   }
@@ -425,7 +430,7 @@ export class PageErrors {
     const { overlay, bounds } = this
     if (!overlay) return
     if (this.error) {
-      overlay.setBorderRadius(this.host?.radius ?? 0)
+      overlay.setBorderRadius(this.host?.radius() ?? 0)
       overlay.setBounds(bounds)
       return
     }

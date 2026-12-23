@@ -187,6 +187,7 @@ import {
 import { selectExtensionTab, trackExtensionTab } from './extensions'
 import { getPageErrors, hasPageError, watchPageErrors } from './page-errors'
 import { faviconOf, type PageFavicon } from './favicons'
+import { FullScreen } from './full-screen'
 import { recordFavicon, recordTitle, recordVisit } from './history'
 import { registerMailPage, sendToInterfaces, windowFromEvent } from './ipc-guard'
 import {
@@ -426,6 +427,12 @@ export class TabManager {
   // d'une vue partagée se le partagent.
   private pageBounds: Bounds = { x: 0, y: 0, width: 0, height: 0 }
   private readonly pageBoundsListeners: ((bounds: Bounds) => void)[] = []
+  // Plein écran, barre masquée (PLU-126) : les pages touchent les bords de
+  // l'écran, coins droits. Fixé par la barre, avec pageBounds.
+  private isEdgeToEdge = false
+  private readonly fullScreen: FullScreen
+  private readonly fullScreenListeners: (() => void)[] = []
+  private readonly pointerListeners: ((point: Point) => void)[] = []
   private pageFocusTarget: PageFocusTarget | null = null
   // Interface posée par-dessus les pages (la page des paramètres) : tant
   // qu'elle est ouverte, elle reçoit le clavier à la place de la page web.
@@ -467,7 +474,13 @@ export class TabManager {
 
   constructor(window: BrowserWindow, onWebContents: WebContentsListener) {
     this.window = window
-    this.onWebContents = onWebContents
+    this.onWebContents = (webContents, kind) => {
+      onWebContents(webContents, kind)
+      this.watchPointer(webContents)
+    }
+    this.fullScreen = new FullScreen(window, () => {
+      for (const listener of this.fullScreenListeners) listener()
+    })
     const privateSession = getPrivateSession(window)
     this.isPrivate = privateSession !== null
     // La fenêtre s'ouvre sur le premier espace ; restore() affiche ensuite
@@ -588,11 +601,13 @@ export class TabManager {
   // Place les pages. Pendant une animation de la barre (isFinal faux), seules
   // les pages affichées suivent, image par image : redimensionner aussi les
   // pages masquées ralentirait l'animation. Elles sont replacées à la dernière image.
-  setPageBounds(bounds: Bounds, isFinal: boolean): void {
+  // isEdgeToEdge : les pages touchent les bords de l'écran, sans coins arrondis.
+  setPageBounds(bounds: Bounds, isFinal: boolean, isEdgeToEdge: boolean): void {
     // Une page qui change de place n'attend pas la fin d'une animation de la
     // vue partagée : celle-ci s'arrête, les pages prennent leur vraie place.
     this.finishPageMotion()
     this.pageBounds = bounds
+    this.isEdgeToEdge = isEdgeToEdge
     const shown = this.shownTabs()
     for (const tab of this.tabs) {
       if (isFinal || shown.includes(tab)) this.placeTab(tab)
@@ -606,6 +621,54 @@ export class TabManager {
   // interface flottante. En vue partagée, c'est la part de l'onglet actif.
   onPageBoundsChange(listener: (bounds: Bounds) => void): void {
     this.pageBoundsListeners.push(listener)
+  }
+
+  // Appelée quand la fenêtre, ou l'une de ses pages, entre en plein écran ou en sort.
+  onFullScreenChange(listener: () => void): void {
+    this.fullScreenListeners.push(listener)
+  }
+
+  // Appelée quand la souris bouge au-dessus d'une page qui touche les bords de
+  // l'écran, sans bouton enfoncé ; point en coordonnées de la fenêtre.
+  onEdgeToEdgePointer(listener: (point: Point) => void): void {
+    this.pointerListeners.push(listener)
+  }
+
+  // Suit la souris au-dessus d'une vue posée sur la zone des pages. Rien
+  // n'est calculé tant que les pages ne touchent pas les bords de l'écran.
+  watchPointer(webContents: Electron.WebContents): void {
+    // Un geste en cours (texte sélectionné, curseur d'une vidéo) peut aller
+    // jusqu'au bord. L'événement ne dit pas quels boutons sont enfoncés.
+    let isPressed = false
+    webContents.on('before-mouse-event', (_event, mouse) => {
+      if (mouse.type === 'mouseDown') isPressed = true
+      if (mouse.type === 'mouseUp' || mouse.type === 'mouseEnter') isPressed = false
+      if (!this.isEdgeToEdge || isPressed || mouse.type !== 'mouseMove') return
+      if (this.window.isDestroyed()) return
+      const view = this.window.contentView.children.find(
+        (child) => child instanceof WebContentsView && child.webContents === webContents
+      )
+      if (!view) return
+      const { x, y } = view.getBounds()
+      for (const listener of this.pointerListeners) listener({ x: x + mouse.x, y: y + mouse.y })
+    })
+  }
+
+  // Vrai si cette page a une vidéo en plein écran qui doit couvrir tout
+  // l'écran : barre masquée, devant tout le reste.
+  isCovering(page: Electron.WebContents): boolean {
+    return this.isEdgeToEdge && this.fullScreen.has(page)
+  }
+
+  // Vrai si la page affichée (onglet ou aperçu) couvre tout l'écran.
+  isPageCovering(): boolean {
+    if (this.preview && this.isCovering(this.preview.page)) return true
+    return this.shownTabs().some((tab) => this.isCovering(tab.view.webContents))
+  }
+
+  // Rayon des coins des pages.
+  private get pageRadius(): number {
+    return this.isEdgeToEdge ? 0 : CONTENT_RADIUS
   }
 
   setPageFocusTarget(target: PageFocusTarget): void {
@@ -638,6 +701,11 @@ export class TabManager {
     })
     const [first] = shown
     const isEmpty = !this.isShowingPage()
+    // Une vidéo couvre tout l'écran : rien à dessiner d'autre que sa carte.
+    if (shown.some((tab) => this.isCovering(tab.view.webContents))) {
+      const pages = [this.pageBounds]
+      return { pages, slots: pages, activeIndex: null, devtools: [], isEmpty }
+    }
     if (shown.length < 2) {
       return {
         pages: [first ? this.boundsOf(first) : this.pageBounds],
@@ -861,6 +929,7 @@ export class TabManager {
     const { webContents } = view
     this.onWebContents(webContents, 'page')
     this.watchErrors(view, false)
+    this.fullScreen.watch(webContents)
     // Un lien « nouvel onglet » d'une fenêtre surgissante ouvre un onglet,
     // à côté de celui de la page qui l'a fait naître.
     watchPopups(this.window, webContents, (url) => {
@@ -894,7 +963,7 @@ export class TabManager {
     const view = new WebContentsView({ webPreferences: mailPreferences() })
     this.mailView = view
     view.setVisible(false)
-    view.setBorderRadius(CONTENT_RADIUS)
+    view.setBorderRadius(this.pageRadius)
     view.setBounds(this.pageBounds)
     this.window.contentView.addChildView(view, 0)
     const { webContents } = view
@@ -914,7 +983,7 @@ export class TabManager {
       },
       onActivate: () => undefined,
       leave: 'tab.close',
-      radius: CONTENT_RADIUS
+      radius: () => this.pageRadius
     })
     // Son titre (« Mail (3) ») devient celui de la fenêtre quand il est affiché.
     webContents.on('page-title-updated', () => {
@@ -1012,6 +1081,7 @@ export class TabManager {
   // Plume Mail prend toute la zone des pages ; sa page d'erreur aussi.
   private layoutMailView(): void {
     if (!this.mailView) return
+    this.mailView.setBorderRadius(this.pageRadius)
     this.mailView.setBounds(this.pageBounds)
     getPageErrors(this.mailView.webContents)?.place(this.pageBounds)
   }
@@ -2168,7 +2238,7 @@ export class TabManager {
 
   // Ajoute un onglet à un espace, pour une page créée par createPage().
   private addTab(view: WebContentsView, openerId: TabId | null, group: SpaceTabs): Tab {
-    view.setBorderRadius(CONTENT_RADIUS)
+    view.setBorderRadius(this.pageRadius)
     view.setVisible(false)
     view.setBounds(this.pageBounds)
     // Les pages passent sous les autres vues (barre, palette) : la barre peut
@@ -2376,12 +2446,14 @@ export class TabManager {
   }
 
   // Partage de la place d'un onglet entre sa page et ses outils de
-  // développement ancrés ; null si ses outils sont fermés ou dans une fenêtre.
+  // développement ancrés ; null si ses outils sont fermés ou dans une fenêtre,
+  // ou s'ils sont derrière sa vidéo en plein écran.
   private dockedLayout(
     tab: Tab
   ): { page: Bounds; devtools: Bounds; dock: DevToolsLayout['dock'] } | null {
     const dock = tab.devtools?.dock
     if (dock === undefined || dock === 'window') return null
+    if (this.isCovering(tab.view.webContents)) return null
     return { ...dockDevTools(this.slotOf(tab), dock, devToolsSize(dock)), dock }
   }
 
@@ -2389,9 +2461,28 @@ export class TabManager {
   private placeTab(tab: Tab): void {
     const docked = this.dockedLayout(tab)
     const bounds = docked?.page ?? this.slotOf(tab)
+    tab.view.setBorderRadius(this.pageRadius)
     tab.view.setBounds(bounds)
     getPageErrors(tab.view.webContents)?.place(bounds)
-    if (docked) tab.devtools?.view.setBounds(docked.devtools)
+    if (docked) {
+      tab.devtools?.view.setBorderRadius(this.pageRadius)
+      tab.devtools?.view.setBounds(docked.devtools)
+    }
+    if (this.isCovering(tab.view.webContents)) this.raise(tab)
+  }
+
+  // Passe la page d'un onglet devant l'autre page de sa vue partagée et devant
+  // les outils de développement ancrés, toujours sous la barre et les autres
+  // interfaces. L'ordre reste ainsi ensuite : ailleurs, rien ne se recouvre.
+  private raise(tab: Tab): void {
+    const { contentView } = this.window
+    const { children } = contentView
+    const others = this.shownTabs().flatMap((other) => [
+      other.devtools?.view,
+      ...(other === tab ? [] : [other.view, getPageErrors(other.view.webContents)?.overlayView])
+    ])
+    const top = Math.max(...others.map((view) => (view ? children.indexOf(view) : -1)))
+    if (children.indexOf(tab.view) < top) contentView.addChildView(tab.view, top)
   }
 
   // Ouvre les outils de développement d'un onglet, à la place choisie dans
@@ -2431,10 +2522,11 @@ export class TabManager {
   }
 
   // Place d'un onglet : toute la place des pages, ou sa part de la vue
-  // partagée. L'écart entre les deux pages est celui du cadre autour d'elles.
+  // partagée. L'écart entre les deux pages est celui du cadre autour d'elles,
+  // gardé en plein écran. Une vidéo en plein écran prend toute la place.
   private slotOf(tab: Tab): Bounds {
     const split = this.splitOf(tab.id)
-    if (!split) return this.pageBounds
+    if (!split || this.isCovering(tab.view.webContents)) return this.pageBounds
     const { x, y, width, height } = this.pageBounds
     const available = Math.max(0, width - CONTENT_INSET)
     // Chaque page garde au moins SPLIT_MIN_WIDTH pixels, si la fenêtre le permet.
@@ -2502,7 +2594,7 @@ export class TabManager {
           this.select(tab.id, false)
       },
       leave: 'tab.close',
-      radius: CONTENT_RADIUS
+      radius: () => this.pageRadius
     })
     if (!this.isPrivate) trackExtensionTab(this.window, webContents)
     const onChange = (): void => {
@@ -2771,7 +2863,7 @@ export class TabManager {
     tab.view.webContents.setAudioMuted(isMuted)
     // Le volume aussi, avant que la nouvelle page ne charge quoi que ce soit.
     setPageVolume(tab.view.webContents, tab.volume)
-    tab.view.setBorderRadius(CONTENT_RADIUS)
+    tab.view.setBorderRadius(this.pageRadius)
     tab.view.setBounds(old.getBounds())
     this.window.contentView.addChildView(tab.view, 0)
     tab.hasPage = history !== null

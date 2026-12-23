@@ -5,6 +5,7 @@
 // la commande split.merge.
 
 import type { PageDropRequest } from '../shared/ipc'
+import { followPageCorners } from './page-corners'
 
 function px(value: number): string {
   return `${String(value)}px`
@@ -88,3 +89,4 @@ function setupPageDrop(): void {
 }
 
 setupPageDrop()
+followPageCorners()

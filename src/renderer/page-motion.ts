@@ -15,6 +15,7 @@
 import type { PageMotionRequest } from '../shared/ipc'
 import type { Bounds } from '../shared/layout'
 import type { PageMotionCard } from '../shared/page-motion'
+import { followPageCorners } from './page-corners'
 
 // Attend deux images : ce qui vient de changer est dessiné à l'écran.
 function nextFrames(): Promise<void> {
@@ -238,3 +239,4 @@ function setupPageMotion(): void {
 }
 
 setupPageMotion()
+followPageCorners()

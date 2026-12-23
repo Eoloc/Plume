@@ -906,6 +906,12 @@
   --duree-accueil-onglet: 500ms;
 }
 
+/* Plein écran, barre masquée (PLU-126) : les pages touchent les bords de
+   l'écran, coins droits (page-corners.ts). */
+:root[data-edge-to-edge] {
+  --content-radius: 0px;
+}
+
 /* Couleurs — thème clair */
 @media (prefers-color-scheme: light) {
   :root {

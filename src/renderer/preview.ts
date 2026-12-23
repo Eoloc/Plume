@@ -17,6 +17,7 @@ import type { PreviewRequest } from '../shared/ipc'
 import type { Point } from '../shared/motion-origin'
 import { labelButton } from './commands'
 import { createFeather } from './feather'
+import { followPageCorners } from './page-corners'
 
 // Attend deux images : ce qui vient de changer est dessiné à l'écran.
 function nextFrames(): Promise<void> {
@@ -301,3 +302,4 @@ function setupPreview(): void {
 }
 
 setupPreview()
+followPageCorners()

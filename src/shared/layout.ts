@@ -113,6 +113,30 @@ export const BAR_SHADOW_SIZE = 24
 // souris la quitte (un écart d'un instant ne la fait pas disparaître).
 export const BAR_PEEK_HIDE_DELAY_MS = 350
 
+// Plein écran, barre masquée (PLU-126) : la page touche les bords de l'écran,
+// et c'est au-dessus d'elle que la souris fait ressortir la barre, à moins de
+// BAR_EDGE_SIZE pixels du bord. Bande plus fine que la marge habituelle : elle
+// est prise sur la page (sa barre de défilement, par exemple).
+export const BAR_EDGE_SIZE = 4
+
+// Vrai si ce point de la fenêtre est sur le bord où se range la barre.
+export function isAtBarEdge(
+  position: TabPosition,
+  point: { x: number; y: number },
+  window: { width: number; height: number }
+): boolean {
+  switch (position) {
+    case 'left':
+      return point.x < BAR_EDGE_SIZE
+    case 'right':
+      return point.x >= window.width - BAR_EDGE_SIZE
+    case 'top':
+      return point.y < BAR_EDGE_SIZE
+    case 'bottom':
+      return point.y >= window.height - BAR_EDGE_SIZE
+  }
+}
+
 // Barre de recherche dans la page, posée en haut à droite de la page
 // (--find-bar-width, --find-bar-height). Sa vue l'entoure d'un écart avec les
 // bords de la page, en haut et à droite (--find-bar-gap), et de la place de
