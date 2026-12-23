@@ -317,6 +317,7 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   // Flèches qui tournent : chercher ; flèche vers le bas : télécharger et installer.
   'update.check': 'arrow-clockwise',
   'update.install': 'arrow-download',
+  'update.notes': 'sparkle',
   'update.toggleAutoInstall': 'arrow-sync',
   'theme.toggle': 'weather-sunny',
   'theme.choose': 'paint-brush',

@@ -275,6 +275,8 @@ export interface CommandArgs extends Record<SpaceColorCommand | ProfileColorComm
   // prête, ou la télécharge (réglage « seulement prévenir ») ; sous macOS,
   // ouvre sa release dans un onglet, pour la télécharger à la main.
   'update.install': undefined
+  // Notes de la version installée, sur GitHub, dans un onglet (PLU-124).
+  'update.notes': undefined
   // Active ou désactive l'installation automatique des mises à jour.
   'update.toggleAutoInstall': undefined
   // Passe du thème clair au sombre, ou l'inverse.
@@ -1465,6 +1467,11 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'update.install': {
     label: 'Installer la mise à jour de Plume',
     keywords: ['mise à jour', 'redémarrer', 'relancer', 'nouvelle version', 'télécharger'],
+    shortcuts: []
+  },
+  'update.notes': {
+    label: 'Voir ce qui change dans cette version',
+    keywords: ['nouveautés', 'notes', 'version', 'mise à jour', 'mue', 'changements'],
     shortcuts: []
   },
   'update.toggleAutoInstall': {

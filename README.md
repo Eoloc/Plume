@@ -533,6 +533,16 @@ npm run dev
 Remove-Item Env:PLUME_ACCUEIL  # pour revenir à une fois par jour
 ```
 
+## Petits bonheurs
+
+Quatre petites animations dans la barre, une seule à la fois, sans son et sans jamais faire
+attendre : une étoile éclot dans la tuile d'un nouveau favori, une plume se couche dans l'indicateur
+quand un fichier est arrivé, un nuage emporte les onglets inactifs rangés, et au premier lancement
+après une mise à jour Plume mue : « Voir ce qui change » ouvre alors les notes de la version.
+
+Rien ne joue barre masquée ; avec le réglage Windows « Effets d'animation » coupé, il ne reste que
+des fondus. La dernière version lancée est notée dans `version.json`, dans le dossier de données.
+
 ## Imprimer et enregistrer en PDF
 
 Comme dans Chrome (PLU-76), sur la page affichée (en vue partagée, celle qui a le clavier) :

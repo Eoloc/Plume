@@ -149,6 +149,19 @@
   --color-feather-outline: rgb(214 200 255 / 50%);
   /* Bande de la plume survolée (sommaire des paramètres). */
   --color-feather-band: rgb(255 255 255 / 16%);
+  /* Petits bonheurs (PLU-124, joy-palette.ts) : la gerbe, l'étoile d'un nouveau
+     favori (reflet, corps, bord), le panier d'un téléchargement (fond, bord de
+     devant de haut en bas) et le fond d'un onglet qui part dans le nuage. */
+  --color-joy-spark: #b9a8ff;
+  --color-joy-spark-rose: #f0b7d6;
+  --color-joy-spark-light: #ffffff;
+  --color-joy-bloom-light: #fff6dd;
+  --color-joy-bloom: #ffe0a8;
+  --color-joy-bloom-shade: #f7c58c;
+  --color-joy-basket-back: #3a2e63;
+  --color-joy-basket-top: #6d5ca6;
+  --color-joy-basket-bottom: #4b3d7b;
+  --color-joy-tab: #43366d;
   --wheel-dim: 0.92;
   /* Fenêtres miniatures sous le cercle, une par thème, quel que soit le
      thème affiché : carte de la page, et traits de la barre. */
@@ -729,6 +742,11 @@
   /* Écran d'accueil (PLU-86, frame.css) : la plume, et d'où elle descend en
      se balançant (écart et angle du balancement) avant de se poser. */
   --welcome-feather-size: 56px;
+  /* Notice de la mue (PLU-124, joys.css) : sa hauteur dans la barre latérale,
+     et celle de la plume, plus petite dans la barre horizontale. */
+  --molt-notice-height: 44px;
+  --molt-feather-height: 30px;
+  --molt-feather-height-small: 20px;
   --welcome-feather-enter-offset: 40px;
   --welcome-feather-sway: 10px;
   --welcome-feather-sway-angle: 12deg;
@@ -972,6 +990,16 @@
     --color-down-pale: rgb(107 82 209 / 22%);
     --color-feather-outline: rgb(107 82 209 / 42%);
     --color-feather-band: rgb(255 255 255 / 45%);
+    --color-joy-spark: #8f74ea;
+    --color-joy-spark-rose: #e07fb2;
+    --color-joy-spark-light: #f2ab6b;
+    --color-joy-bloom-light: #fff0c9;
+    --color-joy-bloom: #ffcf82;
+    --color-joy-bloom-shade: #f2a765;
+    --color-joy-basket-back: #a392d8;
+    --color-joy-basket-top: #d3c7f7;
+    --color-joy-basket-bottom: #b4a3ea;
+    --color-joy-tab: #e4dbfb;
     --color-kbd-bg: rgb(0 0 0 / 6%);
     --shadow-palette: 0 16px 48px rgb(0 0 0 / 18%), 0 2px 8px rgb(0 0 0 / 8%);
     --shadow-find-bar: 0 2px 8px rgb(0 0 0 / 12%);

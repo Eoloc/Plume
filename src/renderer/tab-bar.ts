@@ -35,12 +35,14 @@ import { labelButton, withShortcut } from './commands'
 import { closeDropCase, dropCaseSize, openDropCase } from './drop-case'
 import { createFeather } from './feather'
 import { hapticCue } from './haptics'
+import type { Joys } from './joys'
 import { mediaUsage } from './navigation'
 import { createPageDropTarget } from './page-drop-target'
 import { createSpaceDropTarget } from './space-drop-target'
 import type { VolumeBubble } from './volume-bubble'
 import { createWheelSteps } from './volume-slider'
 import { tabChanges } from './tab-changes'
+import { carryAway } from './tidy-cloud'
 import {
   archiveDuration,
   barEdge,
@@ -322,10 +324,12 @@ export function barZonesOf(bar: HTMLElement): { list: number; pinned: number } {
 
 // favorites : la grille des favoris, où l'on peut glisser un onglet.
 // volume : la bulle du volume, que montre la molette sur un haut-parleur.
+// joys : le nuage qui emporte les onglets inactifs rangés (PLU-124).
 export function setupTabBar(
   bar: HTMLElement,
   favorites: TabDropTarget,
-  volume: VolumeBubble
+  volume: VolumeBubble,
+  joys: Joys
 ): void {
   const { commands, frame, tabs } = window.plume
 
@@ -589,6 +593,12 @@ export function setupTabBar(
     const isSpaceSwitch = !isFirst && state.spaceId !== previousSpaceId
     spaceId = state.spaceId
     const changes = previous && !isSpaceSwitch ? tabChanges(previous, state) : null
+    // Onglets inactifs que Plume vient de ranger : un nuage les emporte (PLU-124).
+    const isTidy =
+      changes !== null &&
+      state.tidyNotice !== null &&
+      state.tidyNotice.id !== previous?.tidyNotice?.id
+    if (isSpaceSwitch) joys.stop('tidy')
     previous = state
     // Un onglet ouvert, fermé ou déplacé pendant un glissement l'interrompt :
     // les positions calculées au départ ne correspondent plus. Un dépôt que
@@ -642,6 +652,17 @@ export function setupTabBar(
     // leur place. Archivés, ils s'envolent vers le bas dans l'ordre de la
     // barre, et la liste ne se resserre qu'ensuite.
     const archived = [...(changes?.archived ?? [])]
+    const isCarried =
+      isTidy &&
+      carryAway(
+        joys,
+        list,
+        archived.flatMap((id) => {
+          const root = items.get(id)?.root
+          const rect = root && zoneOf(root) === list ? before?.get(root) : undefined
+          return root && rect ? [{ root, rect }] : []
+        })
+      )
     for (const [id, item] of items) {
       if (ids.has(id)) continue
       items.delete(id)
@@ -655,7 +676,8 @@ export function setupTabBar(
         continue
       }
       const archiveIndex = archived.indexOf(id)
-      if (rect) leave(root, rect, zone, motion, archiveIndex === -1 ? null : archiveIndex)
+      if (rect && !(isCarried && archiveIndex !== -1))
+        leave(root, rect, zone, motion, archiveIndex === -1 ? null : archiveIndex)
       else root.remove()
     }
 

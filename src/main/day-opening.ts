@@ -68,6 +68,8 @@ export class DayOpening {
   private isWindowShown = false
   // Enregistre le jour, une fois la fenêtre affichée ; null pour un essai.
   private readonly remember: (() => void) | null
+  // À faire une fois le ciel parti (la mue de la barre, PLU-124).
+  private readonly endListeners: (() => void)[] = []
   // Fin d'office : scène en retard, ou qui ne répond plus.
   private timer: NodeJS.Timeout | null = null
 
@@ -160,6 +162,10 @@ export class DayOpening {
     this.window.contentView.addChildView(this.view)
   }
 
+  onEnd(listener: () => void): void {
+    this.endListeners.push(listener)
+  }
+
   // Retire la vue et détruit sa page : sa mémoire est rendue.
   readonly end = (): void => {
     if (this.phase === 'ended') return
@@ -177,6 +183,7 @@ export class DayOpening {
       if (hadKeyboard) this.releaseKeyboard()
     }
     if (!webContents.isDestroyed()) webContents.close()
+    for (const listener of this.endListeners) listener()
   }
 
   // isLate : la fenêtre est déjà affichée, le ciel arrive en fondu.

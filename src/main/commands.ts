@@ -8,7 +8,7 @@
 // le zoom n'est retenu qu'en mémoire et les téléchargements sont ceux de la
 // fenêtre (src/main/private-window.ts).
 
-import { BrowserWindow, dialog, ipcMain, Menu, screen } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, screen } from 'electron'
 import {
   adblockSiteOf,
   isAdblockLevel,
@@ -80,7 +80,7 @@ import {
 import type { SpaceProtection } from '../shared/tab-sleep'
 import { isTabSendArg } from '../shared/tab-transfer'
 import { muteToggleLabel, TAB_VOLUME_COMMAND_STEP } from '../shared/tab-audio'
-import { RELEASES_URL } from '../shared/updates'
+import { RELEASES_URL, releaseUrl } from '../shared/updates'
 import { DEFAULT_ZOOM, nextZoom } from '../shared/zoom'
 import {
   refreshAdblockPages,
@@ -1733,6 +1733,14 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       } else {
         checkForUpdates()
       }
+    }
+  },
+  'update.notes': {
+    isValidArg: isNothing,
+    run: ({ tabs, palette, panels }) => {
+      palette.requestClose()
+      panels.requestClose()
+      tabs.create({ url: releaseUrl(app.getVersion()), activate: true, openerId: null })
     }
   },
   'update.toggleAutoInstall': {

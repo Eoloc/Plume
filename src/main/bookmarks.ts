@@ -187,10 +187,12 @@ function save(saved: BookmarksState): void {
 }
 
 // Enregistre les favoris et prévient les interfaces de toutes les fenêtres.
-function commit(): void {
+// addedId : le favori qu'on vient d'ajouter, que la barre fête (PLU-124).
+function commit(addedId?: BookmarkId): void {
   save(state)
+  const sent = addedId === undefined ? state : { ...state, addedId }
   for (const window of BrowserWindow.getAllWindows()) {
-    sendToInterfaces(window, IPC_CHANNELS.bookmarksStateChanged, state)
+    sendToInterfaces(window, IPC_CHANNELS.bookmarksStateChanged, sent)
   }
 }
 
@@ -286,8 +288,9 @@ export function addBookmark(
   }
   // Une page sans titre a pour titre son adresse : le favori n'en garde pas.
   const title = page.title === page.url ? '' : page.title
-  target.splice(Math.min(index, target.length), 0, createBookmark(page.url, title, page.favicon))
-  commit()
+  const bookmark = createBookmark(page.url, title, page.favicon)
+  target.splice(Math.min(index, target.length), 0, bookmark)
+  commit(bookmark.id)
 }
 
 // Favori ou dossier lu dans un autre navigateur (src/main/browser-import.ts).
