@@ -8,6 +8,24 @@ export const UPDATE_REPOSITORY = 'Eoloc/Plume'
 // Page des releases, où l'on télécharge Plume à la main.
 export const RELEASES_URL = `https://github.com/${UPDATE_REPOSITORY}/releases`
 
+// Page d'une version, avec ses notes.
+export function releaseUrl(version: string): string {
+  return `${RELEASES_URL}/tag/v${version}`
+}
+
+// La mue (PLU-124) : Plume se lance-t-il pour la première fois dans cette
+// version ? lastVersion : celle du dernier lancement, null si elle est inconnue
+// (toute première installation, ou Plume d'avant la mue : seul le redémarrage
+// d'une mise à jour le dit alors). Un retour à une version plus ancienne n'est
+// pas une mue.
+export function isMolting(
+  lastVersion: string | null,
+  version: string,
+  isUpdateRestart: boolean
+): boolean {
+  return lastVersion === null ? isUpdateRestart : compareVersions(version, lastVersion) > 0
+}
+
 // Façon dont Plume se met à jour sur ce système :
 // - « install » : téléchargée en arrière-plan, la mise à jour s'installe au
 //   redémarrage (Windows, AppImage de Linux) ;

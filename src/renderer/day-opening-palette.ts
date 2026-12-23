@@ -48,12 +48,13 @@ export interface Palette {
 export const css = ({ rgb, alpha }: Color, opacity = alpha): string =>
   `rgba(${rgb},${opacity.toFixed(3)})`
 
-export function readPalette(root: HTMLElement, isNight: boolean): Palette {
+// Lit les couleurs de tokens.css telles que `root` les voit : --color-<name>.
+export function colorReader(root: HTMLElement): (name: string) => Color {
   const style = getComputedStyle(root)
   const context = document.createElement('canvas').getContext('2d')
   if (!context) throw new Error('Canvas 2D indisponible')
   // Le canvas réécrit toute couleur valide en « #rrggbb » ou « rgba(…) ».
-  const color = (name: string): Color => {
+  return (name) => {
     context.fillStyle = '#000000'
     context.fillStyle = style.getPropertyValue(`--color-${name}`).trim()
     const text = context.fillStyle
@@ -64,6 +65,10 @@ export function readPalette(root: HTMLElement, isNight: boolean): Palette {
     const [red = '0', green = '0', blue = '0', alpha = '1'] = text.match(/[\d.]+/g) ?? []
     return { rgb: [red, green, blue].join(','), alpha: Number(alpha) }
   }
+}
+
+export function readPalette(root: HTMLElement, isNight: boolean): Palette {
+  const color = colorReader(root)
   const tint = (name: string): Tint => ({
     light: color(`${name}-light`),
     body: color(name),

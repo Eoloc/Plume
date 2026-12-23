@@ -37,6 +37,9 @@ export interface BookmarksState {
   // Racine de l'arborescence du panneau Favoris : dossiers, et favoris rangés
   // hors de tout dossier.
   folders: BookmarkNode[]
+  // Favori qu'on vient d'ajouter à la grille, un par un : la barre le fête
+  // (PLU-124). Absent des autres états, imports compris.
+  addedId?: BookmarkId
 }
 
 // Où se trouve, ou va, un favori ou un dossier : la grille, la racine de

@@ -22,7 +22,7 @@ import {
 import { watchContextMenu } from './context-menu'
 import { attachFindBar, registerFindBar } from './find-bar'
 import { interfacePreferences, loadInterfacePage } from './interface-page'
-import { registerInterface } from './ipc-guard'
+import { registerInterface, sendToInterfaces } from './ipc-guard'
 import { attachPalette, getPalette, registerPalette } from './palette'
 import { loadSession, pinnedTabsOnly, watchSession } from './session-store'
 import { getSettings, setupSettings } from './settings'
@@ -41,8 +41,9 @@ import { attachPageMotion, registerPageMotion } from './page-motion'
 import { attachPreview, registerPreview } from './preview'
 import { markPrivateWindow } from './private-window'
 import { attachTabs, getTabManager, registerTabs, windowName } from './tabs'
-import { consumeUpdateRestart, setupUpdates } from './updates'
+import { consumeMolt, consumeUpdateRestart, setupUpdates } from './updates'
 import { setupUserVerification } from './user-verification'
+import { IPC_CHANNELS } from '../shared/ipc'
 import { extractLaunchUrls, parseLaunchUrl } from '../shared/launch-urls'
 import { updateWindowBackground } from './space-color'
 import { setupSpaces } from './spaces'
@@ -131,6 +132,9 @@ let isStarted = false
 // fenêtre rouvre tous les onglets, même sans restauration de session (comme
 // Chrome après une mise à jour).
 let isUpdateRestart = false
+// Vrai au premier lancement dans une nouvelle version (PLU-124) : la barre de
+// la première fenêtre l'annonce, une fois affichée.
+let isMolting = false
 // Fenêtres de Plume ouvertes, normales et privées, de la plus ancienne à la
 // plus récente.
 const openWindows = new Set<Electron.BrowserWindow>()
@@ -143,6 +147,19 @@ function newWindowPlacement(): WindowPlacement {
   const reference =
     (focused && openWindows.has(focused) ? focused : null) ?? mainWindow ?? [...openWindows].at(-1)
   return reference ? cascadeWindowPlacement(reference) : savedWindowPlacement()
+}
+
+// La mue de la barre (PLU-124), une seule fois ; sous le ciel de l'accueil du
+// matin, personne ne la verrait : elle attend qu'il soit parti.
+function announceMolt(window: BrowserWindow): void {
+  if (!isMolting) return
+  isMolting = false
+  const announce = (): void => {
+    if (!window.isDestroyed()) sendToInterfaces(window, IPC_CHANNELS.updatesMolt, null)
+  }
+  const opening = getDayOpening(window)
+  if (opening) opening.onEnd(announce)
+  else announce()
 }
 
 // Crée une fenêtre de Plume. Une fenêtre privée (Ctrl+Maj+N) reçoit sa propre
@@ -302,6 +319,7 @@ function createWindow(isPrivate = false): BrowserWindow {
     // Le ciel ne retarde jamais l'affichage : prêt, il commence ; sinon, il a
     // 200 ms pour arriver.
     getDayOpening(window)?.windowShown()
+    announceMolt(window)
     // Le clavier va à la page de l'onglet actif, ou à la palette si elle est ouverte.
     tabs.focusActive()
     palette.refocus()
@@ -385,6 +403,7 @@ void app.whenReady().then(async () => {
   setupWidevine()
   setupSettings()
   isUpdateRestart = consumeUpdateRestart()
+  isMolting = consumeMolt(isUpdateRestart)
   setupAbout()
   setupUpdates()
   setupHistory()

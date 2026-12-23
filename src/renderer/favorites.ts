@@ -47,6 +47,8 @@ import {
 import type { TabId, TabsState } from '../shared/ipc'
 import { closeDropCase, openDropCase } from './drop-case'
 import { haptic, hapticCue } from './haptics'
+import { favoriteMoment } from './joy-moments'
+import { middleOf, type Joys } from './joys'
 import { isNewTabClick, NEW_TAB_CLICK_HINT } from './platform'
 import { barZonesOf } from './tab-bar'
 import { listAxis, type TabDropTarget } from './tab-drag'
@@ -299,7 +301,7 @@ export interface Favorites {
   dropTarget: TabDropTarget
 }
 
-export function setupFavorites(bar: HTMLElement): Favorites {
+export function setupFavorites(bar: HTMLElement, joys: Joys): Favorites {
   const { bookmarks, commands, tabs } = window.plume
 
   const grid = bar.querySelector<HTMLElement>('.bar__favorites')
@@ -1058,9 +1060,45 @@ export function setupFavorites(bar: HTMLElement): Favorites {
   tabs.onStateChange(onTabsChange)
   void tabs.getState().then(onTabsChange)
 
-  const onBookmarksChange = (bookmarksState: BookmarksState): void => {
+  // Un favori de plus (PLU-124) : une étoile éclot dans sa tuile, puis fond dans
+  // l'icône du site. Rangé dans un dossier fermé, il n'a pas de tuile : c'est
+  // celle du dossier, déjà là, qui la reçoit.
+  const bloom = (id: BookmarkId): void => {
+    const own = items.get(id) ?? open?.items.get(id)
+    const holder = [...(open?.items ?? []), ...items].find(([folderId]) => {
+      const node = findBookmarkNode(state, folderId)
+      return (
+        node && isBookmarkFolder(node) && findBookmarkNode({ grid: node.children, folders: [] }, id)
+      )
+    })?.[1]
+    const tile = (own ?? holder)?.root
+    const center = tile ? middleOf(tile) : null
+    if (!tile || !center) return
+    const { x, y } = center
+    // Taille au repos : l'animation d'entrée a déjà pu la réduire.
+    const k = Math.min(tile.offsetWidth / 84, tile.offsetHeight / 68)
+    const isPlaying = joys.play('favorite', {
+      anchor: tile,
+      box: { left: x - 110 * k, top: y - 110 * k, right: x + 110 * k, bottom: y + 130 * k },
+      create: ({ area, palette }) => favoriteMoment({ x, y, k, area }, palette),
+      onFrame: ({ time, tile: [width, height], icon }) => {
+        if (own) tile.style.scale = `${String(width)} ${String(height)}`
+        const before = own ? 0 : Math.max(0, 1 - time / 0.12)
+        tile.style.setProperty('--joy-icon', Math.max(before, icon).toFixed(3))
+      },
+      onEnd: () => {
+        tile.classList.remove('is-blooming')
+        tile.style.scale = ''
+        tile.style.removeProperty('--joy-icon')
+      }
+    })
+    if (isPlaying) tile.classList.add('is-blooming')
+  }
+
+  const onBookmarksChange = ({ addedId, ...bookmarksState }: BookmarksState): void => {
     state = bookmarksState
     render()
+    if (addedId !== undefined) bloom(addedId)
     revealCreatedFolder()
   }
   bookmarks.onStateChange(onBookmarksChange)

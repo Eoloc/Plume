@@ -24,7 +24,8 @@ import { join } from 'node:path'
 import { IPC_CHANNELS } from '../shared/ipc'
 import {
   compareVersions,
-  RELEASES_URL,
+  isMolting,
+  releaseUrl,
   UPDATE_REPOSITORY,
   type UpdateMethod,
   type UpdateState,
@@ -32,6 +33,7 @@ import {
 } from '../shared/updates'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { getSettings } from './settings'
+import { readSettings, writeSettings } from './settings-file'
 import { classifyUpdateError, updateErrorDetail } from './update-errors'
 
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000
@@ -43,6 +45,8 @@ const LATEST_RELEASE_URL = `https://api.github.com/repos/${UPDATE_REPOSITORY}/re
 // Fichier laissé juste avant le redémarrage d'une mise à jour, dans le
 // dossier de données de Plume.
 const UPDATE_RESTART_FILE = 'update-restart'
+// Version du dernier lancement de Plume (la mue, PLU-124).
+const VERSION_FILE = 'version.json'
 
 let method: UpdateMethod = 'none'
 let status: UpdateStatus = { type: 'idle' }
@@ -98,10 +102,6 @@ function systemMethod(): UpdateMethod {
   // Une AppImage connaît son propre fichier (variable APPIMAGE) : electron-updater le remplace.
   if (process.platform === 'linux' && process.env['APPIMAGE']) return 'install'
   return 'link'
-}
-
-function releaseUrl(version: string): string {
-  return `${RELEASES_URL}/tag/v${version}`
 }
 
 // Méthode « install » : tout passe par electron-updater, qui lit latest.yml
@@ -227,6 +227,17 @@ export function consumeUpdateRestart(): boolean {
   if (!existsSync(path)) return false
   rmSync(path, { force: true })
   return true
+}
+
+// La mue (PLU-124) : Plume se lance-t-il pour la première fois dans cette
+// version ? La réponse n'est oui qu'une fois : la version est notée aussitôt.
+// Pour l'essayer : écrire {"version":"0.0.1"} dans version.json, Plume fermé.
+export function consumeMolt(isUpdateRestart: boolean): boolean {
+  const saved = readSettings(VERSION_FILE)?.['version']
+  const lastVersion = typeof saved === 'string' ? saved : null
+  const version = app.getVersion()
+  if (lastVersion !== version) writeSettings(VERSION_FILE, { version })
+  return isMolting(lastVersion, version, isUpdateRestart)
 }
 
 export function getUpdateState(): UpdateState {

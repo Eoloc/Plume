@@ -165,7 +165,9 @@ export class Feather {
     c.closePath()
   }
 
-  draw(c: CanvasRenderingContext2D, palette: Palette): void {
+  // isSmall : à la taille d'une icône (petits bonheurs, PLU-124), ni duvet ni
+  // barbes, qui brouilleraient le dessin ; le mouvement est le même.
+  draw(c: CanvasRenderingContext2D, palette: Palette, isSmall = false): void {
     const z = this.size
     const { featherSheen: sheen } = palette
     c.save()
@@ -174,7 +176,7 @@ export class Feather {
 
     // Duvet, à la base : quelques brins fins qui bougent les premiers.
     c.lineWidth = z * 0.0055
-    for (let i = 0; i < 9; i += 1) {
+    for (let i = 0; i < (isSmall ? 0 : 9); i += 1) {
       const side = i % 2 ? 1 : -1
       const s = 0.165 + i * 0.011
       const sway = Math.sin(this.phase * 0.9 + i * 1.7) * (0.012 + this.flutter * 0.16)
@@ -216,7 +218,7 @@ export class Feather {
     c.filter = 'none'
     // Barbes, à peine visibles : elles donnent la matière sans changer la silhouette.
     c.lineWidth = z * 0.0042
-    for (const { start, middle, end, isLight } of BARBS) {
+    for (const { start, middle, end, isLight } of isSmall ? [] : BARBS) {
       this.curve(c, start, middle, end)
       c.strokeStyle = isLight ? css(sheen, 0.15) : css(palette.featherBarb)
       c.stroke()

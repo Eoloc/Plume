@@ -19,8 +19,8 @@ n'écrit une durée ou une courbe en dur.
    ce coin ; un panneau ouvert au clavier, du centre ou du bord de la barre.
 2. **Ce qui arrive se pose, ce qui part s'envole.** Chaque apparition a sa disparition. Une sortie
    dure environ les **deux tiers** de l'entrée (`--duree-*-sortie`).
-3. **Seulement `transform` et `opacity`** (plus `clip-path` si besoin ; deux scènes dans un canvas
-   font exception, le cercle de couleurs et l'accueil du matin). Jamais `width`, `height`,
+3. **Seulement `transform` et `opacity`** (plus `clip-path` si besoin ; quelques scènes dans un
+   canvas font exception : le cercle de couleurs, l'accueil du matin et les petits bonheurs). Jamais `width`, `height`,
    `top`… animés sur des listes longues : 60 images/s même avec 40 onglets. Exception tolérée :
    la hauteur d'une ligne qui se replie, si c'est fluide.
 4. **Jamais d'attente.** Une animation ne bloque aucun clic ni raccourci ; une action pendant une
@@ -203,7 +203,9 @@ quelques endroits, discrets et rares :
   étoile, ni point, ni compteur ;
 - **accueil du matin** (PLU-123) : une fois par jour, elle tombe en se balançant, sème quelques
   étoiles et se pose sur un nuage, puis s'envole. L'écran d'accueil, s'il est dessous, montre
-  alors la sienne déjà posée : jamais deux chutes de suite.
+  alors la sienne déjà posée : jamais deux chutes de suite ;
+- **petits bonheurs** (PLU-124) : à la taille d'une icône, elle se couche dans l'indicateur quand un
+  fichier est arrivé, et mue une fois par version.
 
 Avant d'en ajouter une, se demander si elle reste rare : la plume surprend parce qu'on la voit
 peu.
@@ -268,6 +270,32 @@ les « simplifier ».
   1,2 s, puis s'effacent.
 - **Les phrases** (`src/shared/day-opening.ts`) : une seule, courte, jamais celle de la dernière
   fois. Rien d'autre sur cet écran : ni date, ni météo, ni compteur.
+
+### Les petits bonheurs (PLU-124)
+
+Quatre instants d'usage fêtés dans la barre, avec la plume, les nuages et les souffles de l'accueil
+du matin (`src/renderer/joy-moments.ts` ; qui les joue : `joys.ts`). Maquette validée par Alexandre
+le 23/12/2026 : ses temps, ses ressorts et ses courbes sont voulus, et ses durées sont des maximums.
+
+| Moment            | Quand                                      | Ce qu'on voit                                                                                                                |
+| ----------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| Un favori de plus | Un favori ajouté (jamais un import)        | Une étoile dodue éclot dans sa tuile, branche après branche, lance une gerbe et fond dans l'icône du site (1,1 s).           |
+| Bien arrivé       | Un fichier téléchargé                      | Une petite plume plane jusqu'à l'indicateur et se couche derrière son bord ; il s'enfonce et rebondit (posée à 0,8 s).       |
+| Un peu d'air      | Des onglets inactifs rangés                | Ils s'incurvent et se fondent dans un nuage qui gonfle bosse par bosse ; une bourrasque l'emporte (1,8 s).                   |
+| La mue            | Premier lancement dans une version récente | L'ancienne plume, ternie, se détache et tombe ; une neuve se remplit de la pointe à la hampe (1,5 s), puis « Plume a mué. ». |
+
+- **Une à la fois.** Si un moment joue déjà, le suivant est ignoré, jamais mis en file : trois
+  favoris d'affilée ne font qu'une étoile. Pas de son, pas de boucle, jamais sur une page web.
+- **Rien n'attend.** L'état a déjà changé quand le moment commence : la tuile se clique, « Annuler »
+  répond et interrompt le nuage. Le canvas laisse passer la souris.
+- **Barre masquée : rien ne joue**, et elle ne sort pas pour l'occasion. Un moment en cours s'arrête
+  si elle se range ou change de bord.
+- **Dans les limites de la barre** : la gerbe et le souffle se resserrent près d'un bord au lieu
+  d'être coupés. Barre horizontale : le même moment, réduit à la taille de l'icône.
+- **À la taille d'une icône, ni barbes ni duvet** : ils ne feraient que du gris.
+- **Un canvas par moment**, créé au départ et retiré à la fin : aucune boucle le reste du temps. Ses
+  couleurs : celles de l'aube en thème clair, de la nuit en thème sombre, et `--color-joy-*`.
+- **Mouvements réduits** : un fondu court, sans étoile ni souffle.
 
 ## Le ton des textes
 

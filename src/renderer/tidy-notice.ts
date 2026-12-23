@@ -7,12 +7,13 @@
 
 import type { TabsState, TidyNotice } from '../shared/ipc'
 import { commandTitle } from './commands'
+import type { Joys } from './joys'
 
 function noticeLabel(count: number): string {
   return count > 1 ? `${String(count)} onglets inactifs rangés` : '1 onglet inactif rangé'
 }
 
-export function setupTidyNotice(bar: HTMLElement): void {
+export function setupTidyNotice(bar: HTMLElement, joys: Joys): void {
   const { commands, tabs } = window.plume
 
   const button = bar.querySelector<HTMLButtonElement>('.tidy-notice')
@@ -38,6 +39,8 @@ export function setupTidyNotice(bar: HTMLElement): void {
   // La notice s'efface en fondu, puis disparaît de la barre.
   const hide = (): void => {
     shown = null
+    // « Annuler » interrompt le nuage (PLU-124) : les onglets reviennent.
+    joys.stop('tidy')
     if (button.hidden || button.classList.contains('is-leaving')) return
     button.classList.add('is-leaving')
   }

@@ -1,0 +1,88 @@
+/* Petits bonheurs (PLU-124, joys.ts) : le canvas d'un moment, posé sur la barre
+   le temps de le jouer, et ce qu'il fait aux vrais éléments. */
+
+.joy {
+  position: fixed;
+  z-index: 3;
+  pointer-events: none;
+  -webkit-app-region: no-drag;
+}
+
+/* Un favori de plus : la tuile suit le moment, l'icône du site attend que
+   l'étoile s'y range (--joy-icon, de 0 à 1, favorites.ts). */
+.favorite.is-blooming {
+  animation: none;
+}
+
+.favorite.is-blooming > *,
+.favorite.is-blooming::before {
+  opacity: var(--joy-icon);
+  scale: calc(0.6 + 0.4 * var(--joy-icon));
+}
+
+/* Bien arrivé : le panier tient la place de l'icône, qui revient en fondu. */
+.download-indicator[data-mode='done'] .bar-indicator__icon {
+  animation: joy-icon-enter var(--duree-court) var(--ease-pose);
+}
+
+.download-indicator .bar-indicator__icon.is-landing {
+  opacity: 0;
+  animation: none;
+}
+
+@keyframes joy-icon-enter {
+  from {
+    opacity: 0;
+  }
+}
+
+/* La mue : la plume, et le texte sur deux lignes dans la barre latérale. La
+   plume et le texte sont cachés tant que le moment joue (molt-notice.ts). */
+:root[data-orientation='vertical'] .molt-notice {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 var(--space-2);
+  align-content: center;
+  height: var(--molt-notice-height);
+}
+
+.molt-notice[hidden] {
+  display: none;
+}
+
+:root[data-orientation='vertical'] .molt-notice .bar-indicator__icon {
+  grid-row: 1 / 3;
+}
+
+.molt-notice .bar-indicator__icon {
+  width: auto;
+}
+
+.molt-notice .bar-indicator__icon::before {
+  content: none;
+}
+
+.molt-notice__feather {
+  width: calc(var(--molt-feather-height) * 256 / 308);
+  height: var(--molt-feather-height);
+}
+
+:root[data-orientation='horizontal'] .molt-notice__feather {
+  width: calc(var(--molt-feather-height-small) * 256 / 308);
+  height: var(--molt-feather-height-small);
+}
+
+.molt-notice__feather .logo-feather__outline {
+  display: none;
+}
+
+.molt-notice .bar-indicator__label,
+.molt-notice .bar-indicator__detail {
+  transition: opacity var(--duree-moyen) var(--ease-pose);
+}
+
+.molt-notice.is-molting .molt-notice__feather,
+.molt-notice.is-quiet .bar-indicator__label,
+.molt-notice.is-quiet .bar-indicator__detail {
+  opacity: 0;
+}
