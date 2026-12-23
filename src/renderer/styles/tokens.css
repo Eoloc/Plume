@@ -120,6 +120,10 @@
   --color-dawn-top: #e6deff;
   --color-dawn-middle: #fbe3ef;
   --color-dawn-bottom: #fff1e4;
+  /* Ciel de l'après-midi, lavande clair (accueil du matin, PLU-123). */
+  --color-day-top: #d8d0ff;
+  --color-day-middle: #e9e4ff;
+  --color-day-bottom: #f8f3ff;
   --opacity-sky-dawn: 0;
   --color-moon: #f4e6ff;
   --color-moon-shade: #d9c8ff;
@@ -728,6 +732,24 @@
   --welcome-feather-enter-offset: 40px;
   --welcome-feather-sway: 10px;
   --welcome-feather-sway-angle: 12deg;
+  /* Accueil du matin (PLU-123, day-opening.css) : tout suit la plus petite
+     dimension de la fenêtre. Astre, nuages (dont celui où la plume se pose),
+     plume posée (inclinaison), étoiles, distances du lever et du départ,
+     enfoncement du nuage. */
+  --opening-orb-size: clamp(64px, 18vmin, 180px);
+  --opening-cloud-width: min(40vw, 74vh);
+  --opening-landing-width: clamp(112px, 26vmin, 240px);
+  --opening-feather-height: clamp(56px, 16vmin, 148px);
+  --opening-feather-rest-angle: 30deg;
+  --opening-star-size: 11px;
+  --opening-trail-star-size: 13px;
+  --opening-gust-width: clamp(110px, 20vw, 260px);
+  --opening-rise-offset: 46vh;
+  --opening-part-offset: 78vw;
+  --opening-sink-offset: 12px;
+  --opening-letter-offset: 14px;
+  --font-size-opening: clamp(28px, 6.4vmin, 60px);
+  --font-size-opening-phrase: clamp(14px, 2.2vmin, 19px);
   /* Boîte de réception vide (PLU-85) : une plume tombe de cette hauteur en
      se balançant (écart et angle de chaque balancement), puis se pose. */
   --mail-feather-size: 44px;
@@ -884,6 +906,19 @@
   --duree-envol-duvet: 1500ms;
   --duree-sursaut: 720ms;
   --duree-gerbe: 620ms;
+  /* L'accueil du matin (PLU-123, day-opening.css) : tout ce qui se passe
+     avant le départ, puis le départ (src/shared/day-opening.ts : les garder
+     égales) ; nuages et astre qui se lèvent, plume qui tombe, nuage qui
+     s'enfonce sous elle et rebondit, moment où viennent les mots, temps que
+     met la salutation à s'écrire, un souffle. */
+  --duree-accueil: 4300ms;
+  --duree-accueil-sortie: 700ms;
+  --duree-accueil-lever: 1500ms;
+  --duree-accueil-chute: 1250ms;
+  --duree-accueil-rebond: 620ms;
+  --delai-accueil-mots: 1700ms;
+  --duree-accueil-mots: 620ms;
+  --duree-accueil-souffle: 1100ms;
 }
 
 /* Couleurs — thème clair */
@@ -996,6 +1031,54 @@
   }
 }
 
+/* Ciel de l'accueil du matin (PLU-123) : l'heure choisit ses teintes, pas le
+   thème. Les jetons du ciel (et du texte posé dessus) reprennent, dans
+   l'élément qui porte data-ciel, les valeurs de l'un ou l'autre thème. */
+[data-ciel='aube'],
+[data-ciel='jour'] {
+  --color-opening-top: var(--color-dawn-top);
+  --color-opening-middle: var(--color-dawn-middle);
+  --color-opening-bottom: var(--color-dawn-bottom);
+  --color-text: #33264f;
+  --color-text-muted: #5d5178;
+  --color-cloud: #fff8fc;
+  --color-cloud-light: #ffffff;
+  --color-cloud-far: #f3e3f4;
+  --color-cloud-far-light: #f9edf8;
+  --color-sky-wind: rgb(143 116 234 / 45%);
+  --color-opening-star: #8f74ea;
+  --color-opening-star-joy: #e07fb2;
+  --color-window-control-linux-bg: rgb(0 0 0 / 7%);
+  --color-window-control-inactive: rgb(0 0 0 / 13%);
+}
+
+[data-ciel='jour'] {
+  --color-opening-top: var(--color-day-top);
+  --color-opening-middle: var(--color-day-middle);
+  --color-opening-bottom: var(--color-day-bottom);
+  --color-cloud: #fbf9ff;
+  --color-cloud-far: #e6e0fb;
+  --color-cloud-far-light: #efeafd;
+}
+
+[data-ciel='nuit'] {
+  --color-opening-top: var(--color-night-top);
+  --color-opening-middle: var(--color-night-middle);
+  --color-opening-bottom: var(--color-night-bottom);
+  --color-text: #f1eaff;
+  --color-text-muted: #bfb1df;
+  --color-cloud: #6a559a;
+  --color-cloud-light: #7f6ab0;
+  --color-cloud-far: #523f7d;
+  --color-cloud-far-light: #5e4a8c;
+  --color-sky-star: #efe6ff;
+  --color-sky-wind: rgb(226 214 255 / 60%);
+  --color-opening-star: #cdbdff;
+  --color-opening-star-joy: #f6bfd9;
+  --color-window-control-linux-bg: rgb(255 255 255 / 10%);
+  --color-window-control-inactive: rgb(255 255 255 / 16%);
+}
+
 /* « Réduire les animations » (prefers-reduced-motion: reduce, réglage
    Windows « Effets d'animation ») : plus aucun déplacement ni changement
    d'échelle, seulement des fondus de 100 ms (docs/DA.md, règle 5). Les
@@ -1056,5 +1139,7 @@
     --moon-offset: 0px;
     --sun-offset: 0px;
     --duree-astre: 100ms;
+    --duree-accueil: 1300ms;
+    --duree-accueil-sortie: 100ms;
   }
 }

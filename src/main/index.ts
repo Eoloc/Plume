@@ -7,6 +7,7 @@ import { setupArchive } from './archive'
 import { attachAutofill, registerAutofill } from './autofill'
 import { attachBar, registerBar } from './bar'
 import { setupCertificates } from './certificates'
+import { attachDayOpening, getDayOpening, registerDayOpening } from './day-opening'
 import { setupDefaultBrowser } from './default-browser'
 import { setupExtensions, watchExtensionsWindow } from './extensions'
 import { setupBookmarks } from './bookmarks'
@@ -122,6 +123,10 @@ function watchDevToolsKey(webContents: Electron.WebContents): void {
 
 // Fenêtre normale ouverte (celle qui enregistre la session), null sans elle.
 let mainWindow: BrowserWindow | null = null
+// Faux pendant le démarrage, qui ouvre lui-même la première fenêtre. Ensuite,
+// Plume relancé alors qu'il tourne déjà ramène la fenêtre normale au premier
+// plan, ou l'ouvre s'il ne reste que des fenêtres privées.
+let isStarted = false
 // Vrai au redémarrage qui suit l'installation d'une mise à jour : la première
 // fenêtre rouvre tous les onglets, même sans restauration de session (comme
 // Chrome après une mise à jour).
@@ -260,6 +265,11 @@ function createWindow(isPrivate = false): BrowserWindow {
   // réglage le permet ; sinon, seulement les épinglés) sur l'espace affiché
   // la dernière fois, puis on enregistre chaque changement. Une fenêtre
   // privée part toujours vide et n'enregistre rien.
+  const launch = {
+    isFirstWindow: !isStarted,
+    hasLaunchUrls: pendingUrls.length > 0,
+    isUpdateRestart
+  }
   if (!isPrivate) {
     const saved = loadSession()
     const restoreAll = getSettings().restoreSession || isUpdateRestart
@@ -289,6 +299,9 @@ function createWindow(isPrivate = false): BrowserWindow {
   void Promise.all([once(window, 'ready-to-show'), bar.whenReady()]).then(() => {
     if (window.isDestroyed()) return
     showWindow(window)
+    // Le ciel ne retarde jamais l'affichage : prêt, il commence ; sinon, il a
+    // 200 ms pour arriver.
+    getDayOpening(window)?.windowShown()
     // Le clavier va à la page de l'onglet actif, ou à la palette si elle est ouverte.
     tabs.focusActive()
     palette.refocus()
@@ -309,6 +322,15 @@ function createWindow(isPrivate = false): BrowserWindow {
   }
 
   loadInterfacePage(window.webContents, 'index.html')
+
+  // Première ouverture du jour (PLU-123) : un ciel au-dessus de tout, le temps
+  // d'une courte animation ; null le reste du temps. Créé après tout ce que
+  // la fenêtre attend pour s'afficher, pour ne pas la retarder.
+  const opening = attachDayOpening(window, launch)
+  if (opening) {
+    watchShortcuts(window, opening.webContents)
+    if (!app.isPackaged) watchDevToolsKey(opening.webContents)
+  }
   return window
 }
 
@@ -321,11 +343,6 @@ app.on('web-contents-created', (_event, webContents) => {
     event.preventDefault()
   })
 })
-
-// Plume relancé alors qu'il tourne déjà : la fenêtre normale revient au
-// premier plan, ou s'ouvre s'il ne reste que des fenêtres privées (pas
-// pendant le démarrage, qui ouvre lui-même la première fenêtre).
-let isStarted = false
 
 // Liens cliqués ailleurs (PLU-75) : chacun dans un nouvel onglet actif de la
 // fenêtre normale, dans l'espace affiché, fenêtre restaurée et au premier
@@ -342,6 +359,8 @@ function openExternalUrls(urls: readonly string[]): void {
   const window = mainWindow
   const tabs = getTabManager(window)
   if (tabs && urls.length > 0) {
+    // Un lien pendant l'accueil du matin : la page d'abord.
+    getDayOpening(window)?.finish()
     // La palette ou un panneau ouverts (paramètres…) masqueraient la page.
     getPalette(window)?.requestClose()
     getPanels(window)?.requestClose()
@@ -400,6 +419,7 @@ void app.whenReady().then(async () => {
   registerMailPanel()
   registerPageMotion()
   registerPageDrop()
+  registerDayOpening()
   registerCommands(() => {
     createWindow(true)
   })

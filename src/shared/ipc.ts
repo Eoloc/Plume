@@ -2,6 +2,7 @@
 // Chaque canal est déclaré ici une seule fois pour éviter les fautes de frappe.
 
 import type { AboutState } from './about'
+import type { DayOpeningScene } from './day-opening'
 import type { DefaultBrowserState } from './default-browser'
 import type { AdblockLevel, AdblockState, BlockedCounts } from './adblock'
 import type { ArchivedTab } from './archive'
@@ -90,6 +91,14 @@ export const IPC_CHANNELS = {
   pageDropHover: 'page-drop:hover',
   pageDropRequest: 'page-drop:request',
   pageDropHidden: 'page-drop:hidden',
+  // Accueil du matin (PLU-123) : le ciel de la première ouverture du jour.
+  dayOpeningGetScene: 'day-opening:get-scene',
+  dayOpeningReady: 'day-opening:ready',
+  dayOpeningRequest: 'day-opening:request',
+  dayOpeningLeaving: 'day-opening:leaving',
+  dayOpeningDone: 'day-opening:done',
+  // Le ciel s'efface : la barre et le cadre se préparent dessous.
+  dayOpeningReveal: 'day-opening:reveal',
   browserImportSources: 'browser-import:sources',
   passwordsGetState: 'passwords:get-state',
   passwordsStateChanged: 'passwords:state-changed',
@@ -962,6 +971,28 @@ export interface MailAccountsApi {
   onUnreadChange: (listener: (count: number) => void) => () => void
 }
 
+// Demande du main au ciel de l'accueil du matin (PLU-123, src/main/day-opening.ts) :
+// - start : la scène se joue ; isLate : la fenêtre est déjà affichée, le ciel
+//   arrive en fondu ;
+// - finish : elle se termine aussitôt (une touche, un raccourci).
+export type DayOpeningRequest = { type: 'start'; isLate: boolean } | { type: 'finish' }
+
+// Accueil du matin, exposé par le preload.
+export interface DayOpeningApi {
+  // Pour la scène, seule écoutée par le main : ce qu'elle montre, puis où elle
+  // en est (dessinée ; commence à s'effacer, vite si on l'a terminée d'un clic
+  // ou d'une touche ; effacée, sa vue peut être détruite).
+  getScene: () => Promise<DayOpeningScene>
+  ready: () => void
+  leaving: (isQuick: boolean) => void
+  done: () => void
+  // Renvoie une fonction qui annule l'abonnement.
+  onRequest: (listener: (request: DayOpeningRequest) => void) => () => void
+  // Pour la barre et le cadre : le ciel s'efface. withCascade : les onglets
+  // arrivent en cascade (accueil joué jusqu'au bout).
+  onReveal: (listener: (withCascade: boolean) => void) => () => void
+}
+
 // API complète disponible dans le renderer sous `window.plume`.
 export interface PlumeApi {
   windowControls: WindowControlsApi
@@ -985,6 +1016,7 @@ export interface PlumeApi {
   mailPanel: MailPanelApi
   pageMotion: PageMotionApi
   pageDrop: PageDropApi
+  dayOpening: DayOpeningApi
   errorPage: ErrorPageApi
   browserImport: BrowserImportApi
   passwords: PasswordsApi

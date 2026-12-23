@@ -132,6 +132,7 @@ import {
   updateWindowExtensions
 } from './extensions'
 import { openExtensionLog } from './extension-log'
+import { getDayOpening, replayDayOpening } from './day-opening'
 import { getDefaultBrowserState, makeDefaultBrowser } from './default-browser'
 import type { DevToolsPanel } from './devtools'
 import { getFindBar, type FindBar } from './find-bar'
@@ -1683,6 +1684,22 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       updateSettings({ firstName: firstName.trim() })
     }
   },
+  'dayOpening.toggle': {
+    isValidArg: isNothing,
+    run: () => {
+      updateSettings({ dayOpening: !getSettings().dayOpening })
+    }
+  },
+  'dayOpening.replay': {
+    isValidArg: isNothing,
+    run: ({ window, palette, panels }) => {
+      palette.requestClose()
+      panels.requestClose()
+      replayDayOpening(window, (webContents) => {
+        watchShortcuts(window, webContents)
+      })
+    }
+  },
   'app.about': {
     isValidArg: isNothing,
     run: ({ palette, panels }) => {
@@ -3128,6 +3145,10 @@ export function watchShortcuts(
   webContents: Electron.WebContents
 ): void {
   webContents.on('before-input-event', (event, input) => {
+    // Accueil du matin (PLU-123) : n'importe quelle touche le termine, et fait
+    // quand même ce qu'elle doit faire (une lettre arrive à la page ou à la
+    // palette, un raccourci s'exécute).
+    if (input.type === 'keyDown' && !input.isAutoRepeat) getDayOpening(window)?.finish()
     const id = matchShortcut(input)
     if (!id) return
     // Même ignorée, une répétition est bloquée : sinon le menu par défaut

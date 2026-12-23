@@ -103,8 +103,7 @@
    (ses flèches gardent leur sens) et les contrôles à droite, Fermer contre le
    bord de la fenêtre. Seule la navigation est accessible au clavier, l'ordre
    de tabulation suit donc toujours l'ordre visuel. */
-:root[data-position='right'] .bar__header,
-:root[data-position='right'] .window-controls {
+:root[data-position='right'] .bar__header {
   flex-direction: row-reverse;
 }
 
@@ -548,191 +547,6 @@
   min-width: var(--control-min-width);
 }
 
-/* Contrôles de la fenêtre frameless, dans le style du système (data-platform
-   sur <html>, posé par window-controls.ts) : boutons plats de Windows 11,
-   boutons ronds gris de GNOME (Linux) ou pastilles de macOS. Partout, le
-   même code couleur pastel : rouge pour Fermer, jaune pour Réduire, vert
-   pour Agrandir. L'icône est dans ::after, la pastille de macOS dans ::before.
-   En partant du bord de la fenêtre, l'ordre du système : Fermer, Agrandir,
-   Réduire sous Windows et Linux (GNOME, KDE), l'ordre de bar.html ; Fermer,
-   Réduire, Agrandir sous macOS. Changer le style change l'ordre tout de suite. */
-.window-controls {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-}
-
-:root[data-platform='macos'] .window-controls__button[data-action='minimize'] {
-  order: 1;
-}
-
-:root[data-platform='macos'] .window-controls__button[data-action='toggle-maximize'] {
-  order: 2;
-}
-
-:root[data-orientation='horizontal'] .window-controls {
-  margin-right: var(--space-2);
-}
-
-.window-controls__button {
-  display: grid;
-  place-items: center;
-  height: var(--control-size);
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-control);
-  background: transparent;
-  color: var(--color-text);
-  -webkit-app-region: no-drag;
-  transition:
-    background-color var(--duree-instant) var(--ease-pose),
-    color var(--duree-instant) var(--ease-pose);
-}
-
-.window-controls__button:focus-visible {
-  outline: var(--border-width) solid var(--color-focus-ring);
-}
-
-.window-controls__button::before,
-.window-controls__button::after {
-  grid-area: 1 / 1;
-}
-
-.window-controls__button[data-action='close'] {
-  --window-control-color: var(--color-window-close);
-  --window-control-color-strong: var(--color-window-close-strong);
-}
-
-.window-controls__button[data-action='minimize'] {
-  --window-control-color: var(--color-window-minimize);
-  --window-control-color-strong: var(--color-window-minimize-strong);
-}
-
-.window-controls__button[data-action='toggle-maximize'] {
-  --window-control-color: var(--color-window-maximize);
-  --window-control-color-strong: var(--color-window-maximize-strong);
-}
-
-/* Windows 11 : boutons rectangulaires plats, sans fond au repos, icônes fines. */
-:root[data-platform='windows'] .window-controls__button {
-  width: var(--window-control-windows-width);
-  font-size: var(--icon-size-window-windows);
-}
-
-/* Linux, style GNOME (Adwaita) : petits boutons ronds sur fond gris. */
-:root[data-platform='linux'] .window-controls {
-  gap: var(--window-control-linux-gap);
-}
-
-:root[data-platform='linux'] .window-controls__button {
-  width: var(--window-control-linux-size);
-  height: var(--window-control-linux-size);
-  border-radius: 50%;
-  background: var(--color-window-control-linux-bg);
-  font-size: var(--icon-size-window-linux);
-}
-
-/* Windows et Linux : au survol, fond pastel et icône foncée ; fond plus
-   soutenu quand on appuie. Fenêtre en arrière-plan : icônes grisées. */
-:root:is([data-platform='windows'], [data-platform='linux']) .window-controls__button:hover {
-  background: var(--window-control-color);
-  color: var(--color-window-control-icon);
-}
-
-:root:is([data-platform='windows'], [data-platform='linux']) .window-controls__button:active {
-  background: var(--window-control-color-strong);
-}
-
-:root:is([data-platform='windows'], [data-platform='linux'])
-  .is-window-inactive
-  .window-controls__button:not(:hover) {
-  color: var(--color-text-muted);
-}
-
-/* macOS : pastilles pastel façon feux tricolores. Au survol, la pastille se
-   renforce et son icône apparaît ; fenêtre en arrière-plan, les pastilles
-   passent en gris. Sous macOS lui-même, elles ne servent que là où les feux
-   natifs n'ont pas leur place (voir plus bas). */
-:root[data-platform='macos'] .window-controls__button {
-  --window-control-dot: var(--window-control-color);
-
-  width: var(--window-control-macos-width);
-  font-size: var(--icon-size-window-macos);
-}
-
-:root[data-platform='macos'] .window-controls__button::before {
-  width: var(--window-control-dot-size);
-  height: var(--window-control-dot-size);
-  border-radius: 50%;
-  background: var(--window-control-dot);
-  content: '';
-  transition:
-    background-color var(--duree-instant) var(--ease-pose),
-    transform var(--duree-court) var(--ease-pose);
-}
-
-:root[data-platform='macos'] .window-controls__button::after {
-  color: var(--color-window-control-icon);
-  opacity: 0;
-  transition: opacity var(--duree-instant) var(--ease-pose);
-}
-
-:root[data-platform='macos'] .window-controls__button:hover {
-  --window-control-dot: var(--window-control-color-strong);
-}
-
-:root[data-platform='macos'] .window-controls__button:active::before {
-  transform: scale(var(--window-control-pressed-scale));
-}
-
-:root[data-platform='macos'] .window-controls__button:hover::after,
-:root[data-platform='macos'] .window-controls__button:focus-visible::after {
-  opacity: 1;
-}
-
-:root[data-platform='macos'] .is-window-inactive .window-controls__button:not(:hover) {
-  --window-control-dot: var(--color-window-control-inactive);
-}
-
-/* Sous macOS, barre affichée à gauche ou en haut : les feux tricolores du
-   système (src/main/window-controls.ts) sont posés à la place des boutons de
-   Plume, qui laissent un emplacement vide de la taille des trois feux.
-   Barre à droite, en bas ou flottante, les feux s'effacent et les boutons
-   de Plume restent. */
-:root[data-traffic-lights][data-docked]:is([data-position='left'], [data-position='top'])
-  .window-controls {
-  width: calc(3 * var(--window-control-macos-width));
-  height: var(--control-size);
-}
-
-:root[data-traffic-lights][data-docked]:is([data-position='left'], [data-position='top'])
-  .window-controls__button {
-  display: none;
-}
-
-/* Icônes des boutons natifs de Windows 11 : croix, trait, carré, carré
-   double pour Restaurer. */
-.window-controls__button::after {
-  display: block;
-  width: 1em;
-  height: 1em;
-  background-color: currentColor;
-  content: '';
-  mask: url('../icons/dismiss.svg') center / contain no-repeat;
-}
-
-[data-action='minimize']::after {
-  mask-image: url('../icons/subtract.svg');
-}
-
-[data-action='toggle-maximize']::after {
-  mask-image: url('../icons/square.svg');
-}
-
-.is-window-maximized [data-action='toggle-maximize']::after {
-  mask-image: url('../icons/square-multiple.svg');
-}
-
 /* Poignée de redimensionnement : le bord de la barre latérale côté page.
    Elle n'existe que pour la barre latérale affichée à côté de la page. */
 .bar__resize {
@@ -787,8 +601,7 @@
 @media (prefers-reduced-motion: reduce) {
   .profile__name,
   .bar__separator,
-  .space-dot::before,
-  :root[data-platform='macos'] .window-controls__button::before {
+  .space-dot::before {
     transition: none;
   }
 

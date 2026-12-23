@@ -1,7 +1,7 @@
 // Chargement des pages de l'interface (src/renderer) : la fenêtre, la barre,
 // la palette, la recherche dans la page, la bulle du zoom, les demandes d'autorisation, la
 // liste des comptes sous un champ de connexion, le voile de l'aperçu d'un
-// lien, les pages d'erreur posées sur une page et les panneaux (paramètres, historique, favoris, téléchargements,
+// lien, le ciel de l'accueil du matin, les pages d'erreur posées sur une page et les panneaux (paramètres, historique, favoris, téléchargements,
 // bloqueur de publicités, menu des extensions, dossier de la grille, cercle de couleurs).
 
 import { join } from 'node:path'
@@ -19,6 +19,7 @@ export type InterfacePage =
   | 'mail-panel.html'
   | 'page-motion.html'
   | 'page-drop.html'
+  | 'day-opening.html'
   | 'error.html'
   | 'settings.html'
   | 'history.html'

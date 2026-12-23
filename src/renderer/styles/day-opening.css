@@ -1,0 +1,377 @@
+/* Accueil du matin (PLU-123, src/renderer/day-opening.ts) : le ciel qui couvre
+   la fenêtre à la première ouverture du jour. Ses teintes suivent l'heure
+   (data-ciel, tokens.css), pas le thème.
+
+   Trois temps, posés en classes sur .opening : rien (dessiné, en attente de
+   la fenêtre), .is-playing, puis .is-leaving. Chaque élément qui part est dans
+   une enveloppe à part de celle où il arrive : terminer l'accueil au milieu ne
+   fait sauter personne. Seuls transform et opacity bougent. */
+.opening {
+  /* Durée du départ : longue, ou courte si on l'a terminé (.is-quick). */
+  --sortie: var(--duree-accueil-sortie);
+
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  cursor: default;
+}
+
+.opening.is-quick {
+  --sortie: var(--duree-long-sortie);
+}
+
+.opening__sky,
+.opening__clouds,
+.opening__effects {
+  position: absolute;
+  inset: 0;
+}
+
+.opening__effects {
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.opening__sky {
+  background: linear-gradient(
+    var(--color-opening-top),
+    var(--color-opening-middle) 56%,
+    var(--color-opening-bottom)
+  );
+}
+
+/* En attente : le ciel seul, tout le reste arrive avec l'animation. */
+.opening:not(.is-playing) :is(.opening__clouds, .opening__center, .opening__orb, .opening__stars) {
+  visibility: hidden;
+}
+
+/* Fenêtre déjà affichée : le ciel arrive en fondu. */
+.opening.is-late {
+  animation: opening-appear var(--duree-moyen) var(--ease-pose) both;
+}
+
+/* ----- Le ciel : étoiles, lune ou soleil ----- */
+
+/* Toujours autour de ce qu'on lit : la place des étoiles vient du script. */
+.opening__star {
+  position: absolute;
+  top: calc(var(--y) * 100%);
+  left: calc(var(--x) * 100%);
+  width: calc(var(--opening-star-size) * var(--taille));
+  height: calc(var(--opening-star-size) * var(--taille));
+}
+
+.opening__orb {
+  position: absolute;
+  top: 9%;
+  right: 13%;
+  width: var(--opening-orb-size);
+  height: var(--opening-orb-size);
+}
+
+/* ----- Le banc de nuages, en bas de la fenêtre ----- */
+
+/* --x : milieu du nuage, en part de la largeur ; --y : 0 à 1, plus ou moins
+   haut ; --taille : par rapport à --opening-cloud-width. */
+.opening__cloud {
+  --largeur: calc(var(--opening-cloud-width) * var(--taille));
+
+  position: absolute;
+  bottom: calc(var(--largeur) * (var(--y) * 0.16 - 0.2));
+  left: calc(var(--x) * 100% - var(--largeur) / 2);
+  width: var(--largeur);
+}
+
+.opening__cloud.is-far .cloud__body {
+  fill: var(--color-cloud-far);
+}
+
+.opening__cloud.is-far .cloud__light {
+  fill: var(--color-cloud-far-light);
+}
+
+/* ----- Au centre : la plume sur son nuage, puis les mots ----- */
+
+.opening__center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  /* Au-dessus du banc de nuages, même dans une petite fenêtre. */
+  padding: var(--space-4) var(--space-4) 20vh;
+}
+
+.opening__landing {
+  position: relative;
+  flex-shrink: 0;
+  width: var(--opening-landing-width);
+  /* Le nuage (240 × 104), et la plume qui dépasse au-dessus. */
+  height: calc(var(--opening-landing-width) * 104 / 240 + var(--opening-feather-height) * 0.62);
+  margin-bottom: var(--space-4);
+}
+
+.opening__landing-leave,
+.opening__landing-sink {
+  position: absolute;
+  inset: 0;
+}
+
+.opening__landing-cloud {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  transform-origin: 50% 100%;
+}
+
+.opening__feather {
+  position: absolute;
+  bottom: calc(var(--opening-landing-width) * 0.2);
+  left: 50%;
+  height: var(--opening-feather-height);
+  margin-left: calc(var(--opening-feather-height) * -128 / 308);
+  aspect-ratio: 256 / 308;
+}
+
+.opening__feather-body {
+  width: 100%;
+  height: 100%;
+  transform: rotate(var(--opening-feather-rest-angle));
+}
+
+/* La plume du logo, entière : ni contour, ni teinte pâle. */
+.opening .logo-feather__outline,
+.opening .logo-feather__pale {
+  display: none;
+}
+
+.opening__greeting {
+  margin: 0;
+  color: var(--color-text);
+  font-family: var(--font-family-display);
+  font-size: var(--font-size-opening);
+  font-weight: var(--font-weight-display);
+  line-height: 1.1;
+  text-align: center;
+}
+
+/* Un mot ne se coupe jamais entre deux lettres. */
+.opening__word {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.opening__letter {
+  display: inline-block;
+}
+
+.opening__phrase {
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-opening-phrase);
+  text-align: center;
+}
+
+/* ----- Effets : étoiles semées par la plume, souffles de vent ----- */
+
+.opening__trail-star {
+  position: absolute;
+  width: calc(var(--opening-trail-star-size) * var(--taille));
+  height: calc(var(--opening-trail-star-size) * var(--taille));
+  opacity: 0;
+}
+
+/* Plus soutenues que le ciel clair ou sombre où elles s'allument. */
+.opening__trail-star.is-accent {
+  fill: var(--color-opening-star);
+}
+
+.opening__trail-star.is-joy {
+  fill: var(--color-opening-star-joy);
+}
+
+/* Le trait est entier : c'est le souffle qui passe, pas son tracé. */
+.opening__gust {
+  position: absolute;
+  top: calc(var(--y) * 100%);
+  left: calc(var(--x) * 100%);
+  width: var(--opening-gust-width);
+  opacity: 0;
+}
+
+.opening__gust .gust__line {
+  stroke-dasharray: none;
+  opacity: 1;
+}
+
+/* ----- Les contrôles de la fenêtre, à la place de ceux de la barre ----- */
+
+.opening__controls {
+  position: absolute;
+  top: var(--content-inset);
+  left: var(--content-inset);
+}
+
+:root[data-position='right'] .opening__controls {
+  right: var(--content-inset);
+  left: auto;
+}
+
+:root[data-position='bottom'] .opening__controls {
+  top: auto;
+  bottom: var(--content-inset);
+}
+
+/* ----- Le mouvement ----- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .is-playing .opening__star-enter {
+    animation: opening-appear var(--duree-accueil-lever) var(--ease-pose)
+      calc(var(--duree-accueil-lever) * var(--retard) * 0.5) both;
+  }
+
+  .is-playing :is(.opening__orb, .opening__cloud-rise) {
+    animation: opening-rise var(--duree-accueil-lever) var(--ease-pose)
+      calc(var(--duree-accueil-lever) * var(--retard, 0) * 0.3) both;
+  }
+
+  .is-playing .opening__landing-cloud {
+    animation: opening-rise calc(var(--duree-accueil-lever) * 0.6) var(--ease-pose) both;
+  }
+
+  /* La plume se pose : le nuage et elle s'enfoncent, puis rebondissent. */
+  .is-playing .opening__landing-sink {
+    animation: opening-sink var(--duree-accueil-rebond) var(--ease-balancement)
+      calc(var(--duree-accueil-chute) * 0.94) both;
+  }
+
+  .is-playing .opening__letter {
+    animation: opening-letter var(--duree-long) var(--ease-pose)
+      calc(var(--delai-accueil-mots) + var(--duree-accueil-mots) * var(--rang)) both;
+  }
+
+  .is-playing .opening__phrase {
+    animation: opening-letter var(--duree-long) var(--ease-pose)
+      calc(var(--delai-accueil-mots) + var(--duree-accueil-mots)) both;
+  }
+
+  .is-playing .opening__gust {
+    animation: opening-gust var(--duree-accueil-souffle) var(--ease-balancement)
+      calc(var(--delai-accueil-mots) + var(--duree-accueil-souffle) * var(--retard)) both;
+  }
+
+  /* Le départ : les nuages filent chacun de leur côté, la plume s'envole. */
+  .is-leaving .opening__cloud-leave {
+    animation: opening-part var(--sortie) var(--ease-envol) forwards;
+  }
+
+  .is-leaving .opening__feather-leave {
+    animation: opening-fly var(--sortie) var(--ease-envol) forwards;
+  }
+}
+
+/* Le ciel et les mots s'effacent d'abord : les onglets arrivent derrière les
+   nuages qui s'écartent. */
+.is-leaving :is(.opening__sky, .opening__words, .opening__landing-leave, .opening__effects) {
+  animation: opening-vanish calc(var(--sortie) * 0.7) var(--ease-balancement) forwards;
+}
+
+.is-leaving :is(.opening__clouds, .opening__controls, .opening__feather-fade) {
+  animation: opening-vanish var(--sortie) var(--ease-envol) forwards;
+}
+
+/* Réduire les animations : tout est déjà en place et apparaît en fondu, reste
+   un instant, puis s'efface. */
+@media (prefers-reduced-motion: reduce) {
+  .opening:not(.is-playing) {
+    opacity: 0;
+  }
+
+  .opening.is-playing {
+    animation: opening-appear var(--duree-long) var(--ease-pose) both;
+  }
+
+  .opening.is-leaving {
+    animation: opening-vanish var(--sortie) var(--ease-envol) forwards;
+  }
+
+  .opening__effects {
+    display: none;
+  }
+}
+
+@keyframes opening-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes opening-vanish {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes opening-rise {
+  from {
+    transform: translateY(var(--opening-rise-offset));
+  }
+}
+
+@keyframes opening-sink {
+  0%,
+  100% {
+    transform: none;
+  }
+
+  35% {
+    transform: translateY(var(--opening-sink-offset));
+  }
+
+  70% {
+    transform: translateY(calc(var(--opening-sink-offset) * -0.35));
+  }
+}
+
+@keyframes opening-letter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--opening-letter-offset));
+  }
+}
+
+@keyframes opening-gust {
+  0% {
+    opacity: 0;
+    transform: translateX(-40%);
+  }
+
+  40%,
+  60% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateX(60%);
+  }
+}
+
+/* --cote : -1 à gauche, 1 à droite. */
+@keyframes opening-part {
+  to {
+    transform: translateX(calc(var(--cote) * var(--opening-part-offset)));
+  }
+}
+
+@keyframes opening-fly {
+  30% {
+    transform: translate(-4vw, 2vh) rotate(-10deg);
+  }
+
+  100% {
+    transform: translate(34vw, -74vh) rotate(38deg);
+  }
+}

@@ -14,6 +14,7 @@
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
 import type { BookmarkId } from '../shared/bookmarks'
 import { IPC_CHANNELS, type PaletteMode, type PaletteRequest } from '../shared/ipc'
+import { getDayOpening } from './day-opening'
 import { interfacePreferences, loadInterfacePage } from './interface-page'
 import { getBar } from './bar'
 import { registerInterface, windowFromEvent } from './ipc-guard'
@@ -90,6 +91,9 @@ export class Palette {
     // Par sécurité, on la remet au premier plan, au-dessus de toute autre vue.
     this.window.contentView.addChildView(this.view)
     this.view.setVisible(true)
+    // Ouverte au démarrage, elle attend sous le ciel de l'accueil du matin, et
+    // reçoit déjà les frappes (PLU-123).
+    getDayOpening(this.window)?.raise()
     this.view.webContents.focus()
     const address = getBar(this.window)?.getAddress() ?? null
     this.send({ type: 'open', openId: this.openId, mode, bookmarkId, address })

@@ -1,7 +1,7 @@
 // Preload : seul pont entre le renderer (le cadre de la fenêtre, la barre, la
 // palette, la recherche dans la page, la bulle du zoom, les demandes d'autorisation, la liste
 // des comptes sous un champ de connexion, le voile de l'aperçu d'un lien, le
-// voile du panneau Plume Mail, le voile de dépôt d'un onglet sur la page, les pages d'erreur et les panneaux : paramètres, historique, favoris, téléchargements, bloqueur
+// voile du panneau Plume Mail, le voile de dépôt d'un onglet sur la page, le ciel de l'accueil du matin, les pages d'erreur et les panneaux : paramètres, historique, favoris, téléchargements, bloqueur
 // de publicités, menu des extensions) et le main. Il s'exécute isolé (contextIsolation) et
 // sandboxé, et n'expose via contextBridge que le strict nécessaire : jamais
 // ipcRenderer lui-même. Il n'est chargé que dans ces interfaces : les pages
@@ -13,6 +13,7 @@ import type { PageLayout } from '../shared/layout'
 import {
   IPC_CHANNELS,
   type AutofillRequest,
+  type DayOpeningRequest,
   type ErrorPageRequest,
   type FindRequest,
   type FrameState,
@@ -31,6 +32,7 @@ import {
   type ZoomBubbleRequest
 } from '../shared/ipc'
 import type { AboutState } from '../shared/about'
+import type { DayOpeningScene } from '../shared/day-opening'
 import type { DefaultBrowserState } from '../shared/default-browser'
 import type { AdblockState } from '../shared/adblock'
 import type { ArchivedTab } from '../shared/archive'
@@ -68,6 +70,8 @@ interface MainEvents {
   [IPC_CHANNELS.mailPanelRequest]: MailPanelRequest
   [IPC_CHANNELS.pageMotionRequest]: PageMotionRequest
   [IPC_CHANNELS.pageDropRequest]: PageDropRequest
+  [IPC_CHANNELS.dayOpeningRequest]: DayOpeningRequest
+  [IPC_CHANNELS.dayOpeningReveal]: boolean
   [IPC_CHANNELS.errorPageRequest]: ErrorPageRequest
   [IPC_CHANNELS.passwordsStateChanged]: PasswordsState
   [IPC_CHANNELS.passwordsCopied]: PasswordId
@@ -259,6 +263,21 @@ const api: PlumeApi = {
     hidden: (showId) => {
       ipcRenderer.send(IPC_CHANNELS.pageDropHidden, showId)
     }
+  },
+  dayOpening: {
+    // Le main ne répond qu'à la scène elle-même.
+    getScene: () => ipcRenderer.invoke(IPC_CHANNELS.dayOpeningGetScene) as Promise<DayOpeningScene>,
+    ready: () => {
+      ipcRenderer.send(IPC_CHANNELS.dayOpeningReady)
+    },
+    leaving: (isQuick) => {
+      ipcRenderer.send(IPC_CHANNELS.dayOpeningLeaving, isQuick)
+    },
+    done: () => {
+      ipcRenderer.send(IPC_CHANNELS.dayOpeningDone)
+    },
+    onRequest: (listener) => subscribe(IPC_CHANNELS.dayOpeningRequest, listener),
+    onReveal: (listener) => subscribe(IPC_CHANNELS.dayOpeningReveal, listener)
   },
   errorPage: {
     onRequest: (listener) => subscribe(IPC_CHANNELS.errorPageRequest, listener)

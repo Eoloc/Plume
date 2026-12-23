@@ -89,6 +89,24 @@
               data-first-name
             />
           </div>
+          <!-- Accueil du matin (PLU-123, src/main/day-opening.ts). -->
+          <div class="setting setting--inline">
+            <div class="setting__text">
+              <span class="setting__label" id="setting-day-opening">Accueil du matin</span>
+              <span class="setting__hint"
+                >Une petite animation à la première ouverture du jour.</span
+              >
+            </div>
+            <button
+              class="switch"
+              type="button"
+              role="switch"
+              aria-checked="false"
+              aria-labelledby="setting-day-opening"
+              data-command="dayOpening.toggle"
+              data-setting="dayOpening"
+            ></button>
+          </div>
           <!-- Ce qu'ouvre Entrée sur une adresse ou une recherche de la palette (PLU-92). -->
           <div class="setting">
             <div class="setting__text">

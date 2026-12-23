@@ -311,6 +311,8 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'settings.open': 'settings',
   'shortcuts.show': 'keyboard',
   'settings.setFirstName': 'settings',
+  'dayOpening.toggle': 'weather-sunny',
+  'dayOpening.replay': 'weather-sunny',
   'app.about': ICON_INFO,
   // Flèches qui tournent : chercher ; flèche vers le bas : télécharger et installer.
   'update.check': 'arrow-clockwise',
@@ -647,6 +649,9 @@ function isAvailable(
   const profileSpaces = frame ? shownProfileSpaces(frame) : []
   const profiles = frame?.profiles ?? []
   switch (id) {
+    // Accueil du matin : jamais en navigation privée.
+    case 'dayOpening.replay':
+      return frame?.isPrivate === false
     // Changer d'espace ou en supprimer un : il en faut au moins deux dans le profil.
     case 'space.list':
     case 'space.delete':

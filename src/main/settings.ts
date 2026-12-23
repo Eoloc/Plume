@@ -1,7 +1,7 @@
 // Réglages de Plume (src/shared/settings.ts) : moteur de recherche, thème,
 // style des contrôles de la fenêtre, position des onglets, restauration de la session, historique,
 // téléchargements, mise en veille et rangement des onglets inactifs, ce qu'ouvre Entrée dans la palette, niveau du bloqueur de publicités, mises à jour,
-// place des outils de développement, retour haptique du pavé tactile (macOS), Windows Hello ou Touch ID avant de montrer un mot de passe. Ils sont enregistrés dans le fichier settings.json du
+// place des outils de développement, accueil du matin, retour haptique du pavé tactile (macOS), Windows Hello ou Touch ID avant de montrer un mot de passe. Ils sont enregistrés dans le fichier settings.json du
 // dossier de données de Plume (%APPDATA%\Plume sous Windows), communs à toutes
 // les fenêtres, et envoyés à toutes les interfaces à chaque changement. Les
 // interfaces ne les modifient que par les commandes du registre, dont le main
@@ -71,6 +71,7 @@ function loadSettings(): Settings {
     mailNotifications,
     mailBarIcon,
     firstName,
+    dayOpening,
     trackpadHaptics,
     verifyBeforePasswords
   } = data
@@ -122,6 +123,7 @@ function loadSettings(): Settings {
         : DEFAULT_SETTINGS.mailNotifications,
     mailBarIcon: typeof mailBarIcon === 'boolean' ? mailBarIcon : DEFAULT_SETTINGS.mailBarIcon,
     firstName: isFirstName(firstName) ? firstName.trim() : DEFAULT_SETTINGS.firstName,
+    dayOpening: typeof dayOpening === 'boolean' ? dayOpening : DEFAULT_SETTINGS.dayOpening,
     trackpadHaptics:
       typeof trackpadHaptics === 'boolean' ? trackpadHaptics : DEFAULT_SETTINGS.trackpadHaptics,
     verifyBeforePasswords:

@@ -40,14 +40,15 @@ export default defineConfig({
       // des adresses data:, que la politique de sécurité des pages refuse.
       assetsInlineLimit: (filePath) => (filePath.endsWith('.svg') ? false : undefined),
       rolldownOptions: {
-        // Dix-neuf pages : le cadre de la fenêtre, la barre, la palette de
+        // Vingt pages : le cadre de la fenêtre, la barre, la palette de
         // commandes, la recherche dans la page, la bulle du zoom, les demandes d'autorisation,
         // la liste des comptes d'un site, le voile de l'aperçu d'un lien, le
         // voile de dépôt d'un onglet glissé sur la page, la page d'erreur
         // posée sur une page qui ne s'affiche pas, les paramètres,
         // l'historique, les favoris, les téléchargements, le panneau du
         // bloqueur de publicités, le menu des extensions, le contenu d'un
-        // dossier de la grille (barre horizontale) et le cercle de couleurs. Plus Plume Mail, servie
+        // dossier de la grille (barre horizontale), le cercle de couleurs et le ciel de l'accueil
+        // du matin. Plus Plume Mail, servie
         // dans un onglet par le protocole plume: (src/main/mail/session.ts).
         input: {
           index: resolve(__dirname, 'src/renderer/index.html'),
@@ -61,6 +62,7 @@ export default defineConfig({
           'mail-panel': resolve(__dirname, 'src/renderer/mail-panel.html'),
           'page-motion': resolve(__dirname, 'src/renderer/page-motion.html'),
           'page-drop': resolve(__dirname, 'src/renderer/page-drop.html'),
+          'day-opening': resolve(__dirname, 'src/renderer/day-opening.html'),
           error: resolve(__dirname, 'src/renderer/error.html'),
           settings: resolve(__dirname, 'src/renderer/settings.html'),
           history: resolve(__dirname, 'src/renderer/history.html'),
