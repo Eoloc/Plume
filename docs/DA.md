@@ -19,7 +19,8 @@ n'écrit une durée ou une courbe en dur.
    ce coin ; un panneau ouvert au clavier, du centre ou du bord de la barre.
 2. **Ce qui arrive se pose, ce qui part s'envole.** Chaque apparition a sa disparition. Une sortie
    dure environ les **deux tiers** de l'entrée (`--duree-*-sortie`).
-3. **Seulement `transform` et `opacity`** (plus `clip-path` si besoin). Jamais `width`, `height`,
+3. **Seulement `transform` et `opacity`** (plus `clip-path` si besoin ; deux scènes dans un canvas
+   font exception, le cercle de couleurs et l'accueil du matin). Jamais `width`, `height`,
    `top`… animés sur des listes longues : 60 images/s même avec 40 onglets. Exception tolérée :
    la hauteur d'une ligne qui se replie, si c'est fluide.
 4. **Jamais d'attente.** Une animation ne bloque aucun clic ni raccourci ; une action pendant une
@@ -53,8 +54,8 @@ sur la courbe `--ease-balancement`),
 d'origine d'un transfert dans Plume Mail), `--duree-joie` (pastille de l'icône Mail en rose aube à
 l'arrivée d'un mail, yeux rieurs du cercle de couleurs), `--duree-etoile` (étoile du cercle de couleurs), `--duree-chute-plume` (plume d'une boîte de réception vide) et
 `--duree-facteur` (un tour de la plume factrice de Plume Mail). Celles du ciel (`--duree-nuage`,
-`--duree-comete`, `--duree-souffle`, `--duree-remplissage`…) sont rangées ensemble dans
-`tokens.css`.
+`--duree-comete`, `--duree-souffle`, `--duree-remplissage`…) et de l'accueil du matin
+(`--duree-accueil*`) sont rangées ensemble dans `tokens.css`.
 
 Côté main : `DUREE_*`, `CASCADE`, `easePose()` et `easeEnvol()` dans `src/shared/motion.ts`
 (exemple : `src/main/bar.ts`). Côté script du renderer, lire le jeton plutôt que recopier sa
@@ -148,7 +149,8 @@ parce que seule la page affichée est redimensionnée pendant l'animation.
   règle.
 - **Instrument Serif** (`--font-family-display`, `styles/fonts.css`) : seulement les grands
   titres (écran d'accueil, boîte de réception vide, titre des Paramètres et nom de la section en
-  cours sous leur plume, « À propos de Plume », pages d'erreur), toujours en graisse normale. Tout le reste en Segoe UI Variable
+  cours sous leur plume, « À propos de Plume », pages d'erreur, salutation de l'accueil du matin),
+  toujours en graisse normale. Tout le reste en Segoe UI Variable
   (`--font-family`).
 - **Icônes** (PLU-99) : Fluent UI System Icons, au trait fin (style « regular », grille de 16),
   de la couleur du texte ; une icône pleine seulement pour un état (punaise d'une extension
@@ -198,7 +200,10 @@ quelques endroits, discrets et rares :
 - **paramètres** (PLU-122) : à gauche du panneau, en traits fins, elle se colore avec le
   défilement, de la pointe rose à la hampe violette, et sert de sommaire (une bande par section).
   Un petit duvet flotte au bord de la couleur ; quelques brins s'envolent à chaque section. Ni
-  étoile, ni point, ni compteur.
+  étoile, ni point, ni compteur ;
+- **accueil du matin** (PLU-123) : une fois par jour, elle tombe en se balançant, sème quelques
+  étoiles et se pose sur un nuage, puis s'envole. L'écran d'accueil, s'il est dessous, montre
+  alors la sienne déjà posée : jamais deux chutes de suite.
 
 Avant d'en ajouter une, se demander si elle reste rare : la plume surprend parce qu'on la voit
 peu.
@@ -222,6 +227,47 @@ duvets. Tout est dessiné par `src/renderer/sky.ts` (styles `styles/sky.css`), s
 - **Rien ne tourne quand l'écran est fermé** : le décor n'est alors plus affiché
   (`display: none`), ce qui arrête ses boucles CSS. En mouvements réduits, tout est fixe, sans
   souffle, comète, duvet qui tombe ni gerbe d'étoiles.
+
+### L'accueil du matin (PLU-123)
+
+À la première ouverture du jour (il commence à 5 h), un ciel couvre toute la fenêtre
+(`src/renderer/day-opening.ts` et `day-opening-*.ts` ; la vue : `src/main/day-opening.ts`). Maquette
+validée par Alexandre le 23/12/2026 : ses temps, ses ressorts et ses courbes sont voulus, ne pas
+les « simplifier ».
+
+| Moment        | Ce qu'on voit                                                                                            |
+| ------------- | -------------------------------------------------------------------------------------------------------- |
+| 0 à 1,6 s     | Les nuages montent, le soleil ou la lune se lève.                                                        |
+| 0,15 à 2,75 s | Un souffle amène la plume, qui plane comme une feuille morte et sème étoiles et duvet.                   |
+| 2,75 s        | Elle se pose : le nuage se creuse et gonfle sur les côtés, un peu de brume s'échappe, sa pointe retombe. |
+| 2,35 à 3,9 s  | Les lettres de la salutation arrivent portées par le vent, puis la phrase.                               |
+| 5,3 à 6,35 s  | Une bourrasque emporte la plume, les nuages s'écartent, les onglets de la barre arrivent en cascade.     |
+
+- **Rien n'est un dessin rigide qu'on fait glisser.** Un même vent traverse la scène et tout y
+  répond : la hampe de la plume plie et ses barbes frémissent, chaque bosse d'un nuage est tenue par
+  un ressort et pousse ses voisines. La plume est **dans** le nuage : les bosses de devant couvrent
+  son tuyau.
+- **Un souffle est un ruban** : il s'allonge, s'affine aux deux bouts, s'enroule et se résorbe.
+  Jamais une ligne entière qui se déplace.
+- **Un canvas, exception à la règle 3** (`transform` et `opacity` seulement), comme les ressorts du
+  cercle de couleurs (PLU-118) : une plume qui plie ne se dessine pas autrement. Une seule boucle,
+  arrêtée avec la scène ; une simulation à pas fixe (1/120 s), la même sur tous les écrans, et
+  jamais plus d'environ 120 à 165 images par seconde. Les tracés viennent de `feather.ts` et
+  `sky.ts`, les couleurs de `tokens.css` (`day-opening-palette.ts`). La salutation reste du texte,
+  lisible par un lecteur d'écran.
+- **L'heure choisit le ciel, pas le thème** : aube rose et lavande (5 h à 12 h), lavande clair
+  (12 h à 18 h), nuit étoilée et lune (18 h à 5 h). `data-ciel` remplace les jetons du ciel et du
+  texte posé dessus (`tokens.css`).
+- **Il ne fait jamais attendre** : la fenêtre s'affiche sans lui s'il n'est pas prêt, Plume se
+  charge dessous, et le moindre geste le termine (`--duree-long-sortie`) sans être perdu.
+- **C'est la technique du voile, sur toute la fenêtre** : une vue transparente, posée au-dessus de
+  tout, puis détruite. Le clavier ne lui appartient jamais : elle le rend à la page ou à la palette.
+  Son fond est opaque jusqu'au départ (`SKY_BACKDROPS`), sinon la page se verrait un instant avant
+  la première image du ciel.
+- **Mouvements réduits** : le ciel, la plume posée et la salutation apparaissent en fondu, restent
+  1,2 s, puis s'effacent.
+- **Les phrases** (`src/shared/day-opening.ts`) : une seule, courte, jamais celle de la dernière
+  fois. Rien d'autre sur cet écran : ni date, ni météo, ni compteur.
 
 ## Le ton des textes
 

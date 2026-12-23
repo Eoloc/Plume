@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { COMMANDS } from './commands.ts'
+import { DAY_OPENING_PHRASES } from './day-opening.ts'
 import { MAIL_PROVIDERS } from './mail-providers.ts'
 import { MAIL_UNSUBSCRIBE_ERROR_MESSAGES } from './mail-unsubscribe.ts'
 import { pageErrorActions, pageErrorText, type PageErrorKind } from './page-errors.ts'
@@ -41,6 +42,10 @@ function assertTone(texts: readonly string[]): void {
 describe('ton des textes', () => {
   test('libellés des commandes', () => {
     assertTone(Object.values(COMMANDS).map(({ label }) => label))
+  })
+
+  test('petites phrases de l’accueil du matin', () => {
+    assertTone(DAY_OPENING_PHRASES.map(({ text }) => text))
   })
 
   test('erreurs du désabonnement', () => {

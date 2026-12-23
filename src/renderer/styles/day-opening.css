@@ -1,0 +1,128 @@
+/* Accueil du matin (PLU-123, src/renderer/day-opening.ts) : le ciel qui couvre
+   la fenêtre à la première ouverture du jour. Ses teintes suivent l'heure
+   (data-ciel, tokens.css), pas le thème.
+
+   La scène est un canvas, et les lettres suivent son vent : leur mouvement est
+   dans le script. Ici, la mise en page, les contrôles de la fenêtre, et les
+   fondus des mouvements réduits. Trois temps, posés en classes sur .opening :
+   rien (dessiné, en attente de la fenêtre), .is-playing, puis .is-leaving. */
+.opening {
+  /* Durée du départ : longue, ou courte si on l'a terminé (.is-quick). */
+  --sortie: var(--duree-accueil-sortie);
+  /* Échelle de la scène, et bas du nuage où la plume se pose (script). */
+  --echelle: 1;
+  --nid: 0px;
+
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  cursor: default;
+}
+
+.opening.is-quick {
+  --sortie: var(--duree-long-sortie);
+}
+
+/* Fenêtre déjà affichée : le ciel arrive en fondu. */
+.opening.is-late {
+  animation: opening-appear var(--duree-moyen) var(--ease-pose) both;
+}
+
+.opening__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* ----- La salutation, sous le nuage ----- */
+
+.opening__words {
+  position: absolute;
+  top: calc(var(--nid) + var(--opening-words-offset) * var(--echelle));
+  right: 0;
+  left: 0;
+  padding: 0 var(--space-4);
+  text-align: center;
+  pointer-events: none;
+}
+
+.opening__greeting {
+  margin: 0;
+  color: var(--color-text);
+  font-family: var(--font-family-display);
+  /* Jamais plus large qu'une petite fenêtre. */
+  font-size: min(var(--opening-greeting-size) * var(--echelle), 100vw / 8.4);
+  font-weight: var(--font-weight-display);
+  line-height: 1.1;
+}
+
+/* Un mot ne se coupe jamais entre deux lettres. */
+.opening__word {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.opening__letter {
+  display: inline-block;
+  opacity: 0;
+  will-change: transform;
+}
+
+.opening__phrase {
+  margin: 0.5em 0 0;
+  color: var(--color-text-muted);
+  font-size: max(var(--opening-phrase-min-size), var(--opening-phrase-size) * var(--echelle));
+  line-height: 1.45;
+  opacity: 0;
+}
+
+/* ----- Les contrôles de la fenêtre, à la place de ceux de la barre ----- */
+
+.opening__controls {
+  position: absolute;
+  top: var(--content-inset);
+  left: var(--content-inset);
+}
+
+:root[data-position='right'] .opening__controls {
+  right: var(--content-inset);
+  left: auto;
+}
+
+:root[data-position='bottom'] .opening__controls {
+  top: auto;
+  bottom: var(--content-inset);
+}
+
+.is-leaving .opening__controls {
+  animation: opening-vanish var(--sortie) var(--ease-envol) forwards;
+}
+
+/* Réduire les animations : une image fixe apparaît en fondu, reste un instant,
+   puis s'efface. */
+@media (prefers-reduced-motion: reduce) {
+  .opening:not(.is-playing) {
+    opacity: 0;
+  }
+
+  .opening.is-playing {
+    animation: opening-appear var(--duree-long) var(--ease-pose) both;
+  }
+
+  .opening.is-leaving {
+    animation: opening-vanish var(--sortie) var(--ease-envol) forwards;
+  }
+}
+
+@keyframes opening-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes opening-vanish {
+  to {
+    opacity: 0;
+  }
+}

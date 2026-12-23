@@ -92,7 +92,7 @@ function watchDrag(
 }
 
 function setupFrame(): void {
-  const { commands, frame } = window.plume
+  const { commands, dayOpening, frame } = window.plume
 
   const pages = Array.from(document.querySelectorAll<HTMLElement>('.page:not(.page--devtools)'))
   const devtoolsCards = Array.from(document.querySelectorAll<HTMLElement>('.page--devtools'))
@@ -116,6 +116,7 @@ function setupFrame(): void {
   }
   labelButton(handle, 'split.resize')
   const welcome = setupWelcome(welcomeRoot)
+  dayOpening.onReveal(welcome.settle)
   for (const devtoolsHandle of devtoolsHandles) labelButton(devtoolsHandle, 'devtools.resize')
 
   // Place des deux onglets de la vue partagée affichée (gauche, droite),

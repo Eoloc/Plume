@@ -261,6 +261,10 @@ export interface CommandArgs extends Record<SpaceColorCommand | ProfileColorComm
   // Prénom de la salutation de l'écran d'accueil (PLU-86, Paramètres >
   // Général) ; vide : aucun prénom.
   'settings.setFirstName': string
+  // Accueil du matin (PLU-123, src/shared/day-opening.ts) : l'active ou le
+  // coupe, ou le rejoue tout de suite.
+  'dayOpening.toggle': undefined
+  'dayOpening.replay': undefined
   // Ouvre les paramètres sur la section « À propos » : versions de Plume,
   // d'Electron et de Chromium.
   'app.about': undefined
@@ -1429,6 +1433,16 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['prénom', 'nom', 'accueil', 'salutation', 'bonjour'],
     shortcuts: [],
     hiddenInPalette: true
+  },
+  'dayOpening.toggle': {
+    label: 'Activer / désactiver l’accueil du matin',
+    keywords: ['animation', 'ouverture', 'jour', 'ciel', 'nuages', 'plume', 'démarrage', 'bonjour'],
+    shortcuts: []
+  },
+  'dayOpening.replay': {
+    label: 'Rejouer l’accueil du matin',
+    keywords: ['animation', 'ouverture', 'jour', 'ciel', 'nuages', 'plume', 'revoir', 'bonjour'],
+    shortcuts: []
   },
   'app.about': {
     label: 'À propos de Plume',

@@ -506,6 +506,27 @@ pause ou jamais lancés.
   pages de Plume, et rien n'est enregistré : titres et pochettes restent en mémoire. La pochette
   est chargée par la barre depuis l'adresse donnée par le site, comme les icônes des onglets.
 
+## Accueil du matin
+
+À la première ouverture de la journée (elle commence à 5 h), un ciel couvre la fenêtre quelques
+secondes : une plume se pose sur un nuage, Plume te salue, puis tout s'écarte. Aube, après-midi ou
+nuit étoilée selon l'heure.
+
+- **Il ne fait pas attendre** : les onglets se chargent dessous. Un clic, une touche ou la molette le
+  termine aussitôt, et ce qui est tapé arrive dans la page (ou dans la palette, si elle est ouverte).
+- **Jamais** dans une fenêtre privée, quand Plume est ouvert par un lien, ni au redémarrage qui suit
+  une mise à jour : il attend alors le prochain lancement.
+- **Le désactiver** : Paramètres > Général > « Accueil du matin ».
+- **Le revoir** : « Rejouer l'accueil du matin » dans la palette (Ctrl+K).
+
+En développement, une variable le joue à chaque lancement, sans l'enregistrer :
+
+```powershell
+$env:PLUME_ACCUEIL = "1"     # ou "aube", "jour", "nuit" pour choisir l'ambiance
+npm run dev
+Remove-Item Env:PLUME_ACCUEIL  # pour revenir à une fois par jour
+```
+
 ## Imprimer et enregistrer en PDF
 
 Comme dans Chrome (PLU-76), sur la page affichée (en vue partagée, celle qui a le clavier) :

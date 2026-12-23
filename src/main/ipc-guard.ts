@@ -7,7 +7,8 @@
 // l'historique et des téléchargements, le panneau du bloqueur de publicités,
 // le menu des extensions et le cercle de couleurs, chacune dans sa propre vue. S'y ajoute la page
 // d'erreur d'une page qui ne s'affiche pas (src/main/page-errors.ts), le
-// temps de l'erreur.
+// temps de l'erreur, et le ciel de l'accueil du matin (src/main/day-opening.ts),
+// le temps de l'animation.
 // Seules ces interfaces, déclarées ici, peuvent piloter le main ; les pages web jamais.
 //
 // Les pages de Plume Mail (plume://mail, dans un onglet) sont déclarées à

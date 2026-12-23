@@ -27,6 +27,7 @@ import {
 } from '../shared/ipc'
 import { centerOf, type Point } from '../shared/motion-origin'
 import { getBar } from './bar'
+import { getDayOpening } from './day-opening'
 import { interfacePreferences, loadInterfacePage, type InterfacePage } from './interface-page'
 import { registerInterface, windowFromEvent } from './ipc-guard'
 import { getPrivateSession } from './private-window'
@@ -144,6 +145,8 @@ class Panel {
     this.isPending = false
     this.openId += 1
     this.isOpen = true
+    // Un panneau demandé pendant l'accueil du matin le termine (PLU-123).
+    getDayOpening(this.window)?.finish()
     // Au-dessus des pages et de la barre ; la palette, rouverte, repasse devant.
     this.window.contentView.addChildView(this.view)
     this.view.setVisible(true)

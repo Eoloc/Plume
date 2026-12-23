@@ -11,7 +11,7 @@
 // tout s'arrête. Les effets d'un instant (gerbe d'étoiles, brins de duvet) sont
 // joués puis retirés ; rien en mouvements réduits.
 
-import { FEATHER_PATHS, FEATHER_VIEW_BOX } from './feather'
+import { FEATHER_PATHS, FEATHER_VIEW_BOX } from './feather.ts'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
@@ -50,7 +50,11 @@ export function setRhythm(element: ElementCSSInlineStyle, pace: number, phase: n
 
 // ----- Les dessins -----
 
-const CLOUD_BUMPS = [
+// Les tracés exportés servent aussi à l'accueil du matin (PLU-123), qui les
+// dessine dans un canvas pour les déformer (day-opening-scene.ts).
+
+// Bosses d'un nuage de 240 × 104.
+export const CLOUD_BUMPS = [
   { x: 58, y: 66, r: 34 },
   { x: 104, y: 46, r: 44 },
   { x: 154, y: 56, r: 38 },
@@ -58,7 +62,7 @@ const CLOUD_BUMPS = [
 ] as const
 
 // Reflets, plus clairs, chacun sur la bosse de même rang.
-const CLOUD_LIGHTS = [
+export const CLOUD_LIGHTS = [
   { x: 56, y: 60, r: 24 },
   { x: 100, y: 38, r: 32 },
   { x: 152, y: 48, r: 26 }
@@ -85,29 +89,33 @@ export function createCloud(className = ''): SVGSVGElement {
   )
 }
 
+// Étoile centrée, de rayon 10.
+export const STAR_PATH =
+  'M0-10C1.2-2.6 2.6-1.2 10 0 2.6 1.2 1.2 2.6 0 10-1.2 2.6-2.6 1.2-10 0-2.6-1.2-1.2-2.6 0-10Z'
+
 // Étoile fine à quatre branches ; .is-twinkling la fait scintiller.
 export function createStar(className = ''): SVGSVGElement {
-  return drawing(
-    `star ${className}`,
-    '-10 -10 20 20',
-    shape('path', {
-      d: 'M0-10C1.2-2.6 2.6-1.2 10 0 2.6 1.2 1.2 2.6 0 10-1.2 2.6-2.6 1.2-10 0-2.6-1.2-1.2-2.6 0-10Z'
-    })
-  )
+  return drawing(`star ${className}`, '-10 -10 20 20', shape('path', { d: STAR_PATH }))
 }
 
+// La lune, dans un cadre de 120 × 120 : son disque et ses cratères.
+export const MOON_DISC = { x: 60, y: 60, r: 46 } as const
+export const MOON_CRATERS = [
+  { x: 40, y: 38, r: 6 },
+  { x: 58, y: 88, r: 4 },
+  { x: 70, y: 52, r: 8 },
+  { x: 33, y: 66, r: 4.5 }
+] as const
+
 export function createMoon(className = ''): SVGSVGElement {
-  const crater = (cx: number, cy: number, r: number): SVGElement =>
-    shape('circle', { class: 'moon__crater', cx, cy, r })
   return drawing(
     `moon ${className}`,
     '0 0 120 120',
-    shape('circle', { class: 'moon__disc', cx: 60, cy: 60, r: 46 }),
+    shape('circle', { class: 'moon__disc', cx: MOON_DISC.x, cy: MOON_DISC.y, r: MOON_DISC.r }),
     shape('path', { class: 'moon__shade', d: 'M60 14a46 46 0 0 1 0 92 60 60 0 0 0 0-92Z' }),
-    crater(40, 38, 6),
-    crater(58, 88, 4),
-    crater(70, 52, 8),
-    crater(33, 66, 4.5)
+    ...MOON_CRATERS.map(({ x, y, r }) =>
+      shape('circle', { class: 'moon__crater', cx: x, cy: y, r })
+    )
   )
 }
 
@@ -153,13 +161,12 @@ export function createGust(kind: keyof typeof GUSTS, className = ''): SVGSVGElem
   )
 }
 
+// Duvet de 26 de haut, sa racine à l'origine.
+export const DOWN_PATH = 'M0 0C-7.5 -6 -8 -17 1.5 -25 9 -17 7 -6 0 0Z'
+
 // Petit duvet, posé sur sa racine (en bas).
 export function createDown(className = ''): SVGSVGElement {
-  return drawing(
-    `down ${className}`,
-    '-13 -26 26 27',
-    shape('path', { d: 'M0 0C-7.5 -6 -8 -17 1.5 -25 9 -17 7 -6 0 0Z' })
-  )
+  return drawing(`down ${className}`, '-13 -26 26 27', shape('path', { d: DOWN_PATH }))
 }
 
 // Moitié gauche du vexille, entre son bord et la nervure : un peu plus sombre.

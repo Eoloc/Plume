@@ -1,6 +1,6 @@
 // Tests des zones de déplacement de la barre et de l'ordre des contrôles de la
 // fenêtre (PLU-95), lancés par npm test. Node n'applique pas le CSS : on lit
-// les règles telles qu'écrites dans les feuilles de style et dans bar.html.
+// les règles telles qu'écrites dans les feuilles de style et dans les pages.
 
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -9,8 +9,7 @@ import { parseHTML } from 'linkedom'
 
 const RENDERER = new URL('./', import.meta.url)
 const tabBarCss = readFileSync(new URL('styles/tab-bar.css', RENDERER), 'utf8')
-const barCss = readFileSync(new URL('styles/bar.css', RENDERER), 'utf8')
-const barHtml = readFileSync(new URL('bar.html', RENDERER), 'utf8')
+const controlsCss = readFileSync(new URL('styles/window-controls.css', RENDERER), 'utf8')
 
 // Corps de la règle écrite pour ce sélecteur exact, en tête de ligne.
 function rule(css: string, selector: string): string {
@@ -40,21 +39,24 @@ describe('cases « Épingler ici » et « Ajouter aux favoris »', () => {
 })
 
 describe('contrôles de la fenêtre', () => {
-  test('bar.html les range dans l’ordre de Windows : Fermer, Agrandir, Réduire', () => {
-    const { document } = parseHTML(barHtml)
-    const actions = [...document.querySelectorAll('.window-controls [data-action]')].map((button) =>
-      button.getAttribute('data-action')
-    )
-    assert.deepEqual(actions, ['close', 'toggle-maximize', 'minimize'])
-  })
+  // La barre, et le ciel de l'accueil du matin qui la couvre (PLU-123).
+  for (const page of ['bar.html', 'day-opening.html']) {
+    test(`${page} les range dans l’ordre de Windows : Fermer, Agrandir, Réduire`, () => {
+      const { document } = parseHTML(readFileSync(new URL(page, RENDERER), 'utf8'))
+      const actions = [...document.querySelectorAll('.window-controls [data-action]')].map(
+        (button) => button.getAttribute('data-action')
+      )
+      assert.deepEqual(actions, ['close', 'toggle-maximize', 'minimize'])
+    })
+  }
 
   test('le style macOS remet Réduire avant Agrandir', () => {
     const minimize = rule(
-      barCss,
+      controlsCss,
       ":root[data-platform='macos'] .window-controls__button[data-action='minimize']"
     )
     const maximize = rule(
-      barCss,
+      controlsCss,
       ":root[data-platform='macos'] .window-controls__button[data-action='toggle-maximize']"
     )
     assert.match(minimize, /order: 1;/)

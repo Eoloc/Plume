@@ -12,6 +12,9 @@ import { createFeather } from './feather'
 export interface Welcome {
   // Affiche ou cache l'écran d'accueil ; à chaque apparition, la plume se pose.
   show: (isShown: boolean) => void
+  // Tout est déjà en place : la plume est posée. Après l'accueil du matin, où
+  // l'on vient d'en voir une se poser (PLU-123).
+  settle: () => void
 }
 
 export function setupWelcome(root: HTMLElement): Welcome {
@@ -54,6 +57,9 @@ export function setupWelcome(root: HTMLElement): Welcome {
       // Réafficher l'élément rejoue ses animations d'entrée (styles/frame.css).
       root.hidden = !isShown
       render()
+    },
+    settle: () => {
+      for (const animation of root.getAnimations({ subtree: true })) animation.finish()
     }
   }
 }
