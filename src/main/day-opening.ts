@@ -43,6 +43,7 @@ import { getPrivateSession, isPrivateWindow } from './private-window'
 import { getSettings } from './settings'
 import { readSettings, writeSettings } from './settings-file'
 import { getTabManager } from './tabs'
+import { setWindowCovered } from './window-controls'
 
 const MEMORY_FILE = 'day-opening.json'
 // Couleur de fond transparente (#RRGGBBAA), au départ : le ciel s'efface sur
@@ -94,6 +95,7 @@ export class DayOpening {
     this.view.setVisible(false)
     this.layout()
     window.contentView.addChildView(this.view)
+    setWindowCovered(window, true)
     const { webContents } = this.view
     registerInterface(window, webContents)
     window.on('resize', this.layout)
@@ -149,6 +151,7 @@ export class DayOpening {
       this.phase = 'leaving'
       this.view.setBackgroundColor(TRANSPARENT)
       sendToInterfaces(this.window, IPC_CHANNELS.dayOpeningReveal, !isQuick)
+      setWindowCovered(this.window, false)
     }
     if (this.phase !== 'leaving') return
     this.endIn((isQuick ? DUREE_LONG_SORTIE : DUREE_ACCUEIL_SORTIE) + END_MARGIN_MS)
@@ -172,6 +175,7 @@ export class DayOpening {
     this.phase = 'ended'
     if (this.timer) clearTimeout(this.timer)
     openings.delete(this.window)
+    setWindowCovered(this.window, false)
     const { webContents } = this.view
     if (!this.window.isDestroyed()) {
       this.window.off('resize', this.layout)

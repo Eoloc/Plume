@@ -10,9 +10,12 @@
 // La simulation avance par pas fixes, avec un hasard toujours égal : le
 // résultat est le même à 60, 120 ou 360 Hz, et une scène refaite à une autre
 // taille puis avancée au même instant continue la première.
+//
+// L'écran d'accueil (PLU-125, welcome.ts) montre la même scène, mais elle reste :
+// pas de départ, une brise de temps en temps (option `home`).
 
 import { DUREE_ACCUEIL, DUREE_ACCUEIL_SORTIE } from '../shared/day-opening.ts'
-import { Cloud, disc, type Circle } from './day-opening-cloud.ts'
+import { Cloud, disc, type Circle, type TextBox } from './day-opening-cloud.ts'
 import { Feather } from './day-opening-feather.ts'
 import { airline, drawGust, type Gust } from './day-opening-gust.ts'
 import {
@@ -51,6 +54,9 @@ export interface SceneOptions {
   leaveAt?: number
   // Mouvements réduits : une image fixe, sans souffle ni brume.
   isStill?: boolean
+  // Écran d'accueil : la scène reste. texts : la salutation et le raccourci,
+  // derrière lesquels rien ne passe.
+  home?: { texts: readonly TextBox[] }
 }
 
 export interface OpeningScene {
@@ -63,12 +69,27 @@ export interface OpeningScene {
   // Temps écoulé depuis le départ, 0 avant.
   readonly leaving: number
   readonly isDone: boolean
+  // Accueil, entre deux brises : tout est lent.
+  readonly isQuiet: boolean
   // La plume, pour les tests.
   readonly feather: Pick<Feather, 'x' | 'y'>
   windAt: (x: number, t: number) => number
   advance: (seconds: number) => void
   leave: () => void
   draw: () => void
+}
+
+// Échelle des dessins et bas du nuage de la plume, pour une taille donnée :
+// l'écran d'accueil place ses textes avant de créer la scène.
+export function sceneFrame(
+  width: number,
+  height: number,
+  isHome = false
+): { k: number; nestY: number } {
+  return {
+    k: clamp(Math.min(width / 760, height / 640), 0.46, 1.7),
+    nestY: height * (isHome ? 0.51 : 0.565)
+  }
 }
 
 // Banc de nuages, du fond vers l'avant : milieu (part de la largeur), hauteur
@@ -81,16 +102,6 @@ const BANK = [
   { x: 0.34, y: -0.05, size: 0.95, isFar: false },
   { x: 0.68, y: -0.04, size: 1, isFar: false },
   { x: 0.98, y: 0.03, size: 1.05, isFar: false }
-] as const
-
-// Bosses de devant du nuage de la plume : elle est dedans, pas dessus. swell :
-// de combien elles gonflent quand elle s'enfonce.
-const FRONT_PUFFS = [
-  { x: 54, y: 71, r: 23, swell: 2.6 },
-  { x: 84, y: 64, r: 28, swell: 3.4 },
-  { x: 120, y: 76, r: 23, swell: 1.6 },
-  { x: 150, y: 72, r: 27, swell: 2.6 },
-  { x: 184, y: 84, r: 17, swell: 1.8 }
 ] as const
 
 // De combien la plume s'enfonce, une fois posée.
@@ -129,21 +140,28 @@ interface Bit {
 }
 
 export function createScene(canvas: HTMLCanvasElement, options: SceneOptions): OpeningScene {
-  const { palette, width, height, ratio, isStill = false } = options
+  const { palette, width, height, ratio, isStill = false, home } = options
+  const texts = home?.texts ?? []
   const context = canvas.getContext('2d')
   if (!context) throw new Error('Canvas 2D indisponible')
   const c = context
   canvas.width = Math.round(width * ratio)
   canvas.height = Math.round(height * ratio)
 
-  const k = clamp(Math.min(width / 760, height / 640), 0.46, 1.7)
+  const { k, nestY } = sceneFrame(width, height, home !== undefined)
   const cx = width / 2
-  const nestY = height * 0.565
   const orb: Circle = [
     width * 0.835,
     height * (palette.isNight ? 0.2 : 0.22),
     clamp(Math.min(width, height) * 0.085, 30, 84)
   ]
+
+  function isBehindText(x: number, y: number, margin: number): boolean {
+    return texts.some(
+      ({ left, top, right, bottom }) =>
+        x > left - margin && x < right + margin && y > top - margin && y < bottom + margin
+    )
+  }
 
   // ----- Les personnages -----
 
@@ -162,6 +180,7 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions): O
       gone: 0
     }
   })
+  for (const { cloud } of bank) cloud.keepBelow(texts)
   const farBank = bank.slice(0, 3)
   const frontBank = bank.slice(3)
 
@@ -175,7 +194,7 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions): O
       pace: 2 + noise(i + 5) * 3,
       phase: noise(i + 2) * TAU
     }
-  })
+  }).filter(({ x, y }) => !isBehindText(x, y, 14))
   const starShape = new Path2D(STAR_PATH)
   const downShape = new Path2D(DOWN_PATH)
 
@@ -184,7 +203,8 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions): O
   // De combien la plume et le nuage s'enfoncent.
   const down = new Spring(0, 0.8, 0.36)
   const flight = { vx: 0, vy: 0, x: 0, y: 0 }
-  const wisps: Wisp[] = []
+  let wisps: Wisp[] = []
+  let wispCount = 0
   const bits: Bit[] = []
 
   // ----- Le vent -----
@@ -284,6 +304,30 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions): O
     }
   ]
 
+  // Salutation très longue (prénom composé…) : le souffle qui passerait
+  // derrière elle ne se montre pas.
+  const hiddenPaths = new Set(
+    gusts
+      .map(({ path }) => path)
+      .filter((path) => path.some(([x, y]) => isBehindText(x, y, 20 * k)))
+  )
+
+  // Accueil : une brise passe toutes les 7 à 12 secondes, jamais deux de suite
+  // au même endroit. Elle reprend un des souffles de l'arrivée.
+  let nextBreeze = home ? 6.5 : Infinity
+  let lastBreeze = -Infinity
+  function stepBreeze(): void {
+    if (time <= nextBreeze) return
+    const isOver = Math.round(nextBreeze) % 2 === 0
+    waves.push({ at: nextBreeze, lasts: 0.8, power: isOver ? 0.6 : 0.4 })
+    if (waves.length > 5) waves.shift()
+    const model = item(gusts, isOver ? 1 : 2 + (Math.floor(nextBreeze) % 2))
+    gusts.push({ ...model, at: nextBreeze + 0.35 })
+    if (gusts.length > 7) gusts.splice(4, 1)
+    lastBreeze = nextBreeze
+    nextBreeze += 7 + noise(nextBreeze) * 5
+  }
+
   // La bourrasque du départ.
   function blowAway(): void {
     waves.push({ at: leaveAt - 0.35, lasts: 0.42, power: 2.1 })
@@ -331,7 +375,7 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions): O
   let time = 0
   let hasLanded = false
   let hasLeft = false
-  let leaveAt = options.leaveAt ?? TIMES.leave
+  let leaveAt = options.leaveAt ?? (home ? Infinity : TIMES.leave)
   let nextBit = 0.35
   let wispClock = 0
 
@@ -352,7 +396,8 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions): O
   }
 
   function puffOut(x: number, y: number, vx: number, vy: number, size: number, life: number): void {
-    wisps.push({ x, y, vx, vy, size, life, age: 0, seed: noise(wisps.length + x) })
+    wisps.push({ x, y, vx, vy, size, life, age: 0, seed: noise(wispCount + x) })
+    wispCount += 1
   }
 
   function stepFall(dt: number, wind: number): void {
@@ -464,6 +509,8 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions): O
         1 + noise(t) * 0.6
       )
     }
+    // L'accueil reste des heures : la brume dissipée est oubliée.
+    if (wisps.length > 40) wisps = wisps.filter(({ age, life }) => age < life)
     for (const wisp of wisps) {
       wisp.age += dt
       const push = windAt(wisp.x, t) * 150 * k
@@ -510,6 +557,7 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions): O
       hasLeft = true
       blowAway()
     }
+    stepBreeze()
     const wind = windAt(feather.x, time)
     if (leaving > 0) {
       stepFlight(dt, leaving)
@@ -647,7 +695,8 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions): O
   function drawGusts(place: Gust['place']): void {
     if (isStill) return
     for (const gust of gusts) {
-      if (gust.place === place) drawGust(c, gust, time, k, palette.wind)
+      if (gust.place === place && !hiddenPaths.has(gust.path))
+        drawGust(c, gust, time, k, palette.wind)
     }
   }
 
@@ -659,41 +708,6 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions): O
     nest.path(c)
     c.clip()
     feather.drawShadow(c, palette, { gap, k, opacity: 1 - clamp((time - leaveAt) / 0.4) })
-    c.restore()
-  }
-
-  // Les bosses de devant : elles gonflent quand la plume s'enfonce et couvrent sa base.
-  function drawFront(): void {
-    const sink = hasLanded ? clamp(down.value / (SINK * k), 0, 1.6) : 0
-    const puffs = FRONT_PUFFS.map((puff, i): Circle => {
-      const bump = item(nest.bumps, Math.min(3, Math.floor((i * 4) / FRONT_PUFFS.length)))
-      const swell = sink * puff.swell
-      const [x, y] = nest.toScreen(
-        puff.x + bump.dx.value * 0.7,
-        puff.y + bump.dy.value * 0.35 - swell
-      )
-      return [x, y, (puff.r + bump.grow.value * 0.6 + swell * 0.5) * nest.k]
-    })
-    c.save()
-    nest.path(c)
-    c.clip()
-    // Un seul volume, avec le dégradé du nuage : aucune couture en bas.
-    c.beginPath()
-    for (const [x, y, r] of puffs) {
-      c.moveTo(x + r, y)
-      c.arc(x, y, r, 0, TAU)
-    }
-    c.fillStyle = nest.paint(c)
-    c.fill()
-    c.clip()
-    const { light } = nest.tint
-    for (const [x, y, r] of puffs) {
-      const glow = c.createRadialGradient(x, y - r * 0.32, 0, x, y - r * 0.1, r * 1.02)
-      glow.addColorStop(0, css(light))
-      glow.addColorStop(0.5, css(light, 0.847))
-      glow.addColorStop(1, css(light, 0))
-      disc(c, [x, y - r * 0.1, r * 1.02], glow)
-    }
     c.restore()
   }
 
@@ -773,7 +787,7 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions): O
       feather.draw(c, palette)
       if (vanish > 0) {
         c.globalAlpha = vanish
-        drawFront()
+        nest.drawFront(c, hasLanded ? clamp(down.value / (SINK * k), 0, 1.6) : 0)
         c.globalAlpha = 1
       }
     })
@@ -804,6 +818,9 @@ export function createScene(canvas: HTMLCanvasElement, options: SceneOptions): O
     },
     get isDone() {
       return time > leaveAt + TIMES.out
+    },
+    get isQuiet() {
+      return time > 6 && time - lastBreeze > 4.5
     },
     advance: (seconds) => {
       debt += seconds

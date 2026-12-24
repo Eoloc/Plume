@@ -16,6 +16,7 @@ Object.assign(globalThis, {
   }
 })
 const { createScene, TIMES } = await import('./day-opening-scene.ts')
+const { Cloud } = await import('./day-opening-cloud.ts')
 
 const color: Color = { rgb: '0,0,0', alpha: 1 }
 // Aucune teinte ne compte ici : toutes les mêmes.
@@ -100,6 +101,40 @@ describe('scène de l’accueil du matin', () => {
   })
 })
 
+describe('le même ciel sur l’écran d’accueil (PLU-125)', () => {
+  const home = { texts: [{ left: 400, top: 460, right: 800, bottom: 560 }] }
+
+  test('la plume se pose et reste : la scène ne finit jamais', () => {
+    const sky = scene({ home })
+    play(sky, 5)
+    const { x, y } = sky.feather
+    near(x, 600, 20)
+    assert.ok(y < sky.nestY && y > sky.nestY - 300)
+    play(sky, 60)
+    assert.equal(sky.leaving, 0)
+    assert.ok(!sky.isDone)
+    // Une brise la soulève à peine : elle est toujours sur son nuage.
+    near(sky.feather.x, x, 40)
+    near(sky.feather.y, y, 60)
+  })
+
+  test('une brise toutes les 7 à 12 s, et le calme entre deux', () => {
+    const sky = scene({ home })
+    const starts: number[] = []
+    let wasQuiet = false
+    while (sky.time < 90) {
+      sky.advance(1 / 60)
+      if (wasQuiet && !sky.isQuiet) starts.push(sky.time)
+      wasQuiet = sky.isQuiet
+    }
+    assert.ok(starts.length >= 6, `${String(starts.length)} brises`)
+    starts.slice(1).forEach((start, i) => {
+      const gap = start - (starts[i] ?? 0)
+      assert.ok(gap > 6.9 && gap < 12.1, `${gap.toFixed(2)} s entre deux brises`)
+    })
+  })
+})
+
 test('le tracé de la plume est bien suivi, morceau par morceau', () => {
   const points = samplePath(FEATHER_PATHS.vane, [22, 14, 4, 4, 16, 4, 6, 20])
   assert.equal(points.length, 91)
@@ -107,4 +142,20 @@ test('le tracé de la plume est bien suivi, morceau par morceau', () => {
   assert.deepEqual(points[36], [196, 334])
   assert.deepEqual(points[40], [214, 318])
   assert.deepEqual(points.at(-1), [378, 112])
+})
+
+test('un nuage ne passe jamais derrière un texte : il s’abaisse', () => {
+  const tint = { light: color, body: color, shade: color }
+  const text = { left: 300, top: 400, right: 700, bottom: 520 }
+  const cloud = new Cloud(500, 640, 2, tint, 5)
+  cloud.keepBelow([text])
+  cloud.bumps.forEach((_, i) => {
+    const [x, y, r] = cloud.circle(i)
+    if (x > text.left && x < text.right) assert.ok(y - r > text.bottom)
+  })
+  // Loin du texte, il ne bouge pas.
+  const far = new Cloud(1200, 640, 2, tint, 5)
+  const before = far.circle(0)
+  far.keepBelow([text])
+  assert.deepEqual(far.circle(0), before)
 })

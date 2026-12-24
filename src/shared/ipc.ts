@@ -194,6 +194,10 @@ export const MAX_FIND_TEXT_LENGTH = 1024
 export interface WindowState {
   isMaximized: boolean
   isFocused: boolean
+  // Faux tant que la fenêtre n'est pas affichée, quand elle est réduite, et
+  // pendant que l'accueil du matin la couvre : personne ne voit ses décors
+  // (PLU-125), ils s'arrêtent.
+  isOnScreen: boolean
 }
 
 // Contrôles de la fenêtre exposés au renderer par le preload.

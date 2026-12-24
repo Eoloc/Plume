@@ -51,11 +51,28 @@ export function updateTrafficLights(
 // Fenêtres à agrandir à leur affichage (rouvertes agrandies, src/main/window-state.ts).
 const maximizeOnShow = new WeakSet<Electron.BrowserWindow>()
 
+// Fenêtres que l'accueil du matin couvre entièrement (src/main/day-opening.ts).
+const coveredWindows = new WeakSet<Electron.BrowserWindow>()
+
 function getWindowState(window: Electron.BrowserWindow): WindowState {
   // Une fenêtre qui s'affichera agrandie l'est déjà pour la barre : le bouton
   // Restaurer est là dès le premier affichage, sans bascule visible.
   const isMaximized = window.isMaximized() || maximizeOnShow.has(window)
-  return { isMaximized, isFocused: window.isFocused() }
+  const isOnScreen = window.isVisible() && !window.isMinimized() && !coveredWindows.has(window)
+  return { isMaximized, isFocused: window.isFocused(), isOnScreen }
+}
+
+function notifyWindowState(window: Electron.BrowserWindow): void {
+  if (window.isDestroyed()) return
+  sendToInterfaces(window, IPC_CHANNELS.windowStateChanged, getWindowState(window))
+}
+
+// L'accueil du matin couvre la fenêtre, ou commence à s'effacer.
+export function setWindowCovered(window: Electron.BrowserWindow, isCovered: boolean): void {
+  if (isCovered === coveredWindows.has(window)) return
+  if (isCovered) coveredWindows.add(window)
+  else coveredWindows.delete(window)
+  notifyWindowState(window)
 }
 
 // À appeler avant l'affichage : la fenêtre, créée à ses bornes normales,
@@ -115,8 +132,12 @@ export function registerWindowControls(): void {
 // Windows (double-clic sur la barre, Win+↑, glisser la fenêtre en haut de l'écran…).
 export function watchWindowState(window: BrowserWindow): void {
   const notify = (): void => {
-    sendToInterfaces(window, IPC_CHANNELS.windowStateChanged, getWindowState(window))
+    notifyWindowState(window)
   }
+  window.on('show', notify)
+  window.on('hide', notify)
+  window.on('minimize', notify)
+  window.on('restore', notify)
   window.on('maximize', notify)
   window.on('unmaximize', notify)
   window.on('focus', notify)

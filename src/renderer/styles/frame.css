@@ -66,9 +66,14 @@ html:root {
 }
 
 /* Écran d'accueil (PLU-86, welcome.ts), au centre de la carte quand aucune
-   page n'est affichée. La plume se pose en se balançant, puis la salutation
-   et le raccourci de la palette apparaissent sous elle. Rien n'y capte la
-   souris. En mouvements réduits, il ne reste que des fondus (tokens.css). */
+   page n'est affichée. La plume se pose, puis la salutation et le raccourci
+   de la palette apparaissent sous elle. Rien n'y capte la souris. En
+   mouvements réduits, il ne reste que des fondus (tokens.css).
+
+   Dans son ciel (.is-in-sky, PLU-125), la plume et son nuage sont dessinés
+   dans le canvas (day-opening-scene.ts), et les textes se posent sous le nuage
+   (--nid, --echelle : le script). Petite carte : la plume en SVG, au centre,
+   et seulement les nuages du bas. */
 .welcome {
   position: absolute;
   inset: 0;
@@ -79,6 +84,7 @@ html:root {
   gap: var(--space-3);
   padding: var(--space-4);
   overflow: hidden;
+  border-radius: inherit;
   pointer-events: none;
 }
 
@@ -86,7 +92,35 @@ html:root {
   display: none;
 }
 
+.welcome__sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  animation: welcome-sky-appear var(--duree-moyen) var(--ease-pose);
+}
+
+.welcome.is-in-sky {
+  justify-content: flex-start;
+  padding-top: calc(var(--nid) + var(--opening-words-offset) * var(--echelle));
+}
+
+.welcome.is-in-sky .welcome__feather {
+  display: none;
+}
+
+.welcome.is-in-sky .welcome__greeting {
+  font-size: calc(var(--welcome-greeting-size) * var(--echelle));
+}
+
+@keyframes welcome-sky-appear {
+  from {
+    opacity: 0;
+  }
+}
+
 .welcome__feather {
+  position: relative;
   width: var(--welcome-feather-size);
   height: var(--welcome-feather-size);
   margin-bottom: var(--space-2);
@@ -126,6 +160,7 @@ html:root {
 }
 
 .welcome__greeting {
+  position: relative;
   margin: 0;
   color: var(--color-text);
   font-family: var(--font-family-display);
@@ -138,6 +173,7 @@ html:root {
 }
 
 .welcome__hint {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-2);

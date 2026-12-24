@@ -7,6 +7,10 @@
 //   site (dangereux) ») ;
 // - page qui ne répond plus : un bandeau « Cette page ne répond pas ·
 //   Attendre · Recharger ».
+//
+// Derrière l'erreur, un bout de ciel (PLU-125, error-sky.ts) : la plume y joue
+// ce qui est arrivé à la page, à la place de l'icône. Le message ne l'attend
+// jamais. Pas de décor pour le bandeau.
 
 import type { ErrorPageRequest } from '../shared/ipc'
 import {
@@ -15,16 +19,36 @@ import {
   UNRESPONSIVE_TEXT,
   type PageErrorAction,
   type PageErrorCommand,
+  type PageErrorKind,
   type PageErrorView
 } from '../shared/page-errors'
 import { commandTitle } from './commands'
+import type { TextBox } from './day-opening-cloud'
+import type { Point } from './day-opening-math'
+import { readPalette } from './day-opening-palette'
+import { createErrorSky, ERROR_REST_S, hasErrorScene, SPOT } from './error-sky'
+import { cardSpace, setupStage, textBox } from './sky-stage'
+
+interface ErrorLayout {
+  kind: PageErrorKind
+  width: number
+  height: number
+  isSmall: boolean
+  spot: Point
+  texts: TextBox[]
+}
 
 function setupErrorPage(): void {
   const { commands, errorPage } = window.plume
 
   const error = document.querySelector<HTMLElement>('#error')
+  const canvas = document.querySelector<HTMLCanvasElement>('.error-sky')
+  const content = document.querySelector<HTMLElement>('.error__content')
+  const scenePlace = document.querySelector<HTMLElement>('.error__scene')
+  const icon = document.querySelector<HTMLElement>('.error__icon')
   const title = document.querySelector<HTMLElement>('.error__title')
   const message = document.querySelector<HTMLElement>('.error__message')
+  const buttons = document.querySelector<HTMLElement>('.error__actions')
   const primary = document.querySelector<HTMLButtonElement>('[data-slot="primary"]')
   const secondary = document.querySelector<HTMLButtonElement>('[data-slot="secondary"]')
   const details = document.querySelector<HTMLDetailsElement>('.error__details')
@@ -36,8 +60,13 @@ function setupErrorPage(): void {
   const reloadButton = document.querySelector<HTMLButtonElement>('[data-banner="reload"]')
   if (
     !error ||
+    !canvas ||
+    !content ||
+    !scenePlace ||
+    !icon ||
     !title ||
     !message ||
+    !buttons ||
     !primary ||
     !secondary ||
     !details ||
@@ -95,6 +124,50 @@ function setupErrorPage(): void {
     commands.run('preview.close')
   })
 
+  // ----- Le décor -----
+
+  let shownKind: PageErrorKind = 'other'
+
+  // Choisit ce que la carte a la place de montrer, puis relève où sont les
+  // textes : rien ne passe derrière eux.
+  const measure = (isNight: boolean): ErrorLayout | null => {
+    const { clientWidth: width, clientHeight: height } = document.documentElement
+    const space = cardSpace(width, height)
+    let hasScene = space === 'full' && hasErrorScene(shownKind)
+    error.classList.toggle('has-sky', space !== 'none')
+    error.classList.toggle('has-scene', hasScene)
+    // Le message ne tient plus (carte basse, détails ouverts) : il défilerait
+    // sans la scène, dessinée derrière lui. L'icône reprend sa place.
+    if (hasScene && error.scrollHeight > error.clientHeight) {
+      hasScene = false
+      error.classList.remove('has-scene')
+    }
+    canvas.dataset['ciel'] = isNight ? 'nuit' : 'aube'
+    if (space === 'none') return null
+    const contentBox = textBox(content, error)
+    const bottom = hasScene ? textBox(scenePlace, error).bottom : contentBox.bottom
+    return {
+      kind: shownKind,
+      width,
+      height,
+      isSmall: space === 'small',
+      spot: [contentBox.left + SPOT.x, bottom - SPOT.y],
+      texts: [icon, title, message, buttons, details]
+        .filter((element) => element.offsetHeight > 0)
+        .map((element) => textBox(element, error))
+    }
+  }
+
+  const stage = setupStage<ErrorLayout>({
+    canvas,
+    watched: [content],
+    measure,
+    restTime: ERROR_REST_S,
+    isTextFirst: true,
+    build: (layout, { isNight, ...view }) =>
+      createErrorSky(canvas, { ...layout, ...view, palette: readPalette(canvas, isNight) })
+  })
+
   // Affiche une erreur. La même page d'erreur peut passer d'une erreur à une
   // autre (Recharger qui échoue autrement) : seule une nouvelle erreur rejoue
   // l'apparition, et les détails se replient.
@@ -120,12 +193,15 @@ function setupErrorPage(): void {
       error.classList.remove('is-entering')
       error.getBoundingClientRect()
       error.classList.add('is-entering')
+      shownKind = kind
+      stage.play()
     }
   }
 
   const showBanner = (): void => {
     shownKey = ''
     document.body.dataset['mode'] = 'banner'
+    stage.clear()
     error.hidden = true
     if (!banner.hidden) return
     banner.hidden = false
