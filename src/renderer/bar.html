@@ -158,15 +158,19 @@
       </button>
       <!-- Mise à jour de Plume disponible, en téléchargement à la demande ou
            prête (« Redémarrer »), remplie par update-indicator.ts ; invisible
-           le reste du temps. -->
-      <button class="bar-indicator update-indicator" type="button" hidden>
-        <span class="bar-indicator__icon" aria-hidden="true"></span>
-        <span class="bar-indicator__label"></span>
-        <span class="bar-indicator__detail"></span>
-        <span class="bar-indicator__track" aria-hidden="true">
-          <span class="bar-indicator__progress"></span>
-        </span>
-      </button>
+           le reste du temps. Un clic installe ; à côté, au survol, le bouton
+           des notes de la version à venir (PLU-127). -->
+      <div class="update-row" hidden>
+        <button class="bar-indicator update-indicator" type="button">
+          <span class="bar-indicator__icon" aria-hidden="true"></span>
+          <span class="bar-indicator__label"></span>
+          <span class="bar-indicator__detail"></span>
+          <span class="bar-indicator__track" aria-hidden="true">
+            <span class="bar-indicator__progress"></span>
+          </span>
+        </button>
+        <button class="update-row__notes" type="button"></button>
+      </div>
       <!-- Onglets inactifs tout juste rangés (PLU-93), remplie par tidy-notice.ts :
            « 3 onglets inactifs rangés · Annuler », une dizaine de secondes. -->
       <button class="bar-indicator tidy-notice" type="button" hidden>
@@ -188,7 +192,7 @@
         <span class="bar-indicator__label"></span>
       </div>
       <!-- Première ouverture après une mise à jour (PLU-124), remplie par
-           molt-notice.ts : « Plume a mué. · Voir ce qui change », une dizaine
+           molt-notice.ts : « Plume a mué, c’est à jour. », une dizaine
            de secondes, une seule fois par version. -->
       <button class="bar-indicator molt-notice" type="button" hidden>
         <span class="bar-indicator__icon" aria-hidden="true"></span>

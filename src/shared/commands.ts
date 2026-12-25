@@ -275,8 +275,11 @@ export interface CommandArgs extends Record<SpaceColorCommand | ProfileColorComm
   // prête, ou la télécharge (réglage « seulement prévenir ») ; sous macOS,
   // ouvre sa release dans un onglet, pour la télécharger à la main.
   'update.install': undefined
-  // Notes de la version installée, sur GitHub, dans un onglet (PLU-124).
-  'update.notes': undefined
+  // Notes d'une version, sur GitHub, dans un onglet : celle installée
+  // (PLU-124), ou celle à venir (« upcoming », PLU-127), sans l'installer.
+  'update.notes': 'upcoming' | undefined
+  // Menu du clic droit sur la mise à jour annoncée par la barre (PLU-127).
+  'update.menu': undefined
   // Active ou désactive l'installation automatique des mises à jour.
   'update.toggleAutoInstall': undefined
   // Passe du thème clair au sombre, ou l'inverse.
@@ -1473,6 +1476,12 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     label: 'Voir ce qui change dans cette version',
     keywords: ['nouveautés', 'notes', 'version', 'mise à jour', 'mue', 'changements'],
     shortcuts: []
+  },
+  'update.menu': {
+    label: 'Menu de la mise à jour',
+    keywords: ['mise à jour', 'clic droit'],
+    shortcuts: [],
+    hiddenInPalette: true
   },
   'update.toggleAutoInstall': {
     label: 'Activer / désactiver l’installation automatique des mises à jour',

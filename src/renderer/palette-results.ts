@@ -318,6 +318,7 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'update.check': 'arrow-clockwise',
   'update.install': 'arrow-download',
   'update.notes': 'sparkle',
+  'update.menu': 'more-horizontal',
   'update.toggleAutoInstall': 'arrow-sync',
   'theme.toggle': 'weather-sunny',
   'theme.choose': 'paint-brush',

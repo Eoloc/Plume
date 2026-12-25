@@ -120,7 +120,8 @@ export const IPC_CHANNELS = {
   defaultBrowserStateChanged: 'default-browser:state-changed',
   updatesGetState: 'updates:get-state',
   updatesStateChanged: 'updates:state-changed',
-  // La mue (PLU-124) : premier lancement après une mise à jour.
+  // La mue (PLU-124) : premier lancement après une mise à jour, avec le numéro
+  // de la version installée.
   updatesMolt: 'updates:molt',
   // Comptes de Plume Mail, pour les interfaces (paramètres, palette).
   mailAccountsGetState: 'mail-accounts:get-state',
@@ -734,8 +735,8 @@ export interface UpdatesApi {
   // Renvoie une fonction qui annule l'abonnement.
   onStateChange: (listener: (state: UpdateState) => void) => () => void
   // Plume vient de se lancer dans une nouvelle version (PLU-124) : une seule
-  // fois par version, fenêtre affichée.
-  onMolt: (listener: () => void) => () => void
+  // fois par version, fenêtre affichée. version : celle installée.
+  onMolt: (listener: (version: string) => void) => () => void
 }
 
 // Demande du main à la vue des demandes d'autorisation, numérotée comme

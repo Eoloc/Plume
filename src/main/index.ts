@@ -155,7 +155,9 @@ function announceMolt(window: BrowserWindow): void {
   if (!isMolting) return
   isMolting = false
   const announce = (): void => {
-    if (!window.isDestroyed()) sendToInterfaces(window, IPC_CHANNELS.updatesMolt, null)
+    if (!window.isDestroyed()) {
+      sendToInterfaces(window, IPC_CHANNELS.updatesMolt, app.getVersion())
+    }
   }
   const opening = getDayOpening(window)
   if (opening) opening.onEnd(announce)

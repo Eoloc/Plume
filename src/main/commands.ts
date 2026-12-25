@@ -80,7 +80,7 @@ import {
 import type { SpaceProtection } from '../shared/tab-sleep'
 import { isTabSendArg } from '../shared/tab-transfer'
 import { muteToggleLabel, TAB_VOLUME_COMMAND_STEP } from '../shared/tab-audio'
-import { RELEASES_URL, releaseUrl } from '../shared/updates'
+import { RELEASES_URL, releaseUrl, upcomingVersion } from '../shared/updates'
 import { DEFAULT_ZOOM, nextZoom } from '../shared/zoom'
 import {
   refreshAdblockPages,
@@ -1735,12 +1735,42 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       }
     }
   },
+  // La version vient toujours d'ici, jamais de l'interface.
   'update.notes': {
-    isValidArg: isNothing,
-    run: ({ tabs, palette, panels }) => {
+    isValidArg: optional((arg): arg is 'upcoming' => arg === 'upcoming'),
+    run: ({ tabs, palette, panels }, target) => {
+      const version = target ? upcomingVersion(getUpdateState().status) : app.getVersion()
+      if (version === null) return
       palette.requestClose()
       panels.requestClose()
-      tabs.create({ url: releaseUrl(app.getVersion()), activate: true, openerId: null })
+      tabs.create({ url: releaseUrl(version), activate: true, openerId: null })
+    }
+  },
+  // Menu natif, comme celui d'un onglet : il s'affiche par-dessus les pages.
+  // Pendant le téléchargement, il n'y a rien de plus à installer.
+  'update.menu': {
+    isValidArg: isNothing,
+    run: ({ window }) => {
+      const { status } = getUpdateState()
+      if (upcomingVersion(status) === null) return
+      const run = (commandId: CommandId, arg?: unknown): void => {
+        if (!window.isDestroyed()) runCommand(window, commandId, arg)
+      }
+      const install: Electron.MenuItemConstructorOptions = {
+        label: COMMANDS['update.install'].label,
+        click: () => {
+          run('update.install')
+        }
+      }
+      Menu.buildFromTemplate([
+        ...(status.type === 'downloading' ? [] : [install]),
+        {
+          label: 'Voir ce qui change',
+          click: () => {
+            run('update.notes', 'upcoming')
+          }
+        }
+      ]).popup({ window })
     }
   },
   'update.toggleAutoInstall': {

@@ -6,9 +6,12 @@
 //   « Plume 0.2.0 · Installer » (« Télécharger » sous macOS) ;
 // - son téléchargement demandé d'un clic, avec sa progression.
 // Le téléchargement automatique, lui, reste invisible. Un clic lance la
-// commande update.install.
+// commande update.install. Les notes de la version à venir se lisent à part,
+// sans rien installer (PLU-127) : un petit bouton au survol et au clavier dans
+// la barre latérale, et le menu du clic droit dans les quatre positions. Pas
+// avec la méthode « link » : « Télécharger » ouvre déjà cette page.
 
-import type { UpdateState } from '../shared/updates'
+import { upcomingVersion, type UpdateState } from '../shared/updates'
 import { commandTitle } from './commands'
 
 const PERCENT_FORMAT = new Intl.NumberFormat('fr-FR', {
@@ -21,13 +24,17 @@ type IndicatorMode = 'available' | 'active' | 'ready'
 export function setupUpdateIndicator(bar: HTMLElement): void {
   const { commands, updates } = window.plume
 
+  const row = bar.querySelector<HTMLElement>('.update-row')
   const button = bar.querySelector<HTMLButtonElement>('.update-indicator')
+  const notes = bar.querySelector<HTMLButtonElement>('.update-row__notes')
   const label = bar.querySelector<HTMLElement>('.update-indicator .bar-indicator__label')
   const detail = bar.querySelector<HTMLElement>('.update-indicator .bar-indicator__detail')
-  if (!button || !label || !detail) throw new Error('Indicateur de mise à jour introuvable')
+  if (!row || !button || !notes || !label || !detail) {
+    throw new Error('Indicateur de mise à jour introuvable')
+  }
 
   const show = (mode: IndicatorMode, text: string, info: string): void => {
-    button.hidden = false
+    row.hidden = false
     button.classList.remove('is-leaving')
     button.dataset['mode'] = mode
     if (label.textContent !== text) label.textContent = text
@@ -39,14 +46,21 @@ export function setupUpdateIndicator(bar: HTMLElement): void {
 
   // L'indicateur s'efface en fondu, puis disparaît de la barre.
   const hide = (): void => {
-    if (button.hidden || button.classList.contains('is-leaving')) return
+    if (row.hidden || button.classList.contains('is-leaving')) return
     button.classList.add('is-leaving')
   }
   button.addEventListener('animationend', (event) => {
-    if (event.animationName === 'bar-indicator-leave') button.hidden = true
+    if (event.animationName === 'bar-indicator-leave') row.hidden = true
   })
 
   const render = ({ method, status }: UpdateState): void => {
+    notes.hidden = method === 'link'
+    const version = upcomingVersion(status)
+    if (version !== null) {
+      const text = `Voir ce qui change dans Plume ${version}`
+      notes.title = text
+      notes.setAttribute('aria-label', text)
+    }
     switch (status.type) {
       case 'ready':
         show('ready', 'Mise à jour prête', 'Redémarrer')
@@ -80,6 +94,14 @@ export function setupUpdateIndicator(bar: HTMLElement): void {
 
   button.addEventListener('click', () => {
     commands.run('update.install')
+  })
+  notes.addEventListener('click', () => {
+    commands.run('update.notes', 'upcoming')
+  })
+  // Menu natif, affiché par le main.
+  row.addEventListener('contextmenu', (event) => {
+    event.preventDefault()
+    if (!notes.hidden) commands.run('update.menu')
   })
 
   updates.onStateChange(render)

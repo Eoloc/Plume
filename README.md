@@ -172,7 +172,9 @@ quatre heures, si une nouvelle version est publiée dans les
   nouvelle version, avec ses onglets (même si « Restaurer la session » est désactivé). Sans clic,
   elle s'installe à la fermeture de Plume. Paramètres > À propos > **Installer automatiquement**,
   désactivé : Plume prévient seulement (« Plume 0.2.0 · Installer ») et ne télécharge rien avant
-  un clic. L'installeur n'étant pas signé, SmartScreen ne se manifeste qu'à la première
+  un clic. **Voir ce qui change** avant d'installer (PLU-127) : le petit bouton étoilé, au survol
+  de cette ligne ou au clavier dans la barre latérale, ou le clic droit dans les quatre positions,
+  ouvre les notes de la version à venir sans rien installer. L'installeur n'étant pas signé, SmartScreen ne se manifeste qu'à la première
   installation, pas aux mises à jour.
 - **macOS** : sans signature Apple, la mise à jour automatique est impossible (Squirrel.Mac
   l'exige). Plume prévient seulement : « Plume 0.2.0 · Télécharger » ouvre la release, d'où l'on
@@ -538,7 +540,8 @@ Remove-Item Env:PLUME_ACCUEIL  # pour revenir à une fois par jour
 Quatre petites animations dans la barre, une seule à la fois, sans son et sans jamais faire
 attendre : une étoile éclot dans la tuile d'un nouveau favori, une plume se couche dans l'indicateur
 quand un fichier est arrivé, un nuage emporte les onglets inactifs rangés, et au premier lancement
-après une mise à jour Plume mue : « Voir ce qui change » ouvre alors les notes de la version.
+après une mise à jour Plume mue. L'annonce « Plume a mué, c’est à jour. » dit alors que la mise à jour
+est faite ; un clic ouvre les notes de la version et la retire, sinon elle part seule après 10 s.
 
 Rien ne joue barre masquée ; avec le réglage Windows « Effets d'animation » coupé, il ne reste que
 des fondus. La dernière version lancée est notée dans `version.json`, dans le dossier de données.

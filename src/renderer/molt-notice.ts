@@ -1,10 +1,11 @@
 // La mue (PLU-124) : au premier lancement après une mise à jour, l'ancienne
 // plume se détache et tombe, une neuve se remplit à sa place (joys.ts), puis
-// la notice parle : « Plume a mué. · Voir ce qui change ». Un clic ouvre les
-// notes de la version dans un onglet. Mêmes styles que les autres notices
+// la notice parle : « Plume a mué, c’est à jour. », « Voir ce qui change ». Un
+// clic ouvre les notes de la version dans un onglet et retire la notice. Mêmes styles que les autres notices
 // (bar-indicator.css, joys.css) ; barre horizontale : la plume seule, le texte
 // dans l'infobulle. Le main ne la demande qu'une fois par version
-// (src/main/updates.ts) ; elle se retire toute seule.
+// (src/main/updates.ts) ; elle se retire toute seule au bout de dix secondes, ou
+// dès qu'une autre mise à jour est annoncée (update-indicator.ts, PLU-127).
 
 import { commandTitle } from './commands'
 import { MOLT_FEATHER, MOLT_FILLED, moltMoment } from './joy-moments'
@@ -26,12 +27,16 @@ export function setupMoltNotice(bar: HTMLElement, joys: Joys): void {
 
   const feather = createLogoFeather('molt-notice__feather').svg
   icon.append(feather)
-  label.textContent = 'Plume a mué.'
+  label.textContent = 'Plume a mué, c’est à jour.'
   detail.textContent = 'Voir ce qui change'
 
+  // Une autre mise à jour attend dans la barre : elle passe avant l'annonce.
+  let hasUpdate = false
+
   const hide = (): void => {
+    if (button.hidden) return
+    button.classList.add('is-leaving')
     joys.stop('molt')
-    if (!button.hidden) button.classList.add('is-leaving')
   }
   button.addEventListener('animationend', (event) => {
     if (event.animationName === 'bar-indicator-leave') button.hidden = true
@@ -64,10 +69,17 @@ export function setupMoltNotice(bar: HTMLElement, joys: Joys): void {
     })
   }
 
-  updates.onMolt(() => {
+  updates.onStateChange(({ status }) => {
+    hasUpdate = status.type === 'available' || status.type === 'ready'
+    if (hasUpdate) hide()
+  })
+
+  updates.onMolt((version) => {
+    if (hasUpdate) return
+    const text = `Plume a mué, c’est à jour : version ${version}.`
     const action = commandTitle('update.notes')
-    button.title = `Plume a mué.\n${action}`
-    button.setAttribute('aria-label', `Plume a mué. ${action}`)
+    button.title = `${text}\n${action}`
+    button.setAttribute('aria-label', `${text} ${action}`)
     button.classList.remove('is-leaving')
     button.classList.add('is-quiet')
     button.hidden = false
