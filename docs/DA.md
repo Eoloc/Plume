@@ -282,12 +282,12 @@ Quatre instants d'usage fêtés dans la barre, avec la plume, les nuages et les 
 du matin (`src/renderer/joy-moments.ts` ; qui les joue : `joys.ts`). Maquette validée par Alexandre
 le 23/12/2026 : ses temps, ses ressorts et ses courbes sont voulus, et ses durées sont des maximums.
 
-| Moment            | Quand                                      | Ce qu'on voit                                                                                                                |
-| ----------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| Un favori de plus | Un favori ajouté (jamais un import)        | Une étoile dodue éclot dans sa tuile, branche après branche, lance une gerbe et fond dans l'icône du site (1,1 s).           |
-| Bien arrivé       | Un fichier téléchargé                      | Une petite plume plane jusqu'à l'indicateur et se couche derrière son bord ; il s'enfonce et rebondit (posée à 0,8 s).       |
-| Un peu d'air      | Des onglets inactifs rangés                | Ils s'incurvent et se fondent dans un nuage qui gonfle bosse par bosse ; une bourrasque l'emporte (1,8 s).                   |
-| La mue            | Premier lancement dans une version récente | L'ancienne plume, ternie, se détache et tombe ; une neuve se remplit de la pointe à la hampe (1,5 s), puis « Plume a mué. ». |
+| Moment            | Quand                                      | Ce qu'on voit                                                                                                                                            |
+| ----------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Un favori de plus | Un favori ajouté (jamais un import)        | Une étoile dodue éclot dans sa tuile, branche après branche, lance une gerbe et fond dans l'icône du site (1,1 s).                                       |
+| Bien arrivé       | Un fichier téléchargé                      | Une petite plume plane jusqu'à l'indicateur et se couche derrière son bord ; il s'enfonce et rebondit (posée à 0,8 s).                                   |
+| Un peu d'air      | Des onglets inactifs rangés                | Ils s'incurvent et se fondent dans un nuage qui gonfle bosse par bosse ; une bourrasque l'emporte (1,8 s).                                               |
+| La mue            | Premier lancement dans une version récente | L'ancienne plume, ternie, se détache et tombe ; une neuve se remplit de la pointe à la hampe (1,5 s), puis « Plume a mué, c’est à jour. », 10 s au plus. |
 
 - **Une à la fois.** Si un moment joue déjà, le suivant est ignoré, jamais mis en file : trois
   favoris d'affilée ne font qu'une étoile. Pas de son, pas de boucle, jamais sur une page web.

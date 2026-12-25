@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { isMolting, releaseUrl } from './updates.ts'
+import { isMolting, releaseUrl, upcomingVersion, type UpdateStatus } from './updates.ts'
 
 describe('la mue (PLU-124)', () => {
   test('une version plus récente que la dernière lancée est une mue', () => {
@@ -25,5 +25,28 @@ describe('la mue (PLU-124)', () => {
 
   test('les notes sont celles de la version', () => {
     assert.equal(releaseUrl('0.20.0'), 'https://github.com/Eoloc/Plume/releases/tag/v0.20.0')
+  })
+})
+
+describe('version à venir (PLU-127)', () => {
+  test('annoncée, en téléchargement ou prête : la sienne', () => {
+    const version = '0.21.0'
+    const statuses: UpdateStatus[] = [
+      { type: 'available', version, url: releaseUrl(version) },
+      { type: 'downloading', version, progress: null, background: true },
+      { type: 'ready', version }
+    ]
+    for (const status of statuses) assert.equal(upcomingVersion(status), version, status.type)
+  })
+
+  test('rien de plus récent : aucune', () => {
+    const statuses: UpdateStatus[] = [
+      { type: 'idle' },
+      { type: 'checking' },
+      { type: 'upToDate' },
+      { type: 'noRelease' },
+      { type: 'failed', reason: 'offline', detail: '' }
+    ]
+    for (const status of statuses) assert.equal(upcomingVersion(status), null, status.type)
   })
 })

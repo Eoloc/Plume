@@ -82,7 +82,7 @@ interface MainEvents {
   [IPC_CHANNELS.aboutStateChanged]: AboutState
   [IPC_CHANNELS.defaultBrowserStateChanged]: DefaultBrowserState
   [IPC_CHANNELS.updatesStateChanged]: UpdateState
-  [IPC_CHANNELS.updatesMolt]: null
+  [IPC_CHANNELS.updatesMolt]: string
   [IPC_CHANNELS.mailAccountsStateChanged]: MailAccountsState
   [IPC_CHANNELS.mailNewMailSound]: null
   [IPC_CHANNELS.mailUnreadChanged]: number
@@ -326,10 +326,7 @@ const api: PlumeApi = {
   updates: {
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.updatesGetState) as Promise<UpdateState>,
     onStateChange: (listener) => subscribe(IPC_CHANNELS.updatesStateChanged, listener),
-    onMolt: (listener) =>
-      subscribe(IPC_CHANNELS.updatesMolt, () => {
-        listener()
-      })
+    onMolt: (listener) => subscribe(IPC_CHANNELS.updatesMolt, listener)
   },
   // Comptes de Plume Mail, sans jeton : la page plume://mail a son propre
   // preload (src/preload/mail.ts), qui n'expose que son API.

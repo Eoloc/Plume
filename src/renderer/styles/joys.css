@@ -37,17 +37,15 @@
 }
 
 /* La mue : la plume, et le texte sur deux lignes dans la barre latérale. La
-   plume et le texte sont cachés tant que le moment joue (molt-notice.ts). */
-:root[data-orientation='vertical'] .molt-notice {
+   plume et le texte sont cachés tant que le moment joue (molt-notice.ts).
+   :not([hidden]) : sans lui, cette règle l'emporterait sur
+   .bar-indicator[hidden], et l'annonce ne partirait jamais (PLU-127). */
+:root[data-orientation='vertical'] .molt-notice:not([hidden]) {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 0 var(--space-2);
   align-content: center;
   height: var(--molt-notice-height);
-}
-
-.molt-notice[hidden] {
-  display: none;
 }
 
 :root[data-orientation='vertical'] .molt-notice .bar-indicator__icon {

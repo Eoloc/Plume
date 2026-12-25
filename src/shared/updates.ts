@@ -70,6 +70,19 @@ export interface UpdateState {
   checkedAt: number | null
 }
 
+// Version à venir : annoncée, en téléchargement ou prête à installer. null :
+// rien de plus récent que la version installée.
+export function upcomingVersion(status: UpdateStatus): string | null {
+  switch (status.type) {
+    case 'available':
+    case 'downloading':
+    case 'ready':
+      return status.version
+    default:
+      return null
+  }
+}
+
 // Compare deux versions « 1.2.3 » (un éventuel « v » devant et un suffixe
 // « -beta.1 » sont ignorés) : positif si a est plus récente que b.
 export function compareVersions(a: string, b: string): number {

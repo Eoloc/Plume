@@ -39,6 +39,12 @@
   animation: bar-indicator-leave var(--duree-court-sortie) var(--ease-envol) forwards;
 }
 
+/* En train de partir : plus rien à cliquer. */
+.bar-indicator.is-leaving,
+.bar-indicator.is-leaving + .update-row__notes {
+  pointer-events: none;
+}
+
 .bar-indicator:hover {
   background: var(--color-control-hover);
   color: var(--color-text);
@@ -90,6 +96,83 @@
 
 .update-indicator[data-mode='ready'] .bar-indicator__icon::before {
   mask-image: url('../icons/arrow-counterclockwise.svg');
+}
+
+/* Mise à jour (PLU-127) : le bouton qui l'installe et, posé sur son bout,
+   celui des notes de la version à venir. Il paraît au survol et au clavier ;
+   le texte lui laisse alors sa place. Barre horizontale, où il n'y a que
+   l'icône : les notes sont au clic droit. */
+.update-row {
+  position: relative;
+  flex-shrink: 0;
+  -webkit-app-region: no-drag;
+}
+
+.update-row[hidden] {
+  display: none;
+}
+
+.update-row__notes {
+  position: absolute;
+  top: calc((var(--tab-height) - var(--tab-close-size)) / 2);
+  right: var(--space-1);
+  display: grid;
+  place-items: center;
+  width: var(--tab-close-size);
+  height: var(--tab-close-size);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--icon-size);
+  opacity: 0;
+  -webkit-app-region: no-drag;
+  transition:
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose),
+    opacity var(--duree-instant) var(--ease-pose);
+}
+
+.update-row__notes[hidden],
+:root[data-orientation='horizontal'] .update-row__notes {
+  display: none;
+}
+
+.update-row__notes::before {
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/sparkle.svg') center / contain no-repeat;
+}
+
+.update-row:is(:hover, :has(:focus-visible)) .update-row__notes {
+  opacity: 1;
+}
+
+:root[data-orientation='vertical']
+  .update-row:is(:hover, :has(:focus-visible))
+  .update-indicator:not(:has(+ [hidden])) {
+  padding-right: calc(var(--tab-close-size) + var(--space-1));
+}
+
+.update-indicator.is-leaving + .update-row__notes {
+  opacity: 0;
+}
+
+.update-row__notes:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.update-row__notes:active {
+  background: var(--color-control-pressed);
+}
+
+.update-row__notes:focus-visible {
+  outline: var(--border-width) solid var(--color-focus-ring);
 }
 
 /* Onglets inactifs rangés (PLU-93) : la boîte des onglets archivés. */
