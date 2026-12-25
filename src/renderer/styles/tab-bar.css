@@ -701,8 +701,10 @@
 /* Chargement (PLU-86) : une petite plume qui se balance (styles/feather.css)
    remplace l'icône. Seule la rotation est animée (transform), ce que le GPU
    fait sans recalculer la mise en page. Le rachis prend la couleur de
-   l'onglet : celle du cadre, ou le fond de l'onglet actif. */
-.tab__loader {
+   l'onglet : celle du cadre, ou le fond de l'onglet actif.
+   .tab devant : plus précise que .feather, qui affiche la plume, elle la
+   cache quel que soit l'ordre des feuilles de style (PLU-129). */
+.tab .tab__loader {
   display: none;
   width: var(--tab-icon-size);
   height: var(--tab-icon-size);

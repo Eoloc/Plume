@@ -618,8 +618,10 @@
   height: var(--extension-settings-icon-size);
 }
 
-.extension-card__icon img,
-.extension-card__icon .extension-icon__letter {
+/* Plus précises que .extension-icon img, qui donne la taille de la barre
+   (PLU-129). */
+.extension-card .extension-card__icon img,
+.extension-card .extension-card__icon .extension-icon__letter {
   width: var(--extension-settings-icon-size);
   height: var(--extension-settings-icon-size);
   font-size: var(--font-size-base);
