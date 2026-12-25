@@ -118,6 +118,22 @@
               data-menu="paletteEnter"
             ></div>
           </div>
+          <!-- Dossier de Notes (PLU-131), choisi à sa première ouverture. Rien
+               en navigation privée, où Notes n'existe pas. -->
+          <div class="setting setting--inline" data-notes-folder>
+            <div class="setting__text">
+              <span class="setting__label">Dossier de Notes</span>
+              <span class="setting__hint setting__path" data-notes-folder-path></span>
+              <span class="setting__hint" data-notes-folder-hint
+                >Changer de dossier ne déplace pas les notes déjà écrites.</span
+              >
+            </div>
+            <div class="setting__actions">
+              <button class="button" type="button" data-command="notes.chooseFolder">
+                Modifier…
+              </button>
+            </div>
+          </div>
         </section>
 
         <section class="settings__section" aria-labelledby="settings-appearance">

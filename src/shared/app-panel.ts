@@ -1,51 +1,56 @@
-// Panneau Plume Mail (PLU-82) : Plume Mail n'est plus un onglet, c'est un
-// panneau de la fenêtre attaché à son icône de la barre. Sa page sort de
-// l'icône en grandissant jusqu'à la zone des pages, et y rentre en partant
-// (src/main/mail-panel.ts, src/renderer/mail-panel.ts). Ce module réunit la
-// logique pure du panneau, sans Electron, testée par mail-panel.test.ts :
-// les étapes de l'animation, la position de départ de la carte et le retrait
-// des anciens onglets Plume Mail des sessions enregistrées.
+// Panneau des applications de Plume (PLU-82, PLU-131) : Plume Mail et Notes ne
+// sont pas des onglets, mais des panneaux de la fenêtre, un seul à la fois.
+// La page d'une application sort de son point de départ (l'icône Mail de la
+// barre, le bord de la barre pour Notes) en grandissant jusqu'à la zone des
+// pages, et y rentre en partant (src/main/app-panel.ts,
+// src/renderer/app-panel.ts). Ce module réunit la logique pure du panneau,
+// sans Electron, testée par app-panel.test.ts : les étapes de l'animation, la
+// position de départ de la carte et le retrait des anciens onglets Plume Mail
+// des sessions enregistrées.
 
-import type { Bounds } from './layout'
+import type { AppId } from './apps'
+import type { Bounds, TabPosition } from './layout'
+import { barEdgeOrigin } from './motion-origin.ts'
 
 // Où en est le panneau, côté main :
-// - hidden : rangé dans son icône, sa page masquée ;
-// - opening : la carte grandit depuis l'icône, la page de l'onglet encore dessous ;
-// - shown : la page de Plume Mail est posée dans la zone des pages ;
-// - capturing : on vient de demander la fermeture, la page de Plume Mail est
-//   capturée (elle reste affichée le temps de la capture) ;
+// - hidden : aucune application, les onglets sont affichés ;
+// - opening : la carte grandit depuis l'icône, la page de l'onglet (ou de
+//   l'application qu'elle remplace) encore dessous ;
+// - shown : la page de l'application est posée dans la zone des pages ;
+// - capturing : on vient de demander la fermeture, la page de l'application
+//   est capturée (elle reste affichée le temps de la capture) ;
 // - closing : la carte (la capture) rétrécit vers l'icône, la page de
 //   l'onglet réapparaît dessous.
-export type MailPanelPhase = 'hidden' | 'opening' | 'shown' | 'capturing' | 'closing'
+export type AppPanelPhase = 'hidden' | 'opening' | 'shown' | 'capturing' | 'closing'
 
 // Ce qui fait avancer le panneau : une demande d'ouverture ou de fermeture
-// (clic sur l'icône, Ctrl+Maj+M, onglet choisi…), la capture terminée, la
-// carte qui couvre la zone des pages (fin de l'ouverture) et la carte
+// (clic sur l'icône, Ctrl+Maj+M, onglet choisi…), le passage à une autre
+// application (switch), la capture terminée, la carte qui couvre la zone des pages (fin de l'ouverture) et la carte
 // rentrée dans l'icône (fin de la fermeture).
-export type MailPanelEvent = 'open' | 'close' | 'captured' | 'covered' | 'finished'
+export type AppPanelEvent = 'open' | 'switch' | 'close' | 'captured' | 'covered' | 'finished'
 
 // Ce que le main doit faire en passant à l'étape suivante :
 // - grow : faire sortir la carte de l'icône ;
 // - growBack : la carte qui rentrait repart vers la zone des pages, depuis
 //   l'endroit où elle en est ;
 // - shrinkBack : la carte qui sortait rentre dans l'icône, depuis l'endroit
-//   où elle en est (la page de Plume Mail n'a pas encore été posée) ;
-// - capture : capturer la page de Plume Mail avant de la masquer ;
-// - keep : abandonner la capture en cours, Plume Mail reste affiché ;
+//   où elle en est (la page de l'application n'a pas encore été posée) ;
+// - capture : capturer la page de l'application avant de la masquer ;
+// - keep : abandonner la capture en cours, l'application reste affichée ;
 // - shrink : faire rentrer la capture dans l'icône ;
-// - reveal : poser la page de Plume Mail sous la carte, puis effacer la carte ;
+// - reveal : poser la page de l'application sous la carte, puis effacer la carte ;
 // - hide : effacer le voile ;
 // - none : rien (demande sans effet à cette étape).
-export type MailPanelAction =
+export type AppPanelAction =
   'grow' | 'growBack' | 'shrinkBack' | 'capture' | 'keep' | 'shrink' | 'reveal' | 'hide' | 'none'
 
 // Étape suivante du panneau et action à mener. Une demande pendant une
 // animation la remplace aussitôt (docs/DA.md, règle 4) : rouvrir pendant la
 // fermeture fait repartir la carte d'où elle en est, et inversement.
-export function nextMailPanel(
-  phase: MailPanelPhase,
-  event: MailPanelEvent
-): { phase: MailPanelPhase; action: MailPanelAction } {
+export function nextAppPanel(
+  phase: AppPanelPhase,
+  event: AppPanelEvent
+): { phase: AppPanelPhase; action: AppPanelAction } {
   const stay = { phase, action: 'none' as const }
   switch (event) {
     case 'open':
@@ -53,6 +58,13 @@ export function nextMailPanel(
       if (phase === 'closing') return { phase: 'opening', action: 'growBack' }
       if (phase === 'capturing') return { phase: 'shown', action: 'keep' }
       return stay
+    // D'une application à l'autre : la nouvelle carte sort par-dessus l'ancienne
+    // page, restée en place, sans montrer l'onglet entre les deux. Une carte
+    // déjà en route devient celle de la nouvelle application.
+    case 'switch':
+      return phase === 'opening' || phase === 'closing'
+        ? { phase: 'opening', action: 'growBack' }
+        : { phase: 'opening', action: 'grow' }
     case 'close':
       if (phase === 'shown') return { phase: 'capturing', action: 'capture' }
       if (phase === 'opening') return { phase: 'closing', action: 'shrinkBack' }
@@ -76,7 +88,7 @@ const FALLBACK_ICON_SIZE = 32
 // des pages (barre à côté de la page, ou masquée hors de la fenêtre), elle
 // est ramenée au bord le plus proche, à l'endroit où elle se trouve.
 // Inconnue (null), la carte part du coin haut gauche de la zone.
-export function mailIconOrigin(icon: Bounds | null, area: Bounds): Bounds {
+export function iconOrigin(icon: Bounds | null, area: Bounds): Bounds {
   const rect = icon ?? {
     x: area.x,
     y: area.y,
@@ -93,6 +105,21 @@ export function mailIconOrigin(icon: Bounds | null, area: Bounds): Bounds {
     width: Math.round(width),
     height: Math.round(height)
   }
+}
+
+// Départ de la carte de chaque application : l'icône Mail ; pour Notes, qui
+// n'a pas encore d'icône (PLU-132), le bord de la barre, en face du milieu de
+// la page (docs/DA.md, règle 1). En coordonnées du voile, comme iconOrigin.
+export function appOrigin(
+  app: AppId,
+  mailIcon: Bounds | null,
+  position: TabPosition,
+  area: Bounds
+): Bounds {
+  if (app === 'mail') return iconOrigin(mailIcon, area)
+  const { x, y } = barEdgeOrigin(position, area)
+  const size = FALLBACK_ICON_SIZE
+  return iconOrigin({ x: x - size / 2, y: y - size / 2, width: size, height: size }, area)
 }
 
 // Transformation de la carte, posée sur toute la zone des pages (origine en

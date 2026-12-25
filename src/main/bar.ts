@@ -139,7 +139,7 @@ export class Bar {
   private applyWaiters: { revision: number; resolve: () => void }[] = []
   private saveTimer: NodeJS.Timeout | null = null
   // Emplacement de l'icône Mail dans la barre (en coordonnées de la barre),
-  // envoyé par la barre : Plume Mail en sort et y rentre (src/main/mail-panel.ts).
+  // envoyé par la barre : Plume Mail en sort et y rentre (src/main/app-panel.ts).
   private mailIcon: Bounds | null = null
   // Emplacement de l'adresse dans la barre, d'où descend la palette, et
   // dernier bouton cliqué, d'où sort le panneau qu'il ouvre (PLU-84) ; en

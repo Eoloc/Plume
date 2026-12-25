@@ -42,7 +42,7 @@ n'écrit une durée ou une courbe en dur.
 | `--duree-instant`                     | 90 ms                            | Survol, appui, changement de couleur.                                                                                                          |
 | `--duree-court`                       | 160 ms                           | Menus, pastilles, chevrons, interrupteurs, éléments qui s'écartent pendant un glisser-déposer.                                                 |
 | `--duree-moyen`                       | 260 ms                           | Palette, panneaux, onglets, barre masquée qui ressort (main).                                                                                  |
-| `--duree-long`                        | 420 ms                           | Plume Mail, changement d'espace ou de profil, vue partagée.                                                                                    |
+| `--duree-long`                        | 420 ms                           | Panneau d'une application (Plume Mail, Notes), changement d'espace ou de profil, vue partagée.                                                 |
 | `--duree-court-sortie`                | 110 ms                           | Sortie d'un élément entré en `--duree-court`.                                                                                                  |
 | `--duree-moyen-sortie`                | 170 ms                           | Sortie d'un élément entré en `--duree-moyen`.                                                                                                  |
 | `--duree-long-sortie`                 | 280 ms                           | Sortie d'un élément entré en `--duree-long`.                                                                                                   |
@@ -54,7 +54,8 @@ sur la courbe `--ease-balancement`),
 `--duree-defilement` (barre « en cours sans taille connue »), `--duree-surbrillance` (message
 d'origine d'un transfert dans Plume Mail), `--duree-joie` (pastille de l'icône Mail en rose aube à
 l'arrivée d'un mail, yeux rieurs du cercle de couleurs), `--duree-etoile` (étoile du cercle de couleurs), `--duree-chute-plume` (plume d'une boîte de réception vide) et
-`--duree-facteur` (un tour de la plume factrice de Plume Mail). Celles du ciel (`--duree-nuage`,
+`--duree-facteur` (un tour de la plume factrice de Plume Mail), `--duree-notes-trait` et
+`--duree-notes-chute` (Notes : trait d'une citation, note avalée par un dossier). Celles du ciel (`--duree-nuage`,
 `--duree-comete`, `--duree-souffle`, `--duree-remplissage`…) et de l'accueil du matin
 (`--duree-accueil*`) sont rangées ensemble dans `tokens.css`.
 
@@ -222,7 +223,8 @@ duvets. Tout est dessiné par `src/renderer/sky.ts` (styles `styles/sky.css`), s
 `src/renderer/settings-sky.ts`, `styles/settings-sky.css`).
 
 - **Seulement sur les écrans de Plume** : paramètres, première ouverture du jour, petits
-  bonheurs, écran d'accueil, pages d'erreur (version douce pour les alertes de sécurité).
+  bonheurs, écran d'accueil, pages d'erreur (version douce pour les alertes de sécurité) et Notes
+  (PLU-131).
   **Jamais sur une page web au repos**, ni dans la barre en permanence. Toujours autour de ce
   qu'on lit, jamais derrière un texte.
 - **Des formes rondes et moelleuses**, aux couleurs de l'icône : nuit violette et lune en thème
@@ -282,6 +284,27 @@ les « simplifier ».
   1,2 s, puis s'effacent.
 - **Les phrases** (`src/shared/day-opening.ts`) : une seule, courte, jamais celle de la dernière
   fois. Rien d'autre sur cet écran : ni date, ni météo, ni compteur.
+
+### Le ciel d'une note (PLU-131)
+
+Chaque note de l'application Notes garde le ciel de l'heure où elle a été créée
+(`src/renderer/notes-sky.ts`, `notes.ts`, `styles/notes.css`). La modifier ne le change pas.
+
+- **Quatre moments** (matin, jour, soir, nuit), fondus l'un dans l'autre selon l'heure : ici, l'heure
+  choisit le ciel et le thème sa clarté (`--color-notes-night-*`, `-morning-*`, `-day-*`,
+  `-evening-*` dans `tokens.css`, en sombre et en clair).
+- **Un bandeau au-dessus du texte, jamais derrière.** Les nuages de devant se fondent dans la
+  couleur de la page : la note semble posée dessus.
+- **D'une note à l'autre, le ciel voyage** : l'astre et les couleurs glissent en 1,2 s. Le texte,
+  lui, est déjà là : on peut écrire avant que le ciel soit arrivé.
+- **Écrire lève un peu de vent** dans les nuages ; il retombe quand on s'arrête.
+- **Un seul canvas animé**, celui de la note ouverte (même exception à la règle 3 que l'accueil du
+  matin, même moteur : `sky-stage.ts`, `day-opening-cloud.ts`). Les vignettes de la liste sont
+  dessinées une fois et ne bougent qu'au survol. Panneau rangé, tout s'arrête.
+- **La feuille qu'on glisse pend sous la souris** et se balance avec son élan ; le dossier survolé
+  s'ouvre, l'avale et se referme (`notes-drag.ts`, `--duree-notes-chute`). Lâchée ailleurs, elle
+  revient à sa place.
+- **Mouvements réduits** : ciel fixe, seulement des fondus.
 
 ### Les petits bonheurs (PLU-124)
 

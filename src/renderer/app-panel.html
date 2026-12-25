@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Même politique de sécurité que les autres interfaces ; seules images
+         permises : les icônes de Plume ('self') et la capture d'une application,
+         que le script reçoit du main et affiche par une adresse blob:. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'"
+    />
+    <title>Applications de Plume</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/app-panel.css" />
+  </head>
+  <body>
+    <!-- Page transparente posée sur la zone des pages (PLU-82, PLU-131) : la
+         carte qui fait sortir une application (Plume Mail de son icône, Notes
+         du bord de la barre) et la fait rentrer. Sa page est une autre vue, que
+         le main pose sous la carte une fois celle-ci arrivée. Le voile reste
+         masqué par le main hors animation. -->
+    <div class="app-panel" id="app-panel" aria-hidden="true">
+      <div class="app-panel__card">
+        <div class="app-panel__content">
+          <!-- Capture de la page de l'application, prise à sa dernière fermeture. -->
+          <img class="app-panel__image" alt="" />
+          <!-- Première ouverture, sans capture : le fond et le titre de l'application. -->
+          <div class="app-panel__placeholder" data-for="mail">
+            <span class="app-panel__icon"></span>
+            <span class="app-panel__title">Plume Mail</span>
+          </div>
+          <div class="app-panel__placeholder" data-for="notes">
+            <span class="app-panel__icon"></span>
+            <span class="app-panel__title">Notes</span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="./app-panel.ts"></script>
+  </body>
+</html>

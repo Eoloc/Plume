@@ -1,5 +1,5 @@
-// Le ciel d'un écran qui reste affiché (PLU-125) : l'accueil (welcome.ts) et les
-// pages d'erreur (error-page.ts). Ce module fait vivre leur scène dans son
+// Le ciel d'un écran qui reste affiché (PLU-125) : l'accueil (welcome.ts), les
+// pages d'erreur (error-page.ts) et Notes (notes-sky.ts, PLU-131). Ce module fait vivre leur scène dans son
 // canvas : une seule boucle, qui ne tourne que si quelqu'un la regarde.
 // - Écran caché, fenêtre réduite ou couverte par l'accueil du matin : arrêtée.
 // - Fenêtre en arrière-plan : arrêtée aussi, une fois la plume arrivée (sinon
@@ -8,9 +8,9 @@
 // Autre taille ou autre thème : la scène est refaite, puis reprend où elle en
 // était.
 
-import type { WindowState } from '../shared/ipc'
-import type { TextBox } from './day-opening-cloud'
-import { prefersReducedMotion } from './sky'
+import type { WindowControlsApi, WindowState } from '../shared/ipc'
+import type { TextBox } from './day-opening-cloud.ts'
+import { prefersReducedMotion } from './sky.ts'
 
 // Écran très dense : au-delà, plus de pixels ne se verraient pas.
 const MAX_RATIO = 2
@@ -52,6 +52,8 @@ export interface StageScene {
   readonly isQuiet: boolean
   // Plus rien ne bouge.
   readonly isOver?: boolean
+  // Un mouvement en cours, à finir même en arrière-plan.
+  readonly isMoving?: boolean
   advance: (seconds: number) => void
   draw: () => void
 }
@@ -77,6 +79,9 @@ export interface StageOptions<Layout> {
   restTime: number
   // Le texte d'abord : la scène n'est créée qu'une fois l'écran affiché.
   isTextFirst?: boolean
+  // État de la fenêtre : celui de window.plume, ou d'une application (Notes),
+  // qui a son propre preload.
+  windowControls: Pick<WindowControlsApi, 'getState' | 'onStateChange'>
 }
 
 export interface Stage {
@@ -86,11 +91,14 @@ export interface Stage {
   clear: () => void
   // Tout est déjà arrivé.
   settle: () => void
+  // La scène vient de changer : reprend la boucle, ou redessine si elle est
+  // arrêtée.
+  wake: () => void
 }
 
 export function setupStage<Layout>(options: StageOptions<Layout>): Stage {
   const { canvas, watched, measure, build, restTime, isTextFirst = false } = options
-  const { windowControls } = window.plume
+  const { windowControls } = options
   const darkTheme = window.matchMedia('(prefers-color-scheme: dark)')
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
@@ -115,7 +123,7 @@ export function setupStage<Layout>(options: StageOptions<Layout>): Stage {
     !document.hidden &&
     windowState !== null &&
     windowState.isOnScreen &&
-    (windowState.isFocused || scene.time < restTime)
+    (windowState.isFocused || scene.time < restTime || scene.isMoving === true)
 
   const stop = (): void => {
     if (timer !== null) clearTimeout(timer)
@@ -229,6 +237,10 @@ export function setupStage<Layout>(options: StageOptions<Layout>): Stage {
       if (!scene || scene.time >= restTime) return
       scene.advance(restTime - scene.time)
       scene.draw()
+    },
+    wake: () => {
+      if (!shouldRun()) scene?.draw()
+      run()
     }
   }
 }

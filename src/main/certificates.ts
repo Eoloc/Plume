@@ -7,7 +7,7 @@
 // disque. Jamais pour Plume Mail ni pour les interfaces de Plume.
 
 import { app } from 'electron'
-import { isMailUrl } from '../shared/mail'
+import { appOfUrl } from '../shared/apps'
 import { isInterface } from './ipc-guard'
 
 // Dernier certificat refusé pour le document principal d'une page : son hôte
@@ -35,7 +35,7 @@ function key(host: string, fingerprint: string): string {
 
 // Vrai pour une page web : ni une interface de Plume, ni Plume Mail.
 function isWebPage(webContents: Electron.WebContents): boolean {
-  return !isInterface(webContents) && !isMailUrl(webContents.getURL())
+  return !isInterface(webContents) && appOfUrl(webContents.getURL()) === null
 }
 
 // À appeler une seule fois au démarrage.

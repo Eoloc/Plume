@@ -39,6 +39,7 @@ import {
   MAX_STORE_ADDRESS_LENGTH,
   WEB_STORE_URL
 } from '../shared/extensions'
+import { appOfUrl } from '../shared/apps'
 import type { HistoryEntryId } from '../shared/history'
 import { callDeviceLabel } from '../shared/media-call'
 import { repeatLabel, shuffleLabel } from '../shared/media-modes'
@@ -47,7 +48,6 @@ import {
   isMailAccountId,
   isMailAccountName,
   isMailClientValue,
-  isMailUrl,
   isSignatureInput,
   type MailPageCommand
 } from '../shared/mail'
@@ -202,6 +202,7 @@ import {
 } from './spaces'
 import { getTabManager, type TabManager } from './tabs'
 import { setTheme, toggleTheme } from './theme'
+import { chooseNotesFolder, openNewNote } from './notes'
 import { applyUpdateSetting, checkForUpdates, getUpdateState, installUpdate } from './updates'
 import { toggleUserVerification } from './user-verification'
 import { clearProfileSession, clearSiteCache } from './web-session'
@@ -873,15 +874,21 @@ function optional<T>(isValid: (arg: unknown) => arg is T) {
   return (arg: unknown): arg is T | undefined => arg === undefined || isValid(arg)
 }
 
+// Actualiser, quand une application est affichée à la place d'une page.
+function refreshApp(window: Electron.BrowserWindow, tabs: TabManager): void {
+  if (tabs.getShownApp() === 'mail') requestMailRefresh(window)
+}
+
 // L'action de chaque commande. TypeScript exige une entrée par commande du
 // registre : on ne peut pas déclarer une commande et oublier son action.
 const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   'tab.new': {
     isValidArg: optional(isAddress),
     run: ({ tabs, palette }, address) => {
-      // plume://mail affiche Plume Mail.
-      if (address !== undefined && isMailUrl(address.trim())) {
-        tabs.showMail()
+      // plume://mail affiche Plume Mail, plume://notes affiche Notes.
+      const app = address === undefined ? null : appOfUrl(address.trim())
+      if (app !== null) {
+        tabs.showApp(app)
         return
       }
       // Sans adresse, pas d'onglet vide : la palette s'ouvre, et l'onglet n'est
@@ -892,7 +899,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     }
   },
   // Sans onglet précisé (Ctrl+W), un aperçu ouvert se ferme avant l'onglet,
-  // et Plume Mail affiché se range dans son icône (ce n'est pas un onglet).
+  // et l'application affichée se range (ce n'est pas un onglet).
   'tab.close': {
     isValidArg: optional(isTabId),
     run: ({ tabs, preview }, id) => {
@@ -900,8 +907,8 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
         preview.close()
         return
       }
-      if (id === undefined && tabs.isMailOpen()) {
-        tabs.hideMail()
+      if (id === undefined && tabs.getShownApp() !== null) {
+        tabs.hideApp()
         return
       }
       const target = id ?? tabs.getActiveTab()?.id
@@ -1311,8 +1318,9 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   'tab.openNext': {
     isValidArg: isAddress,
     run: ({ tabs }, address) => {
-      if (isMailUrl(address.trim())) {
-        tabs.showMail()
+      const app = appOfUrl(address.trim())
+      if (app !== null) {
+        tabs.showApp(app)
         return
       }
       const url = resolveAddress(address, getSettings().searchEngine)
@@ -1421,11 +1429,12 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   },
   // Une page qui ne répond plus est d'abord arrêtée (src/main/page-errors.ts).
   // Plume Mail affiché : « Plume Mail : actualiser » (la page reste en place).
+  // Notes : rien, elle suit son dossier toute seule.
   'navigation.reload': {
     isValidArg: isNothing,
     run: ({ window, tabs, preview }) => {
-      if (!preview.isOpen && tabs.isMailOpen()) {
-        requestMailRefresh(window)
+      if (!preview.isOpen && tabs.getShownApp() !== null) {
+        refreshApp(window, tabs)
         return
       }
       const page = tabs.getShownPage()
@@ -1438,8 +1447,8 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isNothing,
     run: ({ window, tabs, preview, panels }) => {
       if (panels.coversPage) return
-      if (!preview.isOpen && tabs.isMailOpen()) {
-        requestMailRefresh(window)
+      if (!preview.isOpen && tabs.getShownApp() !== null) {
+        refreshApp(window, tabs)
         return
       }
       const page = tabs.getShownPage()
@@ -1459,7 +1468,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   'navigation.reloadMenu': {
     isValidArg: isNothing,
     run: ({ window, tabs, preview, runFromMenu }) => {
-      if (!preview.isOpen && tabs.isMailOpen()) return
+      if (!preview.isOpen && tabs.getShownApp() !== null) return
       const page = tabs.getShownPage()
       if (!page) return
       const entry = (
@@ -2929,6 +2938,29 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       void deleteShownProfile(context)
     }
   },
+  // Comme Plume Mail, Notes n'existe pas dans une fenêtre privée.
+  'notes.open': {
+    isValidArg: isNothing,
+    run: ({ window, tabs, preview }) => {
+      if (isPrivateWindow(window)) return
+      preview.close()
+      tabs.toggleApp('notes')
+    }
+  },
+  'notes.new': {
+    isValidArg: isNothing,
+    run: ({ window, preview }) => {
+      if (isPrivateWindow(window)) return
+      preview.close()
+      openNewNote(window)
+    }
+  },
+  'notes.chooseFolder': {
+    isValidArg: isNothing,
+    run: ({ window }) => {
+      if (!isPrivateWindow(window)) void chooseNotesFolder(window)
+    }
+  },
   // Plume Mail n'existe pas dans une fenêtre privée : ses commandes n'y font rien.
   // L'icône Mail et Ctrl+Maj+M affichent Plume Mail, ou le rangent dans
   // son icône s'il est déjà affiché (PLU-82).
@@ -2937,7 +2969,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     run: ({ window, tabs, preview }) => {
       if (isPrivateWindow(window)) return
       preview.close()
-      tabs.toggleMail()
+      tabs.toggleApp('mail')
     }
   },
   'mail.connect': {
@@ -3144,9 +3176,9 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   }
 }
 
-// Ce que montre la fenêtre : l'espace, et l'onglet actif ou Plume Mail.
+// Ce que montre la fenêtre : l'espace, et l'onglet actif ou l'application.
 function shownView(tabs: TabManager): string {
-  return [tabs.getSpace()?.id, tabs.getActiveTab()?.id, tabs.isMailOpen()].join()
+  return [tabs.getSpace()?.id, tabs.getActiveTab()?.id, tabs.getShownApp()].join()
 }
 
 // Lance une commande dans une fenêtre, si son argument est valide. sender :

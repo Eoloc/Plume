@@ -1,22 +1,23 @@
-// Voile du panneau Plume Mail (PLU-82) : point d'entrée de mail-panel.html,
-// affiché par le main dans sa propre vue, sur la zone des pages. Il ne fait
-// que dessiner la carte qui sort de l'icône Mail ou y rentre
-// (src/main/mail-panel.ts) :
+// Voile du panneau des applications (PLU-82, PLU-131) : point d'entrée de
+// app-panel.html, affiché par le main dans sa propre vue, sur la zone des
+// pages. Il ne fait que dessiner la carte qui sort de l'icône Mail (ou du bord
+// de la barre, pour Notes) ou y rentre (src/main/app-panel.ts) :
 // - open : la carte part de l'icône, grandit jusqu'à couvrir le voile en
 //   prenant les coins des pages, puis prévient le main (covered), qui pose
-//   la page de Plume Mail dessous ;
+//   la page de l'application dessous ;
 // - reveal : la page est posée, la carte s'efface en fondu ;
 // - close : la capture de la page couvre d'abord tout le voile (covered :
-//   le main retire la vue de Plume Mail), puis rentre dans l'icône ;
+//   le main retire la vue de l'application), puis rentre dans l'icône ;
 // - une nouvelle demande pendant une animation repart de l'endroit où en
 //   est la carte (docs/DA.md, règle 4).
 // Les durées et les courbes viennent des jetons de tokens.css. Avec
 // « Réduire les animations », la carte ne bouge plus : elle apparaît et
 // disparaît en fondu, à sa place.
 
-import type { MailPanelRequest } from '../shared/ipc'
+import { cardTransform } from '../shared/app-panel'
+import type { AppId } from '../shared/apps'
+import type { AppPanelRequest } from '../shared/ipc'
 import type { Bounds } from '../shared/layout'
-import { cardTransform } from '../shared/mail-panel'
 import { followPageCorners } from './page-corners'
 
 // Position de la carte : sa transformation et le rayon de ses coins.
@@ -49,14 +50,14 @@ function nextFrames(): Promise<void> {
   })
 }
 
-function setupMailPanel(): void {
-  const { mailPanel } = window.plume
+function setupAppPanel(): void {
+  const { appPanel } = window.plume
 
-  const root = document.querySelector<HTMLElement>('#mail-panel')
-  const card = document.querySelector<HTMLElement>('.mail-panel__card')
-  const content = document.querySelector<HTMLElement>('.mail-panel__content')
-  const image = document.querySelector<HTMLImageElement>('.mail-panel__image')
-  if (!root || !card || !content || !image) throw new Error('Éléments du panneau Mail introuvables')
+  const root = document.querySelector<HTMLElement>('#app-panel')
+  const card = document.querySelector<HTMLElement>('.app-panel__card')
+  const content = document.querySelector<HTMLElement>('.app-panel__content')
+  const image = document.querySelector<HTMLImageElement>('.app-panel__image')
+  if (!root || !card || !content || !image) throw new Error('Éléments du panneau introuvables')
 
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   const token = (name: string): string =>
@@ -84,7 +85,7 @@ function setupMailPanel(): void {
       width: root.clientWidth,
       height: root.clientHeight
     })
-    const radius = tokenNumber('--mail-panel-icon-radius')
+    const radius = tokenNumber('--app-panel-icon-radius')
     return {
       transform: `translate(${String(x)}px, ${String(y)}px) scale(${String(scaleX)}, ${String(scaleY)})`,
       borderRadius: `${String(radius / scaleX)}px / ${String(radius / scaleY)}px`
@@ -131,8 +132,13 @@ function setupMailPanel(): void {
       () => false
     )
 
-  // Nouvelle capture de la page de Plume Mail, décodée avant d'être montrée.
-  const setImage = async (bytes: Uint8Array | null): Promise<void> => {
+  // Application et capture de sa page, décodée avant d'être montrée. Sans
+  // capture, la carte garde celle de la même application, ou montre son fond.
+  const setImage = async (app: AppId, bytes: Uint8Array | null): Promise<void> => {
+    if (root.dataset['app'] !== app) {
+      root.dataset['app'] = app
+      root.classList.remove('has-image')
+    }
     if (!bytes) return
     if (imageUrl) URL.revokeObjectURL(imageUrl)
     imageUrl = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' }))
@@ -148,16 +154,19 @@ function setupMailPanel(): void {
     root.classList.remove('is-open')
     stop()
     await nextFrames()
-    if (id === currentId) mailPanel.hidden(id)
+    if (id === currentId) appPanel.hidden(id)
   }
 
-  const open = async (request: Extract<MailPanelRequest, { type: 'open' }>): Promise<void> => {
-    const { id, icon } = request
+  const open = async (request: Extract<AppPanelRequest, { type: 'open' }>): Promise<void> => {
+    const { id, app, icon, isFresh } = request
     currentId = id
-    const wasOpen = root.classList.contains('is-open')
-    const from = wasOpen ? stop() : null
+    // Une carte qui s'efface encore (isFresh) ne sert pas de point de départ.
+    const isBack = root.classList.contains('is-open') && !isFresh
+    if (isFresh) root.classList.remove('is-open')
+    const state = stop()
+    const from = isBack ? state : null
     lastIcon = icon
-    await setImage(request.image)
+    await setImage(app, request.image)
     if (id !== currentId) return
     root.classList.add('is-open')
     const duration = tokenNumber('--duree-long')
@@ -220,10 +229,10 @@ function setupMailPanel(): void {
         )
       ]
     }
-    if ((await finished(animations)) && id === currentId) mailPanel.covered(id)
+    if ((await finished(animations)) && id === currentId) appPanel.covered(id)
   }
 
-  // La page de Plume Mail est posée sous la carte : la carte s'efface, après
+  // La page de l'application est posée sous la carte : la carte s'efface, après
   // avoir laissé à la page le temps de se dessiner.
   const reveal = async (id: number): Promise<void> => {
     if (id !== currentId) return
@@ -243,8 +252,8 @@ function setupMailPanel(): void {
     if ((await finished([fade])) && id === currentId) void clear(id)
   }
 
-  const close = async (request: Extract<MailPanelRequest, { type: 'close' }>): Promise<void> => {
-    const { id, icon } = request
+  const close = async (request: Extract<AppPanelRequest, { type: 'close' }>): Promise<void> => {
+    const { id, app, icon } = request
     currentId = id
     const wasOpen = root.classList.contains('is-open')
     const from = wasOpen ? stop() : null
@@ -254,14 +263,14 @@ function setupMailPanel(): void {
     const full = fullFrame()
     const start = request.image ? null : from
     if (request.image) {
-      // Plume Mail était posé : sa capture le recouvre exactement, puis le
+      // L'application était posée : sa capture la recouvre exactement, puis le
       // main retire sa vue et la page de l'onglet revient dessous.
-      await setImage(request.image)
+      await setImage(app, request.image)
       if (id !== currentId) return
       root.classList.add('is-open')
       await nextFrames()
       if (id !== currentId) return
-      mailPanel.covered(id)
+      appPanel.covered(id)
     } else if (!start) {
       void clear(id)
       return
@@ -312,7 +321,7 @@ function setupMailPanel(): void {
     if ((await finished(animations)) && id === currentId) void clear(id)
   }
 
-  mailPanel.onRequest((request) => {
+  appPanel.onRequest((request) => {
     switch (request.type) {
       case 'open':
         void open(request)
@@ -331,5 +340,5 @@ function setupMailPanel(): void {
   })
 }
 
-setupMailPanel()
+setupAppPanel()
 followPageCorners()

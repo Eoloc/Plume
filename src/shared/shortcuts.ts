@@ -12,6 +12,7 @@
 type ShortcutKey =
   | 'C'
   | 'D'
+  | 'E'
   | 'F'
   | 'H'
   | 'I'

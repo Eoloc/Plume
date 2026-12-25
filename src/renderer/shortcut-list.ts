@@ -22,6 +22,7 @@ const THEMES = {
   window: 'Fenêtre et paramètres',
   palette: 'Palette et recherche',
   mail: 'Plume Mail',
+  notes: 'Notes',
   media: 'Lecteur et réunions'
 } as const
 
@@ -68,6 +69,7 @@ const FAMILY_THEMES: Readonly<Record<CommandFamily, Theme>> = {
   palette: 'palette',
   search: 'palette',
   mail: 'mail',
+  notes: 'notes',
   media: 'media'
 }
 

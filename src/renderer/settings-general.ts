@@ -5,7 +5,8 @@
 // page et quand la fenêtre revient au premier plan.
 //
 // Le prénom de l'écran d'accueil (PLU-86) s'y écrit aussi : enregistré en
-// quittant le champ ou avec Entrée (commande settings.setFirstName).
+// quittant le champ ou avec Entrée (commande settings.setFirstName). Et le
+// dossier de Notes (PLU-131, commande notes.chooseFolder).
 
 import type { DefaultBrowserState } from '../shared/default-browser'
 import { isFirstName, type Settings } from '../shared/settings'
@@ -30,16 +31,36 @@ export interface GeneralSettings {
 }
 
 export function setupGeneralSettings(panel: HTMLElement): GeneralSettings {
-  const { commands, defaultBrowser, settings } = window.plume
+  const { commands, defaultBrowser, frame, settings } = window.plume
 
   const section = panel.querySelector<HTMLElement>('[data-general-section]')
   const hint = panel.querySelector<HTMLElement>('[data-default-browser="hint"]')
   const done = panel.querySelector<HTMLElement>('[data-default-browser="done"]')
   const button = panel.querySelector<HTMLButtonElement>('[data-command="defaultBrowser.set"]')
   const firstName = panel.querySelector<HTMLInputElement>('[data-first-name]')
+  const notesFolder = panel.querySelector<HTMLElement>('[data-notes-folder]')
+  const notesPath = panel.querySelector<HTMLElement>('[data-notes-folder-path]')
+  const notesHint = panel.querySelector<HTMLElement>('[data-notes-folder-hint]')
   if (!section || !hint || !done || !button || !firstName) {
     throw new Error('Éléments de « Général » introuvables')
   }
+  if (!notesFolder || !notesPath || !notesHint) {
+    throw new Error('Éléments du dossier de Notes introuvables')
+  }
+
+  // Un long chemin est coupé : il reste entier dans l'infobulle.
+  const showNotesFolder = ({ appsFolder }: Settings): void => {
+    notesPath.textContent = appsFolder === '' ? 'Pas encore choisi' : appsFolder
+    notesPath.title = appsFolder
+    notesHint.hidden = appsFolder === ''
+  }
+  void settings.getState().then(showNotesFolder)
+  settings.onStateChange(showNotesFolder)
+  const showForFrame = ({ isPrivate }: { isPrivate: boolean }): void => {
+    notesFolder.hidden = isPrivate
+  }
+  frame.onStateChange(showForFrame)
+  void frame.getState().then(showForFrame)
 
   // Le champ suit le réglage, sauf pendant qu'on y écrit.
   const showFirstName = (state: Settings): void => {

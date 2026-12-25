@@ -30,9 +30,10 @@ import { registerHaptics } from './haptics'
 import { setupHistory } from './history'
 import { attachPageDrop, registerPageDrop } from './page-drop'
 import { setupMail } from './mail'
-import { attachMailPanel, registerMailPanel } from './mail-panel'
+import { setupNotes } from './notes'
+import { registerAppScheme, setupAppBackground } from './app-pages'
+import { attachAppPanel, registerAppPanel } from './app-panel'
 import { registerMedia } from './media'
-import { registerMailScheme } from './mail/session'
 import { attachPanels, getPanels, registerPanels } from './panels'
 import { setupPasswords, watchPasswords } from './passwords'
 import { attachPermissionPrompt, registerPermissionPrompt } from './permission-prompt'
@@ -88,7 +89,7 @@ if (!app.isPackaged) {
 
 // Protocole plume: de Plume Mail (plume://mail) : il se déclare avant que
 // l'application ne soit prête (src/main/mail/session.ts).
-registerMailScheme()
+registerAppScheme()
 
 // Un seul Plume à la fois sur un même dossier de données : relancer Plume
 // (raccourci, menu Démarrer) ramène la fenêtre déjà ouverte au premier plan.
@@ -263,10 +264,11 @@ function createWindow(isPrivate = false): BrowserWindow {
   const zoomBubble = attachZoomBubble(window, tabs, findBar, preview)
   watchShortcuts(window, zoomBubble.webContents)
   watchZoomWheel(window, zoomBubble.webContents)
-  // Le voile qui fait sortir Plume Mail de son icône (PLU-82) : au-dessus des
-  // pages, de Plume Mail et de l'aperçu, sous la barre.
-  const mailPanel = attachMailPanel(window, tabs)
-  watchShortcuts(window, mailPanel.webContents)
+  // Le voile qui fait sortir Plume Mail de son icône et Notes de la barre
+  // (PLU-82, PLU-131) : au-dessus des pages, des applications et de l'aperçu,
+  // sous la barre.
+  const appPanel = attachAppPanel(window, tabs)
+  watchShortcuts(window, appPanel.webContents)
   // Le voile qui montre où ira un onglet glissé de la barre sur la page :
   // au-dessus des pages et de l'aperçu, sous la barre. Il ne prend jamais le
   // clavier.
@@ -336,7 +338,7 @@ function createWindow(isPrivate = false): BrowserWindow {
     watchDevToolsKey(permissionPrompt.webContents)
     watchDevToolsKey(autofill.webContents)
     watchDevToolsKey(preview.webContents)
-    watchDevToolsKey(mailPanel.webContents)
+    watchDevToolsKey(appPanel.webContents)
     watchDevToolsKey(pageDrop.webContents)
     watchDevToolsKey(palette.webContents)
     for (const webContents of panels.webContents) watchDevToolsKey(webContents)
@@ -425,7 +427,9 @@ void app.whenReady().then(async () => {
   setupDownloads()
   setupSpaces()
   setupTheme()
+  setupAppBackground()
   setupMail()
+  setupNotes()
   registerWindowControls()
   registerHaptics()
   registerTabs()
@@ -438,7 +442,7 @@ void app.whenReady().then(async () => {
   registerPermissionPrompt()
   registerAutofill()
   registerPreview()
-  registerMailPanel()
+  registerAppPanel()
   registerPageMotion()
   registerPageDrop()
   registerDayOpening()

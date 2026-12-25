@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Rien ne vient d'Internet : une note est du texte, posé comme du texte.
+         Les styles en ligne ne servent qu'aux positions calculées. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'"
+    />
+    <title>Notes</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/fonts.css" />
+    <link rel="stylesheet" href="./styles/icons.css" />
+    <link rel="stylesheet" href="./styles/notes.css" />
+  </head>
+  <body>
+    <!-- Notes (plume://notes, PLU-131), dans le panneau des applications : à
+         gauche les dossiers, puis la liste, à droite la note sous son ciel.
+         Remplie par notes.ts, qui ne parle au main que par window.plumeNotes
+         (src/preload/notes.ts). -->
+
+    <!-- Première ouverture : où garder les notes. -->
+    <main class="notes-welcome" data-welcome hidden>
+      <div class="notes-sky"><canvas aria-hidden="true" data-welcome-sky></canvas></div>
+      <p class="notes-welcome__text">Où veux-tu garder tes notes ?</p>
+      <button class="notes-button" type="button" data-choose-folder>Choisir un dossier</button>
+    </main>
+
+    <div class="notes" data-app hidden>
+      <nav class="notes-rail" aria-label="Dossiers de notes" data-rail>
+        <button class="notes-button notes-new" type="button" title="Nouvelle note" data-new-note>
+          <span class="icon" data-icon="add" aria-hidden="true"></span>
+          <span class="notes-new__label">Nouvelle note</span>
+        </button>
+        <div class="notes-folders" data-folders></div>
+      </nav>
+
+      <section class="notes-column" aria-label="Notes">
+        <label class="notes-search">
+          <span class="icon" data-icon="search" aria-hidden="true"></span>
+          <input
+            type="search"
+            placeholder="Chercher"
+            aria-label="Chercher dans les notes"
+            autocomplete="off"
+            spellcheck="false"
+            data-search
+          />
+        </label>
+        <div class="notes-list" data-list></div>
+        <div class="notes-empty" data-empty hidden>
+          <span class="notes-empty__sky"><canvas aria-hidden="true" data-empty-sky></canvas></span>
+          <p>Rien ici pour l’instant.</p>
+        </div>
+      </section>
+
+      <main class="notes-view" data-view>
+        <div class="notes-problem" role="alert" data-problem hidden>
+          <span data-problem-text></span>
+          <button class="notes-link" type="button" data-choose-folder>Choisir un dossier</button>
+        </div>
+        <article class="note" data-note hidden>
+          <div class="notes-sky"><canvas aria-hidden="true" data-note-sky></canvas></div>
+          <div class="note__page" data-page>
+            <div class="note__meta">
+              <span data-created></span>
+              <select class="note__folder" aria-label="Dossier" data-folder-choice></select>
+            </div>
+            <textarea
+              class="note__title"
+              rows="1"
+              maxlength="200"
+              placeholder="Sans titre"
+              aria-label="Titre de la note"
+              data-title
+            ></textarea>
+            <p class="note__locked" data-locked hidden></p>
+            <div
+              class="note__body"
+              contenteditable="true"
+              role="textbox"
+              aria-multiline="true"
+              aria-label="Texte de la note"
+              data-placeholder="Écris, ou tape « / » pour mettre en forme."
+              data-body
+            ></div>
+          </div>
+        </article>
+      </main>
+    </div>
+
+    <div class="notes-toast" role="status" data-toast hidden>
+      <span data-toast-text></span>
+      <button class="notes-link" type="button" data-toast-action hidden></button>
+    </div>
+    <div class="notes-air" aria-hidden="true" data-air></div>
+    <script type="module" src="./notes.ts"></script>
+  </body>
+</html>

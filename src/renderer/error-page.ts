@@ -163,6 +163,7 @@ function setupErrorPage(): void {
     watched: [content],
     measure,
     restTime: ERROR_REST_S,
+    windowControls: window.plume.windowControls,
     isTextFirst: true,
     build: (layout, { isNight, ...view }) =>
       createErrorSky(canvas, { ...layout, ...view, palette: readPalette(canvas, isNight) })

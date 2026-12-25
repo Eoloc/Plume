@@ -58,7 +58,8 @@ export class Cloud {
   y: number
   // Échelle : 1 pour 240 × 104.
   readonly k: number
-  readonly tint: Tint
+  // Le ciel d'une note change de teinte avec son heure (notes-sky.ts).
+  tint: Tint
   readonly bumps: readonly Bump[]
   // Vitesse à laquelle il s'écarte, au départ : ses bosses traînent derrière.
   speed = 0

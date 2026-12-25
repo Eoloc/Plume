@@ -12,7 +12,7 @@
 import { ipcMain, type BrowserWindow, type BrowserWindowConstructorOptions } from 'electron'
 import { IPC_CHANNELS, type WindowState } from '../shared/ipc'
 import { TRAFFIC_LIGHTS_POSITION, type TabPosition } from '../shared/layout'
-import { sendToInterfaces, windowFromEvent } from './ipc-guard'
+import { appWindowFromEvent, sendToAppPages, sendToInterfaces, windowFromEvent } from './ipc-guard'
 
 const HAS_TRAFFIC_LIGHTS = process.platform === 'darwin'
 
@@ -64,7 +64,10 @@ function getWindowState(window: Electron.BrowserWindow): WindowState {
 
 function notifyWindowState(window: Electron.BrowserWindow): void {
   if (window.isDestroyed()) return
-  sendToInterfaces(window, IPC_CHANNELS.windowStateChanged, getWindowState(window))
+  const state = getWindowState(window)
+  sendToInterfaces(window, IPC_CHANNELS.windowStateChanged, state)
+  // Notes a un ciel, qui ne bouge que si on le regarde (PLU-131).
+  sendToAppPages('notes', IPC_CHANNELS.windowStateChanged, state, window)
 }
 
 // L'accueil du matin couvre la fenêtre, ou commence à s'effacer.
@@ -122,7 +125,7 @@ export function registerWindowControls(): void {
   })
 
   ipcMain.handle(IPC_CHANNELS.windowGetState, (event) => {
-    const window = windowFromEvent(event)
+    const window = windowFromEvent(event) ?? appWindowFromEvent('notes', event)
     if (!window) throw new Error('Émetteur IPC non autorisé')
     return getWindowState(window)
   })
