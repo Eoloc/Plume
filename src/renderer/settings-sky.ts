@@ -60,6 +60,9 @@ const MAX_FRAME = 50
 // En deçà, la couleur et l'inclinaison sont posées.
 const SETTLED = 0.05
 
+// Sans changement de taille depuis ce temps, la carte est posée (ms).
+const RESIZE_SETTLED = 120
+
 // Distance au plus d'un défilement qui glisse, en hauteurs de panneau.
 const SMOOTH_PAGES = 2
 
@@ -107,7 +110,8 @@ function buildDecor(): { decor: HTMLElement; bank: HTMLElement } {
     ;(i % 2 === 0 ? left : right).append(star)
   }
 
-  right.append(
+  const orbs = block(
+    'settings-sky__orbs',
     createMoon('settings-sky__moon'),
     createSun('settings-sky__sun'),
     // Chacun est posé dans un cadre large comme la marge, qui le fait glisser.
@@ -146,7 +150,7 @@ function buildDecor(): { decor: HTMLElement; bank: HTMLElement } {
   right.append(block('settings-sky__falling', createDown('settings-sky__falling-down')))
 
   // Banc de nuages, en bas : une rangée lointaine, une proche. Chaque nuage
-  // traverse la fenêtre de gauche à droite ; régulièrement espacés, ils la
+  // traverse le ciel de gauche à droite ; régulièrement espacés, ils la
   // couvrent toujours.
   const bank = block('settings-sky__bank')
   for (const { row, count } of [
@@ -161,7 +165,7 @@ function buildDecor(): { decor: HTMLElement; bank: HTMLElement } {
     }
   }
 
-  return { decor: block('settings-sky__decor', left, right, bank), bank }
+  return { decor: block('settings-sky__decor', left, right, orbs, bank), bank }
 }
 
 interface FeatherNav {
@@ -238,6 +242,31 @@ export function setupSettingsSky(root: HTMLElement, panel: HTMLElement): Setting
 
   const titleOf = (section: HTMLElement): string =>
     section.querySelector('.settings__section-title')?.textContent.trim() ?? ''
+
+  // Le décor est dessiné à la taille de la fenêtre, pas de la carte : il ne
+  // change pas quand la barre part ou revient (settings-sky.css).
+  let skyWidth = 0
+  let skyHeight = 0
+  const fitSky = (): void => {
+    const { outerWidth, outerHeight } = window
+    if (outerWidth === skyWidth && outerHeight === skyHeight) return
+    skyWidth = outerWidth
+    skyHeight = outerHeight
+    sky.style.setProperty('--sky-width', `${String(skyWidth)}px`)
+    sky.style.setProperty('--sky-height', `${String(skyHeight)}px`)
+  }
+  // Le temps que la carte change de taille, le décor se fige : redessiner ses
+  // nuages à chaque image, en plus de la carte, ferait saccader Ctrl+S.
+  let thaw = 0
+  window.addEventListener('resize', () => {
+    if (!isLive) return
+    fitSky()
+    sky.classList.add('is-resizing')
+    window.clearTimeout(thaw)
+    thaw = window.setTimeout(() => {
+      sky.classList.remove('is-resizing')
+    }, RESIZE_SETTLED)
+  })
 
   const measure = (): void => {
     sections = allSections.filter((section) => !section.hidden)
@@ -444,6 +473,7 @@ export function setupSettingsSky(root: HTMLElement, panel: HTMLElement): Setting
   return {
     open: (section) => {
       isLive = true
+      fitSky()
       fillDuration = durationToken('--duree-remplissage')
       leanDuration = durationToken('--duree-long')
       sky.classList.add('is-live')

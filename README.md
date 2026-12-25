@@ -283,6 +283,21 @@ Le plein écran (vidéo ou F11) ne masque jamais la barre : seul Ctrl+S le fait.
 laisse aucune bordure, la page touche les quatre bords de l'écran ; barre affichée, la vidéo remplit
 la zone de l'onglet (`src/main/full-screen.ts`, `src/main/bar.ts`, PLU-126).
 
+Les paramètres, l'historique (Ctrl+H), les favoris (Ctrl+Maj+O) et les téléchargements (Ctrl+J)
+s'ouvrent à la place de la page, dans sa carte : la barre reste visible et utilisable (PLU-128,
+`src/main/panels.ts`).
+
+- **Ils se ferment** avec Échap, un clic à côté du panneau ou le même raccourci, et dès qu'on
+  revient aux onglets : un clic sur un onglet (même celui déjà actif) ou ailleurs dans la barre, qui
+  fait aussi son action, Ctrl+Tab, Ctrl+1 à Ctrl+9 ou un glissement à deux doigts. Le clavier va à
+  la page affichée.
+- **Ils restent ouverts** quand on masque ou affiche la barre (Ctrl+S), change sa largeur, déplace
+  un onglet dans la liste, règle le mini-lecteur ou utilise les contrôles de la fenêtre, après un
+  clic droit tant qu'aucune entrée du menu n'est choisie, et pour ce qui arrive tout seul (onglet
+  qui charge, téléchargement terminé).
+- Tant qu'une de ces pages est ouverte, les zones vides de la barre la ferment au lieu de déplacer
+  la fenêtre.
+
 Son en-tête réunit les contrôles de la fenêtre, Précédent, Suivant, Actualiser et l'**icône
 Mail** (PLU-69) :
 

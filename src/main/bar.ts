@@ -133,6 +133,8 @@ export class Bar {
   private revision = 1
   // Dernier isEdgeToEdge envoyé aux interfaces.
   private wasEdgeToEdge = false
+  // Une page de Plume (paramètres, historique…) est ouverte à la place des pages.
+  private isPageCovered = false
   private appliedRevision = 0
   private applyWaiters: { revision: number; resolve: () => void }[] = []
   private saveTimer: NodeJS.Timeout | null = null
@@ -273,8 +275,16 @@ export class Bar {
       isPrivate,
       hasMica: hasMica(this.window),
       isEdgeToEdge: this.isEdgeToEdge,
+      isPageCovered: this.isPageCovered,
       revision: this.revision
     }
+  }
+
+  // Une page de Plume s'ouvre à la place des pages, ou se ferme (PLU-128).
+  setPageCovered(isPageCovered: boolean): void {
+    if (isPageCovered === this.isPageCovered) return
+    this.isPageCovered = isPageCovered
+    this.notify()
   }
 
   // Aperçu d'une couleur de l'espace ou du profil (PLU-108), null pour

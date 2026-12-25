@@ -426,7 +426,7 @@ export class TabManager {
   // Emplacement des pages dans la fenêtre, fixé par la barre. Les deux pages
   // d'une vue partagée se le partagent.
   private pageBounds: Bounds = { x: 0, y: 0, width: 0, height: 0 }
-  private readonly pageBoundsListeners: ((bounds: Bounds) => void)[] = []
+  private readonly pageBoundsListeners: ((bounds: Bounds, isFinal: boolean) => void)[] = []
   // Plein écran, barre masquée (PLU-126) : les pages touchent les bords de
   // l'écran, coins droits. Fixé par la barre, avec pageBounds.
   private isEdgeToEdge = false
@@ -613,13 +613,14 @@ export class TabManager {
       if (isFinal || shown.includes(tab)) this.placeTab(tab)
     }
     if (isFinal || this.isMailViewPlaced) this.layoutMailView()
-    this.notifyLayout()
+    this.notifyLayout(isFinal)
   }
 
   // Appelée à chaque déplacement de la page de l'onglet actif, image par image
   // pendant une animation de la barre : de quoi y garder accrochée une
   // interface flottante. En vue partagée, c'est la part de l'onglet actif.
-  onPageBoundsChange(listener: (bounds: Bounds) => void): void {
+  // isFinal : faux pendant une animation de la barre (voir setPageBounds).
+  onPageBoundsChange(listener: (bounds: Bounds, isFinal: boolean) => void): void {
     this.pageBoundsListeners.push(listener)
   }
 
@@ -667,7 +668,7 @@ export class TabManager {
   }
 
   // Rayon des coins des pages.
-  private get pageRadius(): number {
+  get pageRadius(): number {
     return this.isEdgeToEdge ? 0 : CONTENT_RADIUS
   }
 
@@ -2540,10 +2541,10 @@ export class TabManager {
   // Les pages affichées ont bougé, ou l'onglet actif a changé : les
   // interfaces flottantes suivent la page de l'onglet actif, et le cadre
   // redessine la carte des pages.
-  private notifyLayout(): void {
+  private notifyLayout(isFinal = true): void {
     const active = this.getActiveTab()
     const bounds = active ? this.boundsOf(active) : this.pageBounds
-    for (const listener of this.pageBoundsListeners) listener(bounds)
+    for (const listener of this.pageBoundsListeners) listener(bounds, isFinal)
     this.sendPageLayout()
   }
 
