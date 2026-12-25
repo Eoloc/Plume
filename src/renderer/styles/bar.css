@@ -82,6 +82,12 @@
   -webkit-app-region: no-drag;
 }
 
+/* Une page de Plume est ouverte (paramètres, historique…) : un clic dans une
+   zone libre de la barre la ferme, il ne doit pas rester à Windows (PLU-128). */
+:root[data-page-covered] .bar {
+  -webkit-app-region: no-drag;
+}
+
 /* En-tête de la barre latérale : contrôles de la fenêtre côté bord de la
    fenêtre, navigation côté page. Barre à gauche : contrôles en haut à gauche
    (comme sous macOS et dans Arc), navigation à droite ; barre à droite :

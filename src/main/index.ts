@@ -275,9 +275,10 @@ function createWindow(isPrivate = false): BrowserWindow {
   watchShortcuts(window, bar.webContents)
   const palette = attachPalette(window)
   watchShortcuts(window, palette.webContents)
-  // Paramètres, historique et téléchargements, créés après la palette, qui
-  // repasse devant eux à chaque ouverture.
-  const panels = attachPanels(window)
+  // Paramètres, historique, favoris et téléchargements s'ouvrent sous la
+  // barre et sous le voile de dépôt (PLU-128) ; les petits panneaux, au-dessus
+  // de tout, sauf de la palette, qui repasse devant à chaque ouverture.
+  const panels = attachPanels(window, pageDrop.webContents)
   for (const webContents of panels.webContents) watchShortcuts(window, webContents)
 
   // On rouvre les onglets de chaque espace de la dernière session (si le

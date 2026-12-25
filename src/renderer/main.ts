@@ -261,6 +261,8 @@ function setupFrame(): void {
   const render = (state: FrameState): void => {
     const { bar } = state
     document.documentElement.classList.toggle('has-mica', state.hasMica)
+    // Page de Plume ouverte à la place des pages : plus de page active à cerner.
+    document.documentElement.toggleAttribute('data-page-covered', state.isPageCovered)
     paintTint(state)
     // Barre en haut : c'est elle qui sert à déplacer la fenêtre, et le bord du
     // haut fait ressortir la barre masquée. En plein écran sans marge, il n'y

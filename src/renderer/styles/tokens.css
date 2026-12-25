@@ -600,14 +600,14 @@
   --settings-width: 560px;
   /* Le ciel des paramètres (PLU-122, settings-sky.css) : astre, écart dont il
      descend pour se coucher (celui qui n'est pas de ce thème est couché),
-     nuages du bas, petits nuages, souffles et comètes. Une bosse de nuage
-     gonfle et dégonfle entre ses deux tailles. */
+     nuages du bas (part de la largeur de la fenêtre), petits nuages, souffles
+     et comètes. Une bosse de nuage gonfle et dégonfle entre ses deux tailles. */
   --sky-orb-size: 132px;
   --sky-orb-set-offset: 50vh;
   --moon-offset: 0px;
   --sun-offset: var(--sky-orb-set-offset);
-  --sky-cloud-width: 38vw;
-  --sky-cloud-far-width: 46vw;
+  --sky-cloud-share: 0.38;
+  --sky-cloud-far-share: 0.46;
   --sky-cloud-small-width: 92px;
   --sky-star-size: 11px;
   --sky-gust-width: 150px;
@@ -616,10 +616,11 @@
   --sky-down-size: 16px;
   --cloud-puff-low: 0.96;
   --cloud-puff-high: 1.08;
-  /* La plume à gauche du panneau : hauteur (sa largeur suit le dessin),
+  /* La plume à gauche du panneau : hauteur (sa largeur suit le dessin), un
+     peu plus que la largeur de la marge quand celle-ci est étroite,
      balancement au repos, largeur des bandes qui la découpent, duvet au bord
      de la couleur et son flottement, nom de la section en cours. */
-  --settings-feather-height: 248px;
+  --settings-feather-height: min(248px, (50vw - var(--settings-width) / 2) * 1.03);
   --settings-feather-sway-angle: 1.6deg;
   --settings-feather-tuft-size: 26px;
   --settings-feather-tuft-float: 5px;

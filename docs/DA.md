@@ -231,6 +231,13 @@ duvets. Tout est dessiné par `src/renderer/sky.ts` (styles `styles/sky.css`), s
   la plume et les nuages penchent dans le sens du défilement. S'y ajoutent quelques traits
   courts, qui disparaissent en moins de 3 s ; le vent ne remplit jamais l'écran.
 - **Pas d'aile ni de plumes géantes en arrière-plan** : essayé en maquette, refusé par Alexandre.
+- **Dans la carte de la page, jamais sur la barre** (PLU-128) : les paramètres, l'historique, les
+  favoris et les téléchargements prennent la place de la page, avec ses coins arrondis. La barre
+  reste nette et utilisable à côté ; on quitte la page en cliquant un onglet, comme dans un
+  navigateur. Le ciel des paramètres s'arrête au bord de cette carte.
+- **La carte change de taille avec la barre** (Ctrl+S) : le décor est dessiné à la taille de la
+  fenêtre, centré sur le panneau et rogné par la carte, et il se fige le temps de l'animation
+  (`.is-resizing`). Redessiner les nuages à chaque image la ferait saccader sur un grand écran.
 - **Rien ne tourne quand l'écran est fermé** : le décor n'est alors plus affiché
   (`display: none`), ce qui arrête ses boucles CSS. En mouvements réduits, tout est fixe, sans
   souffle, comète, duvet qui tombe ni gerbe d'étoiles.

@@ -15,6 +15,7 @@ import { setupMailButton } from './mail-button'
 import { setupMediaPlayer } from './media-player'
 import { setupMoltNotice } from './molt-notice'
 import { setupNavigation } from './navigation'
+import { setupPageCover } from './page-cover'
 import { setupProfileSwitcher } from './profile-switcher'
 import { setupSentNotice } from './sent-notice'
 import { setupSpaceSwipe } from './space-swipe'
@@ -53,3 +54,5 @@ setupSentNotice(bar)
 setupCacheNotice(bar)
 setupMoltNotice(bar, joys)
 setupSpaceSwitcher(bar)
+// Après les onglets : Échap abandonne d'abord leur glissement.
+setupPageCover()

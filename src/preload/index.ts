@@ -168,6 +168,9 @@ const api: PlumeApi = {
     },
     setTrigger: (bounds) => {
       ipcRenderer.send(IPC_CHANNELS.frameTrigger, bounds)
+    },
+    uncover: () => {
+      ipcRenderer.send(IPC_CHANNELS.frameUncover)
     }
   },
   settings: {

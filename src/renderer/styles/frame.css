@@ -226,6 +226,12 @@ html:root {
   opacity: 1;
 }
 
+/* Sous les paramètres, l'historique, les favoris ou les téléchargements, il
+   dépasserait autour de leur carte (PLU-128). */
+:root[data-page-covered] .page::after {
+  opacity: 0;
+}
+
 /* Écart entre les deux pages d'une vue partagée : on le tire pour changer
    leur part. Au survol, un trait discret montre qu'on peut le tirer. De même
    pour l'écart entre une page et ses outils de développement ancrés. */

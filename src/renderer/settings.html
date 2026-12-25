@@ -20,18 +20,12 @@
     <link rel="stylesheet" href="./styles/extension-icon.css" />
   </head>
   <body>
-    <!-- Page transparente posée sur toute la fenêtre : un ciel et le panneau des
+    <!-- Page transparente posée sur la carte de la page web : un ciel et le panneau des
          paramètres. Elle reste masquée par le main tant qu'elle est fermée.
          Chaque contrôle lance une commande du registre (data-menu : une liste de
          choix, remplie par settings.ts ; data-command : une commande ;
          data-setting : le réglage qu'un interrupteur affiche). -->
-    <div
-      class="settings"
-      id="settings"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="settings-title"
-    >
+    <div class="settings" id="settings" role="dialog" aria-labelledby="settings-title">
       <!-- Le ciel (PLU-122) : ses deux teintes, nuit et aube, tout de suite ;
            les nuages, les étoiles et la plume sont ajoutés par settings-sky.ts
            à la première ouverture. -->

@@ -14,16 +14,11 @@
     <link rel="stylesheet" href="./styles/downloads.css" />
   </head>
   <body>
-    <!-- Page transparente posée sur toute la fenêtre : un voile et le panneau des
+    <!-- Page transparente posée sur la carte de la page web : un voile et le panneau des
          téléchargements. Elle reste masquée par le main tant qu'elle est fermée.
          Chaque bouton lance une commande du registre (data-command). -->
     <div class="downloads" id="downloads">
-      <div
-        class="downloads__panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="downloads-title"
-      >
+      <div class="downloads__panel" role="dialog" aria-labelledby="downloads-title">
         <div class="downloads__header">
           <h1 class="downloads__title" id="downloads-title">Téléchargements</h1>
           <button

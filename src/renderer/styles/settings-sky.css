@@ -15,7 +15,15 @@
   inset: 0;
 }
 
+/* Les paramètres occupent la carte de la page, qui change de taille à chaque
+   image quand la barre part ou revient (Ctrl+S). Le décor garde alors la
+   sienne, celle de la fenêtre (--sky-width, --sky-height, posées par le
+   script) : centré sur le panneau, il est seulement découvert ou recouvert
+   par le bord de la carte, sans être redessiné (PLU-128). */
 .settings-sky {
+  --sky-width: 100vw;
+  --sky-height: 100vh;
+
   overflow: hidden;
 }
 
@@ -54,16 +62,26 @@
 .settings-sky__side {
   position: absolute;
   top: 0;
-  bottom: 0;
-  width: calc(50% - var(--settings-width) / 2);
+  width: calc((var(--sky-width) - var(--settings-width)) / 2);
+  height: var(--sky-height);
 }
 
 .settings-sky__side--left {
-  left: 0;
+  right: calc(50% + var(--settings-width) / 2);
 }
 
 .settings-sky__side--right {
+  left: calc(50% + var(--settings-width) / 2);
+}
+
+/* L'astre et ses petits nuages restent entiers : leur cadre est la marge
+   visible à droite du panneau. */
+.settings-sky__orbs {
+  position: absolute;
+  top: 0;
   right: 0;
+  bottom: 0;
+  width: calc(50% - var(--settings-width) / 2);
 }
 
 /* Étoiles : au-dessus des nuages, dans les deux tiers du haut. */
@@ -193,14 +211,14 @@
   fill: var(--color-feather-tip);
 }
 
-/* ----- Le banc de nuages, en bas de la fenêtre ----- */
+/* ----- Le banc de nuages, en bas de la carte ----- */
 
 /* Il se penche dans le sens du défilement (transform posé par le script). */
 .settings-sky__bank {
   position: absolute;
-  right: 0;
   bottom: 0;
-  left: 0;
+  left: calc(50% - var(--sky-width) / 2);
+  width: var(--sky-width);
   height: 0;
   transform-origin: 50% 100%;
 }
@@ -208,17 +226,17 @@
 /* --phase : part de la traversée déjà faite (0 : juste avant le bord gauche,
    1 : juste après le bord droit). --hauteur : 0 à 1, plus ou moins haut. */
 .settings-sky__cloud {
-  --largeur: var(--sky-cloud-width);
+  --largeur: calc(var(--sky-width) * var(--sky-cloud-share));
 
   position: absolute;
   bottom: calc(var(--largeur) * (var(--hauteur) * 0.07 - 0.13));
   left: 0;
   width: var(--largeur);
-  transform: translateX(calc(var(--phase) * (100vw + var(--largeur)) - var(--largeur)));
+  transform: translateX(calc(var(--phase) * (var(--sky-width) + var(--largeur)) - var(--largeur)));
 }
 
 .settings-sky__cloud.is-far {
-  --largeur: var(--sky-cloud-far-width);
+  --largeur: calc(var(--sky-width) * var(--sky-cloud-far-share));
 
   bottom: calc(var(--largeur) * (var(--hauteur) * 0.06 - 0.1));
 }
@@ -284,13 +302,19 @@
   }
 }
 
+/* La carte change de taille (is-resizing, posé par le script) : le décor se
+   fige un instant, pour laisser les images à la carte (PLU-128). */
+.settings-sky.is-resizing .settings-sky__decor * {
+  animation-play-state: paused;
+}
+
 @keyframes settings-sky-drift {
   from {
     transform: translateX(calc(var(--largeur) * -1));
   }
 
   to {
-    transform: translateX(100vw);
+    transform: translateX(var(--sky-width));
   }
 }
 
@@ -364,8 +388,11 @@
 
 /* ----- La plume, à gauche du panneau ----- */
 
-/* Elle demande une marge de 240px : au moins 560 (--settings-width) + 2 × 240
-   de large. En dessous, le ciel et les nuages seuls. */
+/* Elle tient dans la marge et rétrécit avec elle (--settings-feather-height) :
+   entière dès 240px de marge, encore visible avec 200px, soit 560
+   (--settings-width) + 2 × 200 de large. Une fenêtre de 1280px avec la barre
+   de 240px à côté en laisse 1032 (PLU-128). En dessous de 960, le ciel et les
+   nuages seuls. */
 .settings-feather {
   position: absolute;
   top: 0;
@@ -380,7 +407,7 @@
   pointer-events: none;
 }
 
-@media (max-width: 1039px) {
+@media (max-width: 959px) {
   .settings-feather {
     display: none;
   }

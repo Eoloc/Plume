@@ -219,6 +219,13 @@ interface CommandContext {
   zoomBubble: ZoomBubble
   permissionPrompt: PermissionPrompt
   preview: Preview
+  // La commande montre un onglet ou un espace, même déjà affiché : la page de
+  // Plume ouverte par-dessus (paramètres, historique…) se ferme (PLU-128).
+  // Sans effet quand la commande vient de cette page elle-même.
+  uncoverPage: () => void
+  // Lance l'entrée choisie dans un menu natif. Ouvert depuis la barre, il
+  // ferme aussi cette page, comme un clic sur un bouton de la barre.
+  runFromMenu: (id: CommandId, arg?: unknown) => void
 }
 
 interface CommandHandler<Arg> {
@@ -591,9 +598,12 @@ function setAdblockLevel(tabs: TabManager, level: AdblockLevel): void {
 // n'en a pas), au besoin avec son profil. Un aperçu ouvert se ferme : il
 // appartient à l'espace qu'on quitte. Comme au démarrage, un espace sans page
 // ouvre la palette.
-function showSpace({ tabs, palette, preview }: CommandContext, id: SpaceId): void {
+function showSpace(context: CommandContext, id: SpaceId): void {
+  const { tabs, palette, preview } = context
   const current = tabs.getSpace()
-  if (!current || current.id === id || !getSpace(id)) return
+  if (!current || !getSpace(id)) return
+  context.uncoverPage()
+  if (current.id === id) return
   preview.close()
   tabs.switchSpace(id)
   if (!tabs.isShowingPage()) palette.open('search')
@@ -632,9 +642,10 @@ async function clearCacheAndReload(tabs: TabManager, page: Electron.WebContents)
 // Affiche un autre profil, sur le dernier espace qu'on y a affiché.
 function showProfile(context: CommandContext, id: ProfileId): void {
   const current = context.tabs.getProfile()
-  if (!current || current.id === id) return
   const space = getProfileSpaces(id)[0]
-  if (!space) return
+  if (!current || !space) return
+  context.uncoverPage()
+  if (current.id === id) return
   context.preview.close()
   context.tabs.switchProfile(id)
   if (!context.tabs.isShowingPage()) context.palette.open('search')
@@ -805,8 +816,7 @@ const paletteTabs = new WeakMap<Electron.BrowserWindow, TabId>()
 // où la page se rouvre avec les connexions de ce profil. Maj enfoncée au
 // clic : on suit l'onglet. Rien s'il n'y a aucun autre espace.
 function sendToSpaceItems(
-  window: Electron.BrowserWindow,
-  tabs: TabManager,
+  { tabs, runFromMenu }: CommandContext,
   id: TabId
 ): Electron.MenuItemConstructorOptions[] {
   const current = tabs.getSpace()
@@ -826,8 +836,7 @@ function sendToSpaceItems(
       // Le raccourci est seulement rappelé : il affiche l'espace.
       ...(shortcut ? { accelerator: shortcut, registerAccelerator: false } : {}),
       click: (_item, _window, event) => {
-        if (window.isDestroyed()) return
-        runCommand(window, 'tab.sendToSpace', { id, spaceId: space.id, go: event.shiftKey })
+        runFromMenu('tab.sendToSpace', { id, spaceId: space.id, go: event.shiftKey })
       }
     }
   }
@@ -907,19 +916,22 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   },
   'tab.activate': {
     isValidArg: isTabId,
-    run: ({ tabs }, id) => {
+    run: ({ tabs, uncoverPage }, id) => {
+      uncoverPage()
       tabs.activate(id)
     }
   },
   'tab.next': {
     isValidArg: isNothing,
-    run: ({ tabs }) => {
+    run: ({ tabs, uncoverPage }) => {
+      uncoverPage()
       tabs.activateRelative(1)
     }
   },
   'tab.previous': {
     isValidArg: isNothing,
-    run: ({ tabs }) => {
+    run: ({ tabs, uncoverPage }) => {
+      uncoverPage()
       tabs.activateRelative(-1)
     }
   },
@@ -932,7 +944,8 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   // Menu natif, comme celui d'un favori : il s'affiche par-dessus les pages.
   'tab.menu': {
     isValidArg: isTabId,
-    run: ({ window, tabs }, id) => {
+    run: (context, id) => {
+      const { window, tabs, runFromMenu } = context
       const state = tabs.getTabState(id)
       if (!state) return
       const entry = (
@@ -949,7 +962,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       ): Electron.MenuItemConstructorOptions => ({
         label,
         click: () => {
-          if (!window.isDestroyed()) runCommand(window, commandId, id)
+          runFromMenu(commandId, id)
         }
       })
       // « Inverser les pages » et « Quitter la vue partagée » seulement sur un
@@ -969,7 +982,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       Menu.buildFromTemplate([
         ...split,
         entry('tab.togglePin'),
-        ...sendToSpaceItems(window, tabs, id),
+        ...sendToSpaceItems(context, id),
         ...audio,
         { type: 'separator' },
         entry('tab.close')
@@ -1127,7 +1140,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   // tant qu'il est ouvert (PLU-112).
   'media.menu': {
     isValidArg: optional(isTabId),
-    run: ({ window, tabs, bar }, id) => {
+    run: ({ window, tabs, bar, runFromMenu }, id) => {
       const track = tabs.getMediaTrack(id)
       if (!track) return
       const entry = (
@@ -1145,7 +1158,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
         label: COMMANDS[commandId].label,
         ...options,
         click: () => {
-          if (!window.isDestroyed()) runCommand(window, commandId, track.tabId)
+          runFromMenu(commandId, track.tabId)
         }
       })
       const modes: Electron.MenuItemConstructorOptions[] = []
@@ -1445,7 +1458,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   // bouton ne fait qu'actualiser la boîte.
   'navigation.reloadMenu': {
     isValidArg: isNothing,
-    run: ({ window, tabs, preview }) => {
+    run: ({ window, tabs, preview, runFromMenu }) => {
       if (!preview.isOpen && tabs.isMailOpen()) return
       const page = tabs.getShownPage()
       if (!page) return
@@ -1456,7 +1469,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
         label: COMMANDS[commandId].label,
         ...options,
         click: () => {
-          if (!window.isDestroyed()) runCommand(window, commandId, undefined)
+          runFromMenu(commandId)
         }
       })
       Menu.buildFromTemplate([
@@ -1750,16 +1763,13 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   // Pendant le téléchargement, il n'y a rien de plus à installer.
   'update.menu': {
     isValidArg: isNothing,
-    run: ({ window }) => {
+    run: ({ window, runFromMenu }) => {
       const { status } = getUpdateState()
       if (upcomingVersion(status) === null) return
-      const run = (commandId: CommandId, arg?: unknown): void => {
-        if (!window.isDestroyed()) runCommand(window, commandId, arg)
-      }
       const install: Electron.MenuItemConstructorOptions = {
         label: COMMANDS['update.install'].label,
         click: () => {
-          run('update.install')
+          runFromMenu('update.install')
         }
       }
       Menu.buildFromTemplate([
@@ -1767,7 +1777,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
         {
           label: 'Voir ce qui change',
           click: () => {
-            run('update.notes', 'upcoming')
+            runFromMenu('update.notes', 'upcoming')
           }
         }
       ]).popup({ window })
@@ -2046,7 +2056,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   // après confirmation.
   'bookmark.menu': {
     isValidArg: isBookmarkId,
-    run: ({ window }, id) => {
+    run: ({ window, runFromMenu }, id) => {
       const entry = (
         commandId:
           | 'bookmark.rename'
@@ -2060,7 +2070,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       ): Electron.MenuItemConstructorOptions => ({
         label,
         click: () => {
-          if (!window.isDestroyed()) runCommand(window, commandId, id)
+          runFromMenu(commandId, id)
         }
       })
       const pinLabel = isInGrid(id) ? 'Retirer de la grille' : 'Épingler dans la grille'
@@ -2752,7 +2762,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   // La protection de l'espace (PLU-93), cochée à sa valeur actuelle.
   'space.menu': {
     isValidArg: isSpaceMenuArg,
-    run: ({ window, bar, palette }, { id, x, y }) => {
+    run: ({ window, bar, palette, runFromMenu }, { id, x, y }) => {
       const space = getSpace(id)
       if (!space) return
       palette.requestClose()
@@ -2765,7 +2775,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
           type: 'radio',
           checked: choice?.value === space.protection,
           click: () => {
-            if (!window.isDestroyed()) runCommand(window, commandId, id)
+            runFromMenu(commandId, id)
           }
         }
       }
@@ -2810,26 +2820,23 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   // Les profils, avec leur pastille, puis de quoi les gérer.
   'profile.menu': {
     isValidArg: optional(isPoint),
-    run: ({ window, tabs, bar, palette }, point) => {
+    run: ({ window, tabs, bar, palette, runFromMenu }, point) => {
       const current = tabs.getProfile()
       if (!current) return
       palette.requestClose()
-      const run = (commandId: CommandId, arg?: unknown): void => {
-        if (!window.isDestroyed()) runCommand(window, commandId, arg)
-      }
       const entry = (
         commandId: 'profile.new' | 'profile.rename' | 'profile.settings'
       ): Electron.MenuItemConstructorOptions => ({
         label: COMMANDS[commandId].label,
         click: () => {
-          run(commandId)
+          runFromMenu(commandId)
         }
       })
       const profiles = getProfiles().map((profile): Electron.MenuItemConstructorOptions => ({
         label: profile.name,
         icon: spaceDotImage(tintOf(profile.color).swatch, profile.id === current.id),
         click: () => {
-          run('profile.activate', profile.id)
+          runFromMenu('profile.activate', profile.id)
         }
       }))
       // Sous le nom du profil : le point est donné dans la vue de la barre.
@@ -3137,14 +3144,21 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   }
 }
 
-// Lance une commande dans une fenêtre, si son argument est valide.
+// Ce que montre la fenêtre : l'espace, et l'onglet actif ou Plume Mail.
+function shownView(tabs: TabManager): string {
+  return [tabs.getSpace()?.id, tabs.getActiveTab()?.id, tabs.isMailOpen()].join()
+}
+
+// Lance une commande dans une fenêtre, si son argument est valide. sender :
+// l'interface qui la demande, null pour un raccourci ou un menu.
 // Le paramètre Id relie la commande à son action : TypeScript sait ainsi que
 // l'argument validé est bien celui qu'attend cette action-là.
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
 export function runCommand<Id extends CommandId>(
   window: Electron.BrowserWindow,
   id: Id,
-  arg: unknown
+  arg: unknown,
+  sender: Electron.WebContents | null = null
 ): void {
   const tabs = getTabManager(window)
   const palette = getPalette(window)
@@ -3166,10 +3180,37 @@ export function runCommand<Id extends CommandId>(
     preview &&
     handler.isValidArg(arg)
   ) {
+    // Une page de Plume garde sa place quand la commande vient d'elle
+    // (afficher un espace depuis la liste des profils, par exemple).
+    const isFromPanel = sender !== null && panels.fromWebContents(sender) !== null
+    const uncoverPage = (): void => {
+      if (!isFromPanel) panels.uncoverPage()
+    }
+    const runFromMenu = (menuId: CommandId, menuArg?: unknown): void => {
+      if (window.isDestroyed()) return
+      if (sender === bar.webContents) panels.uncoverPage()
+      runCommand(window, menuId, menuArg)
+    }
+    const viewBefore = shownView(tabs)
     handler.run(
-      { window, tabs, palette, bar, panels, findBar, zoomBubble, permissionPrompt, preview },
+      {
+        window,
+        tabs,
+        palette,
+        bar,
+        panels,
+        findBar,
+        zoomBubble,
+        permissionPrompt,
+        preview,
+        uncoverPage,
+        runFromMenu
+      },
       arg
     )
+    // Onglet fermé ou rouvert, Plume Mail, favori… : ce qui vient d'apparaître
+    // se voit aussi.
+    if (shownView(tabs) !== viewBefore) uncoverPage()
   }
 }
 
@@ -3271,6 +3312,6 @@ export function registerCommands(onNewPrivateWindow: () => void): void {
   openPrivateWindow = onNewPrivateWindow
   ipcMain.on(IPC_CHANNELS.commandsRun, (event, id: unknown, arg: unknown) => {
     const window = windowFromEvent(event)
-    if (window && isCommandId(id)) runCommand(window, id, arg)
+    if (window && isCommandId(id)) runCommand(window, id, arg, event.sender)
   })
 }

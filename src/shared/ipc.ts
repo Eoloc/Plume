@@ -54,6 +54,8 @@ export const IPC_CHANNELS = {
   // sort le panneau qu'il ouvre (PLU-84).
   frameAddress: 'frame:address',
   frameTrigger: 'frame:trigger',
+  // Clic dans la barre qui ferme la page de Plume ouverte (PLU-128).
+  frameUncover: 'frame:uncover',
   settingsGetState: 'settings:get-state',
   settingsStateChanged: 'settings:state-changed',
   panelRequest: 'panel:request',
@@ -495,6 +497,9 @@ export interface FrameState {
   // Plein écran, barre masquée (PLU-126) : les pages touchent les bords de
   // l'écran, sans marge ni coins arrondis.
   isEdgeToEdge: boolean
+  // Une page de Plume (paramètres, historique, favoris, téléchargements) est
+  // ouverte à la place des pages (PLU-128) : un clic dans la barre la ferme.
+  isPageCovered: boolean
   // Numéro de l'état, augmenté à chaque changement (voir FrameApi.applied).
   revision: number
 }
@@ -522,6 +527,9 @@ export interface FrameApi {
   // La barre donne l'emplacement du bouton qu'on vient de cliquer, juste
   // avant la commande qu'il lance : le panneau qu'il ouvre en sort (PLU-84).
   setTrigger: (bounds: Bounds) => void
+  // On a cliqué dans la barre pour aller ailleurs : la page de Plume ouverte
+  // se ferme (PLU-128). Avant la commande du bouton cliqué, s'il en a une.
+  uncover: () => void
 }
 
 // Réglages, exposés par le preload. Pour les modifier, l'interface passe par
@@ -555,7 +563,8 @@ export type PanelRequest =
       wheel: ColorWheelRequest | null
       // Point d'où sort le panneau, et où il retourne (PLU-84) : le bouton
       // qui l'a ouvert, la tuile du dossier, ou, au clavier, le bord de la
-      // barre. En coordonnées de la fenêtre (celles du panneau).
+      // barre. En coordonnées de la vue du panneau : hors d'elle pour un
+      // bouton de la barre, si elle n'occupe que la carte de la page.
       origin: Point
     }
   | { type: 'close' }
