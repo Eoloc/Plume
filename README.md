@@ -599,7 +599,8 @@ dans ses thèmes clair et sombre. L'adresse reste celle demandée (barre, palett
 
 Code : classement des erreurs et textes dans `src/shared/page-errors.ts` (testés par
 `npm test`), suivi des pages dans `src/main/page-errors.ts`, certificats acceptés dans
-`src/main/certificates.ts`, page d'erreur dans `src/renderer/error.html`.
+`src/main/certificates.ts`, page d'erreur dans `src/renderer/error.html`, sa petite scène et ses
+nuages (PLU-125) dans `src/renderer/error-sky.ts`.
 
 ## Profils et espaces
 

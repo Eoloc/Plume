@@ -570,6 +570,10 @@
   --error-page-width: 440px;
   --error-icon-size: 48px;
   --font-size-error-icon: 26px;
+  /* Son décor (PLU-125, error-sky.ts) : hauteur de la petite scène (172 px à
+     l'échelle de SPOT), et de combien le message remonte au-dessus des nuages. */
+  --error-scene-height: calc(172px * 0.86);
+  --error-sky-offset: 9vh;
   --unresponsive-banner-width: 400px;
   --unresponsive-banner-height: 40px;
   --unresponsive-banner-gap: 8px;
@@ -739,8 +743,11 @@
   /* Vrai mail (PLU-85) : il grandit depuis la bulle cliquée, de cette
      taille de départ, et y retourne. */
   --mail-viewer-enter-scale: 0.94;
-  /* Écran d'accueil (PLU-86, frame.css) : la plume, et d'où elle descend en
-     se balançant (écart et angle du balancement) avant de se poser. */
+  /* Écran d'accueil (PLU-86, frame.css) : la salutation posée sur le ciel
+     (multipliée par l'échelle de la scène, PLU-125) ; dans une petite carte, la
+     plume, et d'où elle descend en se balançant (écart et angle du
+     balancement) avant de se poser. */
+  --welcome-greeting-size: 56px;
   --welcome-feather-size: 56px;
   /* Notice de la mue (PLU-124, joys.css) : sa hauteur dans la barre latérale,
      et celle de la plume, plus petite dans la barre horizontale. */
@@ -1086,6 +1093,17 @@
   --color-opening-star-joy: #e07fb2;
   --color-window-control-linux-bg: rgb(0 0 0 / 7%);
   --color-window-control-inactive: rgb(0 0 0 / 13%);
+}
+
+/* Nuages posés sur la page et non sur le ciel (pages d'erreur, petite carte de
+   l'accueil, PLU-125) : blancs, ils ne se verraient pas. Une teinte de plus. */
+[data-ciel='aube'][data-fond='page'] {
+  --color-cloud: #f1e5f6;
+  --color-cloud-light: #fcf6fd;
+  --color-cloud-shade: #d9c6ec;
+  --color-cloud-far: #ecdff3;
+  --color-cloud-far-light: #f6ecf8;
+  --color-cloud-far-shade: #d6c4ea;
 }
 
 [data-ciel='jour'] {

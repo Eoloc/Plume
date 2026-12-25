@@ -20,9 +20,10 @@ n'écrit une durée ou une courbe en dur.
 2. **Ce qui arrive se pose, ce qui part s'envole.** Chaque apparition a sa disparition. Une sortie
    dure environ les **deux tiers** de l'entrée (`--duree-*-sortie`).
 3. **Seulement `transform` et `opacity`** (plus `clip-path` si besoin ; quelques scènes dans un
-   canvas font exception : le cercle de couleurs, l'accueil du matin et les petits bonheurs). Jamais `width`, `height`,
-   `top`… animés sur des listes longues : 60 images/s même avec 40 onglets. Exception tolérée :
-   la hauteur d'une ligne qui se replie, si c'est fluide.
+   canvas font exception : le cercle de couleurs, l'accueil du matin, les petits bonheurs, l'écran
+   d'accueil et les pages d'erreur). Jamais `width`, `height`, `top`… animés sur des listes
+   longues : 60 images/s même avec 40 onglets. Exception tolérée : la hauteur d'une ligne qui se
+   replie, si c'est fluide.
 4. **Jamais d'attente.** Une animation ne bloque aucun clic ni raccourci ; une action pendant une
    animation la remplace proprement (un panneau rouvert pendant sa sortie reprend sa place
    aussitôt). L'état du main reste la référence.
@@ -176,9 +177,12 @@ quelques endroits, discrets et rares :
 
 - **chargement d'une page** (onglets, aperçu d'un lien) : elle se balance de ±9°
   (`--feather-sway-angle`), immobile en mouvements réduits ;
-- **écran d'accueil** (aucune page affichée) : elle se pose au centre, au-dessus de la salutation
-  (« Bonjour. », « Bon après-midi. », « Bonsoir. », « Encore debout ? », suivie du prénom
-  réglé dans Paramètres > Général) et du raccourci de la palette ; rien d'autre ;
+- **écran d'accueil** (aucune page affichée) : elle s'enfonce dans son nuage, au milieu du ciel
+  (PLU-125), au-dessus de la salutation (« Bonjour. », « Bon après-midi. », « Bonsoir. »,
+  « Encore debout ? », suivie du prénom réglé dans Paramètres > Général) et du raccourci de la
+  palette ; rien d'autre. Une brise la fait frémir de temps en temps ;
+- **pages d'erreur** (PLU-125) : petite, au-dessus du titre, elle joue ce qui est arrivé à la page.
+  Jamais sur une alerte de sécurité ;
 - **boîte de réception vide** de Plume Mail : elle tombe au-dessus de « Plus rien. Respire. » ;
 - **attente de Plume Mail** : la plume factrice (PLU-88, `src/renderer/mail-loader.ts`,
   `styles/mail-loader.css`) écrit le mail qui arrive. Au premier chargement de la liste, une
@@ -218,8 +222,9 @@ duvets. Tout est dessiné par `src/renderer/sky.ts` (styles `styles/sky.css`), s
 `src/renderer/settings-sky.ts`, `styles/settings-sky.css`).
 
 - **Seulement sur les écrans de Plume** : paramètres, première ouverture du jour, petits
-  bonheurs. **Jamais sur une page web au repos**, ni dans la barre en permanence. Toujours autour
-  de ce qu'on lit, jamais derrière un texte.
+  bonheurs, écran d'accueil, pages d'erreur (version douce pour les alertes de sécurité).
+  **Jamais sur une page web au repos**, ni dans la barre en permanence. Toujours autour de ce
+  qu'on lit, jamais derrière un texte.
 - **Des formes rondes et moelleuses**, aux couleurs de l'icône : nuit violette et lune en thème
   sombre, aube lavande et rose et soleil pêche en thème clair. **Aucun visage**, sur aucun objet.
 - **Le vent se voit surtout à ce qu'il bouge** : les nuages gigotent (chaque bosse à son rythme),
@@ -296,6 +301,42 @@ le 23/12/2026 : ses temps, ses ressorts et ses courbes sont voulus, et ses duré
 - **Un canvas par moment**, créé au départ et retiré à la fin : aucune boucle le reste du temps. Ses
   couleurs : celles de l'aube en thème clair, de la nuit en thème sombre, et `--color-joy-*`.
 - **Mouvements réduits** : un fondu court, sans étoile ni souffle.
+
+### L'écran d'accueil et les pages d'erreur (PLU-125)
+
+La plume, les nuages et les souffles sont ceux de l'accueil du matin (`day-opening-*.ts`), et les
+couleurs, celles du thème : aube en clair, nuit en sombre. Maquette validée par Alexandre : ses
+temps, ses ressorts et ses courbes sont voulus, ne pas les « simplifier ».
+
+- **Écran d'accueil** (`src/renderer/welcome.ts`) : la scène du matin, qui reste. Une brise passe
+  toutes les 7 à 12 s : la plume frémit, les nuages penchent, puis tout se calme.
+- **Pages d'erreur** (`src/renderer/error-sky.ts`) : des nuages en bas et, à la place de l'icône,
+  une petite scène.
+
+| Erreur                                            | Ce que fait la plume                                                      |
+| ------------------------------------------------- | ------------------------------------------------------------------------- |
+| Pas de connexion                                  | Un dernier souffle, puis plus rien ne bouge ; les nuages sont plus pâles. |
+| Site introuvable, ou qui ne répond pas            | Elle cherche, d'un nuage à l'autre.                                       |
+| Site trop lent                                    | Elle flotte au-dessus de son nuage, sans oser s'y poser.                  |
+| Redirections sans fin                             | Elle tourne en rond.                                                      |
+| Page plantée                                      | Elle tombe tout droit et se plante dans son nuage, qui se dégonfle.       |
+| Autre erreur                                      | Pas de scène : l'icône reste, avec les nuages.                            |
+| **Alerte de sécurité** (certificat, page bloquée) | Version douce, ci-dessous.                                                |
+
+- **Alerte de sécurité : version douce.** Trois nuages pâles qui respirent très lentement et, la
+  nuit, quelques étoiles fixes. Ni vent, ni comète, ni plume, ni lune ou soleil, ni rebond : l'icône
+  rouge et le message se voient d'abord.
+- **Rien derrière un texte** : ni nuage, ni souffle, ni étoile derrière le titre, le message ou les
+  boutons. La scène relève leur place ; un nuage qui les toucherait s'abaisse.
+- **Le message n'attend jamais** : il s'affiche d'abord, le ciel est dessiné à l'image suivante. La
+  même erreur après « Recharger » ne rejoue pas la scène.
+- **Petite carte** : moins de 480 px de large ou de 420 px de haut, seulement les nuages du bas ;
+  moins de 320 px, aucun décor.
+- **Une seule boucle par écran** (`src/renderer/sky-stage.ts`), environ 30 images par seconde entre
+  deux brises. Écran caché, fenêtre réduite ou en arrière-plan : elle s'arrête (une fenêtre en
+  arrière-plan laisse la plume finir d'arriver, quelques secondes). Hors ligne : elle s'arrête une
+  fois tout immobile.
+- **Mouvements réduits** : un décor fixe, la plume déjà posée, un fondu de 100 ms.
 
 ## Le ton des textes
 

@@ -10,6 +10,16 @@ import { CLOUD_BUMPS, CLOUD_LIGHTS } from './sky.ts'
 // Un reflet par bosse : ceux de sky.ts, et un sur la dernière.
 const LIGHTS = [...CLOUD_LIGHTS, { x: 190, y: 66, r: 17 }]
 
+// Bosses de devant du nuage où la plume se pose : elle est dedans, pas dessus.
+// swell : de combien elles gonflent quand elle s'enfonce.
+const FRONT_PUFFS = [
+  { x: 54, y: 71, r: 23, swell: 2.6 },
+  { x: 84, y: 64, r: 28, swell: 3.4 },
+  { x: 120, y: 76, r: 23, swell: 1.6 },
+  { x: 150, y: 72, r: 27, swell: 2.6 },
+  { x: 184, y: 84, r: 17, swell: 1.8 }
+] as const
+
 // Cadre du dessin (240 × 104) : le milieu du bas du nuage.
 const FOOT: Point = [121, 102]
 
@@ -33,6 +43,14 @@ export interface Press {
 }
 
 export type Circle = readonly [x: number, y: number, r: number]
+
+// Place d'un texte dans le canvas : aucun nuage ne passe derrière.
+export interface TextBox {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
 
 export class Cloud {
   // Milieu du bas du nuage, à l'écran.
@@ -167,6 +185,58 @@ export class Cloud {
       disc(c, [hx, hy, hr * 1.25], glow)
     })
     c.restore()
+  }
+
+  // Les bosses de devant : elles gonflent quand la plume s'enfonce et couvrent
+  // sa base. sink : 0 (rien) à 1 (posée), un peu plus au contact.
+  drawFront(c: CanvasRenderingContext2D, sink: number): void {
+    const puffs = FRONT_PUFFS.map((puff, i): Circle => {
+      const bump = item(this.bumps, Math.min(3, Math.floor((i * 4) / FRONT_PUFFS.length)))
+      const swell = sink * puff.swell
+      const [x, y] = this.toScreen(
+        puff.x + bump.dx.value * 0.7,
+        puff.y + bump.dy.value * 0.35 - swell
+      )
+      return [x, y, (puff.r + bump.grow.value * 0.6 + swell * 0.5) * this.k]
+    })
+    c.save()
+    this.path(c)
+    c.clip()
+    // Un seul volume, avec le dégradé du nuage : aucune couture en bas.
+    c.beginPath()
+    for (const [x, y, r] of puffs) {
+      c.moveTo(x + r, y)
+      c.arc(x, y, r, 0, TAU)
+    }
+    c.fillStyle = this.paint(c)
+    c.fill()
+    c.clip()
+    const { light } = this.tint
+    for (const [x, y, r] of puffs) {
+      const glow = c.createRadialGradient(x, y - r * 0.32, 0, x, y - r * 0.1, r * 1.02)
+      glow.addColorStop(0, css(light))
+      glow.addColorStop(0.5, css(light, 0.847))
+      glow.addColorStop(1, css(light, 0))
+      disc(c, [x, y - r * 0.1, r * 1.02], glow)
+    }
+    c.restore()
+  }
+
+  // Descend le nuage, s'il le faut, pour qu'aucune de ses bosses ne passe
+  // derrière un texte posé au-dessus de lui (PLU-125).
+  keepBelow(texts: readonly TextBox[]): void {
+    // De quoi respirer et pencher sans toucher le texte.
+    const margin = 8 + 4 * this.k
+    let drop = 0
+    for (const { left, right, bottom } of texts) {
+      this.bumps.forEach((_, i) => {
+        const [x, y, r] = this.circle(i)
+        const far = clamp(x, left - margin, right + margin) - x
+        if (Math.abs(far) >= r) return
+        drop = Math.max(drop, bottom + margin - (y - Math.sqrt(r * r - far * far)))
+      })
+    }
+    this.y += drop
   }
 }
 

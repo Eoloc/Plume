@@ -18,8 +18,12 @@
          vue : l'erreur prend toute la place de la page, ou, pour une page qui ne
          répond plus, un bandeau en haut de la page. Les textes viennent de
          src/shared/page-errors.ts, les boutons lancent des commandes. -->
+    <!-- Le décor (PLU-125, error-sky.ts), derrière l'erreur : des nuages en bas, et
+         la plume à la place que lui garde .error__scene. -->
+    <canvas class="error-sky" data-fond="page" aria-hidden="true"></canvas>
     <main class="error" id="error" hidden>
       <div class="error__content" role="alert" aria-labelledby="error-title">
+        <div class="error__scene" aria-hidden="true"></div>
         <span class="error__icon" aria-hidden="true"></span>
         <h1 class="error__title" id="error-title"></h1>
         <p class="error__message"></p>
