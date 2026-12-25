@@ -206,7 +206,8 @@
   opacity: 0;
 }
 
-.settings-sky__falling-down {
+/* Plus précise que .down, qui donne un duvet pâle (PLU-129). */
+.settings-sky__decor .settings-sky__falling .settings-sky__falling-down {
   width: var(--sky-down-size);
   fill: var(--color-feather-tip);
 }
@@ -241,11 +242,12 @@
   bottom: calc(var(--largeur) * (var(--hauteur) * 0.06 - 0.1));
 }
 
-.settings-sky__cloud.is-far .cloud__body {
+/* Plus précises que .cloud.is-small (PLU-129). */
+.settings-sky__bank .settings-sky__cloud.is-far .cloud__body {
   fill: var(--color-cloud-far);
 }
 
-.settings-sky__cloud.is-far .cloud__light {
+.settings-sky__bank .settings-sky__cloud.is-far .cloud__light {
   fill: var(--color-cloud-far-light);
 }
 
@@ -303,8 +305,10 @@
 }
 
 /* La carte change de taille (is-resizing, posé par le script) : le décor se
-   fige un instant, pour laisser les images à la carte (PLU-128). */
-.settings-sky.is-resizing .settings-sky__decor * {
+   fige un instant, pour laisser les images à la carte (PLU-128). .settings
+   devant : plus précise que le souffle de sky.css, qui le relancerait
+   (PLU-129). */
+.settings .settings-sky.is-resizing .settings-sky__decor * {
   animation-play-state: paused;
 }
 
@@ -413,10 +417,11 @@
   }
 }
 
-/* Trop peu de place pour un astre entier à droite du panneau. */
+/* Trop peu de place pour un astre entier à droite du panneau. Plus précise que
+   .moon et .sun, qui les affichent (PLU-129). */
 @media (max-width: 839px) {
-  .settings-sky__moon,
-  .settings-sky__sun {
+  .settings-sky__orbs .settings-sky__moon,
+  .settings-sky__orbs .settings-sky__sun {
     display: none;
   }
 }
