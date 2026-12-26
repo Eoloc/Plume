@@ -5,6 +5,7 @@ import { setupAdblock } from './adblock'
 import { setupAppMenu } from './app-menu'
 import { setupArchive } from './archive'
 import { attachAutofill, registerAutofill } from './autofill'
+import { attachAppsBubble, registerAppsBubble } from './apps-bubble'
 import { attachBar, registerBar } from './bar'
 import { setupCertificates } from './certificates'
 import { attachDayOpening, getDayOpening, registerDayOpening } from './day-opening'
@@ -209,7 +210,7 @@ function createWindow(isPrivate = false): BrowserWindow {
   // Chaque interface (une dizaine de vues) et le gestionnaire d'onglets
   // suivent la fermeture de la fenêtre : plus que la limite d'avertissement
   // par défaut de Node (10 abonnés), sans qu'il y ait de fuite.
-  window.setMaxListeners(24)
+  window.setMaxListeners(26)
 
   registerInterface(window, window.webContents)
   watchWindowState(window)
@@ -264,7 +265,7 @@ function createWindow(isPrivate = false): BrowserWindow {
   const zoomBubble = attachZoomBubble(window, tabs, findBar, preview)
   watchShortcuts(window, zoomBubble.webContents)
   watchZoomWheel(window, zoomBubble.webContents)
-  // Le voile qui fait sortir Plume Mail de son icône et Notes de la barre
+  // Le voile qui fait sortir Plume Mail et Notes du bouton Apps de la barre
   // (PLU-82, PLU-131) : au-dessus des pages, des applications et de l'aperçu,
   // sous la barre.
   const appPanel = attachAppPanel(window, tabs)
@@ -275,6 +276,10 @@ function createWindow(isPrivate = false): BrowserWindow {
   const pageDrop = attachPageDrop(window, tabs)
   const bar = attachBar(window, tabs)
   watchShortcuts(window, bar.webContents)
+  // La bulle du bouton Apps (PLU-132) dépasse de la barre sur la page :
+  // au-dessus des deux, sous la palette.
+  const appsBubble = attachAppsBubble(window, tabs, bar)
+  watchShortcuts(window, appsBubble.webContents)
   const palette = attachPalette(window)
   watchShortcuts(window, palette.webContents)
   // Paramètres, historique, favoris et téléchargements s'ouvrent sous la
@@ -333,6 +338,7 @@ function createWindow(isPrivate = false): BrowserWindow {
   if (!app.isPackaged) {
     watchDevToolsKey(window.webContents)
     watchDevToolsKey(bar.webContents)
+    watchDevToolsKey(appsBubble.webContents)
     watchDevToolsKey(findBar.webContents)
     watchDevToolsKey(zoomBubble.webContents)
     watchDevToolsKey(permissionPrompt.webContents)
@@ -435,6 +441,7 @@ void app.whenReady().then(async () => {
   registerTabs()
   registerMedia()
   registerBar()
+  registerAppsBubble()
   registerPalette()
   registerPanels()
   registerFindBar()

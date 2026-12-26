@@ -251,11 +251,33 @@
   /* Badge d'une extension (« 12 ») quand elle n'en choisit pas la couleur. */
   --color-extension-badge: #5f5f68;
   --color-extension-badge-text: #ffffff;
-  /* Icône Mail de la barre (PLU-69) : pastille des non lus en couleur
-     d'accent, texte blanc ; point orange d'un compte à reconnecter. */
-  --color-mail-badge: #3a6fe0;
-  --color-mail-badge-text: #ffffff;
+  /* Pastille des mails non lus (PLU-69), en couleur d'accent : point orange
+     d'un compte à reconnecter. */
   --color-mail-badge-reconnect: #f5a524;
+  /* Bulle du bouton Apps (PLU-132) et symboles des applications : ciel de nuit,
+     nuages, papier, trait lavande, plume, lune, touche de rose. */
+  --color-apps-bubble: #282434;
+  --shadow-apps-bubble: 0 16px 48px rgb(0 0 0 / 45%), 0 2px 8px rgb(0 0 0 / 30%);
+  --shadow-apps-symbol: 0 4px 12px rgb(8 4 20 / 24%);
+  --color-symbol-sky-top: #1b1430;
+  --color-symbol-sky-middle: #3a2d66;
+  --color-symbol-sky-bottom: #6a5399;
+  --color-symbol-cloud: #7d68b0;
+  --color-symbol-cloud-far: #54427f;
+  --color-symbol-paper: #f7f3ff;
+  --color-symbol-line: #8f74ea;
+  --color-symbol-writing: #b9a8ff;
+  --color-symbol-joy: #f0b7d6;
+  --color-symbol-edge: rgb(255 255 255 / 13%);
+  --color-symbol-feather-tip: #f6bfd9;
+  --color-symbol-feather-middle: #cdbdff;
+  --color-symbol-feather-base: #8f74ea;
+  --color-symbol-feather-edge: rgb(255 255 255 / 70%);
+  --color-symbol-feather-quill: rgb(255 255 255 / 85%);
+  --color-symbol-moon-light: #fffdf8;
+  --color-symbol-moon-shade: #d9cdf6;
+  --color-symbol-crater: rgb(183 163 224 / 32%);
+  --color-symbol-check: #6b52d1;
 
   /* Notes (PLU-131) : texte secondaire et sélection, papier d'une feuille
      (dessinée ou tenue par la souris), teintes des dossiers, menus. */
@@ -718,27 +740,56 @@
   /* Paramètres : colonnes Standard et Strict des listes de filtres. */
   --adblock-level-column: 64px;
 
-  /* Icône Mail de la barre (PLU-69) : pastille des non lus, son décalage
-     vers le coin du bouton, son liseré de la couleur du cadre (qui la
-     détache de l'enveloppe), point d'un compte à reconnecter et taille de
-     départ de la pastille quand elle apparaît. Nouveau mail (PLU-85) :
-     l'enveloppe frémit d'un petit angle, une fois. */
+  /* Bouton Apps de la barre (PLU-69, PLU-132) : pastille des mails non lus,
+     son décalage vers le coin du bouton, son liseré de la couleur du cadre
+     (qui la détache de la grille), point d'un compte à reconnecter et taille
+     de départ de la pastille quand elle apparaît. Nouveau mail (PLU-85) : la
+     grille frémit d'un petit angle, une fois. Sélectionné, elle se pose en
+     losange. */
   --mail-badge-height: 14px;
   --mail-badge-padding: 3px;
-  --mail-badge-offset: 1px;
+  --mail-badge-offset: -1px;
+  --mail-badge-side-offset: -5px;
   --mail-badge-ring: 2px;
   --mail-reconnect-dot-size: 8px;
   --font-size-mail-badge: 9px;
   --mail-badge-enter-scale: 0.4;
-  --mail-button-shiver-angle: 8deg;
+  --apps-button-shiver-angle: 8deg;
+  --apps-button-angle: 45deg;
+  --apps-button-selected-scale: 0.94;
 
-  /* Panneau d'une application (Plume Mail, PLU-82 ; Notes) : la carte qui sort de l'icône Mail a les
+  /* Bulle du bouton Apps (PLU-132) : --apps-shadow-* doivent rester égales à
+     APPS_BUBBLE_SHADOW (src/shared/apps-bubble.ts), qui donne aussi la taille
+     de la bulle. */
+  --apps-shadow-top: 32px;
+  --apps-shadow-side: 48px;
+  --apps-shadow-bottom: 64px;
+  --apps-radius: 18px;
+  --apps-gap: 4px;
+  --apps-enter-scale: 0.18;
+  --apps-exit-scale: 0.2;
+  --apps-tile-radius: 14px;
+  --apps-tile-padding: 11px;
+  --apps-tile-gap: 7px;
+  --apps-tile-enter-offset: -16px;
+  --apps-tile-enter-offset-above: 16px;
+  --apps-tile-enter-scale: 0.6;
+  --apps-symbol-size: 52px;
+  --apps-symbol-radius: 15px;
+  --apps-symbol-lift: -4px;
+  --apps-symbol-pressed-scale: 0.94;
+  --apps-badge-height: 17px;
+  --apps-badge-offset: -4px;
+  --apps-reconnect-dot-size: 10px;
+  --font-size-apps-badge: 11px;
+
+  /* Panneau d'une application (Plume Mail, PLU-82 ; Notes) : la carte qui sort du bouton Apps a les
      coins très arrondis d'une icône, puis ceux des pages (--content-radius) ;
-     l'icône prend une petite inspiration (taille de départ) à chaque sortie
-     et retour de Plume Mail. Icône et titre de la carte à la première
+     le bouton prend une petite inspiration (taille de départ) à chaque sortie
+     et retour d'une application. Icône et titre de la carte à la première
      ouverture, avant toute capture de la page. */
   --app-panel-icon-radius: 12px;
-  --mail-button-enter-scale: 0.82;
+  --apps-button-enter-scale: 0.82;
   --font-size-app-panel-icon: 40px;
 
   /* Notes (PLU-131) : les trois colonnes (réduites dans une fenêtre étroite,
@@ -1039,6 +1090,16 @@
   --duree-notes-chute: 340ms;
   --ease-notes-chute: cubic-bezier(0.5, 0, 0.6, 1);
   --cascade-notes: 28ms;
+
+  /* Bulle du bouton Apps (PLU-132) : elle sort du bouton en dépassant à peine
+     (un panneau si petit peut rebondir), ses applications tombent l'une après
+     l'autre. Symboles, au survol : une ligne écrite, le trajet de la plume. */
+  --duree-bulle: 380ms;
+  --ease-bulle: linear(0, 0.2 7%, 0.58 17%, 0.88 29%, 1.03 42%, 1.03 52%, 1.005 68%, 1);
+  --cascade-apps: 35ms;
+  --cascade-symbole: 60ms;
+  --duree-ecriture: 240ms;
+  --duree-plume-symbole: 860ms;
 }
 
 /* Plein écran, barre masquée (PLU-126) : les pages touchent les bords de
@@ -1161,9 +1222,18 @@
     --color-mail-avatar-7-text: #3c4656;
     --color-extension-badge: #5f5f68;
     --color-extension-badge-text: #ffffff;
-    --color-mail-badge: #1f57d1;
-    --color-mail-badge-text: #ffffff;
     --color-mail-badge-reconnect: #d97706;
+    --color-apps-bubble: #ffffff;
+    --shadow-apps-bubble: 0 16px 48px rgb(40 20 80 / 18%), 0 2px 8px rgb(0 0 0 / 8%);
+    --color-symbol-sky-top: #d5caff;
+    --color-symbol-sky-middle: #eedcf8;
+    --color-symbol-sky-bottom: #ffe6ea;
+    --color-symbol-cloud: #ffffff;
+    --color-symbol-cloud-far: #f3e6f6;
+    --color-symbol-paper: #ffffff;
+    --color-symbol-line: #6b52d1;
+    --color-symbol-joy: #e07fb2;
+    --color-symbol-edge: rgb(107 82 209 / 14%);
     --color-notes-muted: #676370;
     --color-notes-selected: rgb(107 82 209 / 10%);
     --color-notes-popup: #ffffff;
@@ -1350,8 +1420,19 @@
     --preview-enter-scale: 1;
     --preview-link-enter-scale: 1;
     --mail-badge-enter-scale: 1;
-    --mail-button-enter-scale: 1;
-    --mail-button-shiver-angle: 0deg;
+    --apps-button-enter-scale: 1;
+    --apps-button-shiver-angle: 0deg;
+    --apps-enter-scale: 1;
+    --apps-exit-scale: 1;
+    --apps-tile-enter-offset: 0px;
+    --apps-tile-enter-offset-above: 0px;
+    --apps-tile-enter-scale: 1;
+    --apps-symbol-lift: 0px;
+    --apps-symbol-pressed-scale: 1;
+    --duree-bulle: 100ms;
+    --ease-bulle: ease-out;
+    --cascade-apps: 0ms;
+    --cascade-symbole: 0ms;
     --mail-thread-exit-offset: 0px;
     --mail-viewer-enter-scale: 1;
     --mail-feather-enter-offset: 0px;

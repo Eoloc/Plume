@@ -1,5 +1,5 @@
 // Preload : seul pont entre le renderer (le cadre de la fenêtre, la barre, la
-// palette, la recherche dans la page, la bulle du zoom, les demandes d'autorisation, la liste
+// palette, la recherche dans la page, la bulle du zoom, celle des applications, les demandes d'autorisation, la liste
 // des comptes sous un champ de connexion, le voile de l'aperçu d'un lien, le
 // voile du panneau Plume Mail, le voile de dépôt d'un onglet sur la page, le ciel de l'accueil du matin, les pages d'erreur et les panneaux : paramètres, historique, favoris, téléchargements, bloqueur
 // de publicités, menu des extensions) et le main. Il s'exécute isolé (contextIsolation) et
@@ -18,6 +18,7 @@ import {
   type FindRequest,
   type FrameState,
   type AppPanelRequest,
+  type AppsBubbleRequest,
   type MediaMenuState,
   type PageMotionRequest,
   type PageDropRequest,
@@ -64,6 +65,7 @@ interface MainEvents {
   [IPC_CHANNELS.downloadsStateChanged]: Download[]
   [IPC_CHANNELS.findRequest]: FindRequest
   [IPC_CHANNELS.zoomBubbleRequest]: ZoomBubbleRequest
+  [IPC_CHANNELS.appsBubbleRequest]: AppsBubbleRequest
   [IPC_CHANNELS.permissionsStateChanged]: SitePermissions[]
   [IPC_CHANNELS.permissionPromptRequest]: PermissionPromptRequest
   [IPC_CHANNELS.previewRequest]: PreviewRequest
@@ -160,8 +162,8 @@ const api: PlumeApi = {
     },
     onPageLayout: (listener) => subscribe(IPC_CHANNELS.framePageLayout, listener),
     // L'emplacement est vérifié par le main, qui ne l'accepte que de la barre.
-    setMailIcon: (bounds) => {
-      ipcRenderer.send(IPC_CHANNELS.frameMailIcon, bounds)
+    setAppsButton: (bounds) => {
+      ipcRenderer.send(IPC_CHANNELS.frameAppsButton, bounds)
     },
     setAddress: (bounds) => {
       ipcRenderer.send(IPC_CHANNELS.frameAddress, bounds)
@@ -211,6 +213,19 @@ const api: PlumeApi = {
     onRequest: (listener) => subscribe(IPC_CHANNELS.zoomBubbleRequest, listener),
     hidden: (openId) => {
       ipcRenderer.send(IPC_CHANNELS.zoomBubbleHidden, openId)
+    }
+  },
+  appsBubble: {
+    onRequest: (listener) => subscribe(IPC_CHANNELS.appsBubbleRequest, listener),
+    release: () => {
+      ipcRenderer.send(IPC_CHANNELS.appsBubbleRelease)
+    },
+    // Le geste est vérifié par le main, qui ne l'accepte que de la bulle.
+    mouse: (mouse) => {
+      ipcRenderer.send(IPC_CHANNELS.appsBubbleMouse, mouse)
+    },
+    hidden: (openId) => {
+      ipcRenderer.send(IPC_CHANNELS.appsBubbleHidden, openId)
     }
   },
   permissions: {

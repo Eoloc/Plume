@@ -23,7 +23,7 @@
 // ne fait que calculer la liste ; palette.ts l'affiche.
 
 import { formatAddress, isWebUrl, resolveAddress, searchUrl } from '../shared/address'
-import { appOfUrl } from '../shared/apps'
+import { appCommand, appOfCommand, appOfUrl } from '../shared/apps'
 import type { ArchivedTab } from '../shared/archive'
 import {
   bookmarkName,
@@ -502,6 +502,7 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'profile.delete': 'delete',
   'profile.settings': 'settings',
   // Plume Mail : enveloppe, ajouter, se reconnecter, retirer, actualiser, réglages.
+  'apps.open': 'grid',
   'notes.open': 'note',
   'notes.new': 'edit',
   'notes.chooseFolder': 'folder',
@@ -529,8 +530,8 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'mail.toggleSound': 'speaker-2',
   'mail.toggleNewsletterSound': 'speaker-2',
   'mail.toggleNotifications': 'alert',
-  // Icône Mail de la barre : une enveloppe.
-  'mail.toggleBarIcon': 'mail',
+  // Bouton Apps de la barre : sa grille.
+  'mail.toggleBarIcon': 'grid',
   'mail.settings': 'settings',
   // Journal de Plume Mail : un document.
   'mail.openLog': 'document',
@@ -630,7 +631,7 @@ function isAvailable(
   // Une fenêtre privée n'a ni profils ni espaces, ni donc de couleur à
   // changer, ni Plume Mail, ni Notes.
   const { frame } = current
-  const isPrivateOnly = ['space.', 'profile.', 'mail.', 'notes.'].some((prefix) =>
+  const isPrivateOnly = ['space.', 'profile.', 'apps.', 'mail.', 'notes.'].some((prefix) =>
     id.startsWith(prefix)
   )
   if (isPrivateOnly && frame?.isPrivate !== false) return false
@@ -817,9 +818,8 @@ function isAvailable(
       return downloads.some((download) => !isActiveDownload(download))
     // Application déjà affichée : « Ouvrir Plume Mail » la rangerait (PLU-82).
     case 'mail.open':
-      return state.shownApp !== 'mail'
     case 'notes.open':
-      return state.shownApp !== 'notes'
+      return state.shownApp !== appOfCommand(id)
     // Plume Mail : retirer ou actualiser demande un compte connecté.
     case 'mail.removeAccount':
     case 'mail.refresh':
@@ -1877,7 +1877,7 @@ export function buildResults(
   // tête (rien dans une fenêtre privée).
   const app = appOfUrl(text)
   if (app !== null) {
-    const id = app === 'mail' ? 'mail.open' : 'notes.open'
+    const id = appCommand(app)
     return commandIds.includes(id) ? [commandResult(id, current)] : []
   }
 

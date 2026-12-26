@@ -1,0 +1,84 @@
+/* Bouton Apps de la barre (PLU-132, apps-button.ts) : une grille dans les
+   boutons de la navigation, avec, dans son coin, la pastille des mails non lus
+   (mail-badge.css). La bulle et les applications en sortent et y rentrent. */
+
+.apps-button {
+  position: relative;
+}
+
+.apps-button[hidden] {
+  display: none;
+}
+
+/* Fenêtre privée (data-private, posé par bar-layout.ts) : pas d'applications,
+   pas de bouton. */
+:root[data-private] .apps-button {
+  display: none;
+}
+
+/* Bulle ouverte ou application affichée : le bouton est à l'état
+   « sélectionné », en couleur d'accent sur le fond léger de l'onglet actif,
+   survolé ou non. */
+.apps-button.is-selected,
+.apps-button.is-selected:hover:not(:disabled) {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+/* Une application sort du bouton ou y rentre : il prend une petite
+   inspiration (de --apps-button-enter-scale à sa taille, avec un léger
+   rebond). En mouvements réduits, sa taille ne change pas. */
+.apps-button.is-breathing {
+  animation: apps-button-breath var(--duree-moyen) var(--ease-ressort);
+}
+
+@keyframes apps-button-breath {
+  from {
+    transform: scale(var(--apps-button-enter-scale));
+  }
+}
+
+/* La grille, posée en losange tant que le bouton est sélectionné : `rotate` et
+   `scale` laissent `transform` au frémissement. */
+.apps-button::before {
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/grid.svg') center / contain no-repeat;
+  transition:
+    rotate var(--duree-moyen) var(--ease-ressort),
+    scale var(--duree-moyen) var(--ease-ressort);
+}
+
+.apps-button.is-selected::before {
+  rotate: var(--apps-button-angle);
+  scale: var(--apps-button-selected-scale);
+}
+
+/* Nouveau mail (PLU-85) : la grille frémit une fois, d'un petit angle de
+   chaque côté (aucun en mouvements réduits). */
+.apps-button.is-shivering::before {
+  animation: apps-button-shiver var(--duree-long) var(--ease-pose);
+}
+
+@keyframes apps-button-shiver {
+  25% {
+    transform: rotate(var(--apps-button-shiver-angle));
+  }
+
+  50% {
+    transform: rotate(calc(-1 * var(--apps-button-shiver-angle)));
+  }
+
+  75% {
+    transform: rotate(calc(var(--apps-button-shiver-angle) / 2));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apps-button::before {
+    transition: none;
+  }
+}

@@ -606,6 +606,9 @@ export interface CommandArgs extends Record<SpaceColorCommand | ProfileColorComm
   'profile.delete': undefined
   // Ouvre les paramètres sur la section « Profils ».
   'profile.settings': undefined
+  // Bulle du bouton Apps (PLU-132) : l'ouvre, ou la ferme si elle l'est déjà.
+  // Pas en navigation privée.
+  'apps.open': undefined
   // Notes (src/main/notes/, PLU-131) : affiche Notes, ou la range si elle
   // l'est déjà. Pas en navigation privée.
   'notes.open': undefined
@@ -660,8 +663,8 @@ export interface CommandArgs extends Record<SpaceColorCommand | ProfileColorComm
   'mail.toggleSound': undefined
   'mail.toggleNewsletterSound': undefined
   'mail.toggleNotifications': undefined
-  // Icône Mail dans la barre, avec sa pastille de non lus (PLU-69) : affichée
-  // par défaut.
+  // Bouton Apps dans la barre (PLU-132), avec la pastille des mails non lus :
+  // affiché par défaut. L'identifiant date de l'icône Mail (PLU-69).
   'mail.toggleBarIcon': undefined
   // Ouvre les paramètres sur la section « Mail ».
   'mail.settings': undefined
@@ -2571,6 +2574,12 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['profils', 'espaces', 'réglages', 'options', 'gérer', 'connexions'],
     shortcuts: []
   },
+  'apps.open': {
+    label: 'Ouvrir les applications',
+    names: ['apps', 'applications'],
+    keywords: ['menu', 'bulle', 'grille', 'plume'],
+    shortcuts: []
+  },
   // Les noms (« notes », « note », « nouvelle note ») passeront par les noms
   // des commandes quand la palette les connaîtra (PLU-130).
   'notes.open': {
@@ -2747,8 +2756,20 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     shortcuts: []
   },
   'mail.toggleBarIcon': {
-    label: 'Afficher / masquer l’icône Mail',
-    keywords: ['mail', 'icône', 'barre', 'pastille', 'non lus', 'bouton', 'gmail', 'cacher'],
+    label: 'Afficher / masquer le bouton Apps',
+    keywords: [
+      'apps',
+      'applications',
+      'mail',
+      'notes',
+      'icône',
+      'barre',
+      'pastille',
+      'non lus',
+      'bouton',
+      'gmail',
+      'cacher'
+    ],
     shortcuts: []
   },
   'mail.settings': {

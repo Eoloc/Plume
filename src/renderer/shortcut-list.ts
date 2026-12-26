@@ -60,6 +60,7 @@ const FAMILY_THEMES: Readonly<Record<CommandFamily, Theme>> = {
   shortcuts: 'window',
   dayOpening: 'window',
   app: 'window',
+  apps: 'window',
   update: 'window',
   theme: 'window',
   windowControls: 'window',

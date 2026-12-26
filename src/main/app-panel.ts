@@ -1,6 +1,6 @@
-// Panneau des applications de Plume (PLU-82, PLU-131) : Plume Mail sort de son
-// icône de la barre (Notes, du bord de la barre) en grandissant jusqu'à la
-// zone des pages, et y rentre quand on le range. Les vues des applications et
+// Panneau des applications de Plume (PLU-82, PLU-131) : Plume Mail et Notes
+// sortent du bouton Apps de la barre (PLU-132) en grandissant jusqu'à la zone
+// des pages, et y rentrent quand on les range. Les vues des applications et
 // celle qui est affichée appartiennent au gestionnaire d'onglets
 // (src/main/tabs.ts) ; ce module ne fait que l'animation.
 //
@@ -25,7 +25,7 @@
 
 import { ipcMain, WebContentsView, type BrowserWindow } from 'electron'
 import {
-  appOrigin,
+  iconOrigin,
   nextAppPanel,
   type AppPanelEvent,
   type AppPanelPhase
@@ -37,7 +37,6 @@ import { getBar } from './bar'
 import { interfacePreferences, loadInterfacePage } from './interface-page'
 import { registerInterface, windowFromEvent } from './ipc-guard'
 import { getPrivateSession } from './private-window'
-import { getSettings } from './settings'
 import type { TabManager } from './tabs'
 
 // Couleur de fond transparente (#RRGGBBAA) : seule la carte est dessinée.
@@ -219,8 +218,7 @@ export class AppPanel {
 
   // Départ de la carte, en coordonnées du voile (src/shared/app-panel.ts).
   private icon(): Bounds {
-    const icon = getBar(this.window)?.getMailIcon() ?? null
-    return appOrigin(this.app, icon, getSettings().tabPosition, this.tabs.getPageArea())
+    return iconOrigin(getBar(this.window)?.getAppsButton() ?? null, this.tabs.getPageArea())
   }
 
   private layout(): void {

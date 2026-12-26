@@ -52,10 +52,12 @@ n'écrit une durée ou une courbe en dur.
 Durées propres à un élément : `--duree-balancement` (un balancement de la plume de chargement,
 sur la courbe `--ease-balancement`),
 `--duree-defilement` (barre « en cours sans taille connue »), `--duree-surbrillance` (message
-d'origine d'un transfert dans Plume Mail), `--duree-joie` (pastille de l'icône Mail en rose aube à
+d'origine d'un transfert dans Plume Mail), `--duree-joie` (pastille du bouton Apps en rose aube à
 l'arrivée d'un mail, yeux rieurs du cercle de couleurs), `--duree-etoile` (étoile du cercle de couleurs), `--duree-chute-plume` (plume d'une boîte de réception vide) et
 `--duree-facteur` (un tour de la plume factrice de Plume Mail), `--duree-notes-trait` et
-`--duree-notes-chute` (Notes : trait d'une citation, note avalée par un dossier). Celles du ciel (`--duree-nuage`,
+`--duree-notes-chute` (Notes : trait d'une citation, note avalée par un dossier), `--duree-bulle`,
+`--ease-bulle` et `--cascade-apps` (bulle du bouton Apps), `--duree-ecriture` et
+`--duree-plume-symbole` (symbole de Notes). Celles du ciel (`--duree-nuage`,
 `--duree-comete`, `--duree-souffle`, `--duree-remplissage`…) et de l'accueil du matin
 (`--duree-accueil*`) sont rangées ensemble dans `tokens.css`.
 
@@ -223,8 +225,8 @@ duvets. Tout est dessiné par `src/renderer/sky.ts` (styles `styles/sky.css`), s
 `src/renderer/settings-sky.ts`, `styles/settings-sky.css`).
 
 - **Seulement sur les écrans de Plume** : paramètres, première ouverture du jour, petits
-  bonheurs, écran d'accueil, pages d'erreur (version douce pour les alertes de sécurité) et Notes
-  (PLU-131).
+  bonheurs, écran d'accueil, pages d'erreur (version douce pour les alertes de sécurité), Notes
+  (PLU-131) et symboles des applications (PLU-132).
   **Jamais sur une page web au repos**, ni dans la barre en permanence. Toujours autour de ce
   qu'on lit, jamais derrière un texte.
 - **Des formes rondes et moelleuses**, aux couleurs de l'icône : nuit violette et lune en thème
@@ -305,6 +307,25 @@ Chaque note de l'application Notes garde le ciel de l'heure où elle a été cr�
   s'ouvre, l'avale et se referme (`notes-drag.ts`, `--duree-notes-chute`). Lâchée ailleurs, elle
   revient à sa place.
 - **Mouvements réduits** : ciel fixe, seulement des fondus.
+
+### Les symboles des applications (PLU-132)
+
+Chaque application de Plume a son symbole dans la bulle du bouton Apps
+(`src/renderer/app-symbols.ts`, `styles/app-symbols.css`). Maquette validée par Alexandre.
+
+- **Le même petit ciel pour toutes** : un carré arrondi de 52 px, un ciel en dégradé, un nuage en
+  bas, deux étoiles. Nuit en thème sombre, aube en thème clair (`--color-symbol-*`).
+- **Un seul objet par ciel**, au trait lavande sur papier clair, avec une touche de rose aube. Mail :
+  l'enveloppe au cœur de la plume factrice (même dessin, `envelope.ts`). Notes : une feuille où la
+  plume écrit. Tâches : une lune cochée, prête pour PLU-135. **Aucun visage.**
+- **Il s'anime une fois au survol** (ou au clavier) : l'enveloppe s'ouvre sur son cœur, la plume
+  réécrit ses lignes, la lune se coche. Seules les étoiles scintillent, bulle ouverte.
+- **Les dessins viennent des modules communs** (`sky.ts`, `feather.ts`, `envelope.ts`) : une
+  nouvelle application ajoute son objet, jamais un nouveau ciel.
+- **La bulle sort du bouton et y rentre**, en dépassant à peine (`--ease-bulle`) : elle est assez
+  petite pour rebondir. Ses applications tombent l'une après l'autre, un seul fond glisse vers celle
+  qui est affichée.
+- **Mouvements réduits** : des fondus, un ciel fixe, un symbole immobile.
 
 ### Les petits bonheurs (PLU-124)
 

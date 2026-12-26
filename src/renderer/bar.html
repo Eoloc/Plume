@@ -14,7 +14,8 @@
     <link rel="stylesheet" href="./styles/bar.css" />
     <link rel="stylesheet" href="./styles/window-controls.css" />
     <link rel="stylesheet" href="./styles/navigation.css" />
-    <link rel="stylesheet" href="./styles/mail-button.css" />
+    <link rel="stylesheet" href="./styles/apps-button.css" />
+    <link rel="stylesheet" href="./styles/mail-badge.css" />
     <link rel="stylesheet" href="./styles/feather.css" />
     <link rel="stylesheet" href="./styles/tab-bar.css" />
     <link rel="stylesheet" href="./styles/favorites.css" />
@@ -32,9 +33,10 @@
       <!-- En-tête : contrôles de la fenêtre à gauche, comme sous macOS et dans Arc
            (Fermer, Agrandir, Réduire, en partant du bord, comme sous Windows ;
            bar.css remet Réduire avant Agrandir en style macOS), navigation à droite,
-           puis l'icône Mail (PLU-69, mail-button.ts) : sa pastille donne le nombre
-           de conversations non lues, ou un point orange pour un compte à
-           reconnecter. Masquable (réglage), absente d'une fenêtre privée. -->
+           puis le bouton Apps (PLU-132, apps-button.ts), qui ouvre la bulle des
+           applications : sa pastille donne le nombre de conversations non lues, ou
+           un point orange pour un compte à reconnecter. Masquable (réglage), absent
+           d'une fenêtre privée. -->
       <div class="bar__header">
         <div class="window-controls">
           <button
@@ -66,8 +68,8 @@
           <button class="icon-button" type="button" data-navigation="back" disabled></button>
           <button class="icon-button" type="button" data-navigation="forward" disabled></button>
           <button class="icon-button" type="button" data-navigation="reload" disabled></button>
-          <button class="icon-button mail-button" type="button" hidden>
-            <span class="mail-button__badge" aria-hidden="true" hidden></span>
+          <button class="icon-button apps-button" type="button" aria-haspopup="menu" hidden>
+            <span class="mail-badge" aria-hidden="true" hidden></span>
           </button>
         </nav>
       </div>

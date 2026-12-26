@@ -1,16 +1,13 @@
 // Panneau des applications de Plume (PLU-82, PLU-131) : Plume Mail et Notes ne
 // sont pas des onglets, mais des panneaux de la fenêtre, un seul à la fois.
-// La page d'une application sort de son point de départ (l'icône Mail de la
-// barre, le bord de la barre pour Notes) en grandissant jusqu'à la zone des
-// pages, et y rentre en partant (src/main/app-panel.ts,
+// La page d'une application sort du bouton Apps de la barre (PLU-132) en
+// grandissant jusqu'à la zone des pages, et y rentre en partant (src/main/app-panel.ts,
 // src/renderer/app-panel.ts). Ce module réunit la logique pure du panneau,
 // sans Electron, testée par app-panel.test.ts : les étapes de l'animation, la
 // position de départ de la carte et le retrait des anciens onglets Plume Mail
 // des sessions enregistrées.
 
-import type { AppId } from './apps'
-import type { Bounds, TabPosition } from './layout'
-import { barEdgeOrigin } from './motion-origin.ts'
+import type { Bounds } from './layout'
 
 // Où en est le panneau, côté main :
 // - hidden : aucune application, les onglets sont affichés ;
@@ -82,7 +79,7 @@ export function nextAppPanel(
 // barre n'a pas fini de se dessiner) : celle d'un bouton de la barre.
 const FALLBACK_ICON_SIZE = 32
 
-// Emplacement de l'icône Mail dans la zone des pages, en coordonnées de la
+// Emplacement du bouton Apps dans la zone des pages, en coordonnées de la
 // zone (celles du voile qui dessine la carte) : la carte en part et y
 // revient. L'icône est donnée en coordonnées de la fenêtre ; hors de la zone
 // des pages (barre à côté de la page, ou masquée hors de la fenêtre), elle
@@ -105,21 +102,6 @@ export function iconOrigin(icon: Bounds | null, area: Bounds): Bounds {
     width: Math.round(width),
     height: Math.round(height)
   }
-}
-
-// Départ de la carte de chaque application : l'icône Mail ; pour Notes, qui
-// n'a pas encore d'icône (PLU-132), le bord de la barre, en face du milieu de
-// la page (docs/DA.md, règle 1). En coordonnées du voile, comme iconOrigin.
-export function appOrigin(
-  app: AppId,
-  mailIcon: Bounds | null,
-  position: TabPosition,
-  area: Bounds
-): Bounds {
-  if (app === 'mail') return iconOrigin(mailIcon, area)
-  const { x, y } = barEdgeOrigin(position, area)
-  const size = FALLBACK_ICON_SIZE
-  return iconOrigin({ x: x - size / 2, y: y - size / 2, width: size, height: size }, area)
 }
 
 // Transformation de la carte, posée sur toute la zone des pages (origine en

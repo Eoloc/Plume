@@ -1,0 +1,71 @@
+/* Pastille des mails non lus (PLU-69, mail-unread.ts), au coin du bouton Apps de
+   la barre et du symbole de Mail dans sa bulle, qui la veut plus grande
+   (apps-bubble.css change ses jetons). */
+
+/* Petite, en couleur d'accent, détachée de l'icône par un liseré de la couleur
+   de ce qui la porte. Le nombre n'est pas lu par les lecteurs d'écran : il est
+   déjà dans le nom du bouton. */
+.mail-badge {
+  position: absolute;
+  top: var(--mail-badge-offset);
+  right: var(--mail-badge-side-offset);
+  box-sizing: border-box;
+  min-width: var(--mail-badge-height);
+  height: var(--mail-badge-height);
+  padding: 0 var(--mail-badge-padding);
+  border-radius: var(--mail-badge-height);
+  background: var(--color-accent);
+  box-shadow: 0 0 0 var(--mail-badge-ring) var(--color-mail-badge-ring, var(--color-frame));
+  color: var(--color-on-accent);
+  font-family: var(--font-family);
+  font-size: var(--font-size-mail-badge);
+  font-weight: var(--font-weight-strong);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--mail-badge-height);
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.mail-badge[hidden] {
+  display: none;
+}
+
+/* Compte à reconnecter : un point orange, sans nombre. */
+.mail-badge.is-reconnect {
+  min-width: 0;
+  width: var(--mail-reconnect-dot-size);
+  height: var(--mail-reconnect-dot-size);
+  padding: 0;
+  background: var(--color-mail-badge-reconnect);
+}
+
+/* La pastille arrive en grandissant, une seule fois (pas de clignotement
+   continu). */
+.mail-badge.is-new {
+  animation: mail-badge-enter var(--duree-moyen) var(--ease-ressort);
+}
+
+@keyframes mail-badge-enter {
+  from {
+    opacity: 0;
+    transform: scale(var(--mail-badge-enter-scale));
+  }
+}
+
+/* Nouveau mail (PLU-85) : la pastille rebondit en rose aube (couleur de
+   joie, docs/DA.md), le temps qu'on la voie, puis reprend sa couleur. Les
+   couleurs d'une si petite pastille se repeignent sans coût. */
+.mail-badge.is-joyful {
+  animation:
+    mail-badge-enter var(--duree-moyen) var(--ease-ressort),
+    mail-badge-joy var(--duree-joie) var(--ease-envol);
+}
+
+@keyframes mail-badge-joy {
+  from,
+  60% {
+    background: var(--color-joy);
+    color: var(--color-on-joy);
+  }
+}

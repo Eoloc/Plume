@@ -39,7 +39,7 @@ import {
   MAX_STORE_ADDRESS_LENGTH,
   WEB_STORE_URL
 } from '../shared/extensions'
-import { appOfUrl } from '../shared/apps'
+import { appOfCommand, appOfUrl } from '../shared/apps'
 import type { HistoryEntryId } from '../shared/history'
 import { callDeviceLabel } from '../shared/media-call'
 import { repeatLabel, shuffleLabel } from '../shared/media-modes'
@@ -91,6 +91,7 @@ import {
   updateAdblock
 } from './adblock'
 import { takeArchivedTab } from './archive'
+import { getAppsBubble } from './apps-bubble'
 import { getBar, type Bar } from './bar'
 import {
   addBookmark,
@@ -2938,6 +2939,14 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       void deleteShownProfile(context)
     }
   },
+  // Pas d'applications dans une fenêtre privée : la bulle ne s'y ouvre pas.
+  'apps.open': {
+    isValidArg: isNothing,
+    run: ({ window, preview }) => {
+      preview.close()
+      getAppsBubble(window)?.toggle()
+    }
+  },
   // Comme Plume Mail, Notes n'existe pas dans une fenêtre privée.
   'notes.open': {
     isValidArg: isNothing,
@@ -2962,8 +2971,8 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     }
   },
   // Plume Mail n'existe pas dans une fenêtre privée : ses commandes n'y font rien.
-  // L'icône Mail et Ctrl+Maj+M affichent Plume Mail, ou le rangent dans
-  // son icône s'il est déjà affiché (PLU-82).
+  // La bulle du bouton Apps et Ctrl+Maj+M affichent Plume Mail, ou le rangent
+  // dans le bouton s'il est déjà affiché (PLU-82, PLU-132).
   'mail.open': {
     isValidArg: isNothing,
     run: ({ window, tabs, preview }) => {
@@ -3224,6 +3233,11 @@ export function runCommand<Id extends CommandId>(
       runCommand(window, menuId, menuArg)
     }
     const viewBefore = shownView(tabs)
+    // Toute autre action ferme la bulle des applications (PLU-132) ; la barre
+    // masquée qui demande à se ranger attend, elle, que la bulle se ferme.
+    if (id !== 'apps.open' && id !== 'bar.peek' && appOfCommand(id) === null) {
+      getAppsBubble(window)?.close()
+    }
     handler.run(
       {
         window,

@@ -6,6 +6,7 @@ import type { DayOpeningScene } from './day-opening'
 import type { DefaultBrowserState } from './default-browser'
 import type { AdblockLevel, AdblockState, BlockedCounts } from './adblock'
 import type { AppId } from './apps'
+import type { AppsBubbleMouse } from './apps-bubble'
 import type { ArchivedTab } from './archive'
 import type { BookmarkId, BookmarksState } from './bookmarks'
 import type { ImportSource } from './browser-import'
@@ -50,7 +51,7 @@ export const IPC_CHANNELS = {
   frameStateChanged: 'frame:state-changed',
   frameApplied: 'frame:applied',
   framePageLayout: 'frame:page-layout',
-  frameMailIcon: 'frame:mail-icon',
+  frameAppsButton: 'frame:apps-button',
   // Adresse de la barre, d'où descend la palette, et bouton cliqué, d'où
   // sort le panneau qu'il ouvre (PLU-84).
   frameAddress: 'frame:address',
@@ -73,6 +74,10 @@ export const IPC_CHANNELS = {
   findHidden: 'find:hidden',
   zoomBubbleRequest: 'zoom-bubble:request',
   zoomBubbleHidden: 'zoom-bubble:hidden',
+  appsBubbleRequest: 'apps-bubble:request',
+  appsBubbleRelease: 'apps-bubble:release',
+  appsBubbleMouse: 'apps-bubble:mouse',
+  appsBubbleHidden: 'apps-bubble:hidden',
   errorPageRequest: 'error-page:request',
   permissionsGetState: 'permissions:get-state',
   permissionsStateChanged: 'permissions:state-changed',
@@ -149,7 +154,7 @@ export const IPC_CHANNELS = {
   mailAccountsStateChanged: 'mail-accounts:state-changed',
   // Nouveau mail (PLU-68) : le cadre de la fenêtre joue le son.
   mailNewMailSound: 'mail-accounts:new-mail-sound',
-  // Pastille de l'icône Mail de la barre (PLU-69) : conversations non lues de
+  // Pastille du bouton Apps de la barre (PLU-69) : conversations non lues de
   // la boîte de réception, tous comptes réunis.
   mailUnreadGet: 'mail-accounts:get-unread',
   mailUnreadChanged: 'mail-accounts:unread-changed',
@@ -520,6 +525,8 @@ export interface FrameState {
   // Une page de Plume (paramètres, historique, favoris, téléchargements) est
   // ouverte à la place des pages (PLU-128) : un clic dans la barre la ferme.
   isPageCovered: boolean
+  // La bulle du bouton Apps est ouverte (PLU-132).
+  isAppsOpen: boolean
   // Numéro de l'état, augmenté à chaque changement (voir FrameApi.applied).
   revision: number
 }
@@ -537,10 +544,10 @@ export interface FrameApi {
   // Emplacement des pages web, envoyé à l'interface de la fenêtre pour
   // qu'elle dessine leur carte dessous (y compris pendant les animations).
   onPageLayout: (listener: (layout: PageLayout) => void) => () => void
-  // La barre donne l'emplacement de son icône Mail (en coordonnées de la
-  // barre), ou de l'endroit où elle serait si elle est masquée : Plume Mail
-  // en sort et y rentre (PLU-82).
-  setMailIcon: (bounds: Bounds) => void
+  // La barre donne l'emplacement de son bouton Apps (en coordonnées de la
+  // barre), ou de l'endroit où il serait s'il est masqué : la bulle et les
+  // applications en sortent et y rentrent (PLU-82, PLU-132).
+  setAppsButton: (bounds: Bounds) => void
   // La barre donne l'emplacement de l'adresse (en coordonnées de la barre),
   // d'où descend la palette (PLU-84).
   setAddress: (bounds: Bounds) => void
@@ -704,6 +711,32 @@ export type ZoomBubbleRequest = { type: 'show'; openId: number; zoom: number } |
 export interface ZoomBubbleApi {
   // Renvoie une fonction qui annule l'abonnement.
   onRequest: (listener: (request: ZoomBubbleRequest) => void) => () => void
+  // La bulle est effacée : le main peut masquer sa vue.
+  hidden: (openId: number) => void
+}
+
+// Demande du main à la bulle du bouton Apps (PLU-132) : s'ouvrir depuis
+// `origin` (le milieu du bouton, en coordonnées de sa vue), suivre le bouton
+// qui a bougé, ou se fermer. isAbove : la barre est en bas, la bulle au-dessus
+// du bouton. isKeyboard : ouverte sans la souris, une application est choisie
+// d'avance. openId : comme pour la bulle du zoom.
+export type AppsBubbleRequest =
+  | { type: 'show'; openId: number; origin: Point; isAbove: boolean; isKeyboard: boolean }
+  | { type: 'move'; origin: Point }
+  | { type: 'hide' }
+
+// Bulle du bouton Apps, exposée par le preload. Elle s'affiche dans sa propre
+// vue, au-dessus de la barre et de la page ; c'est le main qui décide quand
+// elle se ferme. Elle ouvre les applications par leurs commandes (mail.open…).
+export interface AppsBubbleApi {
+  // Renvoie une fonction qui annule l'abonnement.
+  onRequest: (listener: (request: AppsBubbleRequest) => void) => () => void
+  // Un clic va afficher une application, la bulle restant ouverte : le
+  // clavier peut aller à l'application.
+  release: () => void
+  // Geste de la souris à côté de la bulle, sur son ombre : le main le rend à
+  // ce qu'il y a dessous.
+  mouse: (mouse: AppsBubbleMouse) => void
   // La bulle est effacée : le main peut masquer sa vue.
   hidden: (openId: number) => void
 }
@@ -1016,7 +1049,7 @@ export interface MailAccountsApi {
   onStateChange: (listener: (state: MailAccountsState) => void) => () => void
   // Nouveau mail (PLU-68) : le cadre de la fenêtre joue le son.
   onNewMailSound: (listener: () => void) => () => void
-  // Pastille de l'icône Mail (PLU-69) : conversations non lues de la boîte de
+  // Pastille du bouton Apps (PLU-69) : conversations non lues de la boîte de
   // réception, tous comptes réunis ; null tant que le main ne l'a pas lu.
   getUnread: () => Promise<number | null>
   onUnreadChange: (listener: (count: number) => void) => () => void
@@ -1061,6 +1094,7 @@ export interface PlumeApi {
   downloads: DownloadsApi
   find: FindApi
   zoomBubble: ZoomBubbleApi
+  appsBubble: AppsBubbleApi
   permissions: PermissionsApi
   permissionPrompt: PermissionPromptApi
   preview: PreviewApi
