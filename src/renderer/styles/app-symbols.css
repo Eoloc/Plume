@@ -1,0 +1,263 @@
+/* Symboles des applications (PLU-132, app-symbols.ts, docs/DA.md) : couleurs, et
+   ce qui bouge une fois au survol de l'élément .app-tile qui les contient. Les
+   distances sont en unités du dessin (48 × 48). Trait lavande, papier, nuage,
+   une touche de rose : nuit en thème sombre, aube en thème clair. */
+
+.app-symbol {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+/* Liseré intérieur, par-dessus le dessin. */
+.app-tile :has(> .app-symbol)::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 var(--border-width) var(--color-symbol-edge);
+  content: '';
+  pointer-events: none;
+}
+
+.app-symbol__sky-top {
+  stop-color: var(--color-symbol-sky-top);
+}
+
+.app-symbol__sky-middle {
+  stop-color: var(--color-symbol-sky-middle);
+}
+
+.app-symbol__sky-bottom {
+  stop-color: var(--color-symbol-sky-bottom);
+}
+
+.app-symbol__star {
+  fill: var(--color-sky-star);
+  animation: app-symbol-twinkle var(--duree-scintillement) var(--ease-balancement) infinite;
+}
+
+.app-symbol__star + .app-symbol__star {
+  animation-delay: calc(var(--duree-scintillement) * -0.44);
+}
+
+@keyframes app-symbol-twinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+}
+
+.app-symbol__cloud {
+  fill: var(--color-symbol-cloud);
+  transition: transform var(--duree-long) var(--ease-pose);
+}
+
+.app-symbol__cloud--far {
+  fill: var(--color-symbol-cloud-far);
+}
+
+.app-symbol__paper {
+  fill: var(--color-symbol-paper);
+  stroke: var(--color-symbol-line);
+  stroke-width: 1.6;
+}
+
+.app-symbol__line {
+  fill: none;
+  stroke: var(--color-symbol-line);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* L'enveloppe est dessinée à 1,25 fois sa taille : ses traits sont affinés
+   d'autant. */
+.app-symbol__envelope :is(.app-symbol__paper, .app-symbol__line) {
+  stroke-width: 1.25;
+}
+
+.app-symbol__joy {
+  fill: var(--color-symbol-joy);
+}
+
+.app-symbol__object {
+  transform-origin: 24px 24px;
+  transition: transform var(--duree-long) var(--ease-ressort);
+}
+
+.app-symbol__envelope {
+  transform: rotate(-6deg);
+}
+
+.app-symbol__sheet {
+  transform: rotate(-5deg);
+}
+
+.app-symbol__flap {
+  transform-origin: 12px 4px;
+  transition: transform var(--duree-moyen) var(--ease-pose);
+}
+
+.app-symbol__seal {
+  transform-origin: 12px 11px;
+  transition: transform var(--duree-long) var(--ease-ressort);
+}
+
+.app-symbol__sheet .app-symbol__writing {
+  stroke: var(--color-symbol-writing);
+  stroke-width: 1.5;
+  stroke-dasharray: 15;
+}
+
+.app-symbol__vane {
+  stroke: var(--color-symbol-feather-edge);
+  stroke-width: 7;
+}
+
+.app-symbol__quill {
+  fill: none;
+  stroke: var(--color-symbol-feather-quill);
+  stroke-width: 9;
+  stroke-linecap: round;
+}
+
+.app-symbol__feather-tip {
+  stop-color: var(--color-symbol-feather-tip);
+}
+
+.app-symbol__feather-middle {
+  stop-color: var(--color-symbol-feather-middle);
+}
+
+.app-symbol__feather-base {
+  stop-color: var(--color-symbol-feather-base);
+}
+
+.app-symbol__disc {
+  stroke: var(--color-symbol-line);
+  stroke-width: 1.5;
+}
+
+.app-symbol__moon-light {
+  stop-color: var(--color-symbol-moon-light);
+}
+
+.app-symbol__moon-shade {
+  stop-color: var(--color-symbol-moon-shade);
+}
+
+.app-symbol__crater {
+  fill: var(--color-symbol-crater);
+}
+
+.app-symbol__moon .app-symbol__check {
+  stroke: var(--color-symbol-check);
+  stroke-width: 2.8;
+  stroke-dasharray: 19;
+}
+
+.app-symbol__spark {
+  transform: translate(9.5px, 30px) scale(0.42);
+  transition: transform var(--duree-long) var(--ease-ressort);
+}
+
+/* Au survol (ou choisi au clavier) : les nuages s'écartent, l'enveloppe s'ouvre,
+   la plume réécrit ses lignes, la coche se retrace. */
+@media (prefers-reduced-motion: no-preference) {
+  .app-tile:is(:hover, :focus-visible) .app-symbol__cloud {
+    transform: translateX(2px);
+  }
+
+  .app-tile:is(:hover, :focus-visible) .app-symbol__cloud--far {
+    transform: translateX(-2.5px);
+  }
+
+  .app-tile:is(:hover, :focus-visible) .app-symbol__envelope {
+    transform: translateY(-2px) rotate(3deg);
+  }
+
+  .app-tile:is(:hover, :focus-visible) .app-symbol__flap {
+    transform: scaleY(-0.75);
+  }
+
+  .app-tile:is(:hover, :focus-visible) .app-symbol__seal {
+    transform: scale(1.35);
+  }
+
+  .app-tile:is(:hover, :focus-visible) .app-symbol__writing {
+    animation: app-symbol-write var(--duree-ecriture) var(--ease-continu) var(--cascade-symbole)
+      backwards;
+  }
+
+  .app-tile:is(:hover, :focus-visible) .app-symbol__writing:nth-of-type(3) {
+    animation-delay: calc(var(--cascade-symbole) + var(--duree-ecriture));
+  }
+
+  .app-tile:is(:hover, :focus-visible) .app-symbol__writing:nth-of-type(4) {
+    animation-duration: calc(var(--duree-ecriture) * 0.75);
+    animation-delay: calc(var(--cascade-symbole) + 2 * var(--duree-ecriture));
+  }
+
+  .app-tile:is(:hover, :focus-visible) .app-symbol__pen {
+    animation: app-symbol-pen var(--duree-plume-symbole) var(--ease-balancement);
+  }
+
+  .app-tile:is(:hover, :focus-visible) .app-symbol__moon {
+    transform: translateY(-2px);
+  }
+
+  .app-tile:is(:hover, :focus-visible) .app-symbol__check {
+    animation: app-symbol-check var(--duree-long) var(--ease-pose) var(--cascade-symbole) backwards;
+  }
+
+  .app-tile:is(:hover, :focus-visible) .app-symbol__spark {
+    transform: translate(9.5px, 30px) scale(0.62) rotate(90deg);
+  }
+}
+
+@keyframes app-symbol-write {
+  from {
+    stroke-dashoffset: 15;
+  }
+}
+
+@keyframes app-symbol-check {
+  from {
+    stroke-dashoffset: 19;
+  }
+}
+
+/* La pointe suit les trois lignes, puis la plume reprend sa place. */
+@keyframes app-symbol-pen {
+  8% {
+    transform: translate(-7px, -18px);
+  }
+
+  34% {
+    transform: translate(5px, -18px) rotate(3deg);
+  }
+
+  40% {
+    transform: translate(-7px, -13px);
+  }
+
+  66% {
+    transform: translate(5px, -13px) rotate(3deg);
+  }
+
+  72% {
+    transform: translate(-7px, -7px);
+  }
+
+  88% {
+    transform: translate(0, -7px) rotate(3deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-tile .app-symbol__star {
+    animation: none;
+  }
+}

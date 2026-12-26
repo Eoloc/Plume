@@ -1,7 +1,7 @@
 // Voile du panneau des applications (PLU-82, PLU-131) : point d'entrée de
 // app-panel.html, affiché par le main dans sa propre vue, sur la zone des
-// pages. Il ne fait que dessiner la carte qui sort de l'icône Mail (ou du bord
-// de la barre, pour Notes) ou y rentre (src/main/app-panel.ts) :
+// pages. Il ne fait que dessiner la carte qui sort du bouton Apps de la barre
+// ou y rentre (src/main/app-panel.ts) :
 // - open : la carte part de l'icône, grandit jusqu'à couvrir le voile en
 //   prenant les coins des pages, puis prévient le main (covered), qui pose
 //   la page de l'application dessous ;

@@ -1,0 +1,160 @@
+/* Bulle du bouton Apps (PLU-132, apps-bubble.ts) : les applications de Plume,
+   côte à côte. Maquette validée par Alexandre : ses temps et ses ressorts sont
+   voulus. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Page transparente : seule la bulle est dessinée. La vue la dépasse de la
+   place de son ombre (APPS_BUBBLE_SHADOW, src/shared/apps-bubble.ts). */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-address);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* Fermée : rien n'est affiché, plus aucune étoile ne scintille. */
+.apps:not(.is-open) {
+  display: none;
+}
+
+/* Elle sort du milieu du bouton (transform-origin, posé par le script) et y
+   rentre. */
+.apps__card {
+  position: absolute;
+  inset: var(--apps-shadow-top) var(--apps-shadow-side) var(--apps-shadow-bottom);
+  display: grid;
+  grid-template-columns: repeat(var(--apps-count), minmax(0, 1fr));
+  gap: var(--apps-gap);
+  padding: var(--space-2);
+  border: var(--border-width) solid var(--color-palette-border);
+  border-radius: var(--apps-radius);
+  outline: none;
+  background: var(--color-apps-bubble);
+  box-shadow: var(--shadow-apps-bubble);
+  animation: apps-enter var(--duree-bulle) var(--ease-bulle);
+}
+
+@keyframes apps-enter {
+  from {
+    opacity: 0;
+    transform: scale(var(--apps-enter-scale));
+  }
+
+  30% {
+    opacity: 1;
+  }
+}
+
+.apps.is-closing .apps__card {
+  animation: apps-exit var(--duree-moyen-sortie) var(--ease-envol) forwards;
+  pointer-events: none;
+}
+
+@keyframes apps-exit {
+  to {
+    opacity: 0;
+    transform: scale(var(--apps-exit-scale));
+  }
+}
+
+/* Fond de l'application affichée : il glisse de l'une à l'autre. */
+.apps__highlight {
+  grid-area: 1 / 1;
+  border-radius: var(--apps-tile-radius);
+  background: var(--color-accent-soft);
+  opacity: 0;
+  transform: translateX(calc(var(--apps-index, 0) * (100% + var(--apps-gap))));
+  transition: opacity var(--duree-court) var(--ease-pose);
+}
+
+.apps__highlight.is-shown {
+  opacity: 1;
+}
+
+.apps__highlight.is-gliding {
+  transition:
+    opacity var(--duree-court) var(--ease-pose),
+    transform var(--duree-long) var(--ease-ressort);
+}
+
+.apps__tile {
+  position: relative;
+  grid-row: 1;
+  grid-column: calc(var(--apps-index) + 1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--apps-tile-gap);
+  padding: var(--apps-tile-padding) 0 0;
+  border: none;
+  border-radius: var(--apps-tile-radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  animation: apps-tile-enter var(--duree-long) var(--ease-ressort) backwards;
+  animation-delay: calc(var(--cascade-symbole) + var(--apps-index) * var(--cascade-apps));
+}
+
+/* Les applications tombent du bouton, l'une après l'autre ; barre en bas, elles
+   en montent. */
+@keyframes apps-tile-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--apps-tile-enter-offset)) scale(var(--apps-tile-enter-scale));
+  }
+}
+
+.apps.is-above .apps__tile {
+  --apps-tile-enter-offset: var(--apps-tile-enter-offset-above);
+}
+
+.apps__tile:focus-visible {
+  outline: var(--border-width) solid var(--color-focus-ring);
+}
+
+/* Le symbole se soulève au survol, s'enfonce à l'appui. La pastille des mails y
+   est plus grande que dans la barre. */
+.apps__icon {
+  --mail-badge-height: var(--apps-badge-height);
+  --mail-badge-offset: var(--apps-badge-offset);
+  --mail-badge-side-offset: var(--apps-badge-offset);
+  --font-size-mail-badge: var(--font-size-apps-badge);
+  --mail-reconnect-dot-size: var(--apps-reconnect-dot-size);
+  --color-mail-badge-ring: var(--color-apps-bubble);
+
+  position: relative;
+  width: var(--apps-symbol-size);
+  height: var(--apps-symbol-size);
+  border-radius: var(--apps-symbol-radius);
+  box-shadow: var(--shadow-apps-symbol);
+  transition: transform var(--duree-moyen) var(--ease-ressort);
+}
+
+.apps__tile:is(:hover, :focus-visible) .apps__icon {
+  transform: translateY(var(--apps-symbol-lift));
+}
+
+.apps__tile:active .apps__icon {
+  transform: scale(var(--apps-symbol-pressed-scale));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .apps__highlight.is-gliding,
+  .apps__icon {
+    transition: none;
+  }
+}

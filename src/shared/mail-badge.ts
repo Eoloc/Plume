@@ -1,13 +1,12 @@
-// Icône Mail de la barre (PLU-69) : ce qu'affiche sa pastille et ce que lit
-// un lecteur d'écran, d'après le nombre de conversations non lues de la boîte
+// Bouton Apps de la barre (PLU-69, PLU-132) et symbole de Mail dans sa bulle :
+// ce qu'affiche leur pastille et ce que lit un lecteur d'écran, d'après le nombre de conversations non lues de la boîte
 // de réception (tous comptes réunis) et les comptes à reconnecter. La barre
-// s'en sert (src/renderer/mail-button.ts) ; testé par
+// s'en sert (src/renderer/apps-button.ts, apps-bubble.ts) ; testé par
 // src/main/mail/mail-badge.test.ts.
 
 // Au-delà, la pastille affiche « 99+ » (le nombre exact reste dans l'infobulle).
 export const MAX_SHOWN_UNREAD = 99
 
-const NAME = 'Plume Mail'
 const RECONNECT = 'Un compte Gmail doit être reconnecté'
 // La même alerte, au milieu du nom lu par les lecteurs d'écran.
 const RECONNECT_IN_LABEL = 'un compte Gmail doit être reconnecté'
@@ -24,21 +23,17 @@ export function unreadText(count: number): string {
   return count === 1 ? '1 conversation non lue' : `${String(count)} conversations non lues`
 }
 
-// Nom lu par les lecteurs d'écran : « Plume Mail, 3 conversations non lues ».
+// Nom lu par les lecteurs d'écran : « Applications, 3 conversations non lues ».
 // La pastille elle-même n'est pas lue : le nombre n'est dit qu'une fois.
-export function mailButtonLabel(count: number, needsReconnect: boolean): string {
+export function unreadLabel(name: string, count: number, needsReconnect: boolean): string {
   const reconnect = needsReconnect ? RECONNECT_IN_LABEL : ''
-  return [NAME, reconnect, unreadText(count)].filter((part) => part !== '').join(', ')
+  return [name, reconnect, unreadText(count)].filter((part) => part !== '').join(', ')
 }
 
 // Infobulle : l'alerte d'un compte à reconnecter d'abord, puis le nom et le
-// raccourci (shortcutTitle, « Plume Mail (Ctrl+Maj+M) »), puis le nombre de
+// raccourci (shortcutTitle, « Mail (Ctrl+Maj+M) »), puis le nombre de
 // non lus.
-export function mailButtonTitle(
-  count: number,
-  needsReconnect: boolean,
-  shortcutTitle: string
-): string {
+export function unreadTitle(count: number, needsReconnect: boolean, shortcutTitle: string): string {
   return [needsReconnect ? RECONNECT : '', shortcutTitle, unreadText(count)]
     .filter((part) => part !== '')
     .join('\n')

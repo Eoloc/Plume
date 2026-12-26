@@ -1,9 +1,10 @@
 // Point d'entrée de la barre (bar.html) : contrôles de la fenêtre, navigation
-// et icône Mail, profil affiché, adresse (et boutons des extensions), favoris,
+// et bouton Apps, profil affiché, adresse (et boutons des extensions), favoris,
 // onglets (et glissement d'un profil à l'autre), mini-lecteur du son qui joue,
 // téléchargements, mise à jour de Plume, notices (onglets rangés, onglet
 // envoyé vers un autre espace, cache d'un site vidé, mise à jour installée) et pastilles des profils. Le main l'affiche dans sa propre vue, sur le bord choisi.
 
+import { setupAppsButton } from './apps-button'
 import { setupBarAnchors } from './bar-anchors'
 import { setupBarLayout } from './bar-layout'
 import { setupCacheNotice } from './cache-notice'
@@ -11,7 +12,6 @@ import { setupDownloadIndicator } from './download-indicator'
 import { setupExtensionButtons } from './extension-buttons'
 import { setupFavorites } from './favorites'
 import { setupJoys } from './joys'
-import { setupMailButton } from './mail-button'
 import { setupMediaPlayer } from './media-player'
 import { setupMoltNotice } from './molt-notice'
 import { setupNavigation } from './navigation'
@@ -29,11 +29,11 @@ import { setupWindowControls } from './window-controls'
 
 const bar = document.querySelector<HTMLElement>('#bar')
 if (!bar) throw new Error('Élément #bar introuvable')
-// Les contrôles de la fenêtre et l'icône Mail d'abord : ils demandent les
-// réglages (style des contrôles, icône affichée ou non) avant que la
+// Les contrôles de la fenêtre et le bouton Apps d'abord : ils demandent les
+// réglages (style des contrôles, bouton affiché ou non) avant que la
 // disposition ne demande l'état du cadre, qui déclenche l'affichage.
 setupWindowControls(bar)
-setupMailButton(bar)
+setupAppsButton(bar)
 setupBarLayout(bar)
 setupNavigation(bar)
 setupBarAnchors(bar)

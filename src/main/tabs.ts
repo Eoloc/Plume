@@ -73,7 +73,7 @@
 // onglet ; il s'ouvre dans l'espace affiché du profil de l'extension.
 //
 // Plume Mail (src/main/mail/, PLU-82) : ce n'est pas un onglet, mais un
-// panneau de la fenêtre attaché à l'icône Mail de la barre. Sa vue est celle
+// panneau de la fenêtre attaché au bouton Apps de la barre. Sa vue est celle
 // d'une page de Plume, pas d'un site : sa propre session, son propre preload
 // (src/main/mail/session.ts). Affichée, elle occupe la zone des pages à la
 // place des onglets, sans ligne dans la barre d'onglets : elle n'appartient à
@@ -1055,7 +1055,7 @@ export class TabManager {
     this.scheduleNotify()
   }
 
-  // Icône Mail, Ctrl+Maj+M, Ctrl+Maj+E : affiche l'application, ou la range.
+  // Bulle du bouton Apps, Ctrl+Maj+M, Ctrl+Maj+E : affiche l'application, ou la range.
   toggleApp(app: AppId): void {
     if (this.shownApp === app) this.hideApp()
     else this.showApp(app)

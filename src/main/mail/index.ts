@@ -32,7 +32,7 @@
 // nouveaux mails (src/shared/mail-live.ts) font jouer un petit son au cadre
 // de la fenêtre, et, si on l'a activée, une notification du système.
 //
-// Pastille de l'icône Mail (PLU-69) : le main garde le nombre de conversations
+// Pastille du bouton Apps (PLU-69) : le main garde le nombre de conversations
 // non lues de la boîte de réception, tous comptes réunis (le même que le
 // titre « Mail (3) »), et l'envoie à l'interface de chaque fenêtre quand il
 // change, même Plume Mail jamais ouvert. Il le relit après un regard qui a
@@ -1931,7 +1931,7 @@ async function unreadCount(): Promise<number | null> {
   return known.length === 0 ? null : known.reduce((sum, count) => sum + count, 0)
 }
 
-// ----- Pastille de l'icône Mail (PLU-69) -----
+// ----- Pastille du bouton Apps (PLU-69) -----
 
 // Après une modification (lu, archivé…), la pastille attend la fin d'une
 // série de modifications avant de relire le nombre de non lus.

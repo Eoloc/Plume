@@ -2,15 +2,45 @@
 // pas des onglets, mais des pages de Plume affichées à la place des onglets,
 // une seule à la fois, dans le panneau d'application (src/main/app-panel.ts).
 // Chacune a son adresse plume://, servie par le main dans sa seule session.
+//
+// La bulle du bouton Apps (PLU-132, src/renderer/apps-bubble.ts) montre cette
+// liste, dans cet ordre : une application de plus y est une ligne ici et un
+// dessin dans src/renderer/app-symbols.ts.
 
-export type AppId = 'mail' | 'notes'
+import type { CommandId } from './commands'
 
-export const APP_IDS: readonly AppId[] = ['mail', 'notes']
+// Nombre affiché sur le symbole d'une application : les conversations non
+// lues de Plume Mail (src/shared/mail-badge.ts).
+export type AppCounter = 'mailUnread'
 
-export const APP_SCHEME = 'plume'
+const LIST = [
+  { id: 'mail', label: 'Mail', command: 'mail.open', counter: 'mailUnread' },
+  { id: 'notes', label: 'Notes', command: 'notes.open', counter: null }
+] as const satisfies readonly {
+  id: string
+  label: string
+  // Commande qui l'affiche, ou la range si elle l'est déjà.
+  command: CommandId
+  counter: AppCounter | null
+}[]
+
+export type AppId = (typeof LIST)[number]['id']
+
+export interface AppEntry {
+  id: AppId
+  label: string
+  command: (typeof LIST)[number]['command']
+  counter: AppCounter | null
+}
+
+export const APPS: readonly AppEntry[] = LIST
 
 // Titre de la fenêtre tant que la page n'a pas donné le sien.
-export const APP_TITLES: Readonly<Record<AppId, string>> = { mail: 'Mail', notes: 'Notes' }
+export const APP_TITLES = Object.fromEntries(LIST.map(({ id, label }) => [id, label])) as Readonly<
+  Record<AppId, string>
+>
+
+export const APP_SCHEME = 'plume'
 
 // Fond des vues avant que leur page ne s'affiche, dans chaque thème : égal à
 // --color-surface (src/renderer/styles/tokens.css), pour qu'aucun flash blanc
@@ -18,7 +48,7 @@ export const APP_TITLES: Readonly<Record<AppId, string>> = { mail: 'Mail', notes
 export const APP_BACKGROUND = { light: '#ffffff', dark: '#1e1b26' } as const
 
 export function isAppId(value: unknown): value is AppId {
-  return APP_IDS.some((id) => id === value)
+  return LIST.some(({ id }) => id === value)
 }
 
 export function appUrl(app: AppId): string {
@@ -36,4 +66,13 @@ export function appOfUrl(address: string): AppId | null {
   } catch {
     return null
   }
+}
+
+// Application qu'affiche une commande (mail.open, notes.open), null pour toute autre.
+export function appOfCommand(command: CommandId): AppId | null {
+  return LIST.find((app) => app.command === command)?.id ?? null
+}
+
+export function appCommand(app: AppId): AppEntry['command'] {
+  return LIST.find(({ id }) => id === app)?.command ?? 'mail.open'
 }

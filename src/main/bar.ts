@@ -17,7 +17,8 @@
 // position dans les réglages (settings.json) ; tous sont appliqués dès
 // l'ouverture de la fenêtre.
 
-import { ipcMain, systemPreferences, WebContentsView, type BrowserWindow } from 'electron'
+import { ipcMain, screen, systemPreferences, WebContentsView, type BrowserWindow } from 'electron'
+import { contains } from '../shared/apps-bubble'
 import { IPC_CHANNELS, type FrameState } from '../shared/ipc'
 import {
   BAR_SHADOW_SIZE,
@@ -138,9 +139,14 @@ export class Bar {
   private appliedRevision = 0
   private applyWaiters: { revision: number; resolve: () => void }[] = []
   private saveTimer: NodeJS.Timeout | null = null
-  // Emplacement de l'icône Mail dans la barre (en coordonnées de la barre),
-  // envoyé par la barre : Plume Mail en sort et y rentre (src/main/app-panel.ts).
-  private mailIcon: Bounds | null = null
+  // Emplacement du bouton Apps dans la barre (en coordonnées de la barre),
+  // envoyé par la barre : la bulle et les applications en sortent et y
+  // rentrent (src/main/apps-bubble.ts, src/main/app-panel.ts).
+  private appsButton: Bounds | null = null
+  // La bulle est ouverte : la barre ressortie ne se range pas (PLU-132).
+  private isAppsOpen = false
+  private isHideDue = false
+  private readonly moveListeners: (() => void)[] = []
   // Emplacement de l'adresse dans la barre, d'où descend la palette, et
   // dernier bouton cliqué, d'où sort le panneau qu'il ouvre (PLU-84) ; en
   // coordonnées de la barre.
@@ -212,17 +218,46 @@ export class Bar {
     return !this.settings.isDocked && this.window.isFullScreen()
   }
 
-  setMailIcon({ x, y, width, height }: Bounds): void {
-    this.mailIcon = { x, y, width, height }
+  setAppsButton({ x, y, width, height }: Bounds): void {
+    this.appsButton = { x, y, width, height }
+    this.notifyMove()
   }
 
-  // Emplacement de l'icône Mail dans la fenêtre, là où est la barre en ce
+  // Emplacement du bouton Apps dans la fenêtre, là où est la barre en ce
   // moment (hors de la fenêtre si elle est masquée) ; null si la barre ne
   // l'a pas encore donné.
-  getMailIcon(): Bounds | null {
-    if (!this.mailIcon) return null
+  getAppsButton(): Bounds | null {
+    if (!this.appsButton) return null
     const { x, y } = this.view.getBounds()
-    return { ...this.mailIcon, x: x + this.mailIcon.x, y: y + this.mailIcon.y }
+    return { ...this.appsButton, x: x + this.appsButton.x, y: y + this.appsButton.y }
+  }
+
+  get position(): TabPosition {
+    return this.settings.position
+  }
+
+  // La barre, ou son bouton Apps, a pu changer de place.
+  onMove(listener: () => void): void {
+    this.moveListeners.push(listener)
+  }
+
+  private notifyMove(): void {
+    for (const listener of this.moveListeners) listener()
+  }
+
+  // La bulle des applications s'ouvre ou se ferme (PLU-132) : le bouton le
+  // montre, et la barre masquée reste sortie tant qu'elle est ouverte.
+  setAppsOpen(isAppsOpen: boolean): void {
+    if (isAppsOpen === this.isAppsOpen) return
+    this.isAppsOpen = isAppsOpen
+    this.notify()
+    // La souris est partie pendant ce temps : la barre se range maintenant,
+    // sauf si elle est revenue dessus.
+    if (isAppsOpen || !this.isHideDue) return
+    this.isHideDue = false
+    const cursor = screen.getCursorScreenPoint()
+    const { x, y } = this.window.getContentBounds()
+    if (!contains(this.view.getBounds(), { x: cursor.x - x, y: cursor.y - y })) this.peek(false)
   }
 
   setAddress({ x, y, width, height }: Bounds): void {
@@ -276,6 +311,7 @@ export class Bar {
       hasMica: hasMica(this.window),
       isEdgeToEdge: this.isEdgeToEdge,
       isPageCovered: this.isPageCovered,
+      isAppsOpen: this.isAppsOpen,
       revision: this.revision
     }
   }
@@ -327,6 +363,8 @@ export class Bar {
   peek(isPeeking: boolean): void {
     if (this.settings.isDocked || isPeeking === this.isPeeking) return
     if (isPeeking && this.tabs.isPageCovering()) return
+    this.isHideDue = !isPeeking && this.isAppsOpen
+    if (this.isHideDue) return
     this.action += 1
     this.isPeeking = isPeeking
     this.notify()
@@ -466,6 +504,7 @@ export class Bar {
     // Le gestionnaire d'onglets y place les pages (deux en vue partagée) et
     // en prévient l'interface de la fenêtre, qui dessine leur carte.
     this.tabs.setPageBounds(page, isFinal, isEdgeToEdge)
+    this.notifyMove()
   }
 
   // Envoie le nouvel état aux interfaces de la fenêtre.
@@ -530,11 +569,11 @@ export function registerBar(): void {
     return bar.getState()
   })
 
-  // Seule la barre elle-même donne l'emplacement de son icône Mail.
-  ipcMain.on(IPC_CHANNELS.frameMailIcon, (event, bounds: unknown) => {
+  // Seule la barre elle-même donne l'emplacement de son bouton Apps.
+  ipcMain.on(IPC_CHANNELS.frameAppsButton, (event, bounds: unknown) => {
     const window = windowFromEvent(event)
     const bar = window ? getBar(window) : null
-    if (bar && event.sender === bar.webContents && isBounds(bounds)) bar.setMailIcon(bounds)
+    if (bar && event.sender === bar.webContents && isBounds(bounds)) bar.setAppsButton(bounds)
   })
 
   // Seule la barre elle-même donne l'emplacement de son adresse et du bouton cliqué.

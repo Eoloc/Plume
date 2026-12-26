@@ -1,7 +1,7 @@
 // Interfaces de Plume et vérification de l'émetteur des messages IPC reçus par le main.
-// Une fenêtre a quinze interfaces : celle de la fenêtre (le cadre autour de la
+// Une fenêtre a seize interfaces : celle de la fenêtre (le cadre autour de la
 // page), la barre (onglets, navigation), la palette de commandes, la barre de
-// recherche dans la page, la bulle du zoom, la demande d'autorisation d'un site, la liste des
+// recherche dans la page, la bulle du zoom, celle des applications, la demande d'autorisation d'un site, la liste des
 // comptes sous un champ de connexion, le voile de l'aperçu d'un lien, le
 // voile de dépôt d'un onglet glissé sur la page, les pages des paramètres, de
 // l'historique et des téléchargements, le panneau du bloqueur de publicités,

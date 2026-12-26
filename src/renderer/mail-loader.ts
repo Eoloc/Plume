@@ -23,6 +23,7 @@
 // Le minuteur (mail-loader-timer.ts) décide quand la montrer : jamais pour un
 // chargement de moins de 250 ms, et une fois montrée, au moins 600 ms.
 
+import { ENVELOPE_PATHS } from './envelope'
 import { createFeather } from './feather'
 import { createLoaderTimer, type LoaderTimer } from './mail-loader-timer'
 import { readMotion } from './tab-motion'
@@ -103,14 +104,11 @@ const envelope = (): SVGSVGElement =>
   drawing('mail-loader__envelope', '0 0 24 18', [
     {
       className: 'mail-loader__paper',
-      d: 'M5 1.5 H 19 A 3.5 3.5 0 0 1 22.5 5 V 13 A 3.5 3.5 0 0 1 19 16.5 H 5 A 3.5 3.5 0 0 1 1.5 13 V 5 A 3.5 3.5 0 0 1 5 1.5 Z',
+      d: ENVELOPE_PATHS.paper,
       strokeWidth: 1.6
     },
-    { className: 'mail-loader__flap', d: 'M3.5 4 Q 12 11.5 20.5 4', strokeWidth: 1.6 },
-    {
-      className: 'mail-loader__seal',
-      d: 'M12 14 C 9.7 12.5 8.8 11.4 8.8 10.2 C 8.8 9.3 9.5 8.6 10.4 8.6 C 11.1 8.6 11.6 9 12 9.5 C 12.4 9 12.9 8.6 13.6 8.6 C 14.5 8.6 15.2 9.3 15.2 10.2 C 15.2 11.4 14.3 12.5 12 14 Z'
-    }
+    { className: 'mail-loader__flap', d: ENVELOPE_PATHS.flap, strokeWidth: 1.6 },
+    { className: 'mail-loader__seal', d: ENVELOPE_PATHS.seal }
   ])
 
 // La boîte aux lettres, vue de trois quarts sur son pied : le flanc, la

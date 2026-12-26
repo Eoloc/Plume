@@ -3,9 +3,7 @@
 
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import type { TabPosition } from './layout.ts'
 import {
-  appOrigin,
   cardTransform,
   iconOrigin,
   nextAppPanel,
@@ -95,26 +93,6 @@ describe('passer d’une application à l’autre', () => {
       'shown',
       ['capture', 'shrink', 'growBack', 'reveal']
     ])
-  })
-})
-
-describe('appOrigin', () => {
-  const area = { x: 240, y: 8, width: 1000, height: 700 }
-
-  test('Notes sort du bord de la barre, dans ses quatre positions', () => {
-    const at = (position: TabPosition): [number, number] => {
-      const { x, y } = appOrigin('notes', null, position, area)
-      return [x, y]
-    }
-    assert.deepEqual(at('left'), [0, 334])
-    assert.deepEqual(at('right'), [968, 334])
-    assert.deepEqual(at('top'), [484, 0])
-    assert.deepEqual(at('bottom'), [484, 668])
-  })
-
-  test('Plume Mail sort toujours de son icône', () => {
-    const icon = { x: 300, y: 50, width: 32, height: 32 }
-    assert.deepEqual(appOrigin('mail', icon, 'left', area), iconOrigin(icon, area))
   })
 })
 

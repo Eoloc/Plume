@@ -298,19 +298,28 @@ s'ouvrent à la place de la page, dans sa carte : la barre reste visible et util
 - Tant qu'une de ces pages est ouverte, les zones vides de la barre la ferment au lieu de déplacer
   la fenêtre.
 
-Son en-tête réunit les contrôles de la fenêtre, Précédent, Suivant, Actualiser et l'**icône
-Mail** (PLU-69) :
+Son en-tête réunit les contrôles de la fenêtre, Précédent, Suivant, Actualiser et le **bouton
+Apps** (PLU-132) :
 
-- un clic (ou Ctrl+Maj+M) fait sortir Plume Mail de l'icône, sans ajouter d'onglet ; un nouveau
-  clic l'y fait rentrer (PLU-82, voir « Plume Mail ») ; sans compte, il affiche « Connecter un
-  compte Gmail ». Tant que Plume Mail est affiché, l'icône est à l'état « sélectionné » ;
+- un clic (ou « Ouvrir les applications » dans la palette) en fait sortir une petite bulle avec les
+  applications de Plume, Mail et Notes. Un clic sur l'une l'ouvre sans fermer la bulle, un fond
+  glisse jusqu'à elle ; un clic sur l'application déjà affichée la range. Ctrl+Maj+M et Ctrl+Maj+E
+  les ouvrent sans passer par la bulle ;
+- la bulle rentre dans le bouton quand la souris la quitte (12 px de marge, 220 ms de grâce), avec
+  Échap, un second clic sur le bouton ou un clic ailleurs, qui n'est pas perdu. Ouverte sans la
+  souris, elle attend. Au clavier : flèches, puis Entrée ;
+- bulle ouverte ou application affichée, le bouton est à l'état « sélectionné » ;
 - sa pastille donne le nombre de conversations non lues de la boîte de réception, tous comptes
   réunis (le même que le titre « Mail (3) »), « 99+ » au-delà de 99, rien à zéro. Elle suit la
   surveillance en arrière-plan de Plume Mail, même jamais ouvert, et apparaît avec une courte
   animation quand un mail arrive. Un point orange signale un compte Gmail à reconnecter ;
-- « Afficher l'icône Mail dans la barre » (Paramètres > Apparence et Paramètres > Mail, activé
-  par défaut) ou « Afficher / masquer l'icône Mail » dans la palette la masque. Jamais en
-  navigation privée.
+- « Afficher le bouton Apps » (Paramètres > Apparence et Paramètres > Mail, activé par défaut) ou
+  « Afficher / masquer le bouton Apps » dans la palette le masque. Jamais en navigation privée ;
+- technique : la bulle est une `WebContentsView` transparente (`src/main/apps-bubble.ts`,
+  `src/renderer/apps-bubble.ts`). Le main décide de sa place et de sa fermeture (règles et tests :
+  `src/shared/apps-bubble.ts`), en lisant la position de la souris seulement tant qu'elle est
+  ouverte. Une vue reçoit tous les clics de son rectangle : ceux qui tombent sur l'ombre sont
+  rendus à ce qu'il y a dessous.
 
 Dans une barre latérale étroite, les boutons de l'en-tête rétrécissent un peu plutôt que de
 déborder.
@@ -936,28 +945,28 @@ Plume Mail est une page de Plume qui réunit les boîtes de plusieurs comptes (G
 toute autre adresse : iCloud, Orange, Free, OVH…) dans une seule liste. Elle n'existe pas en
 navigation privée.
 
-**Un panneau attaché à son icône, pas un onglet** (PLU-82). Un clic sur l'icône Mail de la barre,
-Ctrl+Maj+M, « Ouvrir Plume Mail » dans la palette, `plume://mail`, un lien `mailto:` ou
-« Plume Mail : nouveau message » font sortir Plume Mail de son icône : une carte grandit depuis
-l'icône jusqu'à la zone des pages, puis la vraie page se pose dessous. Aucune ligne « Mail »
+**Un panneau attaché au bouton Apps, pas un onglet** (PLU-82, PLU-132). Mail dans la bulle du
+bouton Apps (voir « La barre »), Ctrl+Maj+M, « Ouvrir Plume Mail » dans la palette, `plume://mail`, un lien `mailto:` ou
+« Plume Mail : nouveau message » font sortir Plume Mail du bouton : une carte grandit depuis
+le bouton jusqu'à la zone des pages, puis la vraie page se pose dessous. Aucune ligne « Mail »
 n'apparaît dans la barre d'onglets : Plume Mail n'appartient à aucun espace, ne s'épingle pas,
 n'entre pas en vue partagée, ni dans « Aller à l'onglet », l'historique, les onglets fermés ou
 archivés.
 
-- Pendant qu'il est affiché, l'icône est à l'état « sélectionné » et aucun onglet n'est actif ;
+- Pendant qu'il est affiché, le bouton Apps est à l'état « sélectionné » et aucun onglet n'est actif ;
   l'adresse montre « Plume Mail », Précédent et Suivant sont désactivés (Alt+← garde son rôle
   dans un transfert, PLU-67), Actualiser lance « Plume Mail : actualiser ».
-- **Le ranger** : nouveau clic sur l'icône, Ctrl+Maj+M à nouveau, Ctrl+W, clic sur un onglet,
+- **Le ranger** : nouveau clic sur Mail dans la bulle, Ctrl+Maj+M à nouveau, Ctrl+W, clic sur un onglet,
   nouvel onglet choisi dans la palette (Ctrl+T), lien ouvert depuis un mail (il arrive à la fin de
-  l'espace affiché). La capture de la page rentre dans l'icône pendant que l'onglet d'avant (ou
+  l'espace affiché). La capture de la page rentre dans le bouton pendant que l'onglet d'avant (ou
   celui choisi) réapparaît dessous. Un clic pendant l'animation l'inverse d'où elle en est.
 - **Gardé en vie** : la page est créée à la première ouverture, puis seulement masquée ; la
   conversation ouverte et un brouillon en cours sont retrouvés, et la réouverture est immédiate.
 - Changer d'espace ou de profil laisse Plume Mail affiché. Affiché à la fermeture de Plume, il
   revient affiché au démarrage (sans animation). L'onglet Plume Mail d'une session d'avant
   PLU-82 n'est pas rouvert.
-- Icône masquée par le réglage : Ctrl+Maj+M et la palette marchent toujours, la carte part de
-  l'endroit où serait l'icône. « Réduire les animations » (Windows) : un simple fondu.
+- Bouton masqué par le réglage : Ctrl+Maj+M et la palette marchent toujours, la carte part de
+  l'endroit où serait le bouton. « Réduire les animations » (Windows) : un simple fondu.
 - Technique : la page est une `WebContentsView` native, que le CSS n'anime pas. Comme l'aperçu
   d'un lien, un voile transparent (`src/renderer/app-panel.ts`) dessine la carte animée par-dessus
   la zone des pages ; `src/main/app-panel.ts` capture la page (`capturePage()`) et pose ou
@@ -1234,11 +1243,10 @@ archivés.
   Mail. Elle est muette (le son est celui de Plume) et Windows peut la masquer
   (Paramètres > Système > Notifications, Assistant de concentration). En développement
   (`npm run dev`), Windows l'attribue à « Electron ».
-- **Icône Mail dans la barre** (PLU-69) : une enveloppe à côté de Précédent / Suivant /
-  Actualiser fait sortir Plume Mail de l'icône (ou l'y fait rentrer) ; sa pastille compte les
-  conversations non lues, même Plume Mail jamais ouvert, et un point orange signale un compte à reconnecter. Le main relit ce nombre
+- **Pastille du bouton Apps** (PLU-69, PLU-132) : dans la barre et sur Mail dans la bulle, elle
+  compte les conversations non lues, même Plume Mail jamais ouvert, et un point orange signale un compte à reconnecter. Le main relit ce nombre
   après chaque regard qui trouve du nouveau, après un changement de comptes et peu après une
-  conversation lue ou rangée, puis l'envoie à la barre de chaque fenêtre (canal
+  conversation lue ou rangée, puis l'envoie à la barre et à la bulle de chaque fenêtre (canal
   `mail-accounts:unread-changed`). Masquable : voir « La barre ».
 - **Quotas de Gmail** (PLU-70) : Google accorde 6 000 unités par minute et par compte, et chaque
   appel en coûte (`threads.get` 40, ou 120 pour un fil ouvert ; `threads.list` 10 ;
@@ -1447,7 +1455,7 @@ Notes est une application de Plume pour écrire (PLU-131) : un panneau comme Plu
 onglet, avec trois colonnes (les dossiers, la liste, la note). Elle est commune à tous les profils et
 à tous les espaces, et n'existe pas en navigation privée.
 
-- **L'ouvrir** : Ctrl+Maj+E, « Ouvrir Notes » ou « Nouvelle note » dans la palette. Le même
+- **L'ouvrir** : Notes dans la bulle du bouton Apps, Ctrl+Maj+E, « Ouvrir Notes » ou « Nouvelle note » dans la palette. Le même
   raccourci, Ctrl+W ou un clic sur un onglet la rangent. Une seule application est affichée à la
   fois : passer de Plume Mail à Notes ne montre pas la page entre les deux.
 - **Écrire** : chaque ligne est un bloc. `#`, `-`, `[]` ou `>` puis espace en font un titre, une liste,
@@ -1491,4 +1499,5 @@ Le texte de la note.
   renomme. Le texte n'est jamais inséré comme du HTML (`src/renderer/notes-editor-dom.ts`).
 - **Ajouter une application** : le panneau est commun (`src/main/app-panel.ts`,
   `src/shared/apps.ts`). Plume Mail et Notes y sont décrites, avec leur page dans
-  `src/main/app-pages.ts`.
+  `src/main/app-pages.ts` ; la bulle du bouton Apps les montre dans l'ordre de cette liste, avec leur
+  symbole (`src/renderer/app-symbols.ts`, `docs/DA.md`, « Les symboles des applications »).
