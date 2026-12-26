@@ -745,6 +745,11 @@ export type CommandChoice =
 export interface CommandInfo {
   // Nom affiché à l'utilisateur (infobulles, palette).
   label: string
+  // Noms courants de la commande, en plus de son libellé (« maj » pour
+  // « Rechercher les mises à jour »). Taper l'un d'eux dans la palette la place
+  // avant la recherche web (src/renderer/palette-ranking.ts) : seulement ce
+  // qu'on tape pour l'ouvrir, jamais un mot qu'on chercherait sur le web.
+  names?: readonly string[]
   // Autres mots qui permettront de trouver la commande dans la palette.
   keywords: readonly string[]
   // Raccourcis clavier ; le premier est celui qu'on affiche.
@@ -1200,6 +1205,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   },
   'window.newPrivate': {
     label: 'Nouvelle fenêtre privée',
+    names: ['fenêtre privée', 'navigation privée'],
     keywords: [
       'navigation privée',
       'incognito',
@@ -1291,6 +1297,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   // un PDF.
   'page.print': {
     label: 'Imprimer…',
+    names: ['imprimer'],
     keywords: ['impression', 'imprimante', 'papier', 'pdf', 'page'],
     shortcuts: ['CmdOrCtrl+P']
   },
@@ -1304,6 +1311,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   // désigner un élément de la page. Sous macOS, Cmd remplace Ctrl.
   'page.inspect': {
     label: 'Outils de développement',
+    names: ['devtools'],
     keywords: ['inspecter', 'devtools', 'console', 'développeur', 'élément', 'page'],
     shortcuts: ['F12', 'CmdOrCtrl+Shift+I']
   },
@@ -1430,6 +1438,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   },
   'settings.open': {
     label: 'Ouvrir les paramètres',
+    names: ['paramètres', 'réglages', 'préférences', 'options', 'configuration'],
     keywords: ['réglages', 'préférences', 'options', 'configuration'],
     shortcuts: ['CmdOrCtrl+,']
   },
@@ -1437,6 +1446,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   // AZERTY, « / » s'écrit avec Maj : Ctrl+/ y est donc Ctrl+Maj+/.
   'shortcuts.show': {
     label: 'Raccourcis clavier',
+    names: ['raccourcis'],
     keywords: ['raccourcis', 'touches', 'clavier', 'aide', 'shortcuts', 'gestes'],
     shortcuts: ['CmdOrCtrl+/', 'CmdOrCtrl+Shift+/']
   },
@@ -1458,6 +1468,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   },
   'app.about': {
     label: 'À propos de Plume',
+    names: ['à propos'],
     keywords: [
       'version',
       'electron',
@@ -1471,6 +1482,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   },
   'update.check': {
     label: 'Rechercher les mises à jour',
+    names: ['mise à jour', 'mises à jour', 'maj'],
     keywords: ['mise à jour', 'version', 'nouvelle', 'installer', 'plume', 'sécurité'],
     shortcuts: []
   },
@@ -1502,17 +1514,20 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   },
   'theme.choose': {
     label: 'Choisir le thème',
+    names: ['thème'],
     keywords: ['clair', 'sombre', 'système', 'apparence', 'mode'],
     shortcuts: []
   },
   'theme.light': {
     label: 'Thème clair',
+    names: ['mode clair'],
     keywords: ['apparence', 'mode', 'jour'],
     shortcuts: [],
     choice: { menu: 'theme', value: 'light' }
   },
   'theme.dark': {
     label: 'Thème sombre',
+    names: ['mode sombre'],
     keywords: ['apparence', 'mode', 'nuit'],
     shortcuts: [],
     choice: { menu: 'theme', value: 'dark' }
@@ -1606,6 +1621,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   },
   'defaultBrowser.set': {
     label: 'Définir Plume comme navigateur par défaut',
+    names: ['navigateur par défaut'],
     keywords: [
       'navigateur',
       'défaut',
@@ -1620,12 +1636,14 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   },
   'history.open': {
     label: 'Afficher l’historique',
+    names: ['historique'],
     keywords: ['pages', 'visitées', 'récentes', 'sites', 'journal'],
     shortcuts: ['CmdOrCtrl+H'],
     macShortcuts: ['CmdOrCtrl+Y']
   },
   'history.clear': {
     label: 'Effacer l’historique',
+    names: ['vider l’historique', 'supprimer l’historique'],
     keywords: ['supprimer', 'vider', 'nettoyer', 'pages', 'visitées', 'confidentialité'],
     shortcuts: []
   },
@@ -1665,6 +1683,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   },
   'bookmark.list': {
     label: 'Afficher les favoris',
+    names: ['favoris', 'marque-pages', 'signets'],
     keywords: ['favori', 'marque-page', 'signet', 'sites', 'liste', 'dossiers', 'gérer'],
     shortcuts: ['CmdOrCtrl+Shift+O']
   },
@@ -1836,6 +1855,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   },
   'download.list': {
     label: 'Afficher les téléchargements',
+    names: ['téléchargements'],
     keywords: ['téléchargement', 'fichiers', 'reçus', 'liste', 'download'],
     shortcuts: ['CmdOrCtrl+J']
   },
@@ -2023,6 +2043,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   },
   'adblock.settings': {
     label: 'Réglages du bloqueur de publicités',
+    names: ['bloqueur de publicités', 'bloqueur de pub'],
     keywords: [
       'adblock',
       'publicités',
@@ -2037,6 +2058,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   // Gestionnaire de mots de passe, comme celui de Chrome ou de Brave.
   'passwords.open': {
     label: 'Mots de passe',
+    names: ['mot de passe'],
     keywords: [
       'identifiants',
       'connexion',
@@ -2553,6 +2575,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   // des commandes quand la palette les connaîtra (PLU-130).
   'notes.open': {
     label: 'Ouvrir Notes',
+    names: ['notes'],
     keywords: ['notes', 'note', 'écrire', 'bloc-notes', 'carnet', 'mémo', 'markdown'],
     shortcuts: ['CmdOrCtrl+Shift+E']
   },
@@ -2569,6 +2592,7 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   // Cmd+Maj+M sous macOS n'est pas pris par le système.
   'mail.open': {
     label: 'Ouvrir Plume Mail',
+    names: ['mail', 'mails', 'plume mail'],
     keywords: ['mail', 'e-mail', 'courriel', 'gmail', 'messagerie', 'boîte', 'réception'],
     shortcuts: ['CmdOrCtrl+Shift+M']
   },

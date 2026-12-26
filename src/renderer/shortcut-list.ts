@@ -163,7 +163,7 @@ export function searchShortcuts(
   groups: readonly ShortcutGroup[],
   query: string
 ): readonly ShortcutGroup[] {
-  const text = fold(query.trim()).replaceAll('’', "'")
+  const text = fold(query.trim())
   if (text === '') return groups
   const keys = searchedKeys(text)
   const hasKeys = ({ shortcuts }: ShortcutRow): boolean =>
@@ -176,7 +176,7 @@ export function searchShortcuts(
   const score = (row: ShortcutRow): number => {
     if (hasKeys(row)) return 1
     if (isOneKey) return 0
-    return fuzzyMatch(text, row.label.replaceAll('’', "'"))?.score ?? 0
+    return fuzzyMatch(text, row.label)?.score ?? 0
   }
   const scores = new Map(groups.flatMap(({ rows }) => rows.map((row) => [row, score(row)])))
   const isGood = [...scores.values()].some((value) => value >= GOOD_SCORE)
