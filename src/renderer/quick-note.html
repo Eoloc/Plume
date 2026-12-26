@@ -26,7 +26,17 @@
       <header class="quick__sky" data-sky>
         <canvas aria-hidden="true" data-sky-canvas></canvas>
         <span class="quick__handle" aria-hidden="true"></span>
-        <button class="quick__close" type="button" aria-label="Fermer et garder" data-close>
+        <button
+          class="quick__button quick__detach"
+          type="button"
+          aria-label="Détacher"
+          title="Détacher de la vue partagée"
+          data-detach
+          hidden
+        >
+          <span class="icon" data-icon="note-detach" aria-hidden="true"></span>
+        </button>
+        <button class="quick__button" type="button" aria-label="Fermer et garder" data-close>
           <span class="icon" data-icon="dismiss" aria-hidden="true"></span>
         </button>
       </header>

@@ -123,6 +123,7 @@ function setupFrame(): void {
   // Place des deux onglets de la vue partagée affichée (gauche, droite),
   // outils de développement compris ; null sans vue partagée.
   let split: [Bounds, Bounds] | null = null
+  let defaultRatio = SPLIT_DEFAULT_RATIO
   // Outils de développement ancrés à côté des pages affichées.
   let devtools: DevToolsLayout[] = []
 
@@ -140,6 +141,7 @@ function setupFrame(): void {
 
     const [left, right] = layout.slots
     split = left && right ? [left, right] : null
+    defaultRatio = layout.defaultRatio
     handle.hidden = split === null
     if (left && right) {
       const x = left.x + left.width
@@ -198,9 +200,10 @@ function setupFrame(): void {
     }
   )
 
-  // Double-clic sur la poignée : les deux pages reprennent la même largeur.
+  // Double-clic sur la poignée : les deux pages reprennent la même largeur, une
+  // note à côté de la page (PLU-134) la sienne.
   handle.addEventListener('dblclick', () => {
-    commands.run('split.resize', SPLIT_DEFAULT_RATIO)
+    commands.run('split.resize', defaultRatio)
   })
 
   // Tirer l'écart entre une page et ses outils : le milieu de l'écart suit la

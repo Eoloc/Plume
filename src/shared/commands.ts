@@ -621,6 +621,10 @@ export interface CommandArgs extends Record<SpaceColorCommand | ProfileColorComm
   // Note rapide (PLU-133) : ouvre la petite carte, ou la referme et la garde.
   // 'apps' : elle sort du bouton Apps. Pas en navigation privée.
   'notes.quick': 'apps' | undefined
+  // Note à côté de la page (PLU-134) : la note rapide ouverte s'y pose, sinon
+  // une note neuve s'y ouvre ; puis la détache, elle flotte de nouveau.
+  'notes.split': undefined
+  'notes.detach': undefined
   // Garde ce passage d'une page dans une note rapide, avec le lien de la page.
   'notes.keep': Passage
   // Affiche Notes sur cette note (« Gardé dans Notes · Ouvrir »).
@@ -2614,6 +2618,26 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     names: ['note rapide'],
     keywords: ['note', 'notes', 'rapide', 'écrire', 'idée', 'mémo', 'noter', 'pense-bête'],
     shortcuts: ['CmdOrCtrl+E']
+  },
+  'notes.split': {
+    label: 'Écrire une note à côté de la page',
+    names: ['note à côté'],
+    keywords: [
+      'note',
+      'notes',
+      'à côté',
+      'vue partagée',
+      'split',
+      'côte à côte',
+      'écrire',
+      'noter'
+    ],
+    shortcuts: []
+  },
+  'notes.detach': {
+    label: 'Détacher la note de la page',
+    keywords: ['note', 'notes', 'détacher', 'flotter', 'vue partagée', 'séparer'],
+    shortcuts: []
   },
   'notes.keep': {
     label: 'Garder dans une note',

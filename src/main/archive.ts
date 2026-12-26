@@ -21,6 +21,7 @@ import { isFaviconUrl } from '../shared/address'
 import type { ArchivedTab, ArchivedTabId } from '../shared/archive'
 import { IPC_CHANNELS } from '../shared/ipc'
 import type { SpaceId } from '../shared/spaces'
+import { parseSideNote, type SideNote } from '../shared/side-note'
 import { parseVolume } from '../shared/tab-audio'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { parseBookmarkUrl, parseHistory, type SavedHistory } from './session-store'
@@ -35,14 +36,16 @@ const ARCHIVE_VERSION = 2
 const MAX_ARCHIVED_TABS = 100
 
 // Onglet à archiver, ou à rouvrir : son historique, son icône, son espace
-// d'origine (null : inconnu), son volume (PLU-96) et l'adresse du favori
-// depuis lequel il a été ouvert (PLU-111, null sinon).
+// d'origine (null : inconnu), son volume (PLU-96), l'adresse du favori depuis
+// lequel il a été ouvert (PLU-111, null sinon) et la note posée à côté de sa
+// page (PLU-134, null sinon).
 export interface ArchiveEntry {
   history: SavedHistory
   favicon: string | null
   spaceId: SpaceId | null
   volume: number
   bookmarkUrl: string | null
+  sideNote: SideNote | null
 }
 
 // Onglet archivé, avec de quoi le rouvrir tel qu'il était.
@@ -75,13 +78,14 @@ function commit(next: StoredTab[]): void {
   archived = next.slice(0, MAX_ARCHIVED_TABS)
   writeSettings(ARCHIVE_FILE, {
     version: ARCHIVE_VERSION,
-    tabs: archived.map(({ history, favicon, spaceId, volume, bookmarkUrl, archivedAt }) => ({
-      history,
-      favicon,
-      spaceId,
-      volume,
-      bookmarkUrl,
-      archivedAt
+    tabs: archived.map((tab) => ({
+      history: tab.history,
+      favicon: tab.favicon,
+      spaceId: tab.spaceId,
+      volume: tab.volume,
+      bookmarkUrl: tab.bookmarkUrl,
+      sideNote: tab.sideNote,
+      archivedAt: tab.archivedAt
     }))
   })
   const state = getArchivedTabs()
@@ -97,15 +101,7 @@ function commit(next: StoredTab[]): void {
 export function archiveTabs(tabs: readonly ArchiveEntry[]): ArchivedTabId[] {
   if (tabs.length === 0) return []
   const archivedAt = Date.now()
-  const added = tabs.map(({ history, favicon, spaceId, volume, bookmarkUrl }) => ({
-    id: nextArchivedTabId++,
-    history,
-    favicon,
-    spaceId,
-    volume,
-    bookmarkUrl,
-    archivedAt
-  }))
+  const added = tabs.map((tab) => ({ ...tab, id: nextArchivedTabId++, archivedAt }))
   const urls = new Set(added.map(({ history }) => currentEntry(history).url))
   commit([...added, ...archived.filter(({ history }) => !urls.has(currentEntry(history).url))])
   return added.map(({ id }) => id)
@@ -125,7 +121,8 @@ export function takeArchivedTabs(ids: readonly ArchivedTabId[]): (ArchiveEntry |
           favicon: tab.favicon,
           spaceId: tab.spaceId,
           volume: tab.volume,
-          bookmarkUrl: tab.bookmarkUrl
+          bookmarkUrl: tab.bookmarkUrl,
+          sideNote: tab.sideNote
         }
       : null
   )
@@ -146,7 +143,7 @@ function loadArchive(): StoredTab[] {
   if (!Array.isArray(list)) return []
   return list.flatMap((item: unknown) => {
     if (typeof item !== 'object' || item === null) return []
-    const { history, favicon, spaceId, volume, bookmarkUrl, archivedAt } = item as Record<
+    const { history, favicon, spaceId, volume, bookmarkUrl, sideNote, archivedAt } = item as Record<
       string,
       unknown
     >
@@ -160,6 +157,7 @@ function loadArchive(): StoredTab[] {
         spaceId: isSpaceId(spaceId) ? spaceId : null,
         volume: parseVolume(volume),
         bookmarkUrl: parseBookmarkUrl(bookmarkUrl),
+        sideNote: parseSideNote(sideNote),
         archivedAt
       }
     ]

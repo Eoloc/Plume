@@ -2,7 +2,8 @@
 // sa propre vue, sur la zone des pages, pendant qu'on glisse un onglet de la
 // barre au-dessus d'elles. Il ne fait qu'afficher : la barre suit la souris,
 // le main place l'indicateur et la copie de l'onglet, et le dépôt passe par
-// la commande split.merge.
+// la commande split.merge. La note rapide tenue près d'un bord (PLU-134) y
+// montre aussi sa place, en lavande.
 
 import type { PageDropRequest } from '../shared/ipc'
 import { followPageCorners } from './page-corners'
@@ -41,8 +42,10 @@ function setupPageDrop(): void {
     root.style.setProperty('--indicator-height', px(indicator.height))
     root.style.setProperty('--pointer-x', px(pointer.x))
     root.style.setProperty('--pointer-y', px(pointer.y))
-    if (title.textContent !== tab.title) title.textContent = tab.title
-    if (tab.favicon !== faviconUrl) {
+    // La note rapide (PLU-134) est déjà sous la souris, dans sa propre vue.
+    root.classList.toggle('is-note', tab === null)
+    if (tab && title.textContent !== tab.title) title.textContent = tab.title
+    if (tab && tab.favicon !== faviconUrl) {
       faviconUrl = tab.favicon
       ghost.classList.remove('has-favicon')
       if (tab.favicon) favicon.src = tab.favicon

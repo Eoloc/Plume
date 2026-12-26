@@ -10,6 +10,7 @@ import {
   isInCorner,
   isOnCornerPaper,
   isPassage,
+  isQuickNoteBox,
   isQuickNoteText,
   passageBody,
   placeQuickNote,
@@ -159,4 +160,27 @@ test('messages de la carte', () => {
   assert.ok(!isQuickNoteText({ openId: 1.5, title: '', body: '' }))
   assert.ok(!isQuickNoteText({ openId: 1, title: 'a'.repeat(201), body: '' }))
   assert.ok(!isQuickNoteText(null))
+})
+
+describe('à côté de la page (PLU-134)', () => {
+  test('posée, sa vue est exactement sa place, sans ombre', () => {
+    const place = { x: 828, y: 8, width: 420, height: 700 }
+    assert.deepEqual(quickNoteView(place, 1), place)
+  })
+
+  test('place reçue de la carte : seulement des nombres possibles', () => {
+    const box = { x: -20, y: 8.5, width: 360, height: 348, docked: 0.4 }
+    assert.equal(isQuickNoteBox(box), true)
+    for (const wrong of [
+      null,
+      { x: 1, y: 2 },
+      { ...box, width: 0 },
+      { ...box, height: Infinity },
+      { ...box, height: 1e6 },
+      { ...box, docked: 1.2 },
+      { ...box, docked: '1' }
+    ]) {
+      assert.equal(isQuickNoteBox(wrong), false)
+    }
+  })
 })

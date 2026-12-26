@@ -1518,7 +1518,8 @@ gardé dans Notes.
   est écrit pendant la frappe : même Plume arrêté net, le texte est là.
 - **La refermer** : Ctrl+E, Échap, la croix ou « Fermer ». Le clavier revient aussitôt à la page, et
   « Gardé dans Notes · Ouvrir » reste quelques secondes dans la barre. Une note vide n'est pas gardée.
-- **La déplacer** en la tenant par son ciel. Elle reste quand on change d'onglet ou d'espace.
+- **La déplacer** en la tenant par son ciel. Elle reste quand on change d'onglet ou d'espace. Tirée
+  jusqu'à un côté de la page, elle s'y pose (voir plus bas).
 - **Depuis un autre logiciel** : Ctrl+Alt+N (Ctrl+Option+N sur un Mac) l'ouvre et la referme en bas à
   droite de l'écran où est la souris, tant que Plume est ouvert, même réduit. Plume ne passe pas
   devant. Paramètres > Général > « Note rapide partout » change ce raccourci, le coupe, et dit s'il
@@ -1533,3 +1534,32 @@ gardé dans Notes.
   transparente, toujours au-dessus et absente de la barre des tâches (`alone.ts`), ouverte par
   `globalShortcut` (`shortcut.ts`). Le coin de la page (`corner.ts`) lit la souris dans les
   événements de la page : sa vue n'existe à l'écran que feuille levée.
+
+#### Écrire à côté de la page
+
+La même note, en vue partagée (PLU-134) : la page d'un côté, la note de l'autre.
+
+![La note rapide tirée vers un bord de la page s'y pose, change de largeur, se détache, passe de l'autre côté et se referme](docs/captures/plu-134/note-cote-page.gif)
+
+- **La poser** : la tirer par son ciel jusqu'à un bord, gauche ou droit. À moins de 96 px, sa future
+  place s'allume en lavande ; on lâche. Revenir en arrière éteint l'indicateur et ne change rien. Au
+  clavier : « Écrire une note à côté de la page » dans la palette, avec la note ouverte ou une neuve.
+- **La largeur** : 42 % au départ, puis le trait entre les deux se glisse ; un double-clic dessus la
+  remet comme au début.
+- **La détacher** : tirer son ciel, le bouton à côté de la croix, ou « Détacher la note de la page ».
+  Elle redevient une carte qui flotte.
+- **La refermer** : Ctrl+E, la croix ou « Fermer ». Elle part dans Notes et la page reprend toute la
+  place. Échap ne la ferme pas ici.
+- **Elle appartient à l'onglet**, qui porte une petite icône de note : un autre onglet la cache, y
+  revenir la montre, et le clavier revient là où il était. Elle revient aussi au redémarrage, et avec
+  un onglet rouvert (Ctrl+Maj+T).
+- **Jamais trois colonnes** : posée sur un onglet déjà en vue partagée, elle prend la place de la page
+  où on la lâche, qui redevient un onglet normal. Un onglet glissé du côté de la page prend sa place à
+  côté de la note ; glissé sur la note, il la remplace, et elle part dans Notes.
+- Fenêtre trop étroite, Plume Mail ou Notes affiché : rien ne s'allume, et la carte se repose.
+- **Ouverte aussi dans Notes**, ou modifiée dans le Bloc-notes : un seul texte, à jour partout.
+- **Technique** : la note n'entre pas dans la vue partagée des onglets, qui reste deux onglets.
+  L'onglet garde seulement son identifiant, son côté et sa part (`src/shared/side-note.ts`), et les
+  places viennent du même calcul (`splitArea`, `src/shared/layout.ts`). La carte garde sa vue : elle
+  change vraiment de taille, image par image, donc le texte ne s'étire pas et le curseur ne bouge pas.
+  La page, elle, passe par le voile de la vue partagée (`src/main/page-motion.ts`).

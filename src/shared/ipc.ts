@@ -24,7 +24,7 @@ import type { Bounds, PageLayout, TabPosition } from './layout'
 import type { Point } from './motion-origin'
 import type { PageMotionCard } from './page-motion'
 import type { PermissionPromptState, SitePermissions } from './permissions'
-import type { QuickNoteRequest, QuickNoteText } from './quick-note'
+import type { QuickNoteBox, QuickNoteRequest, QuickNoteText } from './quick-note'
 import type { QuickShortcutState } from './quick-shortcut'
 import type { Settings, WindowControlsStyle } from './settings'
 import type { CustomColor, TintColor } from './custom-color'
@@ -88,6 +88,10 @@ export const IPC_CHANNELS = {
   quickNoteClose: 'quick-note:close',
   quickNoteClosing: 'quick-note:closing',
   quickNoteMove: 'quick-note:move',
+  quickNoteDrag: 'quick-note:drag',
+  quickNoteDrop: 'quick-note:drop',
+  quickNoteDocked: 'quick-note:docked',
+  quickNoteUndock: 'quick-note:undock',
   quickNoteLanded: 'quick-note:landed',
   quickNoteHidden: 'quick-note:hidden',
   quickNoteMouse: 'quick-note:mouse',
@@ -337,6 +341,8 @@ export interface TabState {
   // Dernier affichage de l'onglet, en millisecondes depuis le 1er janvier
   // 1970 (Date.now()) : l'infobulle d'un onglet en veille le rappelle.
   lastSeenAt: number
+  // Une note est posée à côté de sa page (PLU-134) : la barre le signale.
+  hasNote: boolean
 }
 
 // Onglet fermé que la commande « Rouvrir l'onglet fermé » peut rouvrir.
@@ -785,9 +791,19 @@ export interface QuickNoteApi {
   close: () => void
   // Réponse à « close » : le texte à garder, avant le pli.
   closing: (text: QuickNoteText) => void
-  // Coin en haut à gauche de la carte dans la fenêtre (ou l'écran), à chaque
-  // image d'un mouvement ; rest : là où elle se posera.
-  move: (at: Point, rest: Point) => void
+  // Place de la carte dans la fenêtre (ou l'écran), à chaque image d'un
+  // mouvement ; rest : là où elle se posera.
+  move: (at: QuickNoteBox, rest: Point) => void
+  // Tenue par son ciel (PLU-134) : où est la souris dans la fenêtre. Le main
+  // montre la place à côté de la page, et répond « near ».
+  drag: (pointer: Point) => void
+  // Lâchée là ; null : geste interrompu.
+  drop: (pointer: Point | null) => void
+  // Arrivée à sa place à côté de la page.
+  docked: (openId: number) => void
+  // Quitter le côté de la page. pointer : la souris qui la tire, dans sa vue ;
+  // null pour « Détacher ».
+  undock: (pointer: Point | null) => void
   // La note pliée arrive dans le bouton Apps.
   landed: (openId: number) => void
   // Tout est effacé : le main peut masquer sa vue.
@@ -1038,7 +1054,8 @@ export type PageDropRequest =
       showId: number
       indicator: Bounds
       pointer: { x: number; y: number }
-      tab: { title: string; favicon: string | null }
+      // null : c'est la note rapide (PLU-134), qui se dessine elle-même.
+      tab: { title: string; favicon: string | null } | null
     }
   | { type: 'hide' }
 

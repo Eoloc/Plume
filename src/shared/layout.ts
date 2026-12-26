@@ -57,6 +57,19 @@ export function clampSplitRatio(ratio: number): number {
   return Math.min(SPLIT_MAX_RATIO, Math.max(SPLIT_MIN_RATIO, ratio))
 }
 
+// Partage une zone entre deux places côte à côte, séparées par l'écart du
+// cadre. ratio : part de celle de gauche. Chacune garde au moins
+// SPLIT_MIN_WIDTH pixels, si la zone le permet.
+export function splitArea({ x, y, width, height }: Bounds, ratio: number): [Bounds, Bounds] {
+  const available = Math.max(0, width - CONTENT_INSET)
+  const min = Math.min(SPLIT_MIN_WIDTH, available / 2)
+  const left = Math.round(Math.min(available - min, Math.max(min, available * ratio)))
+  return [
+    { x, y, width: left, height },
+    { x: x + left + CONTENT_INSET, y, width: available - left, height }
+  ]
+}
+
 // Outils de développement d'une page (F12) : ancrés à droite ou en bas de la
 // page de leur onglet, séparés d'elle par l'écart du cadre (CONTENT_INSET)
 // qu'on tire pour changer leur taille, ou dans une fenêtre à part. En vue
@@ -237,6 +250,8 @@ export interface PageLayout {
   // Vue partagée : position dans pages de celle de l'onglet actif, qui a le
   // clavier ; null pour une seule page.
   activeIndex: number | null
+  // Part de la place de gauche que rend un double-clic sur l'écart.
+  defaultRatio: number
   // Outils de développement ancrés à côté d'une page affichée (au plus un
   // par page), avec le bord où ils se trouvent.
   devtools: DevToolsLayout[]
