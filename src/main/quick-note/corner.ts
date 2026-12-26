@@ -22,8 +22,9 @@ const TRANSPARENT = '#00000000'
 // Feuille levée : intervalle entre deux lectures de la position de la souris.
 const POINTER_INTERVAL_MS = 50
 // Curseurs d'un élément du site sur lequel on peut agir (lien, champ) : la
-// feuille ne vient pas le couvrir.
-const SITE_CURSORS: ReadonlySet<string> = new Set(['pointer', 'hand', 'text', 'vertical-text'])
+// feuille ne vient pas le couvrir. « hand » est la main ; « pointer », chez
+// Electron, la flèche ordinaire.
+const SITE_CURSORS: ReadonlySet<string> = new Set(['hand', 'text', 'vertical-text'])
 
 export interface QuickCornerOptions {
   window: BrowserWindow
@@ -42,7 +43,7 @@ export class QuickCorner {
   #isRaised = false
   #delay: NodeJS.Timeout | null = null
   #polling: NodeJS.Timeout | null = null
-  #cursor = 'default'
+  #cursor = 'pointer'
 
   constructor(options: QuickCornerOptions) {
     this.#options = options

@@ -426,7 +426,8 @@ function open(request: Extract<QuickNoteRequest, { type: 'open' }>): void {
   const hint = request.keys === '' ? 'Échap' : `${request.keys} ou Échap`
   for (const button of closeButtons) button.title = `Fermer et garder (${hint})`
   card.classList.add('is-open')
-  titleField.focus()
+  // Tapé très vite, on est peut-être déjà à la ligne suivante.
+  if (!page.contains(document.activeElement)) titleField.focus()
   if (request.passage !== '') addPassage(request.passage)
   sky.show(hourNow())
   // Déjà des lettres : tapées entre le raccourci et cette demande.

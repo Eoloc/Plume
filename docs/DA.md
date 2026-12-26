@@ -308,6 +308,29 @@ Chaque note de l'application Notes garde le ciel de l'heure où elle a été cr�
   revient à sa place.
 - **Mouvements réduits** : ciel fixe, seulement des fondus.
 
+### La note rapide (PLU-133)
+
+Une carte en bas à droite de la page, puis plus rien (`src/shared/quick-note-motion.ts`,
+`src/renderer/quick-note.ts`, `styles/quick-note.css`). Maquette validée par Alexandre : ses temps et
+ses courbes sont voulus.
+
+- **Elle s'ouvre depuis son coin en 300 ms**, ou depuis le bouton Apps en 380 ms, en dépassant à
+  peine. Le clavier y est dès la première image : le mouvement ne fait jamais attendre l'écriture.
+- **Refermée, elle se plie puis file dans le bouton Apps** (640 ms) : le bas remonte, le haut se
+  rabat, la feuille pliée part en arc, penchée, et rétrécit. Le bouton rebondit, six étoiles
+  s'échappent, « Gardé dans Notes · Ouvrir » reste 4,2 s dans la barre. Barre masquée : elle file vers
+  le bord où la barre se cache.
+- **Vide, elle ne vole pas** : elle s'efface sur place, il n'y a rien à ranger.
+- **Tenue par son ciel, elle suit la main avec un léger retard** et penche dans le sens du mouvement,
+  puis se redresse une fois lâchée. Jamais hors de la page.
+- **Le ciel est celui de l'heure**, comme dans Notes, avec le même vent quand on écrit.
+- **Le coin de papier** : rien n'est posé sur la page. Une feuille ne se lève que si la souris
+  s'arrête 220 ms dans le coin, et s'en va avec elle.
+- **Par-dessus un autre logiciel**, pas de vol : elle se plie et s'efface sur place.
+- **La vue elle-même se déplace image par image** (côté main) : la carte garde une petite surface,
+  et la page dessous reste cliquable. Le pli, l'angle et l'échelle sont des `transform` de sa page.
+- **Mouvements réduits** : un fondu de 100 ms, sans pli, ni vol, ni étoiles.
+
 ### Les symboles des applications (PLU-132)
 
 Chaque application de Plume a son symbole dans la bulle du bouton Apps
