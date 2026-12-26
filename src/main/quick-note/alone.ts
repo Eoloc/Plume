@@ -85,8 +85,8 @@ export function createLoneNote(normalWindow: () => Electron.BrowserWindow | null
       close()
     })
     const card = new QuickCard(window.webContents, {
-      move: (bounds) => {
-        if (!window.isDestroyed()) window.setBounds(quickNoteView(bounds))
+      move: (bounds, docked) => {
+        if (!window.isDestroyed()) window.setBounds(quickNoteView(bounds, docked))
       },
       onClose: close,
       onLanded: () => undefined,

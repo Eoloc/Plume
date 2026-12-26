@@ -409,7 +409,7 @@
   opacity: var(--opacity-disabled);
 }
 
-.tab.is-split-target :is(.tab__close, .tab__audio),
+.tab.is-split-target :is(.tab__close, .tab__audio, .tab__note),
 :root[data-orientation='horizontal'] .bar__pinned .tab.is-split-target .tab__split-hint {
   display: none;
 }
@@ -488,7 +488,7 @@
   min-width: 0;
 }
 
-.tab-ghost :is(.tab__close, .tab__split-hint, .tab__audio) {
+.tab-ghost :is(.tab__close, .tab__split-hint, .tab__audio, .tab__note) {
   display: none;
 }
 
@@ -794,6 +794,51 @@
 
 .tab__close:active {
   background: var(--color-control-pressed);
+}
+
+/* Une note est posée à côté de la page (PLU-134) : une petite feuille lavande
+   après le titre, qui arrive et repart comme le haut-parleur. */
+.tab__note {
+  display: none;
+  flex-shrink: 0;
+  color: var(--color-accent);
+  font-size: var(--icon-size);
+  opacity: 0;
+  transform: scale(var(--tab-audio-enter-scale));
+  transition:
+    display var(--duree-court) allow-discrete,
+    opacity var(--duree-court) var(--ease-pose),
+    transform var(--duree-court) var(--ease-ressort);
+}
+
+.tab__note::before {
+  display: block;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  content: '';
+  mask: url('../icons/note.svg') center / contain no-repeat;
+}
+
+.tab.has-note:not(.is-split-target, .tab-ghost) .tab__note {
+  display: block;
+  opacity: 1;
+  transform: none;
+
+  @starting-style {
+    opacity: 0;
+    transform: scale(var(--tab-audio-enter-scale));
+  }
+}
+
+/* Épinglé de la barre horizontale : une pastille en haut de son icône. */
+:root[data-orientation='horizontal'] .bar__pinned .tab__note {
+  position: absolute;
+  top: 0;
+  right: 0;
+  border-radius: 50%;
+  background: var(--color-frame);
+  font-size: var(--font-size-tab-audio-badge);
 }
 
 /* Son de l'onglet (PLU-77) : un haut-parleur après le titre quand la page

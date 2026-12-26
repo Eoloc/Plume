@@ -322,7 +322,7 @@ ses courbes sont voulus.
   le bord où la barre se cache.
 - **Vide, elle ne vole pas** : elle s'efface sur place, il n'y a rien à ranger.
 - **Tenue par son ciel, elle suit la main avec un léger retard** et penche dans le sens du mouvement,
-  puis se redresse une fois lâchée. Jamais hors de la page.
+  puis se redresse une fois lâchée. Lâchée trop loin, elle revient entière dans la page.
 - **Le ciel est celui de l'heure**, comme dans Notes, avec le même vent quand on écrit.
 - **Le coin de papier** : rien n'est posé sur la page. Une feuille ne se lève que si la souris
   s'arrête 220 ms dans le coin, et s'en va avec elle.
@@ -330,6 +330,12 @@ ses courbes sont voulus.
 - **La vue elle-même se déplace image par image** (côté main) : la carte garde une petite surface,
   et la page dessous reste cliquable. Le pli, l'angle et l'échelle sont des `transform` de sa page.
 - **Mouvements réduits** : un fondu de 100 ms, sans pli, ni vol, ni étoiles.
+- **À côté de la page (PLU-134)** : près d'un bord (96 px), sa place s'allume en lavande et la carte se
+  fait plus petite (0,9). Lâchée, elle grandit jusqu'à sa moitié en 420 ms et une brise passe quand
+  elle est posée. Sa taille change vraiment, rien n'est étiré : le ciel s'élargit, les marges et le
+  titre grandissent avec elle (`--quick-dock`, de 0 à 1). Détachée, elle fait le chemin inverse sous la
+  souris ; refermée, elle rétrécit en se pliant, puis vole comme l'autre. Mouvements réduits : elle
+  apparaît à sa place en fondu.
 
 ### Les symboles des applications (PLU-132)
 

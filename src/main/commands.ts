@@ -2983,6 +2983,19 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       else getQuickNotes(window)?.toggle()
     }
   },
+  // À côté de la page (PLU-134).
+  'notes.split': {
+    isValidArg: isNothing,
+    run: ({ window }) => {
+      getQuickNotes(window)?.openBeside()
+    }
+  },
+  'notes.detach': {
+    isValidArg: isNothing,
+    run: ({ window }) => {
+      getQuickNotes(window)?.detach()
+    }
+  },
   'notes.keep': {
     isValidArg: isPassage,
     run: ({ window }, passage) => {

@@ -85,6 +85,8 @@
   --color-drop-indicator: rgb(255 255 255 / 55%);
   /* Onglet glissé sur la page : voile de la place qu'il prendra, bordé de --color-drop-indicator. */
   --color-page-drop: rgb(255 255 255 / 14%);
+  /* Note rapide tenue près d'un bord (PLU-134) : de même, en lavande. */
+  --color-page-drop-note: color-mix(in srgb, var(--color-accent) 22%, transparent);
   /* Copie flottante d'un onglet glissé vers les favoris : opaque, au-dessus des tuiles. */
   --color-ghost-bg: #2c2937;
   /* Barre masquée qui ressort par-dessus la page. L'ombre doit tenir dans
@@ -575,6 +577,7 @@
   --drop-indicator-width: 2px;
   /* Retrait du voile d'un onglet glissé sur la page, depuis les bords de celle-ci. */
   --page-drop-inset: 6px;
+  --page-drop-note-scale: 0.97;
   /* Taille de départ d'un nouveau favori (il grandit jusqu'à 1). */
   --favorite-enter-scale: 0.6;
   /* Dossier de la grille : miniatures des icônes de ses premiers favoris
@@ -859,6 +862,12 @@
   --font-size-quick-title: 27px;
   --font-size-quick-text: 15px;
   --font-size-quick-quote: 18px;
+  /* À côté de la page (PLU-134) : --quick-dock va de 0 (la carte flotte) à 1
+     (posée), calculé par quick-note.ts ; tout ce qui grandit en dépend. */
+  --quick-dock: 0;
+  --quick-side-sky-height: 150px;
+  --font-size-quick-side-title: 36px;
+  --font-size-quick-side-text: 16px;
 
   /* Extensions : icône d'un bouton (barre, menu), son badge, menu des
      extensions accroché au coin de la page (même écart que le bloqueur,
@@ -1467,6 +1476,7 @@
     --quick-button-hover-scale: 1;
     --quick-button-pressed-scale: 1;
     --quick-corner-enter-scale: 1;
+    --page-drop-note-scale: 1;
     --apps-button-shiver-angle: 0deg;
     --apps-enter-scale: 1;
     --apps-exit-scale: 1;

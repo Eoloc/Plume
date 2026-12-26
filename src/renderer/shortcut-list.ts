@@ -226,6 +226,10 @@ export function gestures(isMac: boolean): Gesture[] {
       gesture: 'souris arrêtée dans le coin en bas à droite de la page, puis clic'
     },
     {
+      label: 'Écrire à côté de la page',
+      gesture: 'glisser la note rapide sur un bord de la page, par son ciel'
+    },
+    {
       label: 'Envoyer un onglet vers un autre espace',
       gesture: 'le glisser sur la pastille de l’espace'
     },

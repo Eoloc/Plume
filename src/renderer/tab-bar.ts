@@ -150,6 +150,8 @@ function createGroup(): HTMLElement {
   return group
 }
 
+// Icône et infobulle d'un onglet dont la page a une note à côté d'elle.
+const SIDE_NOTE = 'En vue partagée avec une note'
 // Infobulle d'un onglet dont la page a planté.
 const CRASHED_NOTE = 'La page a planté : elle se recharge dès que tu affiches l’onglet'
 
@@ -191,8 +193,15 @@ function createTabItem(id: TabId): TabItem {
   close.tabIndex = -1
   labelButton(close, 'tab.close')
 
+  // Une note est posée à côté de la page (PLU-134).
+  const note = document.createElement('span')
+  note.className = 'tab__note'
+  note.title = SIDE_NOTE
+  note.setAttribute('role', 'img')
+  note.setAttribute('aria-label', SIDE_NOTE)
+
   const highlight = createHighlight()
-  root.append(highlight, icon, title, audio, splitHint, close)
+  root.append(highlight, icon, title, note, audio, splitHint, close)
   const item: TabItem = {
     root,
     highlight,
@@ -229,6 +238,7 @@ function updateTabItem(item: TabItem, tab: TabState, isActive: boolean): void {
   root.classList.toggle('is-crashed', tab.isCrashed)
   // En veille (PLU-93) : titre et icône atténués, la page est déchargée.
   root.classList.toggle('is-asleep', tab.isAsleep)
+  root.classList.toggle('has-note', tab.hasNote)
   root.setAttribute('aria-selected', String(isActive))
   if (item.title.textContent !== tab.title) item.title.textContent = tab.title
   updateAudio(item, tab)
@@ -236,7 +246,8 @@ function updateTabItem(item: TabItem, tab: TabState, isActive: boolean): void {
   const notes = [
     tab.url === '' || tab.zoom === DEFAULT_ZOOM ? null : zoomLabel(tab.zoom),
     mediaUsage(tab),
-    tab.isCrashed ? CRASHED_NOTE : null
+    tab.isCrashed ? CRASHED_NOTE : null,
+    tab.hasNote ? SIDE_NOTE : null
   ].filter((note): note is string => note !== null)
   item.tooltip = [tooltip, ...notes].join('\n')
   item.asleepSince = tab.isAsleep ? tab.lastSeenAt : null

@@ -4,7 +4,8 @@
 // validée par Alexandre : ils sont voulus. Testé par quick-note-motion.test.ts.
 
 import type { Point } from './motion-origin.ts'
-import { cubicBezier, EASE_POSE } from './motion.ts'
+import { cubicBezier, DUREE_LONG, EASE_POSE } from './motion.ts'
+import { quickNoteView, type QuickNoteBox, type Size } from './quick-note.ts'
 
 // Durée de l'ouverture, depuis le coin puis depuis le bouton Apps ; du pli ;
 // du vol entier ; instant où la note arrive dans le bouton.
@@ -14,6 +15,8 @@ export const QUICK_FOLD_MS = 250
 export const QUICK_FLIGHT_MS = 640
 export const QUICK_LANDING_MS = 560
 export const QUICK_FADE_MS = 100
+// D'une carte qui flotte à la moitié de la page, et retour (PLU-134).
+export const QUICK_MORPH_MS = DUREE_LONG
 
 export interface QuickPose {
   // Déplacement depuis la place de départ.
@@ -99,6 +102,43 @@ export function openingPose(part: number, from: Point | null): QuickPose {
     angle: from ? mix(-8, 0, progress) : 0,
     opacity: mix(0.4, 1, Math.min(1, part / 0.3))
   }
+}
+
+// ----- À côté de la page (PLU-134) -----
+
+export const easeMorph = pose
+
+// Entre deux places : la carte change vraiment de taille, son texte ne s'étire
+// pas.
+export function mixBox(from: QuickNoteBox, to: QuickNoteBox, part: number): QuickNoteBox {
+  return {
+    x: mix(from.x, to.x, part),
+    y: mix(from.y, to.y, part),
+    width: mix(from.width, to.width, part),
+    height: mix(from.height, to.height, part),
+    docked: mix(from.docked, to.docked, part)
+  }
+}
+
+// Où en est la carte, d'après la taille de sa vue : celle-ci change côté main,
+// un peu après que la page l'a demandé. La page s'y règle, pour que ses marges
+// et sa taille aillent toujours ensemble. null : les deux places ont presque la
+// même taille.
+export function partAtSize(from: QuickNoteBox, to: QuickNoteBox, size: Size): number | null {
+  const first = quickNoteView(from, from.docked)
+  const last = quickNoteView(to, to.docked)
+  const isWide = Math.abs(last.width - first.width) >= Math.abs(last.height - first.height)
+  const [start, end, now] = isWide
+    ? [first.width, last.width, size.width]
+    : [first.height, last.height, size.height]
+  if (Math.abs(end - start) < 8) return null
+  return Math.min(1, Math.max(0, (now - start) / (end - start)))
+}
+
+// Une note à côté de la page est plus grande que la carte : pliée, elle
+// rétrécit d'abord jusqu'à la taille de celle-ci.
+export function foldedScale({ width, height }: Size, part: number): number {
+  return mix(1, Math.min(1, 380 / width, 350 / height), Math.min(1, part / 0.36))
 }
 
 // La note pliée en deux file vers son but. goal : du milieu de la note pliée

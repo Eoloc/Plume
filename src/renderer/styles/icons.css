@@ -298,6 +298,10 @@
   mask-image: url('../icons/note.svg');
 }
 
+.icon[data-icon='note-detach'] {
+  mask-image: url('../icons/note-detach.svg');
+}
+
 .icon[data-icon='open'] {
   mask-image: url('../icons/open.svg');
 }

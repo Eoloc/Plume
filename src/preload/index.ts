@@ -251,6 +251,18 @@ const api: PlumeApi = {
     move: (at, rest) => {
       ipcRenderer.send(IPC_CHANNELS.quickNoteMove, at, rest)
     },
+    drag: (pointer) => {
+      ipcRenderer.send(IPC_CHANNELS.quickNoteDrag, pointer)
+    },
+    drop: (pointer) => {
+      ipcRenderer.send(IPC_CHANNELS.quickNoteDrop, pointer)
+    },
+    docked: (openId) => {
+      ipcRenderer.send(IPC_CHANNELS.quickNoteDocked, openId)
+    },
+    undock: (pointer) => {
+      ipcRenderer.send(IPC_CHANNELS.quickNoteUndock, pointer)
+    },
     landed: (openId) => {
       ipcRenderer.send(IPC_CHANNELS.quickNoteLanded, openId)
     },

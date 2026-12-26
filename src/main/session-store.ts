@@ -24,6 +24,9 @@
 //
 // Favori d'un onglet (PLU-111) : l'adresse du favori depuis lequel il a été
 // ouvert, pour qu'un clic sur ce favori y revienne même après un redémarrage.
+//
+// Note à côté de la page (PLU-134) : son identifiant, son côté et sa part. Son
+// texte est dans le dossier de Notes.
 
 import { app, type BrowserWindow } from 'electron'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
@@ -35,6 +38,7 @@ import { withoutMailTabs } from '../shared/app-panel'
 import { isAppId, type AppId } from '../shared/apps'
 import type { ProfileId, SpaceId } from '../shared/spaces'
 import { parseVolume } from '../shared/tab-audio'
+import { parseSideNote, type SideNote } from '../shared/side-note'
 import { parseTabTimes } from '../shared/tab-sleep'
 import { getSpace, getSpaces, isProfileId, isSpaceId } from './spaces'
 import type { TabManager } from './tabs'
@@ -84,6 +88,9 @@ export interface SavedTab {
   // Volume de l'onglet, de 0 à 1 (PLU-96). Le son coupé, lui, n'est pas
   // enregistré (PLU-77).
   volume: number
+  // Note posée à côté de la page (PLU-134), null sinon ; absente des sessions
+  // enregistrées avant.
+  sideNote: SideNote | null
 }
 
 // Vue partagée : la position de ses deux onglets dans la liste (gauche, puis
@@ -328,13 +335,15 @@ function parseTab(data: unknown, usage: number | null): SavedTab | null {
       pinnedUrl: null,
       bookmarkUrl: null,
       ...times,
-      volume
+      volume,
+      sideNote: null
     }
   }
   const savedHistory = parseHistory(history)
   if (!savedHistory) return null
   const bookmarkUrl = parseBookmarkUrl(data['bookmarkUrl'])
-  return { history: savedHistory, favicon, pinnedUrl, bookmarkUrl, ...times, volume }
+  const sideNote = parseSideNote(data['sideNote'])
+  return { history: savedHistory, favicon, pinnedUrl, bookmarkUrl, ...times, volume, sideNote }
 }
 
 // Adresse du favori d'un onglet lue sur le disque (session, onglets

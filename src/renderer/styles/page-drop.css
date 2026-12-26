@@ -86,6 +86,25 @@ body {
   opacity: 1;
 }
 
+/* La note rapide (PLU-134) : sa place est lavande, et grandit un peu en
+   s'allumant. Elle est elle-même sous la souris, sans copie. */
+.page-drop.is-note .page-drop__indicator {
+  background: var(--color-page-drop-note);
+  box-shadow: inset 0 0 0 var(--drop-indicator-width) var(--color-accent);
+  scale: var(--page-drop-note-scale);
+  transition:
+    opacity var(--duree-court) var(--ease-pose),
+    scale var(--duree-moyen) var(--ease-pose);
+}
+
+.page-drop.is-note.is-shown .page-drop__indicator {
+  scale: 1;
+}
+
+.page-drop.is-note .page-drop__ghost {
+  display: none;
+}
+
 .page-drop__icon {
   display: grid;
   flex-shrink: 0;
@@ -132,7 +151,8 @@ body {
 /* Mouvements réduits demandés par le système : le voile change de moitié
    sans glisser ; il apparaît et s'efface en fondu (tokens.css). */
 @media (prefers-reduced-motion: reduce) {
-  .page-drop.is-sliding .page-drop__indicator {
+  .page-drop.is-sliding .page-drop__indicator,
+  .page-drop.is-note .page-drop__indicator {
     transition: opacity var(--duree-instant) var(--ease-pose);
   }
 }

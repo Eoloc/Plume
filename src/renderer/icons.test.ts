@@ -88,8 +88,15 @@ describe('icônes SVG', () => {
       .filter((path) => path.endsWith('.ts') && !path.endsWith('icons.ts'))
       .map((path) => readFileSync(path, 'utf8'))
       .join('\n')
+    const pages = sourceFiles(RENDERER)
+      .filter((path) => path.endsWith('.html'))
+      .map((path) => readFileSync(path, 'utf8'))
+      .join('\n')
     const unused = svgNames.filter(
-      (name) => !styles.includes(`/icons/${name}.svg'`) && !scripts.includes(`'${name}'`)
+      (name) =>
+        !styles.includes(`/icons/${name}.svg'`) &&
+        !scripts.includes(`'${name}'`) &&
+        !pages.includes(`data-icon="${name}"`)
     )
     assert.deepEqual(unused, [])
   })

@@ -31,6 +31,11 @@ export const CORNER_SIZE = 38
 export const CORNER_VIEW_SIZE = 58
 export const CORNER_DELAY_MS = 220
 
+// Tirée hors du côté de la page (PLU-134) : distance à parcourir avant qu'elle
+// se détache, et hauteur où la souris la tient ensuite, au milieu de son ciel.
+export const QUICK_NOTE_PULL = 26
+export const QUICK_NOTE_GRIP = 26
+
 export const MAX_PASSAGE_LENGTH = 20_000
 const UNTITLED_PASSAGE = 'Passage gardé'
 
@@ -70,14 +75,16 @@ export function clampQuickNote({ x, y }: Point, area: Bounds): Point {
   }
 }
 
-// Vue de la carte : elle, et la place de son ombre.
-export function quickNoteView({ x, y, width, height }: Bounds): Bounds {
+// Vue de la carte : elle, et la place de son ombre. docked : de 0 (elle
+// flotte) à 1 (posée à côté de la page, sans ombre : PLU-134).
+export function quickNoteView({ x, y, width, height }: Bounds, docked = 0): Bounds {
   const { top, side, bottom } = QUICK_NOTE_SHADOW
+  const margin = (size: number): number => Math.round(size * (1 - docked))
   return {
-    x: Math.round(x) - side,
-    y: Math.round(y) - top,
-    width: width + 2 * side,
-    height: height + top + bottom
+    x: Math.round(x) - margin(side),
+    y: Math.round(y) - margin(top),
+    width: Math.round(width) + 2 * margin(side),
+    height: Math.round(height) + margin(top) + margin(bottom)
   }
 }
 
@@ -110,6 +117,13 @@ export function cornerView(area: Bounds): Bounds {
 // d'un point de la fenêtre (le bouton Apps).
 export type QuickNoteOrigin = 'corner' | Point
 
+// Ce qui est écrit dans une note, quand une autre page l'a changée ou qu'elle
+// revient au démarrage.
+export interface QuickText {
+  title: string
+  body: string
+}
+
 // Demande du main à la carte. Les places sont celles de la fenêtre (de
 // l'écran, par-dessus un autre logiciel).
 export type QuickNoteRequest =
@@ -125,13 +139,29 @@ export type QuickNoteRequest =
       keys: string
       // Seule par-dessus un autre logiciel, dans sa propre fenêtre.
       isAlone: boolean
+      // Déjà posée à côté de la page (PLU-134) : aucun mouvement.
+      isDocked: boolean
+      // Ce qu'elle contient déjà, null pour une note neuve.
+      text: QuickText | null
     }
   // La page a changé de taille ou de place.
   | { type: 'place'; area: Bounds; card: Bounds }
   // Un autre passage, la carte étant déjà ouverte.
   | { type: 'add'; passage: string }
-  // Se replier et filer vers ce point ; null : se replier sur place.
-  | { type: 'close'; goal: Point | null }
+  // Se replier et filer vers ce point ; null : se replier sur place. from : sa
+  // place à côté de la page, null si elle flotte.
+  | { type: 'close'; goal: Point | null; from: Bounds | null }
+  // Tenue par son ciel : elle est près d'un bord où la poser (vrai), ou non.
+  | { type: 'near'; isNear: boolean }
+  // Grandir jusqu'à sa place à côté de la page. isNew : elle s'ouvre là.
+  | { type: 'dock'; to: Bounds; isNew: boolean }
+  // Sa place vient de changer : elle y est déjà.
+  | { type: 'settle' }
+  // Redevenir une carte qui flotte, depuis sa place (from). isHeld : elle est
+  // tenue par la souris, qu'elle suit.
+  | { type: 'undock'; area: Bounds; card: Bounds; from: Bounds; isHeld: boolean }
+  // La même note a changé dans Notes, ou dans son fichier.
+  | { type: 'text'; text: QuickText }
 
 // Ce qui est écrit dans la carte, envoyé à chaque frappe.
 export interface QuickNoteText {
@@ -158,6 +188,24 @@ export function isQuickNotePoint(value: unknown): value is Point {
   if (typeof value !== 'object' || value === null) return false
   const { x, y } = value as Record<string, unknown>
   return [x, y].every((part) => Number.isFinite(part) && Math.abs(part as number) < MAX_COORDINATE)
+}
+
+// Place de la carte à une image d'un mouvement.
+export interface QuickNoteBox extends Bounds {
+  // De 0 (elle flotte) à 1 (posée à côté de la page).
+  docked: number
+}
+
+const isAtMost = (value: unknown, max: number): value is number =>
+  typeof value === 'number' && value >= 0 && value <= max
+
+export function isQuickNoteBox(value: unknown): value is QuickNoteBox {
+  if (!isQuickNotePoint(value)) return false
+  const { width, height, docked } = value as unknown as Record<string, unknown>
+  return (
+    [width, height].every((size) => isAtMost(size, MAX_COORDINATE) && size >= 1) &&
+    isAtMost(docked, 1)
+  )
 }
 
 // ----- Le texte -----

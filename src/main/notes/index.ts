@@ -24,7 +24,7 @@ import {
   type NotesResult,
   type NotesState
 } from '../../shared/notes'
-import { finishedNote, isBlankNote } from '../../shared/quick-note'
+import { finishedNote, isBlankNote, type QuickText } from '../../shared/quick-note'
 import { appWindowFromEvent, sendToAppPages } from '../ipc-guard'
 import { openMailto } from '../mail/mailto'
 import { getSettings, isFolderPath, updateSettings } from '../settings'
@@ -50,9 +50,19 @@ let notifyTimer: NodeJS.Timeout | null = null
 // Pages qui écoutent, et demandes arrivées avant.
 const readyPages = new WeakSet<Electron.WebContents>()
 const waitingRequests = new WeakMap<Electron.WebContents, NotesRequest>()
-// Notes rapides en cours : la révision dont part ce qu'on y écrit, null avant
-// le premier enregistrement.
-const jotBases = new Map<NoteId, string | null>()
+// Notes rapides en cours d'écriture.
+interface OpenJot {
+  id: NoteId
+  // Révision dont part ce qu'on y écrit, null avant le premier enregistrement.
+  base: string | null
+  last: QuickText
+  // La note existe : elle est dans la liste de Notes.
+  isWritten: boolean
+  options: JotOptions
+}
+const jots = new Set<OpenJot>()
+// Ce qui attend que les notes soient lues (whenNoteReady).
+const waitingNotes = new Set<() => void>()
 
 // Notes du dossier choisi, lues à leur première utilisation : Notes ne coûte
 // rien au démarrage de Plume. null tant qu'aucun dossier n'est choisi.
@@ -66,7 +76,7 @@ function getStore(): NoteStore | null {
       trash: (path) => shell.trashItem(path),
       onChange: notifySoon,
       onSaved: (saved) => {
-        if (jotBases.has(saved.id)) jotBases.set(saved.id, saved.revision)
+        for (const jot of jots) if (jot.id === saved.id) jot.base = saved.revision
         sendToAppPages('notes', IPC_CHANNELS.notesSaved, saved)
       }
     })
@@ -82,6 +92,8 @@ function notesState(): NotesState {
 function notifySoon(): void {
   notifyTimer ??= setTimeout(() => {
     notifyTimer = null
+    for (const jot of jots) refreshJot(jot)
+    for (const check of [...waitingNotes]) check()
     sendToAppPages('notes', IPC_CHANNELS.notesStateChanged, notesState())
   }, NOTIFY_DELAY_MS)
 }
@@ -160,36 +172,100 @@ export function hasNotesFolder(): boolean {
   return getSettings().appsFolder !== ''
 }
 
+// La même note a changé ailleurs (Notes, une autre fenêtre, son fichier) : la
+// carte le montre, et ce qu'on y écrit ensuite en part (PLU-134).
+function refreshJot(jot: OpenJot): void {
+  const note = jot.isWritten ? (store?.read(jot.id) ?? null) : null
+  if (!note) return
+  if (note.title.trim() === jot.last.title.trim() && note.body === jot.last.body) return
+  jot.last = { title: note.title, body: note.body }
+  jot.base = note.revision
+  jot.options.onText?.(jot.last)
+}
+
+// Appelle ready quand cette note peut s'ouvrir : le dossier est lu, et le
+// fichier n'attend plus dans le nuage. Tout de suite si c'est déjà le cas.
+// Renvoie de quoi ne plus attendre.
+export function whenNoteReady(id: NoteId, ready: () => void): () => void {
+  const check = (): void => {
+    const state = notesState()
+    const isRemote = state.notes.find((note) => note.id === id)?.lock === 'cloud'
+    if (!state.isReady || isRemote) return
+    waitingNotes.delete(check)
+    ready()
+  }
+  waitingNotes.add(check)
+  check()
+  return () => {
+    waitingNotes.delete(check)
+  }
+}
+
+export interface JotOptions {
+  // Note déjà commencée, à reprendre (PLU-134) ; absent : une note neuve.
+  id?: NoteId
+  // Elle a changé ailleurs.
+  onText?: (text: QuickText) => void
+  // Elle vient d'être supprimée dans Notes.
+  onRemoved?: () => void
+}
+
 // Note rapide en cours d'écriture (PLU-133, src/main/quick-note) : une note
 // sans dossier, dont le fichier suit la frappe dès le premier caractère.
 export interface Jot {
+  readonly id: NoteId
+  // Ce qu'elle contient.
+  readonly text: QuickText
   write: (title: string, body: string) => void
   // Renvoie la note gardée, null si elle est vide.
   finish: () => NoteId | null
 }
 
-export function startJot(): Jot | null {
-  if (!getStore()) return null
-  const id = randomUUID()
-  jotBases.set(id, null)
-  let last = { title: '', body: '' }
-  let isWritten = false
+export function startJot(options: JotOptions = {}): Jot | null {
+  const notes = getStore()
+  if (!notes) return null
+  const id = options.id ?? randomUUID()
+  const note = notes.read(id)
+  const jot: OpenJot = {
+    id,
+    base: note?.revision ?? null,
+    last: { title: note?.title ?? '', body: note?.body ?? '' },
+    isWritten: note !== null,
+    options
+  }
+  jots.add(jot)
   return {
+    id,
+    get text() {
+      return jot.last
+    },
     write: (title, body) => {
-      if (title === last.title && body === last.body) return
-      last = { title, body }
-      if (!isWritten && isBlankNote(last)) return
-      isWritten = true
-      getStore()?.jot(id, title, body, jotBases.get(id) ?? null)
+      if (title === jot.last.title && body === jot.last.body) return
+      jot.last = { title, body }
+      if (!jot.isWritten && isBlankNote(jot.last)) return
+      jot.isWritten = true
+      getStore()?.jot(id, title, body, jot.base)
     },
     finish: () => {
-      const { title, body } = finishedNote(last)
-      const isKept =
-        isWritten && (getStore()?.endJot(id, title, body, jotBases.get(id) ?? null) ?? false)
-      jotBases.delete(id)
+      if (!jots.delete(jot)) return null
+      const { title, body } = finishedNote(jot.last)
+      const isKept = jot.isWritten && (getStore()?.endJot(id, title, body, jot.base) ?? false)
       return isKept ? id : null
     }
   }
+}
+
+// Supprimée dans Notes : la carte où elle est ouverte ne la récrit pas.
+async function removeNote(notes: NoteStore, id: NoteId): Promise<NotesResult> {
+  const result = await notes.remove(id)
+  if (!result.ok) return result
+  for (const jot of [...jots]) {
+    if (jot.id === id && jot.options.onRemoved) {
+      jots.delete(jot)
+      jot.options.onRemoved()
+    }
+  }
+  return result
 }
 
 // Ce que demande la page, une fois l'émetteur vérifié.
@@ -261,7 +337,7 @@ export function setupNotes(): void {
   )
   handle(
     IPC_CHANNELS.notesRemove,
-    (notes, id) => (isNoteId(id) ? notes.remove(id) : FAILED),
+    (notes, id) => (isNoteId(id) ? removeNote(notes, id) : FAILED),
     FAILED
   )
   handle(

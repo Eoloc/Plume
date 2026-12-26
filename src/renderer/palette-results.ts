@@ -507,6 +507,8 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'notes.new': 'edit',
   'notes.chooseFolder': 'folder',
   'notes.quick': 'edit',
+  'notes.split': 'split-vertical',
+  'notes.detach': 'note',
   'notes.keep': 'edit',
   'notes.show': 'note',
   'notes.setQuickShortcut': 'settings',
@@ -682,6 +684,11 @@ function isAvailable(
       return (
         !isSplit && active !== undefined && active.url !== '' && splitCandidates(state).length > 0
       )
+    // Une note à côté de la page (PLU-134) : une page affichée, qui n'en a pas.
+    case 'notes.split':
+      return active !== undefined && active.url !== '' && !active.hasNote
+    case 'notes.detach':
+      return active?.hasNote ?? false
     case 'split.close':
     case 'split.swap':
     case 'split.focusLeft':

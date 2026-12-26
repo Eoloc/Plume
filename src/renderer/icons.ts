@@ -71,6 +71,7 @@ export const ICON_NAMES = [
   'music-note-2',
   'next',
   'note',
+  'note-detach',
   'open',
   'paint-brush',
   'panel-left',

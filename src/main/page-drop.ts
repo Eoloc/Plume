@@ -24,6 +24,7 @@ import {
   type TabId
 } from '../shared/ipc'
 import type { Bounds } from '../shared/layout'
+import type { Point } from '../shared/motion-origin'
 import { getBar } from './bar'
 import { interfacePreferences, loadInterfacePage } from './interface-page'
 import { registerInterface, windowFromEvent } from './ipc-guard'
@@ -105,6 +106,17 @@ export class PageDrop {
       this.hide()
       return
     }
+    this.show(zone.bounds, { x: bar.x + hover.x, y: bar.y + hover.y }, this.drag.tab)
+  }
+
+  // La note rapide, tenue près d'un bord de la page (PLU-134) : la place
+  // qu'elle prendrait, en coordonnées de la fenêtre ; null l'efface.
+  hintNote(place: Bounds | null): void {
+    if (place) this.show(place, { x: 0, y: 0 }, null)
+    else this.hide()
+  }
+
+  private show(place: Bounds, pointer: Point, tab: Drag['tab'] | null): void {
     // Le voile couvre la zone des pages ; ce qu'il dessine s'y place.
     const area = this.tabs.getPageArea()
     if (!this.isShown) {
@@ -116,9 +128,9 @@ export class PageDrop {
     this.send({
       type: 'show',
       showId: this.showId,
-      indicator: { ...zone.bounds, x: zone.bounds.x - area.x, y: zone.bounds.y - area.y },
-      pointer: { x: bar.x + hover.x - area.x, y: bar.y + hover.y - area.y },
-      tab: this.drag.tab
+      indicator: { ...place, x: place.x - area.x, y: place.y - area.y },
+      pointer: { x: pointer.x - area.x, y: pointer.y - area.y },
+      tab
     })
   }
 
@@ -142,6 +154,10 @@ export class PageDrop {
 }
 
 const pageDrops = new WeakMap<Electron.BrowserWindow, PageDrop>()
+
+export function getPageDrop(window: Electron.BrowserWindow): PageDrop | null {
+  return pageDrops.get(window) ?? null
+}
 
 function isTabId(arg: unknown): arg is TabId {
   return Number.isSafeInteger(arg) && (arg as number) > 0

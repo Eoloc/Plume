@@ -45,16 +45,32 @@ canvas {
   height: 100%;
 }
 
+/* À côté de la page (PLU-134), la carte remplit sa vue : ses marges, ses coins,
+   son ciel et ses textes passent d'un état à l'autre avec --quick-dock. */
 .quick {
+  --quick-float: calc(1 - var(--quick-dock));
+
   position: absolute;
-  inset: var(--quick-shadow-top) var(--quick-shadow-side) var(--quick-shadow-bottom);
+  inset: calc(var(--quick-shadow-top) * var(--quick-float))
+    calc(var(--quick-shadow-side) * var(--quick-float))
+    calc(var(--quick-shadow-bottom) * var(--quick-float));
   display: flex;
   flex-direction: column;
   overflow: hidden;
   border: var(--border-width) solid var(--color-separator);
-  border-radius: var(--quick-radius);
-  background: var(--color-notes-popup);
+  border-radius: calc(
+    var(--quick-radius) * var(--quick-float) + var(--content-radius) * var(--quick-dock)
+  );
+  background: color-mix(
+    in srgb,
+    var(--color-surface) calc(100% * var(--quick-dock)),
+    var(--color-notes-popup)
+  );
   box-shadow: var(--shadow-notes-popup);
+}
+
+.quick.is-docked {
+  border-color: transparent;
 }
 
 /* Fermée : invisible, mais prête. Son titre garde le clavier, pour qu'aucune
@@ -71,7 +87,10 @@ canvas {
   display: flex;
   flex: none;
   justify-content: flex-end;
-  height: var(--quick-sky-height);
+  gap: 6px;
+  height: calc(
+    var(--quick-sky-height) * var(--quick-float) + var(--quick-side-sky-height) * var(--quick-dock)
+  );
   padding: var(--space-2);
   cursor: grab;
   touch-action: none;
@@ -105,7 +124,7 @@ canvas {
   transform: scaleX(var(--quick-handle-held-scale));
 }
 
-.quick__close {
+.quick__button {
   position: relative;
   display: grid;
   place-items: center;
@@ -123,13 +142,17 @@ canvas {
     transform var(--duree-moyen) var(--ease-ressort);
 }
 
-.quick__close:hover {
+.quick__button:hover {
   background: var(--color-quick-button-hover);
   transform: scale(var(--quick-button-hover-scale));
 }
 
-.quick__close:active {
+.quick__button:active {
   transform: scale(var(--quick-button-pressed-scale));
+}
+
+.quick__detach[hidden] {
+  display: none;
 }
 
 /* ----- Le texte ----- */
@@ -145,7 +168,7 @@ canvas {
 /* Place du menu « / ». */
 .quick__page {
   position: relative;
-  padding: 2px 22px var(--space-1);
+  padding: calc(2px + 4px * var(--quick-dock)) calc(22px + 12px * var(--quick-dock)) var(--space-1);
 }
 
 .quick__title {
@@ -158,7 +181,10 @@ canvas {
   outline: 0;
   background: none;
   font-family: var(--font-family-display);
-  font-size: var(--font-size-quick-title);
+  font-size: calc(
+    var(--font-size-quick-title) * var(--quick-float) + var(--font-size-quick-side-title) *
+      var(--quick-dock)
+  );
   line-height: 1.25;
   overflow: hidden;
   resize: none;
@@ -170,9 +196,12 @@ canvas {
 }
 
 .quick .note__body {
-  margin-top: var(--space-1);
-  font-size: var(--font-size-quick-text);
-  line-height: 1.6;
+  margin-top: calc(var(--space-1) + 6px * var(--quick-dock));
+  font-size: calc(
+    var(--font-size-quick-text) * var(--quick-float) + var(--font-size-quick-side-text) *
+      var(--quick-dock)
+  );
+  line-height: calc(1.6 + 0.1 * var(--quick-dock));
 }
 
 /* La carte est petite : une citation y prend moins de place que dans Notes. */
@@ -189,7 +218,8 @@ canvas {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-2) 10px 10px 22px;
+  padding: calc(var(--space-2) + 2px * var(--quick-dock)) calc(10px + 4px * var(--quick-dock))
+    calc(10px + 2px * var(--quick-dock)) calc(22px + 12px * var(--quick-dock));
   color: var(--color-notes-muted);
   font-size: var(--font-size-small);
 }
@@ -221,8 +251,10 @@ canvas {
 
 .quick-fold {
   position: absolute;
-  inset: var(--quick-shadow-top) var(--quick-shadow-side) var(--quick-shadow-bottom);
-  perspective: 900px;
+  inset: calc(var(--quick-shadow-top) * (1 - var(--quick-dock)))
+    calc(var(--quick-shadow-side) * (1 - var(--quick-dock)))
+    calc(var(--quick-shadow-bottom) * (1 - var(--quick-dock)));
+  perspective: calc(900px + 200vh * var(--quick-dock));
   transform-origin: 50% 25%;
   filter: drop-shadow(var(--shadow-quick-folded));
   pointer-events: none;
@@ -273,7 +305,7 @@ canvas {
     transition: opacity var(--duree-instant) var(--ease-pose);
   }
 
-  .quick__sky .quick__close {
+  .quick__sky .quick__button {
     transition: background-color var(--duree-instant) var(--ease-pose);
   }
 }

@@ -9,6 +9,9 @@ https://github.com/microsoft/fluentui-system-icons, le renommer en kebab-case,
 l'ajouter à cette liste, à `ICON_NAMES` (src/renderer/icons.ts) et à
 `styles/icons.css`. `npm test` vérifie que les trois concordent.
 
+`note-detach.svg` n'existe pas chez Fluent : il vient de la maquette de la note
+rapide (PLU-134), au même trait.
+
 | Fichier                      | Original                                |
 | ---------------------------- | --------------------------------------- |
 | `add.svg`                    | `add_16_regular.svg`                    |

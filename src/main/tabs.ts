@@ -129,11 +129,10 @@ import {
 } from '../shared/ipc'
 import {
   clampSplitRatio,
-  CONTENT_INSET,
   CONTENT_RADIUS,
   dockDevTools,
   SPLIT_DEFAULT_RATIO,
-  SPLIT_MIN_WIDTH,
+  splitArea,
   type Bounds,
   type DevToolsLayout,
   type PageLayout
@@ -176,6 +175,16 @@ import type { ArchivedTabId } from '../shared/archive'
 import type { Point } from '../shared/motion-origin'
 import type { NoteId } from '../shared/notes'
 import type { PageFrame } from '../shared/page-motion'
+import {
+  attachSideNote,
+  canHoldSideNote,
+  clampNoteShare,
+  noteRatio,
+  placeSideNote,
+  SIDE_NOTE_SHARE,
+  takePageBesideNote,
+  type SideNote
+} from '../shared/side-note'
 import { sleepDelayMs, tabRest, tidyDelayMs, type RestDelays } from '../shared/tab-sleep'
 import { transferTabs } from '../shared/tab-transfer'
 import { adblockLevelOf, blockedCounts, isAdblockPaused, isAdblockReplaced } from './adblock'
@@ -293,6 +302,9 @@ interface Tab {
   // Volume de l'onglet, de 0 à 1 (PLU-96) : il suit l'onglet, d'une page à
   // l'autre, et il est enregistré avec lui.
   volume: number
+  // Note rapide posée à côté de la page (PLU-134, src/shared/side-note.ts),
+  // null sinon. Un onglet en vue partagée n'en a pas.
+  sideNote: SideNote | null
   // Outils de développement de la page, null s'ils sont fermés.
   devtools: DevTools | null
 }
@@ -330,6 +342,7 @@ interface ReopenedTab {
   favicon: string | null
   volume: number
   bookmarkUrl: string | null
+  sideNote: SideNote | null
 }
 
 // Onglet fermé, de quoi le rouvrir tel qu'il était.
@@ -342,6 +355,7 @@ interface ClosedTab {
   favicon: string | null
   volume: number
   bookmarkUrl: string | null
+  sideNote: SideNote | null
 }
 
 // Onglets rangés automatiquement d'un coup (PLU-93) : de quoi les remettre à
@@ -442,6 +456,8 @@ export class TabManager {
   private readonly fullScreenListeners: (() => void)[] = []
   private readonly pointerListeners: ((point: Point) => void)[] = []
   private pageFocusTarget: PageFocusTarget | null = null
+  // Note posée à côté d'un onglet, si c'est là qu'était le clavier (PLU-134).
+  private sideNoteFocus: ((note: SideNote) => Electron.WebContents | null) | null = null
   // Interface posée par-dessus les pages (la page des paramètres) : tant
   // qu'elle est ouverte, elle reçoit le clavier à la place de la page web.
   private cover: Electron.WebContents | null = null
@@ -457,6 +473,8 @@ export class TabManager {
   private pageAnimator: PageAnimator | null = null
   private pendingMotion: { before: readonly Tab[] } | null = null
   private motionHidden = new Set<TabId>()
+  // La page active avait le clavier quand l'animation l'a cachée.
+  private motionTookKeyboard = false
   // Vue de chaque application, créée à sa première ouverture puis gardée en vie.
   private readonly appViews = new Map<AppId, WebContentsView>()
   // Application affichée : c'est l'état de référence, que l'interface reçoit
@@ -687,6 +705,10 @@ export class TabManager {
     this.pageFocusTarget = target
   }
 
+  setSideNoteFocus(target: (note: SideNote) => Electron.WebContents | null): void {
+    this.sideNoteFocus = target
+  }
+
   // Application affichée : aucun onglet n'est actif pour l'interface.
   getState(): TabsState {
     return {
@@ -717,13 +739,29 @@ export class TabManager {
     // Une vidéo couvre tout l'écran : rien à dessiner d'autre que sa carte.
     if (shown.some((tab) => this.isCovering(tab.view.webContents))) {
       const pages = [this.pageBounds]
-      return { pages, slots: pages, activeIndex: null, devtools: [], isEmpty }
+      const defaultRatio = SPLIT_DEFAULT_RATIO
+      return { pages, slots: pages, activeIndex: null, defaultRatio, devtools: [], isEmpty }
+    }
+    // Une note à côté de la page : sa carte a sa propre vue (src/main/quick-note).
+    if (first?.sideNote) {
+      const { side } = first.sideNote
+      const { page, note } = placeSideNote(this.pageBounds, first.sideNote)
+      const inOrder = (bounds: Bounds): Bounds[] => (side === 0 ? [note, bounds] : [bounds, note])
+      return {
+        pages: inOrder(this.boundsOf(first)),
+        slots: inOrder(page),
+        activeIndex: null,
+        defaultRatio: noteRatio(side, SIDE_NOTE_SHARE),
+        devtools,
+        isEmpty
+      }
     }
     if (shown.length < 2) {
       return {
         pages: [first ? this.boundsOf(first) : this.pageBounds],
         slots: [this.pageBounds],
         activeIndex: null,
+        defaultRatio: SPLIT_DEFAULT_RATIO,
         devtools,
         isEmpty
       }
@@ -732,6 +770,7 @@ export class TabManager {
       pages: shown.map((tab) => this.boundsOf(tab)),
       slots: shown.map((tab) => this.slotOf(tab)),
       activeIndex: shown.findIndex((tab) => tab.id === this.activeTabId),
+      defaultRatio: SPLIT_DEFAULT_RATIO,
       devtools,
       isEmpty
     }
@@ -768,7 +807,8 @@ export class TabManager {
                 lastActiveAt: isShown ? usage : tab.lastActiveAt,
                 asleepAt: tab.asleepAt,
                 lastSeenAt: isShown ? now : tab.lastSeenAt,
-                volume: tab.volume
+                volume: tab.volume,
+                sideNote: tab.sideNote
               }
             }),
             activeIndex: Math.max(0, indexOf(activeTabId)),
@@ -833,6 +873,7 @@ export class TabManager {
       tab.favicon.restore(savedTab.favicon, currentUrl(history))
       tab.pinnedUrl = savedTab.pinnedUrl
       tab.bookmarkUrl = savedTab.bookmarkUrl
+      tab.sideNote = tab.hasPage ? savedTab.sideNote : null
       tab.lastActiveAt = savedTab.lastActiveAt
       tab.lastSeenAt = savedTab.lastSeenAt
       tab.asleepAt = savedTab.asleepAt
@@ -850,6 +891,8 @@ export class TabManager {
       const rightTab = restored[right]
       if (leftTab?.hasPage && rightTab?.hasPage) {
         group.splits.push({ tabIds: [leftTab.id, rightTab.id], ratio })
+        leftTab.sideNote = null
+        rightTab.sideNote = null
       }
     }
     // Sessions antérieures : les deux onglets d'une vue partagée n'y sont pas
@@ -1440,6 +1483,8 @@ export class TabManager {
     if (!alignPin(other, isPinned(active))) return
     const shownBefore = this.shownTabs()
     const frames = this.shownFrames()
+    active.sideNote = null
+    other.sideNote = null
     this.splits.push({ tabIds: [active.id, other.id], ratio: SPLIT_DEFAULT_RATIO })
     this.joinSplits(this.current)
     this.showWithMotion(shownBefore, frames)
@@ -1453,7 +1498,10 @@ export class TabManager {
   // l'onglet glissé y prend sa place : l'onglet visé reste ouvert, juste
   // après la vue partagée dans la barre. L'onglet glissé quitte d'abord sa vue
   // partagée s'il en a une, et prend la zone de l'onglet visé (épinglé ou non).
-  mergeSplit(id: TabId, targetId: TabId, side: 0 | 1 = 1): void {
+  // Si l'onglet visé a une note à côté de sa page (PLU-134), l'onglet glissé
+  // remplace la note ou la page, selon le côté où il est lâché. side absent :
+  // lâché sur un onglet de la barre.
+  mergeSplit(id: TabId, targetId: TabId, side?: 0 | 1): void {
     // Même si rien ne change, l'interface reçoit l'état : c'est à sa
     // réception qu'elle range l'onglet déposé.
     this.scheduleNotify()
@@ -1467,9 +1515,10 @@ export class TabManager {
     const frames = wasAppShown ? [] : this.shownFrames()
     const previous = this.splitOf(tab.id)
     if (previous) this.splits.splice(this.splits.indexOf(previous), 1)
-    this.tabs.splice(this.tabs.indexOf(tab), 1)
     const split = this.splitOf(target.id)
+    const isBesideNote = takePageBesideNote(this.tabs, tab, target, side)
     if (split) {
+      this.tabs.splice(this.tabs.indexOf(tab), 1)
       // L'onglet glissé prend la place de l'onglet visé, dans la vue partagée
       // comme dans la barre ; l'onglet visé passe juste après elle.
       split.tabIds[split.tabIds.indexOf(target.id)] = tab.id
@@ -1478,9 +1527,10 @@ export class TabManager {
         ...split.tabIds.map((splitId) => this.tabs.findIndex((other) => other.id === splitId))
       )
       this.tabs.splice(end + 1, 0, target)
-    } else {
+    } else if (!isBesideNote) {
       // Dans la barre, l'onglet glissé rejoint l'onglet visé, de son côté.
-      this.tabs.splice(this.tabs.indexOf(target) + side, 0, tab)
+      this.tabs.splice(this.tabs.indexOf(tab), 1)
+      this.tabs.splice(this.tabs.indexOf(target) + (side ?? 1), 0, tab)
       const tabIds: SplitState = side === 0 ? [tab.id, target.id] : [target.id, tab.id]
       this.splits.push({ tabIds, ratio: SPLIT_DEFAULT_RATIO })
     }
@@ -1506,6 +1556,14 @@ export class TabManager {
       return [
         { bounds: this.boundsOf(left), target: left.id, side: 0 },
         { bounds: this.boundsOf(right), target: right.id, side: 1 }
+      ]
+    }
+    if (left.sideNote) {
+      const { side } = left.sideNote
+      const { note } = placeSideNote(this.pageBounds, left.sideNote)
+      return [
+        { bounds: this.boundsOf(left), target: left.id, side: side === 0 ? 1 : 0 },
+        { bounds: note, target: left.id, side }
       ]
     }
     const { x, y, width, height } = this.boundsOf(left)
@@ -1562,16 +1620,86 @@ export class TabManager {
     if (id !== undefined) this.activate(id)
   }
 
-  // Nouvelle part de la page de gauche de la vue partagée affichée, en tirant
-  // l'écart entre les deux pages : seules ces deux pages bougent.
+  // ----- Note à côté de la page (PLU-134) -----
+
+  // Notes posées à côté des onglets de la fenêtre, tous espaces compris.
+  getSideNotes(): { tabId: TabId; note: SideNote; isAsleep: boolean }[] {
+    return this.allTabs().flatMap(({ id, sideNote, asleepAt }) =>
+      sideNote ? [{ tabId: id, note: sideNote, isAsleep: asleepAt !== null }] : []
+    )
+  }
+
+  // Note de l'onglet affiché et sa place dans la fenêtre. null derrière une
+  // application posée, ou une vidéo en plein écran.
+  getShownSideNote(): { tabId: TabId; note: SideNote; bounds: Bounds } | null {
+    const tab = this.placedApp === null ? this.selectedTab() : null
+    if (!tab?.sideNote || this.isCovering(tab.view.webContents)) return null
+    const bounds = placeSideNote(this.pageBounds, tab.sideNote).note
+    return { tabId: tab.id, note: tab.sideNote, bounds }
+  }
+
+  // Place que prendrait une note de ce côté ; null si la page affichée ne peut
+  // pas en recevoir : application, onglet vide, vidéo en plein écran ou
+  // fenêtre trop étroite.
+  getNoteZone(side: 0 | 1): Bounds | null {
+    if (this.isPrivate || !this.getActiveTab()?.hasPage || this.isPageCovering()) return null
+    if (!canHoldSideNote(this.pageBounds)) return null
+    return placeSideNote(this.pageBounds, { side, share: SIDE_NOTE_SHARE }).note
+  }
+
+  // Côté où écrire à côté de la page active sans la déranger : à droite, ou,
+  // en vue partagée, à la place de l'autre page.
+  getNoteSide(): 0 | 1 {
+    return this.activeSplit()?.tabIds[1] === this.activeTabId ? 0 : 1
+  }
+
+  // Note de l'onglet qui reviendra quand l'application se rangera.
+  getSelectedSideNote(): SideNote | null {
+    return this.selectedTab()?.sideNote ?? null
+  }
+
+  // Pose une note de ce côté de la page affichée ; faux si elle ne le peut pas.
+  // Le clavier reste où il est.
+  attachNote(id: NoteId, side: 0 | 1): boolean {
+    if (this.getNoteZone(side) === null) return false
+    const shownBefore = this.shownTabs()
+    const frames = this.shownFrames()
+    if (!attachSideNote(this.current, { id, side, share: SIDE_NOTE_SHARE })) return false
+    this.showWithMotion(shownBefore, frames)
+    this.updateWindowTitle()
+    this.scheduleNotify()
+    return true
+  }
+
+  // La note quitte son onglet : la page reprend toute la place.
+  detachNote(id: NoteId): void {
+    const tab = this.allTabs().find((other) => other.sideNote?.id === id)
+    if (!tab) return
+    const shownBefore = this.shownTabs()
+    const frames = this.shownFrames()
+    tab.sideNote = null
+    if (shownBefore.includes(tab)) this.showWithMotion(shownBefore, frames)
+    this.scheduleNotify()
+  }
+
+  // Nouvelle part de la place de gauche de la vue partagée affichée, en tirant
+  // l'écart entre les deux pages, ou entre la page et sa note : rien d'autre
+  // ne bouge.
   resizeSplit(ratio: number): void {
     const split = this.activeSplit()
-    if (!split) return
+    const note = this.getActiveTab()?.sideNote
+    if (!split && !note) return
     // À la poignée, les pages suivent le geste directement.
     this.finishPageMotion()
-    const clamped = clampSplitRatio(ratio)
-    if (clamped === split.ratio) return
-    split.ratio = clamped
+    if (split) {
+      const clamped = clampSplitRatio(ratio)
+      if (clamped === split.ratio) return
+      split.ratio = clamped
+    } else if (note) {
+      const share = clampNoteShare(noteRatio(note.side, ratio))
+      if (share === note.share) return
+      note.share = share
+    }
     for (const tab of this.shownTabs()) this.placeTab(tab)
     this.notifyLayout()
     // L'état envoyé aux interfaces ne change pas ; la session, si.
@@ -1684,10 +1812,13 @@ export class TabManager {
     }
     const tab = this.getActiveTab()
     if (tab?.hasPage) {
-      // La barre de recherche, sinon la page d'erreur posée sur la page.
       const page = tab.view.webContents
-      const target = this.pageFocusTarget?.(page)
+      // La note posée à côté, la barre de recherche, sinon la page d'erreur
+      // posée sur la page.
+      const note = tab.sideNote && this.sideNoteFocus?.(tab.sideNote)
+      const target = note ?? this.pageFocusTarget?.(page)
       if (target) target.focus()
+      else if (this.isWaitingForMotion(tab)) this.keepKeyboard()
       else if (!getPageErrors(page)?.focus()) page.focus()
     } else {
       this.window.webContents.focus()
@@ -2163,7 +2294,8 @@ export class TabManager {
         favicon: tab.favicon.image,
         spaceId: group.spaceId,
         volume: tab.volume,
-        bookmarkUrl: tab.bookmarkUrl
+        bookmarkUrl: tab.bookmarkUrl,
+        sideNote: tab.sideNote
       }
       return [{ entry, index }]
     })
@@ -2277,9 +2409,11 @@ export class TabManager {
   }
 
   // De même, en dernier dans un espace, affiché ou non.
-  private reopenIn(group: SpaceTabs, { history, favicon, volume, bookmarkUrl }: ReopenedTab): Tab {
+  private reopenIn(group: SpaceTabs, saved: ReopenedTab): Tab {
+    const { history, favicon, volume, bookmarkUrl, sideNote } = saved
     const tab = this.addTab(this.createPage(group), null, group)
     tab.bookmarkUrl = bookmarkUrl
+    tab.sideNote = sideNote
     tab.hasPage = true
     tab.pendingHistory = history
     tab.favicon.restore(favicon, currentUrl(history))
@@ -2320,6 +2454,7 @@ export class TabManager {
       asleepAt: null,
       isFallingAsleep: false,
       volume: TAB_VOLUME_MAX,
+      sideNote: null,
       devtools: null
     }
     // Un onglet ouvert par un lien se place juste après celui qui l'a ouvert,
@@ -2420,7 +2555,13 @@ export class TabManager {
         if (this.pendingMotion !== pending || this.window.isDestroyed()) return
         this.pendingMotion = null
         this.motionHidden = new Set(hidden)
+        const active = this.getActiveTab()
+        if (active && hidden.includes(active.id) && active.view.webContents.isFocused()) {
+          this.keepKeyboard()
+        }
         this.show(pending.before, true)
+        // Aucune page cachée : rien ne réapparaîtra plus tard.
+        if (hidden.length === 0) this.revealMotionHidden()
       },
       reveal: () => {
         this.revealMotionHidden()
@@ -2439,13 +2580,29 @@ export class TabManager {
     this.revealMotionHidden()
   }
 
+  // Pas encore affichée par l'animation, ou cachée sous ses cartes.
+  private isWaitingForMotion(tab: Tab): boolean {
+    return this.motionHidden.has(tab.id) || (this.pendingMotion !== null && !tab.view.getVisible())
+  }
+
+  // Cachée par l'animation, une page perd le clavier, que Windows donnerait à
+  // une autre vue : le cadre le garde, elle le retrouve en réapparaissant.
+  private keepKeyboard(): void {
+    this.motionTookKeyboard = true
+    this.window.webContents.focus()
+  }
+
   private revealMotionHidden(): void {
     const hidden = this.motionHidden
+    const tookKeyboard = this.motionTookKeyboard
     this.motionHidden = new Set()
+    this.motionTookKeyboard = false
     if (this.window.isDestroyed()) return
     for (const tab of this.shownTabs()) {
       if (hidden.has(tab.id)) tab.view.setVisible(isPageVisible(tab))
     }
+    // Sauf si quelqu'un d'autre l'a pris entre-temps (la palette, une note).
+    if (tookKeyboard && this.window.webContents.isFocused()) this.focusActive()
   }
 
   // Onglets affichés : l'onglet actif et, s'il fait partie d'une vue
@@ -2581,18 +2738,15 @@ export class TabManager {
 
   // Place d'un onglet : toute la place des pages, ou sa part de la vue
   // partagée. L'écart entre les deux pages est celui du cadre autour d'elles,
-  // gardé en plein écran. Une vidéo en plein écran prend toute la place.
+  // gardé en plein écran. De même à côté d'une note (PLU-134). Une vidéo en
+  // plein écran prend toute la place.
   private slotOf(tab: Tab): Bounds {
+    if (this.isCovering(tab.view.webContents)) return this.pageBounds
     const split = this.splitOf(tab.id)
-    if (!split || this.isCovering(tab.view.webContents)) return this.pageBounds
-    const { x, y, width, height } = this.pageBounds
-    const available = Math.max(0, width - CONTENT_INSET)
-    // Chaque page garde au moins SPLIT_MIN_WIDTH pixels, si la fenêtre le permet.
-    const min = Math.min(SPLIT_MIN_WIDTH, available / 2)
-    const left = Math.round(Math.min(available - min, Math.max(min, available * split.ratio)))
-    return split.tabIds[0] === tab.id
-      ? { x, y, width: left, height }
-      : { x: x + left + CONTENT_INSET, y, width: available - left, height }
+    if (split) {
+      return splitArea(this.pageBounds, split.ratio)[split.tabIds[0] === tab.id ? 0 : 1]
+    }
+    return tab.sideNote ? placeSideNote(this.pageBounds, tab.sideNote).page : this.pageBounds
   }
 
   // Les pages affichées ont bougé, ou l'onglet actif a changé : les
@@ -2782,7 +2936,8 @@ export class TabManager {
       history,
       favicon: tab.favicon.image,
       volume: tab.volume,
-      bookmarkUrl: tab.bookmarkUrl
+      bookmarkUrl: tab.bookmarkUrl,
+      sideNote: tab.sideNote
     })
     if (group.closedTabs.length > MAX_CLOSED_TABS) group.closedTabs.shift()
   }
@@ -2870,7 +3025,8 @@ export class TabManager {
                 favicon: tab.favicon.image,
                 spaceId: null,
                 volume: tab.volume,
-                bookmarkUrl: tab.bookmarkUrl
+                bookmarkUrl: tab.bookmarkUrl,
+                sideNote: tab.sideNote
               }
             ]
           : []
@@ -3005,7 +3161,8 @@ function getTabState(tab: Tab): TabState {
       isCrashed: false,
       openerId: tab.openerId,
       isAsleep: tab.asleepAt !== null,
-      lastSeenAt: tab.lastSeenAt
+      lastSeenAt: tab.lastSeenAt,
+      hasNote: tab.sideNote !== null
     }
   }
 
@@ -3030,7 +3187,8 @@ function getTabState(tab: Tab): TabState {
     isCrashed: getPageErrors(webContents)?.isCrashed ?? false,
     openerId: tab.openerId,
     isAsleep: tab.asleepAt !== null,
-    lastSeenAt: tab.lastSeenAt
+    lastSeenAt: tab.lastSeenAt,
+    hasNote: tab.sideNote !== null
   }
 }
 
