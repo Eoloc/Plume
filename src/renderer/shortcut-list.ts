@@ -23,6 +23,7 @@ const THEMES = {
   palette: 'Palette et recherche',
   mail: 'Plume Mail',
   notes: 'Notes',
+  tasks: 'Tâches',
   media: 'Lecteur et réunions'
 } as const
 
@@ -71,6 +72,7 @@ const FAMILY_THEMES: Readonly<Record<CommandFamily, Theme>> = {
   search: 'palette',
   mail: 'mail',
   notes: 'notes',
+  tasks: 'tasks',
   media: 'media'
 }
 

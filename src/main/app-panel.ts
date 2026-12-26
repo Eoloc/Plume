@@ -1,4 +1,4 @@
-// Panneau des applications de Plume (PLU-82, PLU-131) : Plume Mail et Notes
+// Panneau des applications de Plume (PLU-82, PLU-131) : Plume Mail, Notes et Tâches
 // sortent du bouton Apps de la barre (PLU-132) en grandissant jusqu'à la zone
 // des pages, et y rentrent quand on les range. Les vues des applications et
 // celle qui est affichée appartiennent au gestionnaire d'onglets

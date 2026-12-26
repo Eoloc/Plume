@@ -79,11 +79,12 @@ body {
 }
 
 .app-panel[data-app='mail']:not(.has-image) .app-panel__placeholder[data-for='mail'],
-.app-panel[data-app='notes']:not(.has-image) .app-panel__placeholder[data-for='notes'] {
+.app-panel[data-app='notes']:not(.has-image) .app-panel__placeholder[data-for='notes'],
+.app-panel[data-app='tasks']:not(.has-image) .app-panel__placeholder[data-for='tasks'] {
   display: flex;
 }
 
-/* Icône de l'application : l'enveloppe de la barre, ou la note. */
+/* Icône de l'application : l'enveloppe, la note ou la coche. */
 .app-panel__icon::before {
   display: block;
   font-size: var(--font-size-app-panel-icon);
@@ -96,6 +97,10 @@ body {
 
 .app-panel__placeholder[data-for='notes'] .app-panel__icon::before {
   mask-image: url('../icons/note.svg');
+}
+
+.app-panel__placeholder[data-for='tasks'] .app-panel__icon::before {
+  mask-image: url('../icons/checkmark.svg');
 }
 
 .app-panel__title {

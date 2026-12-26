@@ -505,6 +505,8 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'apps.open': 'grid',
   'notes.open': 'note',
   'notes.new': 'edit',
+  'tasks.open': 'checkmark',
+  'tasks.new': 'add',
   'notes.chooseFolder': 'folder',
   'notes.quick': 'edit',
   'notes.split': 'split-vertical',
@@ -635,10 +637,10 @@ function isAvailable(
   const activeSplit = active === undefined ? undefined : splitOf(state, active.id)
   const isSplit = activeSplit !== undefined
   // Une fenêtre privée n'a ni profils ni espaces, ni donc de couleur à
-  // changer, ni Plume Mail, ni Notes.
+  // changer, ni Plume Mail, ni Notes, ni Tâches.
   const { frame } = current
-  const isPrivateOnly = ['space.', 'profile.', 'apps.', 'mail.', 'notes.'].some((prefix) =>
-    id.startsWith(prefix)
+  const isPrivateOnly = ['space.', 'profile.', 'apps.', 'mail.', 'notes.', 'tasks.'].some(
+    (prefix) => id.startsWith(prefix)
   )
   if (isPrivateOnly && frame?.isPrivate !== false) return false
   const profileSpaces = frame ? shownProfileSpaces(frame) : []
@@ -830,6 +832,7 @@ function isAvailable(
     // Application déjà affichée : « Ouvrir Plume Mail » la rangerait (PLU-82).
     case 'mail.open':
     case 'notes.open':
+    case 'tasks.open':
       return state.shownApp !== appOfCommand(id)
     // Plume Mail : retirer ou actualiser demande un compte connecté.
     case 'mail.removeAccount':

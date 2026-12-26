@@ -85,19 +85,19 @@ describe('recherche d’un raccourci', () => {
   })
 
   test('par touches, écrites comme on veut', () => {
-    assert.deepEqual(search('ctrl+k'), ['palette.open'])
+    assert.deepEqual(search('ctrl+k'), ['palette.open', 'tasks.open'])
     assert.deepEqual(search('Ctrl + Maj + T'), ['tab.reopenClosed'])
     assert.deepEqual(search('shift+ctrl+t'), ['tab.reopenClosed'])
     assert.ok(search('ctrl+maj').includes('window.newPrivate'))
     assert.ok(!search('ctrl+maj').includes('tab.new'))
     assert.deepEqual(search('ctrl++'), ['zoom.in'])
-    assert.deepEqual(search('k'), ['palette.open'])
+    assert.deepEqual(search('k'), ['palette.open', 'tasks.open'])
     assert.deepEqual(search('f12'), ['page.inspect'])
   })
 
   test('par touches sous macOS', () => {
-    assert.deepEqual(search('⌘K', true), ['palette.open'])
-    assert.deepEqual(search('cmd k', true), ['palette.open'])
+    assert.deepEqual(search('⌘K', true), ['palette.open', 'tasks.open'])
+    assert.deepEqual(search('cmd k', true), ['palette.open', 'tasks.open'])
     assert.deepEqual(search('⇧⌘T', true), ['tab.reopenClosed'])
     assert.deepEqual(search('ctrl', true), ['tab.next', 'tab.previous'])
   })

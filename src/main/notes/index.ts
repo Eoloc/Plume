@@ -1,14 +1,13 @@
-// Notes (PLU-131) : ce que la page plume://notes peut demander, et le dossier
-// choisi. Le travail sur les fichiers est dans store.ts ; ici, ce qui touche à
-// Electron : messages vérifiés, choix du dossier, corbeille, fermeture.
+// Notes (PLU-131) : ce que la page plume://notes peut demander. Le travail sur
+// les fichiers est dans store.ts, le choix de leur dossier dans apps-folder.ts ;
+// ici, ce qui touche à Electron : messages vérifiés, corbeille, fermeture.
 //
 // Les notes sont communes à tous les profils et à tous les espaces. Pas de
 // Notes dans une fenêtre privée (src/main/tabs.ts, showApp).
 
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
-import { app, dialog, ipcMain, shell } from 'electron'
+import { join } from 'node:path'
+import { app, ipcMain, shell } from 'electron'
 import { isWebUrl } from '../../shared/address'
 import { IPC_CHANNELS } from '../../shared/ipc'
 import { isNoteLink } from '../../shared/notes-inline'
@@ -25,12 +24,12 @@ import {
   type NotesState
 } from '../../shared/notes'
 import { finishedNote, isBlankNote, type QuickText } from '../../shared/quick-note'
+import { chooseAppsFolder, onAppsFolderChange } from '../apps-folder'
 import { appWindowFromEvent, sendToAppPages } from '../ipc-guard'
 import { openMailto } from '../mail/mailto'
-import { getSettings, isFolderPath, updateSettings } from '../settings'
+import { getSettings } from '../settings'
 import { getTabManager } from '../tabs'
-import { NOTES_FOLDER } from './note-files'
-import { NoteStore, prepareRoot } from './store'
+import { NoteStore } from './store'
 
 const RESCUE_FILE = 'notes-rescue.json'
 // Plusieurs changements d'affilée (lecture du dossier) : un seul envoi.
@@ -96,58 +95,6 @@ function notifySoon(): void {
     for (const check of [...waitingNotes]) check()
     sendToAppPages('notes', IPC_CHANNELS.notesStateChanged, notesState())
   }, NOTIFY_DELAY_MS)
-}
-
-// Dossier proposé : celui qui suit d'un ordinateur à l'autre (OneDrive, iCloud
-// Drive), sinon Documents.
-function suggestedFolder(): string {
-  const home = app.getPath('home')
-  const { OneDrive, OneDriveConsumer, OneDriveCommercial } = process.env
-  const candidates =
-    process.platform === 'darwin'
-      ? [
-          join(home, 'Library/Mobile Documents/com~apple~CloudDocs'),
-          join(home, 'Library/CloudStorage/OneDrive-Personal'),
-          join(home, 'OneDrive')
-        ]
-      : [OneDrive, OneDriveConsumer, OneDriveCommercial, join(home, 'iCloudDrive')]
-  return (
-    candidates.find((path) => path !== undefined && path !== '' && existsSync(path)) ??
-    app.getPath('documents')
-  )
-}
-
-// Fenêtre du système pour choisir le dossier de Notes (et bientôt de Tâches).
-// Les fichiers de l'ancien dossier ne sont ni déplacés ni supprimés.
-export async function chooseNotesFolder(window: Electron.BrowserWindow): Promise<void> {
-  const current = getSettings().appsFolder
-  const result = await dialog.showOpenDialog(window, {
-    title: 'Dossier de tes notes',
-    buttonLabel: 'Choisir ce dossier',
-    defaultPath: current !== '' && existsSync(current) ? current : suggestedFolder(),
-    properties: ['openDirectory', 'createDirectory']
-  })
-  const chosen = result.filePaths[0]
-  if (result.canceled || !isFolderPath(chosen) || window.isDestroyed()) return
-  // « Notes » choisi lui-même (sur un second ordinateur) : c'est son parent
-  // qu'il faut, pour ne pas créer Notes/Notes.
-  const isNotesItself = basename(chosen) === NOTES_FOLDER && !existsSync(join(chosen, NOTES_FOLDER))
-  const folder = isNotesItself ? dirname(chosen) : chosen
-  if (folder === current) return
-  if (!prepareRoot(folder)) {
-    await dialog.showMessageBox(window, {
-      type: 'warning',
-      message: 'Plume ne peut pas écrire dans ce dossier.',
-      detail: 'Choisis-en un autre, dans tes documents ou dans OneDrive par exemple.',
-      buttons: ['OK'],
-      noLink: true
-    })
-    return
-  }
-  store?.dispose()
-  store = null
-  updateSettings({ appsFolder: folder })
-  notifySoon()
 }
 
 // Affiche Notes, et lui fait une demande dès que sa page est prête.
@@ -288,6 +235,11 @@ function listen(channel: string, run: (notes: NoteStore, ...args: unknown[]) => 
   })
 }
 
+function closeStore(): void {
+  store?.dispose()
+  store = null
+}
+
 // À appeler une seule fois au démarrage, avant de créer la première fenêtre.
 export function setupNotes(): void {
   ipcMain.handle(IPC_CHANNELS.notesGetState, (event) => {
@@ -307,7 +259,7 @@ export function setupNotes(): void {
   })
   ipcMain.on(IPC_CHANNELS.notesChooseFolder, (event) => {
     const window = appWindowFromEvent('notes', event)
-    if (window) void chooseNotesFolder(window)
+    if (window) void chooseAppsFolder(window)
   })
   handle(
     IPC_CHANNELS.notesRead,
@@ -377,14 +329,12 @@ export function setupNotes(): void {
     if (isWebUrl(url)) getTabManager(window)?.openFromApp(url)
     else openMailto(window, url)
   })
+  onAppsFolderChange(closeStore, notifySoon)
   // Fermer Plume juste après une frappe ne perd rien.
   app.on('browser-window-created', (_event, window) => {
     window.on('close', () => store?.flush())
     // Extinction de Windows : will-quit n'est pas émis.
     window.on('session-end', () => store?.flush())
   })
-  app.on('will-quit', () => {
-    store?.dispose()
-    store = null
-  })
+  app.on('will-quit', closeStore)
 }

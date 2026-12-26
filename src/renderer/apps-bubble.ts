@@ -11,7 +11,7 @@
 import { APPS, type AppEntry, type AppId } from '../shared/apps'
 import { COMMANDS } from '../shared/commands'
 import type { AppsBubbleRequest, TabsState } from '../shared/ipc'
-import { unreadLabel, unreadTitle } from '../shared/mail-badge'
+import { tasksLeftText, unreadBadgeText, unreadLabel, unreadTitle } from '../shared/mail-badge'
 import type { Point } from '../shared/motion-origin'
 import { createAppSymbol } from './app-symbols'
 import { commandShortcutKeys, withShortcut } from './commands'
@@ -21,7 +21,7 @@ import { cancelExit, playExit, setOrigin } from './panel-exit'
 import { passMouseAround } from './pass-mouse'
 
 function setupAppsBubble(): void {
-  const { appsBubble, commands, tabs } = window.plume
+  const { appsBubble, commands, tabs, tasksLeft } = window.plume
 
   const root = document.querySelector<HTMLElement>('#apps')
   const card = document.querySelector<HTMLElement>('.apps__card')
@@ -34,6 +34,17 @@ function setupAppsBubble(): void {
   let shownApp: AppId | null = null
 
   // ----- Les applications -----
+
+  // Pastille d'un symbole : les mails non lus, les tâches du jour qui restent.
+  const createBadge = (icon: HTMLElement): HTMLElement => {
+    const badge = document.createElement('span')
+    badge.className = 'mail-badge'
+    badge.hidden = true
+    badge.setAttribute('aria-hidden', 'true')
+    icon.append(badge)
+    return badge
+  }
+  let showTasksLeft: (left: number) => void = () => undefined
 
   const createTile = ({ id, label, command, counter }: AppEntry, index: number): HTMLElement => {
     const tile = document.createElement('button')
@@ -54,17 +65,24 @@ function setupAppsBubble(): void {
     tile.append(icon, name)
 
     if (counter === 'mailUnread') {
-      const badge = document.createElement('span')
-      badge.className = 'mail-badge'
-      badge.hidden = true
-      badge.setAttribute('aria-hidden', 'true')
-      icon.append(badge)
+      const badge = createBadge(icon)
       watchMailUnread((unread) => {
         renderMailBadge(badge, unread)
         const count = unread.count ?? 0
         tile.setAttribute('aria-label', unreadLabel(label, count, unread.needsReconnect))
         tile.title = unreadTitle(count, unread.needsReconnect, withShortcut(label, command))
       })
+    }
+    if (counter === 'tasksLeft') {
+      const badge = createBadge(icon)
+      showTasksLeft = (left) => {
+        const text = unreadBadgeText(left)
+        badge.hidden = text === ''
+        if (badge.textContent !== text) badge.textContent = text
+        const full = left === 0 ? '' : tasksLeftText(left)
+        tile.setAttribute('aria-label', full === '' ? label : `${label}, ${full}`)
+        tile.title = [withShortcut(label, command), full].filter((part) => part !== '').join('\n')
+      }
     }
 
     tile.addEventListener('click', (event) => {
@@ -77,6 +95,9 @@ function setupAppsBubble(): void {
   }
   const tiles = APPS.map(createTile)
   card.style.setProperty('--apps-count', String(APPS.length))
+  tasksLeft.onChange((left) => {
+    showTasksLeft(left)
+  })
 
   // Tout en bas, la note rapide (PLU-133) : elle sort elle aussi du bouton.
   const quick = document.createElement('button')
@@ -148,6 +169,10 @@ function setupAppsBubble(): void {
   const show = (request: Extract<AppsBubbleRequest, { type: 'show' }>): void => {
     openId = request.openId
     isOpen = true
+    // Les fichiers de Tâches ne sont lus qu'à la première ouverture.
+    void tasksLeft.get().then((left) => {
+      showTasksLeft(left)
+    })
     // Rouverte pendant sa sortie, elle reprend sa place aussitôt.
     cancelExit(root)
     root.classList.toggle('is-above', request.isAbove)

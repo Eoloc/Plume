@@ -42,7 +42,7 @@ n'écrit une durée ou une courbe en dur.
 | `--duree-instant`                     | 90 ms                            | Survol, appui, changement de couleur.                                                                                                          |
 | `--duree-court`                       | 160 ms                           | Menus, pastilles, chevrons, interrupteurs, éléments qui s'écartent pendant un glisser-déposer.                                                 |
 | `--duree-moyen`                       | 260 ms                           | Palette, panneaux, onglets, barre masquée qui ressort (main).                                                                                  |
-| `--duree-long`                        | 420 ms                           | Panneau d'une application (Plume Mail, Notes), changement d'espace ou de profil, vue partagée.                                                 |
+| `--duree-long`                        | 420 ms                           | Panneau d'une application (Plume Mail, Notes, Tâches), changement d'espace ou de profil, vue partagée.                                         |
 | `--duree-court-sortie`                | 110 ms                           | Sortie d'un élément entré en `--duree-court`.                                                                                                  |
 | `--duree-moyen-sortie`                | 170 ms                           | Sortie d'un élément entré en `--duree-moyen`.                                                                                                  |
 | `--duree-long-sortie`                 | 280 ms                           | Sortie d'un élément entré en `--duree-long`.                                                                                                   |
@@ -226,7 +226,7 @@ duvets. Tout est dessiné par `src/renderer/sky.ts` (styles `styles/sky.css`), s
 
 - **Seulement sur les écrans de Plume** : paramètres, première ouverture du jour, petits
   bonheurs, écran d'accueil, pages d'erreur (version douce pour les alertes de sécurité), Notes
-  (PLU-131) et symboles des applications (PLU-132).
+  (PLU-131), Tâches (PLU-135) et symboles des applications (PLU-132).
   **Jamais sur une page web au repos**, ni dans la barre en permanence. Toujours autour de ce
   qu'on lit, jamais derrière un texte.
 - **Des formes rondes et moelleuses**, aux couleurs de l'icône : nuit violette et lune en thème
@@ -337,6 +337,30 @@ ses courbes sont voulus.
   souris ; refermée, elle rétrécit en se pliant, puis vole comme l'autre. Mouvements réduits : elle
   apparaît à sa place en fondu.
 
+### La journée de Tâches (PLU-135)
+
+Ce qu'on a à faire, posé sous un coin de ciel (`src/renderer/tasks.ts`, `styles/tasks.css`). Maquette
+validée par Alexandre : ses temps, ses ressorts et ses courbes sont voulus.
+
+- **Le ciel reste en haut à droite** et s'efface avant la date, quelle que soit la largeur
+  (`--tasks-sky-width`). C'est le ciel de Notes (`notes-sky.ts`, `setupDaySky`), à une heure fixe : un
+  matin en thème clair, un début de nuit en thème sombre.
+- **Tout est fait : les nuages s'écartent**, l'astre reste seul. « Plus rien. Respire. » Une tâche de
+  plus, et ils reviennent.
+- **Cocher** : la coche se dessine, sept étoiles s'échappent, une brise passe, le trait se tire de
+  gauche à droite. La ligne reste 900 ms sous les yeux, puis glisse sous les autres. Un objectif du
+  jour lâche neuf étoiles et une bourrasque.
+- **Une ligne garde sa place dans l'œil** : elle glisse vers la nouvelle en 420 ms, une neuve descend de
+  10 px, une qui part s'efface où elle était (`tasks-rows.ts`).
+- **Jamais de rouge, jamais de reproche.** « depuis hier », « depuis mardi », « depuis un moment » : en
+  petit, dans la couleur des textes discrets, sans nombre de jours. « Supprimer » n'est pas rouge non
+  plus : tout s'annule.
+- **La couleur vient du projet** : l'anneau d'une tâche, son point dans la semaine, la barre de
+  l'objectif. Sans projet, un gris discret.
+- **Une tâche glissée allume le jour** (ou le projet, ou l'objectif) qui va la recevoir, en lavande.
+- **Panneau rangé, projet affiché ou fenêtre réduite, le ciel s'arrête.**
+- **Mouvements réduits** : ciel fixe, seulement des fondus.
+
 ### Les symboles des applications (PLU-132)
 
 Chaque application de Plume a son symbole dans la bulle du bouton Apps
@@ -346,7 +370,7 @@ Chaque application de Plume a son symbole dans la bulle du bouton Apps
   bas, deux étoiles. Nuit en thème sombre, aube en thème clair (`--color-symbol-*`).
 - **Un seul objet par ciel**, au trait lavande sur papier clair, avec une touche de rose aube. Mail :
   l'enveloppe au cœur de la plume factrice (même dessin, `envelope.ts`). Notes : une feuille où la
-  plume écrit. Tâches : une lune cochée, prête pour PLU-135. **Aucun visage.**
+  plume écrit. Tâches : une lune cochée. **Aucun visage.**
 - **Il s'anime une fois au survol** (ou au clavier) : l'enveloppe s'ouvre sur son cœur, la plume
   réécrit ses lignes, la lune se coche. Seules les étoiles scintillent, bulle ouverte.
 - **Les dessins viennent des modules communs** (`sky.ts`, `feather.ts`, `envelope.ts`) : une

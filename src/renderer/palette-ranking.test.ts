@@ -44,6 +44,11 @@ describe('namedCommand', () => {
     'bloqueur de pub': 'adblock.settings',
     mail: 'mail.open',
     notes: 'notes.open',
+    tâches: 'tasks.open',
+    taches: 'tasks.open',
+    'to-do': 'tasks.open',
+    todo: 'tasks.open',
+    'to do list': 'tasks.open',
     thème: 'theme.choose',
     'thème s': 'theme.dark',
     'thème sombre': 'theme.dark',
@@ -55,7 +60,8 @@ describe('namedCommand', () => {
     'à propos': 'app.about',
     'navigateur par défaut': 'defaultBrowser.set',
     'nouvel onglet': 'tab.new',
-    'nouvelle note': 'notes.new'
+    'nouvelle note': 'notes.new',
+    'nouvelle tâche': 'tasks.new'
   }
   for (const [text, id] of Object.entries(NAMED)) {
     test(`« ${text} » nomme « ${COMMANDS[id].label} »`, () => {

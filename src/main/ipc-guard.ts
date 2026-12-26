@@ -12,7 +12,7 @@
 // coin de papier : dans la fenêtre, ou dans la sienne, qui n'a pas d'onglets.
 // Seules ces interfaces, déclarées ici, peuvent piloter le main ; les pages web jamais.
 //
-// Les pages des applications (plume://mail, plume://notes) sont déclarées à
+// Les pages des applications (plume://mail, plume://notes, plume://tasks) sont déclarées à
 // part : chacune n'a droit qu'aux canaux de son application, que ni les
 // interfaces, ni les pages web, ni l'autre application ne peuvent appeler.
 
@@ -76,12 +76,12 @@ export function windowFromEvent(
   return window && !window.isDestroyed() ? window : null
 }
 
-// Application et fenêtre de chaque page d'application (Plume Mail, Notes).
+// Application et fenêtre de chaque page d'application (Plume Mail, Notes, Tâches).
 const appPages = new Map<Electron.WebContents, { app: AppId; window: Electron.BrowserWindow }>()
 
 // Déclare la page d'une application, dans une fenêtre. Sa navigation est
 // verrouillée par le module de l'application (src/main/mail/session.ts,
-// src/main/notes/session.ts).
+// src/main/local-app.ts).
 export function registerAppPage(
   app: AppId,
   window: Electron.BrowserWindow,
@@ -95,7 +95,7 @@ export function registerAppPage(
 
 // Retrouve la fenêtre de la page de cette application qui a envoyé le
 // message. Seul son document principal, à l'adresse de l'application
-// (plume://mail, plume://notes), est accepté : ni une interface, ni une page
+// (plume://mail, plume://notes…), est accepté : ni une interface, ni une page
 // web, ni un sous-cadre, ni une autre application.
 export function appWindowFromEvent(
   app: AppId,
