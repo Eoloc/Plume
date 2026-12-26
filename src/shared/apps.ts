@@ -1,4 +1,4 @@
-// Applications de Plume (PLU-82, PLU-131) : Plume Mail et Notes. Ce ne sont
+// Applications de Plume (PLU-82, PLU-131, PLU-135) : Plume Mail, Notes et Tâches. Ce ne sont
 // pas des onglets, mais des pages de Plume affichées à la place des onglets,
 // une seule à la fois, dans le panneau d'application (src/main/app-panel.ts).
 // Chacune a son adresse plume://, servie par le main dans sa seule session.
@@ -10,12 +10,13 @@
 import type { CommandId } from './commands'
 
 // Nombre affiché sur le symbole d'une application : les conversations non
-// lues de Plume Mail (src/shared/mail-badge.ts).
-export type AppCounter = 'mailUnread'
+// lues de Plume Mail (src/shared/mail-badge.ts), les tâches du jour qui restent.
+export type AppCounter = 'mailUnread' | 'tasksLeft'
 
 const LIST = [
   { id: 'mail', label: 'Mail', command: 'mail.open', counter: 'mailUnread' },
-  { id: 'notes', label: 'Notes', command: 'notes.open', counter: null }
+  { id: 'notes', label: 'Notes', command: 'notes.open', counter: null },
+  { id: 'tasks', label: 'Tâches', command: 'tasks.open', counter: 'tasksLeft' }
 ] as const satisfies readonly {
   id: string
   label: string
@@ -68,7 +69,7 @@ export function appOfUrl(address: string): AppId | null {
   }
 }
 
-// Application qu'affiche une commande (mail.open, notes.open), null pour toute autre.
+// Application qu'affiche une commande (mail.open, notes.open…), null pour toute autre.
 export function appOfCommand(command: CommandId): AppId | null {
   return LIST.find((app) => app.command === command)?.id ?? null
 }

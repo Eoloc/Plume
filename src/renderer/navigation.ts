@@ -27,7 +27,11 @@ import { commandTitle, labelButton } from './commands'
 
 const EMPTY_ADDRESS = 'Rechercher ou saisir une adresse'
 // Une application ouverte écrit son nom à la place de l'adresse.
-const APP_ADDRESSES: Readonly<Record<AppId, string>> = { mail: 'Plume Mail', notes: 'Notes' }
+const APP_ADDRESSES: Readonly<Record<AppId, string>> = {
+  mail: 'Plume Mail',
+  notes: 'Notes',
+  tasks: 'Tâches'
+}
 // Au-delà, le compteur du bloqueur affiche « 99+ » (le nombre exact reste dans l'infobulle).
 const MAX_SHOWN_BLOCKED = 99
 

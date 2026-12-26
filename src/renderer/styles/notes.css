@@ -60,48 +60,6 @@ canvas {
   height: 100%;
 }
 
-.notes-button {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex: none;
-  height: var(--notes-button-height);
-  padding: 0 var(--space-3);
-  border: 0;
-  border-radius: 8px;
-  background: var(--color-button-primary-bg);
-  color: var(--color-button-primary-text);
-  font-weight: var(--font-weight-medium);
-  transition: transform var(--duree-court) var(--ease-ressort);
-}
-
-.notes-button:focus-visible {
-  outline-offset: 2px;
-}
-
-.notes-button:hover {
-  background: var(--color-button-primary-bg-hover);
-  transform: translateY(-1px);
-}
-
-.notes-button:active {
-  transform: scale(0.97);
-}
-
-.notes-link {
-  flex: none;
-  padding: 2px 6px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: none;
-  color: var(--color-accent);
-  font-weight: var(--font-weight-medium);
-}
-
-.notes-link:hover {
-  background: var(--color-control-hover);
-}
-
 /* ----- Première ouverture ----- */
 
 .notes-welcome {
@@ -668,37 +626,6 @@ canvas {
 
 /* ----- La phrase du bas, et ce qui vole ----- */
 
-.notes-toast {
-  position: fixed;
-  z-index: 4;
-  bottom: var(--space-3);
-  left: var(--space-2);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  max-width: var(--notes-toast-width);
-  padding: var(--space-2) 10px;
-  border: var(--border-width) solid var(--color-separator);
-  border-radius: 8px;
-  background: var(--color-notes-popup);
-  box-shadow: var(--shadow-notes-popup);
-  font-size: var(--font-size-address);
-  overflow-wrap: anywhere;
-  animation: notes-pose var(--duree-moyen) var(--ease-pose);
-}
-
-.notes-toast.is-leaving {
-  animation: notes-leave var(--duree-moyen-sortie) var(--ease-envol) forwards;
-}
-
-@keyframes notes-leave {
-  to {
-    opacity: 0;
-    transform: translateY(var(--notes-line-enter-offset));
-  }
-}
-
 .notes-flying-sheet {
   position: absolute;
   top: 0;
@@ -801,7 +728,6 @@ body.is-holding-note {
 
 /* Plus rien ne se déplace : seules restent les couleurs et les fondus. */
 @media (prefers-reduced-motion: reduce) {
-  .notes .notes-button,
   .notes .notes-new .icon,
   .notes .note-row .note-row__sky,
   .notes .notes-rail .notes-folder .notes-pile,
@@ -811,7 +737,6 @@ body.is-holding-note {
     transition: none;
   }
 
-  .notes .notes-button,
   .notes .notes-new:hover .icon,
   .notes .note-row .note-row__sky {
     transform: none;

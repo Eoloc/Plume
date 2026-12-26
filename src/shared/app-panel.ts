@@ -1,4 +1,4 @@
-// Panneau des applications de Plume (PLU-82, PLU-131) : Plume Mail et Notes ne
+// Panneau des applications de Plume (PLU-82, PLU-131) : Plume Mail, Notes et Tâches ne
 // sont pas des onglets, mais des panneaux de la fenêtre, un seul à la fois.
 // La page d'une application sort du bouton Apps de la barre (PLU-132) en
 // grandissant jusqu'à la zone des pages, et y rentre en partant (src/main/app-panel.ts,

@@ -1,18 +1,10 @@
-/* L'éditeur d'une note, ses menus et ses étoiles : partagés par Notes
+/* L'éditeur d'une note et ses étoiles : partagés par Notes
    (notes.css, PLU-131) et par la note rapide (quick-note.css, PLU-133). Une
    ligne est un bloc (notes-editor.ts). Mouvements de la maquette d'Alexandre :
    ses courbes et ses durées sont dans tokens.css. */
 
-@keyframes notes-pose {
-  from {
-    opacity: 0;
-    transform: translateY(var(--notes-line-enter-offset));
-  }
-}
-
 /* Le curseur suffit. */
-.note .note__body,
-.notes-menu .notes-menu__item {
+.note .note__body {
   outline: 0;
 }
 
@@ -252,104 +244,6 @@
 
 .note-link:hover {
   text-decoration-color: currentColor;
-}
-
-/* ----- Les menus ----- */
-
-.notes-menu {
-  position: fixed;
-  z-index: 5;
-  width: var(--notes-menu-width);
-  max-height: calc(100% - 2 * var(--space-2));
-  padding: 6px;
-  border: var(--border-width) solid var(--color-separator);
-  border-radius: var(--radius-panel);
-  background: var(--color-notes-popup);
-  box-shadow: var(--shadow-notes-popup);
-  overflow-y: auto;
-  scrollbar-width: none;
-  animation: notes-hatch var(--duree-court) var(--ease-pose);
-}
-
-.notes-menu--slash {
-  position: absolute;
-  width: var(--notes-slash-width);
-  transform-origin: 0 0;
-}
-
-.notes-menu--slash.is-above {
-  transform-origin: 0 100%;
-}
-
-@keyframes notes-hatch {
-  from {
-    opacity: 0;
-    transform: scale(var(--notes-popup-enter-scale));
-  }
-}
-
-.notes-menu__group + .notes-menu__group {
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: var(--border-width) solid var(--color-separator);
-}
-
-.notes-menu__title {
-  padding: var(--space-1) 10px;
-  color: var(--color-notes-muted);
-  font-size: var(--font-size-small);
-  font-weight: var(--font-weight-medium);
-}
-
-.notes-menu__item {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--space-2);
-  width: 100%;
-  padding: 7px 10px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  font-family: var(--font-family);
-  font-size: var(--font-size-base);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-  animation: notes-pose var(--duree-moyen) calc(var(--cascade-notes) * 3) var(--ease-pose) backwards;
-}
-
-.notes-menu__item:nth-child(1) {
-  animation-delay: 0ms;
-}
-
-.notes-menu__item:nth-child(2) {
-  animation-delay: calc(var(--cascade-notes) * 1);
-}
-
-.notes-menu__item:nth-child(3) {
-  animation-delay: calc(var(--cascade-notes) * 2);
-}
-
-.notes-menu__item:is(:focus, [aria-selected='true']) {
-  background: var(--color-control-hover);
-}
-
-.notes-menu__item.is-danger {
-  color: var(--color-danger);
-}
-
-.notes-menu__item[aria-checked='true']::after {
-  align-self: center;
-  width: var(--notes-dot-size);
-  height: var(--notes-dot-size);
-  border-radius: 50%;
-  background: var(--color-accent);
-  content: '';
-}
-
-.notes-menu__hint {
-  color: var(--color-notes-muted);
-  font-size: var(--font-size-small);
-  line-height: 21px;
 }
 
 /* Mouvements réduits : ce qui est déjà écrit ne bouge plus. */

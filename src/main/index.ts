@@ -32,6 +32,7 @@ import { setupHistory } from './history'
 import { attachPageDrop, registerPageDrop } from './page-drop'
 import { setupMail } from './mail'
 import { setupNotes } from './notes'
+import { setupTasks } from './tasks'
 import { registerAppScheme, setupAppBackground } from './app-pages'
 import { attachAppPanel, registerAppPanel } from './app-panel'
 import { registerMedia } from './media'
@@ -270,7 +271,7 @@ function createWindow(isPrivate = false): BrowserWindow {
   const zoomBubble = attachZoomBubble(window, tabs, findBar, preview)
   watchShortcuts(window, zoomBubble.webContents)
   watchZoomWheel(window, zoomBubble.webContents)
-  // Le voile qui fait sortir Plume Mail et Notes du bouton Apps de la barre
+  // Le voile qui fait sortir Plume Mail, Notes et Tâches du bouton Apps de la barre
   // (PLU-82, PLU-131) : au-dessus des pages, des applications et de l'aperçu,
   // sous la barre.
   const appPanel = attachAppPanel(window, tabs)
@@ -455,6 +456,7 @@ void app.whenReady().then(async () => {
   setupAppBackground()
   setupMail()
   setupNotes()
+  setupTasks()
   registerWindowControls()
   registerHaptics()
   registerTabs()

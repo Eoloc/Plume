@@ -23,6 +23,11 @@ export function unreadText(count: number): string {
   return count === 1 ? '1 conversation non lue' : `${String(count)} conversations non lues`
 }
 
+// « 1 tâche aujourd’hui », « 3 tâches aujourd’hui » (PLU-135).
+export function tasksLeftText(count: number): string {
+  return count === 1 ? '1 tâche aujourd’hui' : `${String(count)} tâches aujourd’hui`
+}
+
 // Nom lu par les lecteurs d'écran : « Applications, 3 conversations non lues ».
 // La pastille elle-même n'est pas lue : le nombre n'est dit qu'une fois.
 export function unreadLabel(name: string, count: number, needsReconnect: boolean): string {

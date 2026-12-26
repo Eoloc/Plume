@@ -208,7 +208,9 @@ import {
 } from './spaces'
 import { getTabManager, type TabManager } from './tabs'
 import { setTheme, toggleTheme } from './theme'
-import { chooseNotesFolder, openNewNote, openNote } from './notes'
+import { chooseAppsFolder } from './apps-folder'
+import { openNewNote, openNote } from './notes'
+import { openNewTask } from './tasks'
 import { applyUpdateSetting, checkForUpdates, getUpdateState, installUpdate } from './updates'
 import { toggleUserVerification } from './user-verification'
 import { clearProfileSession, clearSiteCache } from './web-session'
@@ -2972,7 +2974,23 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   'notes.chooseFolder': {
     isValidArg: isNothing,
     run: ({ window }) => {
-      if (!isPrivateWindow(window)) void chooseNotesFolder(window)
+      if (!isPrivateWindow(window)) void chooseAppsFolder(window)
+    }
+  },
+  'tasks.open': {
+    isValidArg: isNothing,
+    run: ({ window, tabs, preview }) => {
+      if (isPrivateWindow(window)) return
+      preview.close()
+      tabs.toggleApp('tasks')
+    }
+  },
+  'tasks.new': {
+    isValidArg: isNothing,
+    run: ({ window, preview }) => {
+      if (isPrivateWindow(window)) return
+      preview.close()
+      openNewTask(window)
     }
   },
   // Note rapide (PLU-133), src/main/quick-note : rien dans une fenêtre privée.
