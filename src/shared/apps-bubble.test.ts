@@ -1,5 +1,5 @@
 // Tests de la bulle du bouton Apps (apps-bubble.ts), lancés par npm test : sa
-// place dans la fenêtre, la zone qui la garde ouverte, les gestes qu'elle rend.
+// place dans la fenêtre, la zone qui la garde ouverte.
 
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -10,7 +10,6 @@ import {
   APPS_LEAVE_DELAY_MS,
   appsBubbleWidth,
   hasLeftZone,
-  isAppsBubbleMouse,
   isInAppsZone,
   NEVER_ENTERED,
   nextPresence,
@@ -64,7 +63,9 @@ describe('place de la bulle', () => {
       assert.ok(tokens.includes(`${name}: ${String(value)}px;`), name)
     }
     assert.equal(appsBubbleWidth(2), 155)
-    assert.equal(APPS_BUBBLE_HEIGHT, 117)
+    // Les applications (117), un écart de 8, puis « Note rapide » (PLU-133).
+    assert.ok(tokens.includes('--apps-quick-height: 38px;'))
+    assert.equal(APPS_BUBBLE_HEIGHT, 117 + 8 + 38)
   })
 })
 
@@ -128,34 +129,6 @@ describe('présence de la souris', () => {
       [true, 250]
     ])
     assert.ok(!hasLeftZone(presence, 5000))
-  })
-})
-
-describe('gestes rendus à la page', () => {
-  const mouse = {
-    type: 'down',
-    x: 4,
-    y: 5,
-    button: 'left',
-    clickCount: 1,
-    deltaX: 0,
-    deltaY: 0,
-    modifiers: ['control']
-  }
-
-  test('seul un geste complet et borné est accepté', () => {
-    assert.ok(isAppsBubbleMouse(mouse))
-    for (const wrong of [
-      null,
-      'down',
-      { ...mouse, type: 'click' },
-      { ...mouse, x: Number.NaN },
-      { ...mouse, deltaY: 1e9 },
-      { ...mouse, button: 'back' },
-      { ...mouse, modifiers: ['isKeypad'] }
-    ]) {
-      assert.ok(!isAppsBubbleMouse(wrong), JSON.stringify(wrong))
-    }
   })
 })
 

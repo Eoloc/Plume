@@ -2,7 +2,7 @@
 // et bouton Apps, profil affiché, adresse (et boutons des extensions), favoris,
 // onglets (et glissement d'un profil à l'autre), mini-lecteur du son qui joue,
 // téléchargements, mise à jour de Plume, notices (onglets rangés, onglet
-// envoyé vers un autre espace, cache d'un site vidé, mise à jour installée) et pastilles des profils. Le main l'affiche dans sa propre vue, sur le bord choisi.
+// envoyé vers un autre espace, cache d'un site vidé, note rapide gardée, mise à jour installée) et pastilles des profils. Le main l'affiche dans sa propre vue, sur le bord choisi.
 
 import { setupAppsButton } from './apps-button'
 import { setupBarAnchors } from './bar-anchors'
@@ -12,6 +12,7 @@ import { setupDownloadIndicator } from './download-indicator'
 import { setupExtensionButtons } from './extension-buttons'
 import { setupFavorites } from './favorites'
 import { setupJoys } from './joys'
+import { setupKeptNotice } from './kept-notice'
 import { setupMediaPlayer } from './media-player'
 import { setupMoltNotice } from './molt-notice'
 import { setupNavigation } from './navigation'
@@ -52,6 +53,7 @@ setupUpdateIndicator(bar)
 setupTidyNotice(bar, joys)
 setupSentNotice(bar)
 setupCacheNotice(bar)
+setupKeptNotice(bar)
 setupMoltNotice(bar, joys)
 setupSpaceSwitcher(bar)
 // Après les onglets : Échap abandonne d'abord leur glissement.

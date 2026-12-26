@@ -6,7 +6,6 @@ import type { DayOpeningScene } from './day-opening'
 import type { DefaultBrowserState } from './default-browser'
 import type { AdblockLevel, AdblockState, BlockedCounts } from './adblock'
 import type { AppId } from './apps'
-import type { AppsBubbleMouse } from './apps-bubble'
 import type { ArchivedTab } from './archive'
 import type { BookmarkId, BookmarksState } from './bookmarks'
 import type { ImportSource } from './browser-import'
@@ -17,12 +16,16 @@ import type { HapticPattern } from './haptics'
 import type { HistoryEntry, HistoryList, HistoryListQuery } from './history'
 import type { MailAccountsState } from './mail'
 import type { MediaTrack } from './media'
+import type { NoteId } from './notes'
 import type { PageErrorView } from './page-errors'
+import type { PassedMouse } from './pass-mouse'
 import type { AutofillState, PasswordId, PasswordPromptState, PasswordsState } from './passwords'
 import type { Bounds, PageLayout, TabPosition } from './layout'
 import type { Point } from './motion-origin'
 import type { PageMotionCard } from './page-motion'
 import type { PermissionPromptState, SitePermissions } from './permissions'
+import type { QuickNoteRequest, QuickNoteText } from './quick-note'
+import type { QuickShortcutState } from './quick-shortcut'
 import type { Settings, WindowControlsStyle } from './settings'
 import type { CustomColor, TintColor } from './custom-color'
 import type { ProfileId, ProfileState, SpaceId, SpaceState } from './spaces'
@@ -78,6 +81,24 @@ export const IPC_CHANNELS = {
   appsBubbleRelease: 'apps-bubble:release',
   appsBubbleMouse: 'apps-bubble:mouse',
   appsBubbleHidden: 'apps-bubble:hidden',
+  // Note rapide (PLU-133), et son coin de papier en bas à droite de la page.
+  quickNoteRequest: 'quick-note:request',
+  quickNoteReady: 'quick-note:ready',
+  quickNoteDraft: 'quick-note:draft',
+  quickNoteClose: 'quick-note:close',
+  quickNoteClosing: 'quick-note:closing',
+  quickNoteMove: 'quick-note:move',
+  quickNoteLanded: 'quick-note:landed',
+  quickNoteHidden: 'quick-note:hidden',
+  quickNoteMouse: 'quick-note:mouse',
+  quickNoteMouseThrough: 'quick-note:mouse-through',
+  quickNoteOpenLink: 'quick-note:open-link',
+  quickCornerRequest: 'quick-corner:request',
+  quickCornerHidden: 'quick-corner:hidden',
+  // Son raccourci dans tout l'ordinateur, section « Général » des paramètres.
+  quickShortcutGetState: 'quick-shortcut:get-state',
+  quickShortcutStateChanged: 'quick-shortcut:state-changed',
+  quickShortcutRecord: 'quick-shortcut:record',
   errorPageRequest: 'error-page:request',
   permissionsGetState: 'permissions:get-state',
   permissionsStateChanged: 'permissions:state-changed',
@@ -365,6 +386,15 @@ export interface TabsState {
   // Site dont le cache vient d'être vidé (PLU-115), « exemple.fr » : la barre
   // l'annonce quelques secondes ; null le reste du temps.
   cacheNotice: string | null
+  // Note rapide tout juste arrivée dans le bouton Apps (PLU-133), qui rebondit :
+  // la barre l'annonce quelques secondes, avec « Ouvrir » ; null le reste du temps.
+  keptNotice: KeptNotice | null
+}
+
+// Note rapide gardée : la note à ouvrir (commande notes.show).
+export interface KeptNotice {
+  id: number
+  noteId: NoteId
 }
 
 // Onglets rangés d'un coup par la mise en veille (PLU-93) : leur nombre, et
@@ -736,9 +766,56 @@ export interface AppsBubbleApi {
   release: () => void
   // Geste de la souris à côté de la bulle, sur son ombre : le main le rend à
   // ce qu'il y a dessous.
-  mouse: (mouse: AppsBubbleMouse) => void
+  mouse: (mouse: PassedMouse) => void
   // La bulle est effacée : le main peut masquer sa vue.
   hidden: (openId: number) => void
+}
+
+// Note rapide (PLU-133), exposée par le preload. La même page sert dans la vue
+// d'une fenêtre de Plume et dans la petite fenêtre posée par-dessus les autres
+// logiciels. Le main l'ouvre et la ferme ; elle donne son texte et sa place.
+export interface QuickNoteApi {
+  // Renvoie une fonction qui annule l'abonnement.
+  onRequest: (listener: (request: QuickNoteRequest) => void) => () => void
+  // Prête : le main peut lui parler.
+  ready: () => void
+  // Ce qui est écrit, à chaque frappe.
+  draft: (text: QuickNoteText) => void
+  // Échap, la croix ou « Fermer » : le main répond par une demande « close ».
+  close: () => void
+  // Réponse à « close » : le texte à garder, avant le pli.
+  closing: (text: QuickNoteText) => void
+  // Coin en haut à gauche de la carte dans la fenêtre (ou l'écran), à chaque
+  // image d'un mouvement ; rest : là où elle se posera.
+  move: (at: Point, rest: Point) => void
+  // La note pliée arrive dans le bouton Apps.
+  landed: (openId: number) => void
+  // Tout est effacé : le main peut masquer sa vue.
+  hidden: (openId: number) => void
+  // Geste de la souris à côté de la carte, sur son ombre.
+  mouse: (mouse: PassedMouse) => void
+  // Par-dessus un autre logiciel : la souris est à côté de la carte, elle est
+  // pour lui (vrai), ou sur la carte (faux).
+  mouseThrough: (isThrough: boolean) => void
+  openLink: (url: string) => void
+}
+
+// Coin de papier en bas à droite de la page (PLU-133) : le main le fait se
+// lever (vrai) ou se reposer (faux).
+export interface QuickCornerApi {
+  onRequest: (listener: (isRaised: boolean) => void) => () => void
+  // Il est reposé : le main peut retirer sa vue.
+  hidden: () => void
+}
+
+// Raccourci de la note rapide dans tout l'ordinateur (PLU-133), section
+// « Général » des paramètres. Pour le changer, l'interface passe par la
+// commande notes.setQuickShortcut.
+export interface QuickShortcutApi {
+  getState: () => Promise<QuickShortcutState>
+  onStateChange: (listener: (state: QuickShortcutState) => void) => () => void
+  // On va appuyer sur un nouveau raccourci (vrai) : ceux de Plume se taisent.
+  record: (isRecording: boolean) => void
 }
 
 // Autorisations mémorisées des sites, exposées par le preload (section
@@ -1095,6 +1172,9 @@ export interface PlumeApi {
   find: FindApi
   zoomBubble: ZoomBubbleApi
   appsBubble: AppsBubbleApi
+  quickNote: QuickNoteApi
+  quickCorner: QuickCornerApi
+  quickShortcut: QuickShortcutApi
   permissions: PermissionsApi
   permissionPrompt: PermissionPromptApi
   preview: PreviewApi

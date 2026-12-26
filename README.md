@@ -315,6 +315,7 @@ Apps** (PLU-132) :
   animation quand un mail arrive. Un point orange signale un compte Gmail à reconnecter ;
 - « Afficher le bouton Apps » (Paramètres > Apparence et Paramètres > Mail, activé par défaut) ou
   « Afficher / masquer le bouton Apps » dans la palette le masque. Jamais en navigation privée ;
+- en bas de la bulle, « Note rapide » (Ctrl+E, voir la section du même nom) ;
 - technique : la bulle est une `WebContentsView` transparente (`src/main/apps-bubble.ts`,
   `src/renderer/apps-bubble.ts`). Le main décide de sa place et de sa fermeture (règles et tests :
   `src/shared/apps-bubble.ts`), en lisant la position de la souris seulement tant qu'elle est
@@ -1501,3 +1502,34 @@ Le texte de la note.
   `src/shared/apps.ts`). Plume Mail et Notes y sont décrites, avec leur page dans
   `src/main/app-pages.ts` ; la bulle du bouton Apps les montre dans l'ordre de cette liste, avec leur
   symbole (`src/renderer/app-symbols.ts`, `docs/DA.md`, « Les symboles des applications »).
+
+### Note rapide (Ctrl+E)
+
+Une idée en passant (PLU-133) : une carte en bas à droite de la page, on écrit, on referme, c'est
+gardé dans Notes.
+
+![Une note rapide : on l'ouvre, on écrit, elle se plie et file dans le bouton Apps](docs/captures/plu-133/note-rapide.gif)
+
+- **L'ouvrir** : Ctrl+E, « Note rapide » en bas de la bulle du bouton Apps ou dans la palette, ou la
+  souris arrêtée dans le coin en bas à droite de la page, puis un clic sur la feuille qui se lève.
+  « Garder dans une note » (clic droit sur un texte sélectionné) l'ouvre avec le passage en citation
+  et le lien de la page.
+- **Écrire** : la première ligne est le titre, Entrée passe à la suite, comme dans Notes. Le fichier
+  est écrit pendant la frappe : même Plume arrêté net, le texte est là.
+- **La refermer** : Ctrl+E, Échap, la croix ou « Fermer ». Le clavier revient aussitôt à la page, et
+  « Gardé dans Notes · Ouvrir » reste quelques secondes dans la barre. Une note vide n'est pas gardée.
+- **La déplacer** en la tenant par son ciel. Elle reste quand on change d'onglet ou d'espace.
+- **Depuis un autre logiciel** : Ctrl+Alt+N (Ctrl+Option+N sur un Mac) l'ouvre et la referme en bas à
+  droite de l'écran où est la souris, tant que Plume est ouvert, même réduit. Plume ne passe pas
+  devant. Paramètres > Général > « Note rapide partout » change ce raccourci, le coupe, et dit s'il
+  est déjà pris par un autre logiciel. Un raccourci qui écrit un caractère avec AltGr (« € ») est
+  refusé.
+- Jamais en navigation privée. Sans dossier choisi, Notes s'ouvre et en propose un.
+- **Ctrl+E est pris à la page** : un site qui s'en sert (centrer un paragraphe dans Google Docs, par
+  exemple) ne le reçoit plus.
+- **Technique** : la carte est une `WebContentsView` transparente, chargée d'avance et déplacée image
+  par image par le main (`src/main/quick-note/window-notes.ts`). Deux vues se relaient, pour en rouvrir
+  une pendant que l'autre vole encore. Par-dessus un autre logiciel, c'est une petite `BrowserWindow`
+  transparente, toujours au-dessus et absente de la barre des tâches (`alone.ts`), ouverte par
+  `globalShortcut` (`shortcut.ts`). Le coin de la page (`corner.ts`) lit la souris dans les
+  événements de la page : sa vue n'existe à l'écran que feuille levée.

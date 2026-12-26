@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Même politique de sécurité que les autres interfaces, sans images. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Coin de la note rapide</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/quick-corner.css" />
+  </head>
+  <body title="Note rapide">
+    <!-- Coin de papier en bas à droite de la page (PLU-133), le temps que la
+         souris y reste. Le clic est lu par le main (src/main/quick-note/corner.ts). -->
+    <div class="corner" aria-hidden="true"></div>
+    <script type="module" src="./quick-corner.ts"></script>
+  </body>
+</html>

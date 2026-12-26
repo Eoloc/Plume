@@ -330,7 +330,8 @@ function onState(next: NotesState): void {
   if (awaited && noteOf(awaited.id)) {
     const { id, isNew } = awaited
     awaited = null
-    void openNote(id, isNew)
+    if (isNew) void openNote(id, isNew)
+    else showNote(id)
     return
   }
   const note = noteOf(currentId)
@@ -424,6 +425,18 @@ async function removeNote(id: NoteId): Promise<void> {
   }
   await openNote(next.id)
   if (hadFocus) list.rowOf(next.id)?.focus()
+}
+
+// Une note demandée d'ailleurs se voit aussi dans la liste, quels que soient le
+// dossier et la recherche affichés.
+function showNote(id: NoteId): void {
+  if (folder !== null && noteOf(id)?.folderId !== folder) folder = null
+  if (search.value !== '') {
+    search.value = ''
+    found = null
+  }
+  render()
+  void openNote(id)
 }
 
 function openFolder(id: NoteFolderId | null): void {
@@ -621,7 +634,9 @@ api.onSaved(({ id, revision, otherVersion }) => {
   }
 })
 api.onStateChange(onState)
-api.onRequest(() => {
-  void newNote()
+api.onRequest((request) => {
+  if (request === 'new') void newNote()
+  else if (noteOf(request.open)) showNote(request.open)
+  else awaited = { id: request.open, isNew: false }
 })
 void api.getState().then(onState)

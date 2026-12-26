@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Rien ne vient d'Internet : un passage gardé d'une page est du texte,
+         posé comme du texte. Les styles en ligne ne servent qu'aux positions
+         calculées (retrait d'une liste). -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'"
+    />
+    <title>Note rapide</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/fonts.css" />
+    <link rel="stylesheet" href="./styles/icons.css" />
+    <link rel="stylesheet" href="./styles/note-editor.css" />
+    <link rel="stylesheet" href="./styles/motes.css" />
+    <link rel="stylesheet" href="./styles/quick-note.css" />
+  </head>
+  <body>
+    <!-- Note rapide (PLU-133) : une petite carte sur une page transparente, au
+         milieu de la place de son ombre. La même page sert dans la fenêtre de
+         Plume (sa propre vue) et par-dessus les autres logiciels (sa propre
+         fenêtre). Remplie par quick-note.ts. -->
+    <article class="quick note" role="dialog" aria-label="Note rapide" data-card>
+      <header class="quick__sky" data-sky>
+        <canvas aria-hidden="true" data-sky-canvas></canvas>
+        <span class="quick__handle" aria-hidden="true"></span>
+        <button class="quick__close" type="button" aria-label="Fermer et garder" data-close>
+          <span class="icon" data-icon="dismiss" aria-hidden="true"></span>
+        </button>
+      </header>
+      <div class="quick__scroll" data-scroll>
+        <div class="quick__page" data-page>
+          <textarea
+            class="quick__title"
+            rows="1"
+            maxlength="200"
+            placeholder="Une idée…"
+            aria-label="Première ligne"
+            data-title
+          ></textarea>
+          <div
+            class="note__body"
+            contenteditable="true"
+            role="textbox"
+            aria-multiline="true"
+            aria-label="Suite de la note"
+            data-body
+          ></div>
+        </div>
+      </div>
+      <footer class="quick__footer">
+        <span data-state>Écris, c’est tout</span>
+        <button class="quick__done" type="button" data-close>
+          Fermer <span class="quick__keys" data-keys></span>
+        </button>
+      </footer>
+    </article>
+    <div class="notes-air" aria-hidden="true" data-air></div>
+    <script type="module" src="./quick-note.ts"></script>
+  </body>
+</html>

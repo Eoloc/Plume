@@ -19,20 +19,20 @@ import { APPS } from '../shared/apps'
 import {
   contains,
   hasLeftZone,
-  isAppsBubbleMouse,
   isInAppsZone,
   NEVER_ENTERED,
   nextPresence,
   placeAppsBubble,
-  withShadow,
-  type AppsBubbleMouse
+  withShadow
 } from '../shared/apps-bubble'
 import { IPC_CHANNELS, type AppsBubbleRequest } from '../shared/ipc'
 import type { Bounds } from '../shared/layout'
 import { centerOf, type Point } from '../shared/motion-origin'
+import { isPassedMouse, type PassedMouse } from '../shared/pass-mouse'
 import type { Bar } from './bar'
 import { interfacePreferences, loadInterfacePage } from './interface-page'
 import { registerInterface, windowFromEvent } from './ipc-guard'
+import { passMouseTo, viewUnder } from './pass-mouse'
 import { getPrivateSession, isPrivateWindow } from './private-window'
 import type { TabManager } from './tabs'
 
@@ -177,11 +177,11 @@ export class AppsBubble {
   // Geste reçu à côté de la bulle, sur son ombre : il va à ce qu'il y a
   // dessous. Un appui ferme aussi la bulle ; sur le bouton Apps, il fait ce
   // que ferait le bouton.
-  passMouse(mouse: AppsBubbleMouse): void {
+  passMouse(mouse: PassedMouse): void {
     const { x, y } = this.view.getBounds()
     const point = { x: x + mouse.x, y: y + mouse.y }
     if (mouse.type === 'wheel') {
-      this.passTo(this.viewUnder(point), mouse, point)
+      passMouseTo(viewUnder(this.window, point, [this.view]), mouse, point)
       return
     }
     if (mouse.type === 'down') {
@@ -190,51 +190,14 @@ export class AppsBubble {
         return
       }
       this.close()
-      this.pressed = this.viewUnder(point)
+      this.pressed = viewUnder(this.window, point, [this.view])
       this.pressed?.webContents.focus()
     }
-    this.passTo(this.pressed, mouse, point)
+    passMouseTo(this.pressed, mouse, point)
     if (mouse.type !== 'up') return
     this.pressed = null
     if (this.isHideDue) this.view.setVisible(false)
     this.isHideDue = false
-  }
-
-  private passTo(view: WebContentsView | null, mouse: AppsBubbleMouse, point: Point): void {
-    if (!view || view.webContents.isDestroyed()) return
-    const bounds = view.getBounds()
-    const { button, clickCount, modifiers } = mouse
-    const at = { x: Math.round(point.x - bounds.x), y: Math.round(point.y - bounds.y) }
-    if (mouse.type === 'wheel') {
-      // Electron compte le défilement dans l'autre sens que le DOM.
-      view.webContents.sendInputEvent({
-        type: 'mouseWheel',
-        ...at,
-        deltaX: -mouse.deltaX,
-        deltaY: -mouse.deltaY,
-        hasPreciseScrollingDeltas: true,
-        canScroll: true,
-        modifiers
-      })
-      return
-    }
-    const type = { down: 'mouseDown', move: 'mouseMove', up: 'mouseUp' } as const
-    const held = `${button}buttondown` as const
-    view.webContents.sendInputEvent({
-      type: type[mouse.type],
-      ...at,
-      button,
-      clickCount,
-      modifiers: mouse.type === 'up' ? modifiers : [...modifiers, held]
-    })
-  }
-
-  // Vue la plus haute sous ce point de la fenêtre, celle de la bulle exceptée.
-  private viewUnder(point: Point): WebContentsView | null {
-    const views = this.window.contentView.children.filter(
-      (child): child is WebContentsView => child instanceof WebContentsView && child !== this.view
-    )
-    return views.findLast((view) => view.getVisible() && contains(view.getBounds(), point)) ?? null
   }
 
   // Un appui ailleurs ou Échap ferme la bulle, où que soit le clavier. L'appui
@@ -340,7 +303,7 @@ export function registerAppsBubble(): void {
     fromBubble(event)?.release()
   })
   ipcMain.on(IPC_CHANNELS.appsBubbleMouse, (event, mouse: unknown) => {
-    if (isAppsBubbleMouse(mouse)) fromBubble(event)?.passMouse(mouse)
+    if (isPassedMouse(mouse)) fromBubble(event)?.passMouse(mouse)
   })
   ipcMain.on(IPC_CHANNELS.appsBubbleHidden, (event, openId: unknown) => {
     if (Number.isSafeInteger(openId)) fromBubble(event)?.hidden(openId as number)

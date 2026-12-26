@@ -68,6 +68,9 @@ import {
   isSiteOrigin,
   siteOrigin
 } from '../shared/permissions'
+import { isNoteId } from '../shared/notes'
+import { isPassage } from '../shared/quick-note'
+import { isQuickShortcut } from '../shared/quick-shortcut'
 import { isFirstName, type SleepDelay, type TidyDelay } from '../shared/settings'
 import { isTintColor, parseTintColor, tintOf, type TintColor } from '../shared/custom-color'
 import {
@@ -178,6 +181,8 @@ import { forgetSite, setSitePermission } from './permissions'
 import { getPreview, type Preview } from './preview'
 import { printPage, savePageAsPdf } from './print'
 import { isPrivateWindow } from './private-window'
+import { getQuickNotes } from './quick-note'
+import { isRecordingShortcut, setQuickShortcut } from './quick-note/shortcut'
 import { getRecentColors, rememberColor } from './recent-colors'
 import { getSettings, updateSettings } from './settings'
 import { matchShortcut } from './shortcuts'
@@ -203,7 +208,7 @@ import {
 } from './spaces'
 import { getTabManager, type TabManager } from './tabs'
 import { setTheme, toggleTheme } from './theme'
-import { chooseNotesFolder, openNewNote } from './notes'
+import { chooseNotesFolder, openNewNote, openNote } from './notes'
 import { applyUpdateSetting, checkForUpdates, getUpdateState, installUpdate } from './updates'
 import { toggleUserVerification } from './user-verification'
 import { clearProfileSession, clearSiteCache } from './web-session'
@@ -2970,6 +2975,35 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       if (!isPrivateWindow(window)) void chooseNotesFolder(window)
     }
   },
+  // Note rapide (PLU-133), src/main/quick-note : rien dans une fenêtre privée.
+  'notes.quick': {
+    isValidArg: (arg): arg is 'apps' | undefined => arg === undefined || arg === 'apps',
+    run: ({ window }, from) => {
+      if (from === 'apps') getQuickNotes(window)?.open('apps')
+      else getQuickNotes(window)?.toggle()
+    }
+  },
+  'notes.keep': {
+    isValidArg: isPassage,
+    run: ({ window }, passage) => {
+      getQuickNotes(window)?.open('corner', passage)
+    }
+  },
+  'notes.show': {
+    isValidArg: isNoteId,
+    run: ({ window, tabs, preview }, id) => {
+      if (isPrivateWindow(window)) return
+      tabs.showKeptNotice(null)
+      preview.close()
+      openNote(window, id)
+    }
+  },
+  'notes.setQuickShortcut': {
+    isValidArg: isQuickShortcut,
+    run: ({ window }, shortcut) => {
+      if (!isPrivateWindow(window)) setQuickShortcut(shortcut)
+    }
+  },
   // Plume Mail n'existe pas dans une fenêtre privée : ses commandes n'y font rien.
   // La bulle du bouton Apps et Ctrl+Maj+M affichent Plume Mail, ou le rangent
   // dans le bouton s'il est déjà affiché (PLU-82, PLU-132).
@@ -3270,6 +3304,8 @@ export function watchShortcuts(
   webContents: Electron.WebContents
 ): void {
   webContents.on('before-input-event', (event, input) => {
+    // On choisit un raccourci dans les Paramètres (PLU-133) : il leur arrive.
+    if (isRecordingShortcut(webContents)) return
     // Accueil du matin (PLU-123) : n'importe quelle touche le termine, et fait
     // quand même ce qu'elle doit faire (une lettre arrive à la page ou à la
     // palette, un raccourci s'exécute).

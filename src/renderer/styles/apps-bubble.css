@@ -37,8 +37,9 @@ body {
   position: absolute;
   inset: var(--apps-shadow-top) var(--apps-shadow-side) var(--apps-shadow-bottom);
   display: grid;
+  grid-template-rows: minmax(0, 1fr) var(--apps-quick-height);
   grid-template-columns: repeat(var(--apps-count), minmax(0, 1fr));
-  gap: var(--apps-gap);
+  gap: var(--space-2) var(--apps-gap);
   padding: var(--space-2);
   border: var(--border-width) solid var(--color-palette-border);
   border-radius: var(--apps-radius);
@@ -152,7 +153,54 @@ body {
   transform: scale(var(--apps-symbol-pressed-scale));
 }
 
+/* Note rapide (PLU-133), sous les applications. */
+.apps__quick {
+  display: flex;
+  grid-row: 2;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  border: none;
+  border-top: var(--border-width) solid var(--color-separator);
+  border-radius: 0 0 var(--apps-tile-radius) var(--apps-tile-radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.apps__quick:hover {
+  background: var(--color-control-hover);
+}
+
+.apps__quick:active {
+  background: var(--color-control-pressed);
+}
+
+.apps__quick:focus-visible {
+  outline: var(--border-width) solid var(--color-focus-ring);
+}
+
+.apps__quick .icon {
+  color: var(--color-accent);
+  font-size: var(--icon-size);
+  transition: transform var(--duree-long) var(--ease-ressort);
+}
+
+.apps__quick:is(:hover, :focus-visible) .icon {
+  transform: rotate(var(--apps-quick-icon-angle)) translateY(var(--apps-quick-icon-lift));
+}
+
+.apps__quick kbd {
+  margin-inline-start: auto;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--font-size-small);
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .apps__quick .icon,
   .apps__highlight.is-gliding,
   .apps__icon {
     transition: none;

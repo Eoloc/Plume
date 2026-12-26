@@ -1,0 +1,56 @@
+/* Coin de papier de la note rapide (PLU-133, quick-corner.ts) : le coin de la
+   page se soulève et montre son dessous. Maquette d'Alexandre. */
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  cursor: pointer;
+}
+
+.corner {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--quick-corner-size);
+  height: var(--quick-corner-size);
+  filter: drop-shadow(var(--shadow-quick-corner));
+  opacity: 0;
+  transform: scale(var(--quick-corner-enter-scale));
+  transform-origin: 100% 100%;
+  transition:
+    transform var(--duree-moyen-sortie) var(--ease-envol),
+    opacity var(--duree-moyen-sortie) var(--ease-envol);
+}
+
+.corner.is-raised {
+  opacity: 1;
+  transform: none;
+  transition:
+    transform var(--duree-moyen) var(--ease-ressort),
+    opacity var(--duree-instant) var(--ease-pose);
+}
+
+.corner::before,
+.corner::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.corner::before {
+  background: var(--color-quick-corner-under);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+
+/* La feuille repliée : un tracé pour --quick-corner-size (38 px). */
+.corner::after {
+  background: linear-gradient(
+    135deg,
+    var(--color-quick-corner-light) 20%,
+    var(--color-quick-corner) 52%
+  );
+  clip-path: path('M38 0L0 38Q3 6 38 0Z');
+}

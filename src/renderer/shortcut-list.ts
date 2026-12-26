@@ -222,6 +222,10 @@ export function gestures(isMac: boolean): Gesture[] {
     ...(isMac ? [] : [{ label: 'Zoomer la page', key: primary, gesture: 'molette' }]),
     { label: 'Vue partagée', gesture: 'glisser un onglet sur un côté de la page' },
     {
+      label: 'Note rapide',
+      gesture: 'souris arrêtée dans le coin en bas à droite de la page, puis clic'
+    },
+    {
       label: 'Envoyer un onglet vers un autre espace',
       gesture: 'le glisser sur la pastille de l’espace'
     },

@@ -8,7 +8,7 @@ import type { Point } from './motion-origin'
 // Taille de la bulle, sans son ombre, et place de l'ombre autour d'elle dans
 // sa vue : égales aux jetons --apps-* de tokens.css (le test le vérifie). La
 // largeur suit le nombre d'applications : 226 px pour trois, comme la maquette.
-export const APPS_BUBBLE_HEIGHT = 117
+export const APPS_BUBBLE_HEIGHT = 163
 export const APPS_BUBBLE_SHADOW = { top: 32, side: 48, bottom: 64 } as const
 const PADDING = 9
 const TILE_WIDTH = 200 / 3
@@ -91,42 +91,4 @@ export function nextPresence(
 
 export function hasLeftZone({ leftAt }: AppsPresence, now: number): boolean {
   return leftAt !== null && now - leftAt >= APPS_LEAVE_DELAY_MS
-}
-
-// Geste de la souris reçu par la vue de la bulle à côté de celle-ci (sur son
-// ombre) : il est pour ce qu'il y a dessous, le main le lui rend. En
-// coordonnées de la vue.
-export interface AppsBubbleMouse {
-  type: 'down' | 'move' | 'up' | 'wheel'
-  x: number
-  y: number
-  button: 'left' | 'middle' | 'right'
-  clickCount: number
-  // Défilement de la molette, dans le sens du DOM (positif vers le bas).
-  deltaX: number
-  deltaY: number
-  modifiers: ('shift' | 'control' | 'alt' | 'meta')[]
-}
-
-const MOUSE_TYPES: readonly unknown[] = ['down', 'move', 'up', 'wheel']
-const MOUSE_BUTTONS: readonly unknown[] = ['left', 'middle', 'right']
-const MODIFIERS: readonly unknown[] = ['shift', 'control', 'alt', 'meta']
-const MAX_MOUSE_VALUE = 100000
-
-export function isAppsBubbleMouse(data: unknown): data is AppsBubbleMouse {
-  if (typeof data !== 'object' || data === null) return false
-  const { type, x, y, button, clickCount, deltaX, deltaY, modifiers } = data as Record<
-    string,
-    unknown
-  >
-  const isNumber = (value: unknown): boolean =>
-    typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= MAX_MOUSE_VALUE
-  return (
-    MOUSE_TYPES.includes(type) &&
-    MOUSE_BUTTONS.includes(button) &&
-    [x, y, clickCount, deltaX, deltaY].every(isNumber) &&
-    Array.isArray(modifiers) &&
-    modifiers.length <= MODIFIERS.length &&
-    modifiers.every((modifier) => MODIFIERS.includes(modifier))
-  )
 }

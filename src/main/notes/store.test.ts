@@ -402,3 +402,57 @@ describe('dossier', () => {
     assert.equal(isRemoteFile({ blocks: 0, size: 0 }), false)
   })
 })
+
+describe('note rapide', () => {
+  test('le fichier existe dès le premier caractère, puis suit la frappe', async () => {
+    const store = await open()
+    store.jot('rapide', '', '', null)
+    assert.deepEqual(readdirSync(notesPath()), [])
+    assert.equal(store.getState().notes.length, 0)
+    store.jot('rapide', 'C', '', null)
+    assert.deepEqual(readdirSync(notesPath()), ['C.md'])
+    const base = store.read('rapide')?.revision ?? null
+    store.jot('rapide', 'Courses', 'Du pain', base)
+    await wait(400)
+    assert.deepEqual(readdirSync(notesPath()), ['Courses.md'])
+    assert.equal(bodyOf(fileText('Courses.md')).trim(), 'Du pain')
+  })
+
+  test('sans pause, elle est écrite au moins une fois par seconde', async () => {
+    const store = await open()
+    store.jot('rapide', 'Longue', '', null)
+    const base = store.read('rapide')?.revision ?? null
+    let text = ''
+    for (let i = 0; i < 26; i++) {
+      text += 'a'
+      store.jot('rapide', 'Longue', text, base)
+      await wait(50)
+    }
+    assert.ok(bodyOf(fileText('Longue.md')).includes('aaaaaaaaaa'))
+  })
+
+  test('elle ne prend pas la place d’une note vide ouverte dans Notes', async () => {
+    const store = await open()
+    const blank = idOf(store.create(''))
+    assert.ok(store.endJot('rapide', 'Idée', '', null))
+    assert.equal(store.read(blank)?.title, '')
+    assert.equal(store.read('rapide')?.title, 'Idée')
+  })
+
+  test('vide, rien n’est créé ; tout effacée, son fichier s’en va', async () => {
+    const store = await open()
+    assert.ok(!store.endJot('rien', ' ', '\n', null))
+    store.jot('effacee', 'Oups', '', null)
+    store.jot('effacee', '', '', store.read('effacee')?.revision ?? null)
+    assert.ok(!store.endJot('effacee', '', '', store.read('effacee')?.revision ?? null))
+    await wait(20)
+    assert.deepEqual(readdirSync(notesPath()), [])
+    assert.equal(store.getState().notes.length, 0)
+  })
+
+  test('dix notes de suite, dix fichiers', async () => {
+    const store = await open()
+    for (let i = 0; i < 10; i++) store.endJot(`n${String(i)}`, 'Idée', '', null)
+    assert.equal(readdirSync(notesPath()).length, 10)
+  })
+})

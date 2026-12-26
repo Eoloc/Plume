@@ -19,6 +19,9 @@
 // couleur de joie et la grille frémit, une fois toutes les 10 s au plus, même
 // si plusieurs mails arrivent.
 //
+// Une note rapide refermée (PLU-133) arrive dans le bouton : il rebondit, avec
+// quelques étoiles.
+//
 // Présent par défaut ; le réglage « Afficher le bouton Apps » (commande
 // mail.toggleBarIcon, du temps de l'icône Mail) le masque. Jamais dans une
 // fenêtre privée (apps-button.css, d'après data-private), qui n'a pas
@@ -29,6 +32,7 @@ import { unreadLabel, unreadTitle } from '../shared/mail-badge'
 import type { FrameState, TabsState } from '../shared/ipc'
 import type { Settings } from '../shared/settings'
 import { withShortcut } from './commands'
+import { puff } from './notes-motion'
 import { renderMailBadge, watchMailUnread, type MailUnread } from './mail-unread'
 
 const NAME = 'Applications'
@@ -36,14 +40,17 @@ const NAME = 'Applications'
 const MIDDLE_BUTTON = 1
 // Nouveau mail : pas plus d'une petite fête toutes les 10 s.
 const NEW_MAIL_INTERVAL_MS = 10 * 1000
+// Étoiles quand une note rapide arrive dans le bouton.
+const NOTE_STARS = 6
 
 export function setupAppsButton(container: HTMLElement): void {
   const { commands, settings, tabs, frame } = window.plume
 
   const button = container.querySelector<HTMLButtonElement>('.apps-button')
   const badge = button?.querySelector<HTMLElement>('.mail-badge')
+  const air = document.querySelector<HTMLElement>('.notes-air')
   const reload = container.querySelector<HTMLElement>('[data-navigation="reload"]')
-  if (!button || !badge || !reload) throw new Error('Bouton Apps introuvable')
+  if (!button || !badge || !air || !reload) throw new Error('Bouton Apps introuvable')
 
   // Emplacement du bouton, envoyé au main ; masqué, celui qu'il aurait,
   // juste après Actualiser (écart des boutons de la navigation compris).
@@ -71,6 +78,7 @@ export function setupAppsButton(container: HTMLElement): void {
   }
   button.addEventListener('animationend', (event) => {
     if (event.animationName === 'apps-button-breath') button.classList.remove('is-breathing')
+    if (event.animationName === 'apps-button-hop') button.classList.remove('is-hopping')
     if (event.animationName === 'apps-button-shiver') button.classList.remove('is-shivering')
   })
   badge.addEventListener('animationend', (event) => {
@@ -116,7 +124,15 @@ export function setupAppsButton(container: HTMLElement): void {
     button.classList.toggle('is-selected', isOpen || (shownApp ?? null) !== null)
     button.setAttribute('aria-expanded', String(isOpen))
   }
+  // Notice de la dernière note arrivée ; celle du premier état n'est pas fêtée.
+  let keptId: number | undefined
   const onTabs = (state: TabsState): void => {
+    const isKept = state.keptNotice !== null && state.keptNotice.id !== keptId
+    if (isKept && keptId !== undefined && !button.hidden) {
+      replay(button, 'is-hopping')
+      puff(air, button, 'var(--color-accent)', NOTE_STARS)
+    }
+    keptId = state.keptNotice?.id ?? keptId ?? 0
     if (state.shownApp === shownApp) return
     const isFirst = shownApp === undefined
     shownApp = state.shownApp

@@ -31,7 +31,7 @@ type Bezier = readonly [number, number, number, number]
 // Courbe cubic-bezier(x1, y1, x2, y2) de CSS : avancement de l'animation
 // (0 à 1) pour une part du temps écoulé (0 à 1). Le temps x(t) est inversé
 // par la méthode de Newton, puis par dichotomie si elle ne converge pas.
-function cubicBezier([x1, y1, x2, y2]: Bezier): (progress: number) => number {
+export function cubicBezier([x1, y1, x2, y2]: Bezier): (progress: number) => number {
   const ax = 3 * x1 - 3 * x2 + 1
   const bx = 3 * x2 - 6 * x1
   const cx = 3 * x1

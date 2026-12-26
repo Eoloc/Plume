@@ -42,6 +42,7 @@ import { setupPermissions } from './permissions'
 import { attachPageMotion, registerPageMotion } from './page-motion'
 import { attachPreview, registerPreview } from './preview'
 import { markPrivateWindow } from './private-window'
+import { attachQuickNotes, getQuickNotes, releaseQuickNote, setupQuickNote } from './quick-note'
 import { attachTabs, getTabManager, registerTabs, windowName } from './tabs'
 import { consumeMolt, consumeUpdateRestart, setupUpdates } from './updates'
 import { setupUserVerification } from './user-verification'
@@ -206,11 +207,13 @@ function createWindow(isPrivate = false): BrowserWindow {
   openWindows.add(window)
   window.on('closed', () => {
     openWindows.delete(window)
+    // Sa petite fenêtre, cachée, garderait Plume ouvert (PLU-133).
+    if (openWindows.size === 0) releaseQuickNote()
   })
   // Chaque interface (une dizaine de vues) et le gestionnaire d'onglets
   // suivent la fermeture de la fenêtre : plus que la limite d'avertissement
   // par défaut de Node (10 abonnés), sans qu'il y ait de fuite.
-  window.setMaxListeners(26)
+  window.setMaxListeners(32)
 
   registerInterface(window, window.webContents)
   watchWindowState(window)
@@ -225,6 +228,8 @@ function createWindow(isPrivate = false): BrowserWindow {
       return
     }
     watchShortcuts(window, webContents)
+    // Le coin en bas à droite de la page, d'où sort la note rapide (PLU-133).
+    getQuickNotes(window)?.watchCorner(webContents)
     if (kind === 'page') {
       watchContextMenu(window, webContents)
       watchZoomWheel(window, webContents)
@@ -280,6 +285,20 @@ function createWindow(isPrivate = false): BrowserWindow {
   // au-dessus des deux, sous la palette.
   const appsBubble = attachAppsBubble(window, tabs, bar)
   watchShortcuts(window, appsBubble.webContents)
+  // La note rapide (PLU-133) : une petite carte par-dessus la page ou
+  // l'application, sous la barre. Ses vues ne sont créées qu'ensuite.
+  const quickNotes = attachQuickNotes({
+    window,
+    tabs,
+    bar,
+    floor: appPanel.webContents,
+    onCreate: (webContents) => {
+      watchShortcuts(window, webContents)
+      if (!app.isPackaged) watchDevToolsKey(webContents)
+    }
+  })
+  // Sans onglet, la page est l'écran d'accueil, dans la fenêtre elle-même.
+  quickNotes.watchCorner(window.webContents)
   const palette = attachPalette(window)
   watchShortcuts(window, palette.webContents)
   // Paramètres, historique, favoris et téléchargements s'ouvrent sous la
@@ -453,12 +472,16 @@ void app.whenReady().then(async () => {
   registerPageMotion()
   registerPageDrop()
   registerDayOpening()
+  setupQuickNote(() => mainWindow)
   registerCommands(() => {
     createWindow(true)
   })
   // Menus de macOS : leurs entrées agissent sur la fenêtre au premier plan,
   // ou en rouvrent une s'il n'y en a plus.
-  setupAppMenu(() => BrowserWindow.getFocusedWindow() ?? mainWindow ?? createWindow())
+  setupAppMenu(() => {
+    const focused = BrowserWindow.getFocusedWindow()
+    return (focused && openWindows.has(focused) ? focused : null) ?? mainWindow ?? createWindow()
+  })
   // Les extensions installées se chargent avant la première fenêtre : ses
   // pages les reçoivent dès leur ouverture.
   await prepareExtensionSessions()
@@ -469,7 +492,7 @@ void app.whenReady().then(async () => {
   // aucune fenêtre n'est ouverte, en rouvre une avec les onglets de la
   // session, enregistrée à la fermeture de la précédente.
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (openWindows.size === 0) createWindow()
   })
 })
 

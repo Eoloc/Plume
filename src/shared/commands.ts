@@ -15,6 +15,8 @@ import type { PasswordId, PasswordPromptAnswer } from './passwords'
 import type { HistoryClearPeriod, HistoryEntryId } from './history'
 import type { MailAccountId } from './mail'
 import type { TabId } from './ipc'
+import type { NoteId } from './notes'
+import type { Passage } from './quick-note'
 import type { DevToolsDock, TabPosition } from './layout'
 import type {
   PermissionAnswer,
@@ -616,6 +618,15 @@ export interface CommandArgs extends Record<SpaceColorCommand | ProfileColorComm
   'notes.new': undefined
   // Dossier des fichiers de Notes (paramètres), un par ordinateur.
   'notes.chooseFolder': undefined
+  // Note rapide (PLU-133) : ouvre la petite carte, ou la referme et la garde.
+  // 'apps' : elle sort du bouton Apps. Pas en navigation privée.
+  'notes.quick': 'apps' | undefined
+  // Garde ce passage d'une page dans une note rapide, avec le lien de la page.
+  'notes.keep': Passage
+  // Affiche Notes sur cette note (« Gardé dans Notes · Ouvrir »).
+  'notes.show': NoteId
+  // Raccourci de la note rapide dans tout l'ordinateur ; '' le coupe.
+  'notes.setQuickShortcut': string
   // Plume Mail (src/main/mail/) : ouvre l'onglet plume://mail, ou affiche
   // celui de la fenêtre s'il existe déjà. Pas en navigation privée.
   'mail.open': undefined
@@ -2597,6 +2608,30 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     label: 'Choisir le dossier de Notes',
     keywords: ['notes', 'emplacement', 'onedrive', 'icloud', 'fichiers', 'paramètres', 'changer'],
     shortcuts: []
+  },
+  'notes.quick': {
+    label: 'Note rapide',
+    names: ['note rapide'],
+    keywords: ['note', 'notes', 'rapide', 'écrire', 'idée', 'mémo', 'noter', 'pense-bête'],
+    shortcuts: ['CmdOrCtrl+E']
+  },
+  'notes.keep': {
+    label: 'Garder dans une note',
+    keywords: [],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'notes.show': {
+    label: 'Ouvrir la note',
+    keywords: [],
+    shortcuts: [],
+    hiddenInPalette: true
+  },
+  'notes.setQuickShortcut': {
+    label: 'Changer le raccourci de la note rapide',
+    keywords: [],
+    shortcuts: [],
+    hiddenInPalette: true
   },
   // Cmd+Maj+M sous macOS n'est pas pris par le système.
   'mail.open': {

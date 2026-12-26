@@ -4,21 +4,21 @@
 // l'une l'affiche, ou la range si elle l'est déjà, et la bulle reste : un fond
 // glisse jusqu'à l'application affichée. Quand se fermer, c'est le main qui le
 // décide (src/main/apps-bubble.ts) : lui seul voit la souris passer du bouton
-// à la bulle, qui sont dans deux vues.
+// à la bulle, qui sont dans deux vues. En bas, « Note rapide » (PLU-133).
 //
 // Pour un lecteur d'écran, c'est un menu ; flèches, Début, Fin et Entrée.
 
 import { APPS, type AppEntry, type AppId } from '../shared/apps'
-import type { AppsBubbleMouse } from '../shared/apps-bubble'
+import { COMMANDS } from '../shared/commands'
 import type { AppsBubbleRequest, TabsState } from '../shared/ipc'
 import { unreadLabel, unreadTitle } from '../shared/mail-badge'
 import type { Point } from '../shared/motion-origin'
 import { createAppSymbol } from './app-symbols'
-import { withShortcut } from './commands'
+import { commandShortcutKeys, withShortcut } from './commands'
+import { createIcon } from './icons'
 import { renderMailBadge, watchMailUnread } from './mail-unread'
 import { cancelExit, playExit, setOrigin } from './panel-exit'
-
-const BUTTONS = ['left', 'middle', 'right'] as const
+import { passMouseAround } from './pass-mouse'
 
 function setupAppsBubble(): void {
   const { appsBubble, commands, tabs } = window.plume
@@ -77,7 +77,22 @@ function setupAppsBubble(): void {
   }
   const tiles = APPS.map(createTile)
   card.style.setProperty('--apps-count', String(APPS.length))
-  card.append(...tiles)
+
+  // Tout en bas, la note rapide (PLU-133) : elle sort elle aussi du bouton.
+  const quick = document.createElement('button')
+  quick.type = 'button'
+  quick.className = 'apps__quick'
+  quick.setAttribute('role', 'menuitem')
+  quick.tabIndex = -1
+  const keys = document.createElement('kbd')
+  keys.textContent = commandShortcutKeys('notes.quick').join(' ')
+  quick.append(createIcon('edit'), COMMANDS['notes.quick'].label, keys)
+  quick.addEventListener('click', () => {
+    commands.run('notes.quick', 'apps')
+  })
+  card.append(...tiles, quick)
+  // Ce qu'on parcourt au clavier.
+  const items = [...tiles, quick]
 
   // Le fond glisse d'une application à l'autre ; venu de rien, il apparaît à
   // sa place.
@@ -99,10 +114,10 @@ function setupAppsBubble(): void {
   // ----- Au clavier (Échap est au main, où que soit le clavier) -----
 
   const focusTile = (index: number): void => {
-    tiles.at(index % tiles.length)?.focus()
+    items.at(index % items.length)?.focus()
   }
   card.addEventListener('keydown', (event) => {
-    const current = tiles.findIndex((tile) => tile === document.activeElement)
+    const current = items.findIndex((item) => item === document.activeElement)
     const steps: Record<string, number> = {
       ArrowRight: current + 1,
       ArrowDown: current + 1,
@@ -120,45 +135,10 @@ function setupAppsBubble(): void {
 
   // ----- Ce qui tombe sur l'ombre va à ce qu'il y a dessous -----
 
-  // Appui commencé à côté de la bulle : la suite du geste aussi est rendue.
-  let isPassing = false
-  const isOutside = ({ target }: Event): boolean =>
-    !isOpen || !(target instanceof Node) || !card.contains(target)
-  const pass = (type: AppsBubbleMouse['type'], event: MouseEvent, wheel?: WheelEvent): void => {
-    const modifiers: AppsBubbleMouse['modifiers'] = []
-    if (event.shiftKey) modifiers.push('shift')
-    if (event.ctrlKey) modifiers.push('control')
-    if (event.altKey) modifiers.push('alt')
-    if (event.metaKey) modifiers.push('meta')
-    appsBubble.mouse({
-      type,
-      x: event.clientX,
-      y: event.clientY,
-      button: BUTTONS[event.button] ?? 'left',
-      clickCount: event.detail,
-      deltaX: wheel?.deltaX ?? 0,
-      deltaY: wheel?.deltaY ?? 0,
-      modifiers
-    })
-  }
-  document.addEventListener('mousedown', (event) => {
-    if (!isOutside(event) || BUTTONS[event.button] === undefined) return
-    // Ni sélection, ni changement de focus dans la bulle.
-    event.preventDefault()
-    isPassing = true
-    pass('down', event)
-  })
-  document.addEventListener('mousemove', (event) => {
-    if (isPassing) pass('move', event)
-  })
-  document.addEventListener('mouseup', (event) => {
-    if (!isPassing) return
-    isPassing = false
-    pass('up', event)
-  })
-  document.addEventListener('wheel', (event) => {
-    if (isOutside(event)) pass('wheel', event, event)
-  })
+  passMouseAround(
+    ({ target }) => !isOpen || !(target instanceof Node) || !card.contains(target),
+    appsBubble.mouse
+  )
   document.addEventListener('contextmenu', (event) => {
     event.preventDefault()
   })

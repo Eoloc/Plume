@@ -64,6 +64,8 @@ import {
 } from './note-files.ts'
 
 const SAVE_DELAY_MS = 300
+// Note rapide : écrite au moins une fois par seconde, même sans pause.
+const MAX_JOT_DELAY_MS = 1000
 const RETRY_DELAY_MS = 3000
 const WATCH_DELAY_MS = 250
 // Dossier non surveillé (disque réseau, dossier disparu) : relu de temps en temps.
@@ -135,6 +137,8 @@ export class NoteStore {
   readonly #drafts = new Map<NoteId, { body: string; base: string }>()
   readonly #titles = new Map<NoteId, string>()
   readonly #timers = new Map<NoteId, NodeJS.Timeout>()
+  // Notes rapides ouvertes, et depuis quand leur texte attend d'être écrit.
+  readonly #jots = new Map<NoteId, number | null>()
   readonly #undo = new Map<number, () => boolean>()
   #undoCount = 0
   #isReady = false
@@ -216,27 +220,43 @@ export class NoteStore {
     const folder = this.#folderName(folderId) ?? ''
     // Une note encore vide sert à nouveau, plutôt que d'en empiler.
     const empty = [...this.#records.values()].find((record) => this.#isBlank(record))
-    const now = this.#now()
     const id = empty?.id ?? randomUUID()
-    this.#records.set(id, {
-      id,
-      fileId: id,
-      folder,
-      filename: '',
-      title: '',
-      created: localIso(now),
-      header: '',
-      body: '',
-      revision: EMPTY_REVISION,
-      lineage: new Set([EMPTY_REVISION]),
-      mtime: now,
-      size: 0,
-      lock: null,
-      excerpt: null,
-      folded: null
-    })
+    this.#records.set(id, this.#newRecord(id, folder))
     this.#options.onChange()
     return { ok: true, id, undoId: null }
+  }
+
+  // Note rapide (PLU-133) : son fichier existe dès le premier caractère, puis
+  // suit la frappe, titre compris. Vide, elle n'est créée nulle part. base :
+  // comme pour un brouillon, null tant qu'elle n'a jamais été écrite.
+  jot(id: NoteId, title: string, body: string, base: string | null): void {
+    if (!this.#records.has(id) && !this.#ghosts.has(id)) {
+      if (title.trim() === '' && body.trim() === '') return
+      this.#records.set(id, this.#newRecord(id, ''))
+    }
+    this.#drafts.set(id, { body, base: base ?? EMPTY_REVISION })
+    this.#titles.set(id, title)
+    const now = this.#now()
+    const since = this.#jots.get(id) ?? now
+    this.#jots.set(id, since)
+    if (this.#records.get(id)?.filename === '' && this.#failures === 0) this.#save(id, true)
+    else this.#saveSoon(id, Math.max(0, Math.min(SAVE_DELAY_MS, since + MAX_JOT_DELAY_MS - now)))
+  }
+
+  // La note rapide se referme. Vrai si elle est gardée ; tout effacée, son
+  // fichier part à la corbeille, et rien ne reste dans la liste.
+  endJot(id: NoteId, title: string, body: string, base: string | null): boolean {
+    const isKept = title.trim() !== '' || body.trim() !== ''
+    if (isKept) this.jot(id, title, body, base)
+    this.#save(id, true)
+    this.#jots.delete(id)
+    if (isKept) return true
+    const record = this.#records.get(id)
+    if (record?.filename === '') {
+      this.#forget(id)
+      this.#options.onChange()
+    } else if (record !== undefined) void this.remove(id)
+    return false
   }
 
   // Notes neuves où rien n'a été écrit, sauf celle qu'on regarde (except) :
@@ -677,7 +697,7 @@ export class NoteStore {
     this.#timers.set(
       id,
       setTimeout(() => {
-        this.#save(id, false)
+        this.#save(id, this.#jots.has(id))
       }, delay)
     )
   }
@@ -686,6 +706,7 @@ export class NoteStore {
   #save(id: NoteId, withTitle: boolean): void {
     clearTimeout(this.#timers.get(id))
     this.#timers.delete(id)
+    if (this.#jots.has(id)) this.#jots.set(id, null)
     const ghost = this.#ghosts.get(id)
     if (!this.#records.has(id) && ghost !== undefined && this.#drafts.has(id)) {
       this.#ghosts.delete(id)
@@ -918,6 +939,28 @@ export class NoteStore {
     this.#titles.delete(id)
     this.#records.delete(id)
     this.#ghosts.delete(id)
+  }
+
+  // Note neuve, sans fichier tant que rien n'y est écrit.
+  #newRecord(id: NoteId, folder: string): NoteRecord {
+    const now = this.#now()
+    return {
+      id,
+      fileId: id,
+      folder,
+      filename: '',
+      title: '',
+      created: localIso(now),
+      header: '',
+      body: '',
+      revision: EMPTY_REVISION,
+      lineage: new Set([EMPTY_REVISION]),
+      mtime: now,
+      size: 0,
+      lock: null,
+      excerpt: null,
+      folded: null
+    }
   }
 
   #isBlank({ id, filename }: NoteRecord): boolean {

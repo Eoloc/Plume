@@ -27,6 +27,7 @@ import {
   MAX_MAIL_IMAGE_SENDERS,
   type Settings
 } from '../shared/settings'
+import { isQuickShortcut } from '../shared/quick-shortcut'
 import { tidyDelayFromArchiveDelay } from '../shared/tab-sleep'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { readSettings, writeSettings } from './settings-file'
@@ -55,6 +56,7 @@ function loadSettings(): Settings {
     recordHistory,
     downloadFolder,
     appsFolder,
+    quickNoteShortcut,
     askDownloadLocation,
     sleepDelay,
     tidyDelay,
@@ -89,6 +91,9 @@ function loadSettings(): Settings {
       typeof recordHistory === 'boolean' ? recordHistory : DEFAULT_SETTINGS.recordHistory,
     downloadFolder: isFolderPath(downloadFolder) ? downloadFolder : DEFAULT_SETTINGS.downloadFolder,
     appsFolder: isFolderPath(appsFolder) ? appsFolder : DEFAULT_SETTINGS.appsFolder,
+    quickNoteShortcut: isQuickShortcut(quickNoteShortcut)
+      ? quickNoteShortcut
+      : DEFAULT_SETTINGS.quickNoteShortcut,
     askDownloadLocation:
       typeof askDownloadLocation === 'boolean'
         ? askDownloadLocation

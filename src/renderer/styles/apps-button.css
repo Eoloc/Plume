@@ -38,6 +38,18 @@
   }
 }
 
+/* Une note rapide y arrive (PLU-133) : il rebondit. Plus précis que la petite
+   inspiration, qui peut finir en même temps. */
+.apps-button.icon-button.is-hopping {
+  animation: apps-button-hop var(--duree-long) var(--ease-ressort);
+}
+
+@keyframes apps-button-hop {
+  35% {
+    transform: scale(var(--apps-button-hop-scale)) rotate(var(--apps-button-hop-angle));
+  }
+}
+
 /* La grille, posée en losange tant que le bouton est sélectionné : `rotate` et
    `scale` laissent `transform` au frémissement. */
 .apps-button::before {

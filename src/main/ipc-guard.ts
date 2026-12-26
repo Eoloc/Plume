@@ -8,7 +8,8 @@
 // le menu des extensions et le cercle de couleurs, chacune dans sa propre vue. S'y ajoute la page
 // d'erreur d'une page qui ne s'affiche pas (src/main/page-errors.ts), le
 // temps de l'erreur, et le ciel de l'accueil du matin (src/main/day-opening.ts),
-// le temps de l'animation.
+// le temps de l'animation. Et la note rapide (src/main/quick-note), avec son
+// coin de papier : dans la fenêtre, ou dans la sienne, qui n'a pas d'onglets.
 // Seules ces interfaces, déclarées ici, peuvent piloter le main ; les pages web jamais.
 //
 // Les pages des applications (plume://mail, plume://notes) sont déclarées à
