@@ -1,7 +1,8 @@
 // Résultats de la palette pour un texte saisi : l'adresse à ouvrir, la
-// recherche web, les favoris (en priorité, avec leur dossier), les onglets
-// ouverts, les onglets fermés récemment, les onglets archivés, les pages de
-// l'historique et les commandes du registre, classés par pertinence ; ou, pour
+// commande que le texte nomme, la recherche web, les favoris (avec leur
+// dossier), les onglets ouverts et les commandes du registre, puis le passé
+// (onglets fermés, onglets archivés, pages de l'historique), dans l'ordre de
+// palette-ranking.ts ; ou, pour
 // une liste de choix (position des onglets, couleur de l'espace, thème, moteur
 // de recherche, période à effacer de l'historique, délai d'archivage), ses
 // seules commandes ; pour « Ouvrir tous les favoris du dossier », les
@@ -59,6 +60,7 @@ import {
 import { fold } from '../shared/fold'
 import type { HistoryEntry } from '../shared/history'
 import type { MailAccount, MailAccountsState } from '../shared/mail'
+import { pageKey, searchKey } from '../shared/page-key'
 import { isPrintableUrl } from '../shared/print'
 import {
   passwordsForUrl,
@@ -94,6 +96,7 @@ import { DEFAULT_ZOOM, nextZoom } from '../shared/zoom'
 import { commandShortcutKeys, spaceCommand } from './commands'
 import { fuzzyMatch } from './fuzzy'
 import { namedColor, searchColors, showsCustomColor } from './palette-colors'
+import { MIN_WHOLE_SCORE, namedCommand, rankResults, type FoundResult } from './palette-ranking'
 import { IS_MAC } from './platform'
 import type { IconName } from './icons'
 
@@ -559,27 +562,6 @@ const ICON_FOLDER = 'folder'
 const ICON_LINK = 'link'
 const ICON_ARCHIVE = 'archive'
 
-// Classement : l'adresse saisie passe en tête ; un onglet ou une commande
-// passe devant la recherche web si le texte s'y retrouve d'un seul tenant
-// (score ≥ 0,75), derrière s'il n'y est qu'éparpillé lettre par lettre.
-const SCORE_ADDRESS = 2
-const SCORE_SEARCH = 0.6
-// Pages de l'historique : elles arrivent du main déjà classées par fréquence
-// et récence, et gardent cet ordre, de SCORE_HISTORY_FIRST pour la première à
-// SCORE_HISTORY_LAST pour la dernière. Toujours devant la recherche web, elles
-// se mêlent aux onglets et commandes trouvés.
-const SCORE_HISTORY_FIRST = 0.95
-const SCORE_HISTORY_LAST = 0.8
-// Favoris où le texte se retrouve d'un seul tenant (score ≥ 0,75) :
-// SCORE_BOOKMARK plus leur score de recherche, réduit de moitié. Ils passent
-// devant les onglets, les commandes et l'historique, mais restent derrière
-// l'adresse saisie : Entrée ouvre toujours l'adresse tapée en entier. Un
-// favori où le texte n'est qu'éparpillé lettre par lettre garde son score,
-// comme un onglet.
-const SCORE_BOOKMARK = 1
-const SCORE_BOOKMARK_MATCH_WEIGHT = 0.5
-const SCORE_BOOKMARK_MIN_MATCH = 0.75
-
 // Mots qui font apparaître les onglets fermés : on les cherche avec le titre
 // et l'adresse de chacun. « fermé » les propose tous, « fermé wiki » ceux de
 // Wikipédia.
@@ -591,8 +573,7 @@ const ARCHIVED_TAB_KEYWORDS = 'archivé rangé'
 const MAX_RESULTS = 50
 
 // « Copier le mot de passe de… » n'apparaît que si le texte saisi se retrouve
-// d'un seul tenant dans le site ou l'identifiant (comme les favoris).
-const SCORE_PASSWORD_MIN_MATCH = 0.75
+// d'un seul tenant dans le site ou l'identifiant.
 const COPY_PASSWORD_PREFIX = 'Copier le mot de passe de '
 
 // Commandes qui agissent sur un téléchargement : sans en préciser un, elles
@@ -1323,7 +1304,7 @@ function matchPasswords(
   return (passwords?.entries ?? []).flatMap((entry) => {
     const site = formatSite(entry.origin)
     const match = fuzzyMatch(folded, `${site} ${entry.username}`)
-    if (!match || match.score < SCORE_PASSWORD_MIN_MATCH) return []
+    if (!match || match.score < MIN_WHOLE_SCORE) return []
     const matches = titleMatches(match.positions, site).map(
       (position) => position + COPY_PASSWORD_PREFIX.length
     )
@@ -1585,7 +1566,7 @@ export function isCustomColor(result: PaletteResult | undefined): boolean {
 function matchColorCommands(
   folded: string,
   current: CurrentState
-): { result: PaletteResult; score: number }[] {
+): { id: CommandId; result: PaletteResult; score: number }[] {
   const color = namedColor(folded)
   if (color === null) return []
   const ids = [
@@ -1601,7 +1582,7 @@ function matchColorCommands(
     const match = fuzzyMatch(folded, [label, ...keywords].join(' '))
     if (!match) return []
     const matches = titleMatches(match.positions, label)
-    return [{ score: match.score, result: commandResult(id, current, matches) }]
+    return [{ id, score: match.score, result: commandResult(id, current, matches) }]
   })
 }
 
@@ -1892,8 +1873,6 @@ export function buildResults(
     ].slice(0, MAX_RESULTS)
   }
 
-  const scored: { result: PaletteResult; score: number }[] = []
-
   // plume://mail, plume://notes : « Ouvrir Plume Mail », « Ouvrir Notes », en
   // tête (rien dans une fenêtre privée).
   const app = appOfUrl(text)
@@ -1904,12 +1883,15 @@ export function buildResults(
 
   // L'adresse, si le texte en est une, et toujours la recherche web, avec le
   // moteur choisi dans les paramètres.
+  const found: FoundResult<PaletteResult>[] = []
   const engine = current.settings?.searchEngine ?? DEFAULT_SETTINGS.searchEngine
   const search = searchUrl(text, engine)
   const address = resolveAddress(text, engine)
-  if (address !== null && address !== search) {
-    scored.push({
-      score: SCORE_ADDRESS,
+  const isAddress = address !== null && address !== search
+  if (isAddress) {
+    found.push({
+      kind: 'address',
+      score: 1,
       result: {
         action: { type: 'url', url: address },
         icon: ICON_GLOBE,
@@ -1924,8 +1906,9 @@ export function buildResults(
       }
     })
   }
-  scored.push({
-    score: SCORE_SEARCH,
+  found.push({
+    kind: 'search',
+    score: 1,
     result: {
       action: { type: 'url', url: search },
       icon: ICON_SEARCH,
@@ -1940,77 +1923,77 @@ export function buildResults(
     }
   })
 
-  // Les favoris en priorité, sauf celui de la page affichée et celui de
-  // l'adresse saisie (déjà proposée).
+  // Les favoris, sauf celui de la page affichée et celui de l'adresse saisie
+  // (déjà proposée).
   const folded = fold(text)
   const shown = bookmarks.entries.filter(
     ({ bookmark }) => bookmark.url !== active?.url && bookmark.url !== address
   )
   for (const { result, score } of matchBookmarks(folded, shown)) {
-    scored.push({
-      score:
-        score >= SCORE_BOOKMARK_MIN_MATCH
-          ? SCORE_BOOKMARK + SCORE_BOOKMARK_MATCH_WEIGHT * score
-          : score,
-      result
-    })
+    found.push({ kind: 'bookmark', score, result })
   }
 
   // Les onglets par titre et adresse (sauf ceux d'un favori : le favori mène
-  // à son onglet), les commandes par libellé et mots-clés.
+  // à son onglet), les commandes par libellé et mots-clés. Celle que le texte
+  // nomme passe devant la recherche web, sauf si le texte est une adresse
+  // (« plume.mail ») : la recherche reste ainsi 1re ou 2e.
   const bookmarkUrls = new Set(bookmarks.entries.map(({ bookmark }) => bookmark.url))
   for (const tab of otherTabs) {
     if (bookmarkUrls.has(tab.url)) continue
     const match = fuzzyMatch(folded, `${tab.title} ${formatAddress(tab.url)}`)
     if (match) {
-      scored.push({
+      found.push({
+        kind: 'current',
         score: match.score,
         result: tabResult(tab, titleMatches(match.positions, tab.title))
       })
     }
   }
+  const named = isAddress ? null : namedCommand(text, commandIds)
   for (const id of commandIds) {
     const { label, keywords, choice } = COMMANDS[id]
-    if (choice && isColorMenu(choice.menu)) continue
+    if (id !== named && choice && isColorMenu(choice.menu)) continue
     const match = fuzzyMatch(folded, [label, ...keywords].join(' '))
-    if (match) {
-      scored.push({
-        score: match.score,
-        result: commandResult(id, current, titleMatches(match.positions, label))
-      })
-    }
+    const result = commandResult(id, current, titleMatches(match?.positions ?? [], label))
+    if (id === named) found.push({ kind: 'named', score: 1, result })
+    else if (match) found.push({ kind: 'current', score: match.score, result })
+  }
+  for (const { id, score, result } of matchColorCommands(folded, current)) {
+    if (id !== named) found.push({ kind: 'current', score, result })
   }
 
-  scored.push(...matchColorCommands(folded, current))
-
   // Les comptes enregistrés dont on tape le site : copier leur mot de passe.
-  scored.push(...matchPasswords(folded, current.passwords))
+  for (const { result, score } of matchPasswords(folded, current.passwords)) {
+    found.push({ kind: 'current', score, result })
+  }
 
   // Les autres espaces et profils, par leur nom : « lecture » mène à
   // l'espace Lecture, « travail » au profil Travail.
   const { frame } = current
   if (frame) {
-    const found = [
+    const places = [
       ...matchSpaces(folded, frame, frame.spaces),
       ...matchProfiles(folded, frame, frame.profiles, showProfileAction)
     ]
-    for (const { result, score } of found) {
-      if (!result.isCurrent) scored.push({ score, result })
+    for (const { result, score } of places) {
+      if (!result.isCurrent) found.push({ kind: 'current', score, result })
     }
   }
 
-  // Les onglets fermés, du plus récent au plus ancien, derrière « Rouvrir
-  // l'onglet fermé » à score égal. Un seul par adresse : le plus récent.
-  const closedUrls = new Set<string>()
+  // Le passé : les onglets fermés, du plus récent au plus ancien. Un seul par
+  // page (pageKey : une même recherche web n'est proposée qu'une fois).
+  const closedKeys = new Set<string>()
   for (const tab of state.closedTabs) {
-    if (closedUrls.has(tab.url)) continue
+    const key = pageKey(tab.url)
+    if (closedKeys.has(key)) continue
     const match = fuzzyMatch(
       folded,
       `${tab.title} ${formatAddress(tab.url)} ${CLOSED_TAB_KEYWORDS}`
     )
     if (match) {
-      closedUrls.add(tab.url)
-      scored.push({
+      closedKeys.add(key)
+      found.push({
+        kind: 'closedTab',
         score: match.score,
         result: closedTabResult(tab, titleMatches(match.positions, tab.title))
       })
@@ -2019,40 +2002,46 @@ export function buildResults(
 
   // Les onglets archivés, du plus récent au plus ancien, sauf ceux dont la
   // page est ouverte ou déjà proposée parmi les onglets fermés.
-  const openUrls = new Set(state.tabs.map((tab) => tab.url))
-  const archivedUrls = new Set<string>()
+  const openKeys = new Set(state.tabs.map((tab) => pageKey(tab.url)))
+  const archivedKeys = new Set<string>()
   for (const tab of archived) {
-    if (openUrls.has(tab.url) || closedUrls.has(tab.url) || archivedUrls.has(tab.url)) continue
+    const key = pageKey(tab.url)
+    if (openKeys.has(key) || closedKeys.has(key) || archivedKeys.has(key)) continue
     const match = fuzzyMatch(
       folded,
       `${tab.title} ${formatAddress(tab.url)} ${ARCHIVED_TAB_KEYWORDS}`
     )
     if (match) {
-      archivedUrls.add(tab.url)
-      scored.push({
+      archivedKeys.add(key)
+      found.push({
+        kind: 'archivedTab',
         score: match.score,
         result: archivedTabResult(tab, current.frame, titleMatches(match.positions, tab.title))
       })
     }
   }
 
-  // Les pages de l'historique qui contiennent le texte, sauf celles déjà
-  // proposées (onglet ouvert, fermé ou archivé, adresse saisie, favori).
-  const proposed = new Set([address, ...openUrls, ...closedUrls, ...archivedUrls, ...bookmarkUrls])
-  const pages = history.flatMap((entry) => {
+  // Les pages de l'historique qui contiennent le texte, dans l'ordre du main
+  // (fréquence et récence), sauf celles déjà proposées (onglet ouvert, fermé ou
+  // archivé, favori, adresse ou recherche saisie). Une ancienne recherche reste
+  // proposée même depuis sa page de résultats : l'onglet actif, lui, n'est pas
+  // dans la liste. Les pages de la frappe précédente où le texte n'est plus qu'éparpillé
+  // sont écartées tout de suite : la réponse du main ne les aura pas.
+  const hidden = [...otherTabs.map((tab) => tab.url), ...bookmarkUrls]
+  if (address !== null) hidden.push(address)
+  if (active && searchKey(active.url) === null) hidden.push(active.url)
+  const proposed = new Set([...hidden.map(pageKey), ...closedKeys, ...archivedKeys])
+  for (const entry of history) {
+    if (proposed.has(pageKey(entry.url))) continue
     const title = entry.title || formatAddress(entry.url)
     const match = fuzzyMatch(folded, `${title} ${formatAddress(entry.url)}`)
-    if (!match || proposed.has(entry.url)) return []
-    return [historyResult(entry, titleMatches(match.positions, title))]
-  })
-  const step = (SCORE_HISTORY_FIRST - SCORE_HISTORY_LAST) / Math.max(1, pages.length - 1)
-  pages.forEach((result, rank) => {
-    scored.push({ score: SCORE_HISTORY_FIRST - rank * step, result })
-  })
+    if (!match || match.score < MIN_WHOLE_SCORE) continue
+    found.push({
+      kind: 'history',
+      score: 1,
+      result: historyResult(entry, titleMatches(match.positions, title))
+    })
+  }
 
-  // Tri stable : à score égal, l'ordre ci-dessus est conservé.
-  return scored
-    .sort((a, b) => b.score - a.score)
-    .slice(0, MAX_RESULTS)
-    .map(({ result }) => result)
+  return rankResults(found).slice(0, MAX_RESULTS)
 }

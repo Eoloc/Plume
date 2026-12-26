@@ -45,6 +45,7 @@
     "src/renderer/notes-editor-model.ts",
     "src/renderer/notes-sky.ts",
     "src/renderer/palette-colors.ts",
+    "src/renderer/palette-ranking.ts",
     "src/renderer/palette-target.ts",
     "src/renderer/settings-sky-math.ts",
     "src/renderer/shortcut-list.ts",

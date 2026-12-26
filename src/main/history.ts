@@ -36,6 +36,7 @@ import type {
   HistoryListQuery
 } from '../shared/history'
 import { IPC_CHANNELS, MAX_HISTORY_QUERY_LENGTH } from '../shared/ipc'
+import { takeDistinctPages } from '../shared/page-key'
 import { windowFromEvent } from './ipc-guard'
 import { getSettings } from './settings'
 
@@ -290,7 +291,10 @@ function searchConditions(text: string): { conditions: string[]; params: string[
 }
 
 // Suggestions de la palette : les pages qui contiennent le texte, classées
-// par fréquence et récence.
+// par fréquence et récence, une seule fois par recherche web (PLU-130). Les
+// doublons sont écartés avant de compter, sinon ils prendraient toutes les
+// places : pas de LIMIT, on lit les pages une à une jusqu'au compte. Le tri ne
+// porte que sur l'adresse ; titres et icônes ne sont lus que pour les gardées.
 function searchHistory(db: DatabaseSync, text: string): HistoryEntry[] {
   const { conditions, params } = searchConditions(text)
   if (conditions.length === 0) return []
@@ -298,15 +302,21 @@ function searchHistory(db: DatabaseSync, text: string): HistoryEntry[] {
   const now = Date.now()
   const weight = `CASE ${RECENCY_WEIGHTS.map(() => 'WHEN last_visit >= ? THEN ?').join(' ')} ELSE ? END`
   const weightParams = RECENCY_WEIGHTS.flatMap(({ days, weight }) => [now - days * DAY_MS, weight])
-  return db
+  const found = db
     .prepare(
-      `SELECT ${ENTRY_COLUMNS} FROM pages
+      `SELECT id, url FROM pages
        WHERE ${conditions.join(' AND ')}
-       ORDER BY visit_count * ${weight} DESC, last_visit DESC
-       LIMIT ?`
+       ORDER BY visit_count * ${weight} DESC, last_visit DESC`
     )
-    .all(...params, ...weightParams, OLD_WEIGHT, SUGGESTION_COUNT)
-    .map(toEntry)
+    .iterate(...params, ...weightParams, OLD_WEIGHT)
+  const pages = (function* () {
+    for (const row of found) yield { id: Number(row['id']), url: asText(row['url']) }
+  })()
+  const read = db.prepare(`SELECT ${ENTRY_COLUMNS} FROM pages WHERE id = ?`)
+  return takeDistinctPages(pages, SUGGESTION_COUNT).flatMap(({ id }) => {
+    const row = read.get(id)
+    return row ? [toEntry(row)] : []
+  })
 }
 
 // Liste de la page historique, de la dernière visite à la plus ancienne, par

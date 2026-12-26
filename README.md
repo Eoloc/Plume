@@ -357,6 +357,26 @@ grille comme dans un dossier.
 Ctrl+Entrée. Ctrl+T ouvre toujours un nouvel onglet. Le pied de la palette rappelle ce que font
 les deux touches.
 
+**Ordre des résultats** (PLU-130, `src/renderer/palette-ranking.ts`) : taper, Entrée, et c'est ce
+qu'on voulait. Dès qu'il y a du texte (Ctrl+L, Ctrl+K, Ctrl+T) :
+
+1. l'**adresse** saisie, si c'en est une (`github.com`, `localhost:5173`) ;
+2. la **fonction de Plume que le texte nomme** : « maj », « paramètres », « thème sombre »… ;
+3. la **recherche web**, avec le moteur choisi : toujours 1re ou 2e ;
+4. les favoris, puis les onglets ouverts, commandes, espaces, profils et mots de passe ;
+5. le **passé** : onglets fermés, onglets archivés, historique ;
+6. ce qui n'est trouvé que lettre par lettre.
+
+Le texte nomme une commande si son libellé ou l'un de ses noms courants (`names` dans
+`src/shared/commands.ts`) commence par lui, et qu'il est entier (« maj »), d'au moins deux mots
+(« thème s ») ou, pour un nom d'un seul mot, d'au moins cinq lettres (« param »). Contenir un
+mot-clé ne suffit pas : « musique », « page » ou « mot de passe oublié » partent sur le web.
+Accents, majuscules, ponctuation et type d'apostrophe ne comptent pas.
+
+L'historique arrive un instant après la frappe, sans changer ni les premières places ni le
+résultat choisi. Une ancienne recherche web n'y figure qu'une fois, même si son adresse a changé
+d'une fois à l'autre (`src/shared/page-key.ts`).
+
 ### Raccourcis clavier (Ctrl+/)
 
 « Raccourcis clavier » (Ctrl+/, Cmd+/ sous macOS ; palette ; menu Aide sous macOS) ouvre les

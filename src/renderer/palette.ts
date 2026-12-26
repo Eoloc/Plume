@@ -77,6 +77,7 @@ import {
 } from './color-grid'
 import { createIcon } from './icons'
 import { searchColors, verticalNeighbor } from './palette-colors'
+import { keptIndex } from './palette-ranking'
 import { openTarget, type OpenTarget } from './palette-target'
 import { IS_MAC } from './platform'
 
@@ -509,8 +510,10 @@ function setupPalette(): void {
   }
 
   // Recalcule la liste pour le texte saisi. keepSelection : l'état des onglets
-  // a changé (titre chargé…), le résultat choisi ne doit pas bouger.
+  // a changé (titre chargé…) ou l'historique a répondu, le même résultat reste
+  // choisi, même si d'autres sont arrivés au-dessus de lui.
   const update = (keepSelection: boolean): void => {
+    const previous = results
     results = buildResults(
       input.value,
       mode,
@@ -567,11 +570,7 @@ function setupPalette(): void {
       list.replaceChildren(highlight, ...rows)
     }
     list.classList.toggle('is-empty', results.length === 0)
-    selected = keepSelection
-      ? Math.max(0, Math.min(selected, results.length - 1))
-      : isGrid
-        ? startColor()
-        : 0
+    selected = keepSelection ? keptIndex(previous, selected, results) : isGrid ? startColor() : 0
     if (!keepSelection) list.scrollTop = 0
     select(selected, false)
     if (results.length === 0) {

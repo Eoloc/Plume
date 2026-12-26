@@ -60,12 +60,22 @@ function matchWord(word: string, text: string): FuzzyMatch | null {
   }
 }
 
+// Les apostrophes se valent : le clavier donne ', les libellés et les titres
+// ont souvent ’. Un caractère pour un autre : les positions restent justes.
+const APOSTROPHES = /[’‘ʼ´`]/g
+
+function sameApostrophes(text: string): string {
+  return text.replace(APOSTROPHES, "'")
+}
+
 // Cherche la recherche (déjà simplifiée par fold) dans un texte d'origine.
 // Le score est la moyenne de ceux des mots ; null si un mot manque.
 export function fuzzyMatch(foldedQuery: string, text: string): FuzzyMatch | null {
-  const words = foldedQuery.split(/\s+/).filter((word) => word !== '')
+  const words = sameApostrophes(foldedQuery)
+    .split(/\s+/)
+    .filter((word) => word !== '')
   if (words.length === 0) return null
-  const foldedText = fold(text)
+  const foldedText = sameApostrophes(fold(text))
   let total = 0
   const positions = new Set<number>()
   for (const word of words) {
