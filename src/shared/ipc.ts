@@ -5,6 +5,7 @@ import type { AboutState } from './about'
 import type { DayOpeningScene } from './day-opening'
 import type { DefaultBrowserState } from './default-browser'
 import type { AdblockLevel, AdblockState, BlockedCounts } from './adblock'
+import type { AppId } from './apps'
 import type { ArchivedTab } from './archive'
 import type { BookmarkId, BookmarksState } from './bookmarks'
 import type { ImportSource } from './browser-import'
@@ -77,13 +78,31 @@ export const IPC_CHANNELS = {
   permissionsStateChanged: 'permissions:state-changed',
   permissionPromptRequest: 'permission-prompt:request',
   permissionPromptHidden: 'permission-prompt:hidden',
+  notesGetState: 'notes:get-state',
+  notesStateChanged: 'notes:state-changed',
+  notesChooseFolder: 'notes:choose-folder',
+  notesRead: 'notes:read',
+  notesSearch: 'notes:search',
+  notesCreate: 'notes:create',
+  notesDraft: 'notes:draft',
+  notesDraftTitle: 'notes:draft-title',
+  notesCommitTitle: 'notes:commit-title',
+  notesSaved: 'notes:saved',
+  notesMove: 'notes:move',
+  notesRemove: 'notes:remove',
+  notesCreateFolder: 'notes:create-folder',
+  notesRenameFolder: 'notes:rename-folder',
+  notesRemoveFolder: 'notes:remove-folder',
+  notesUndo: 'notes:undo',
+  notesOpenLink: 'notes:open-link',
+  notesRequest: 'notes:request',
   previewRequest: 'preview:request',
   previewRevealed: 'preview:revealed',
   previewCovered: 'preview:covered',
   previewHidden: 'preview:hidden',
-  mailPanelRequest: 'mail-panel:request',
-  mailPanelCovered: 'mail-panel:covered',
-  mailPanelHidden: 'mail-panel:hidden',
+  appPanelRequest: 'app-panel:request',
+  appPanelCovered: 'app-panel:covered',
+  appPanelHidden: 'app-panel:hidden',
   // Voile des pages de la vue partagée qui changent de place (PLU-84).
   pageMotionRequest: 'page-motion:request',
   pageMotionCovered: 'page-motion:covered',
@@ -324,9 +343,10 @@ export interface TabsState {
   // Espace dont ce sont les onglets (src/shared/spaces.ts) ; null dans une
   // fenêtre privée, qui n'a pas d'espaces.
   spaceId: SpaceId | null
-  // Plume Mail est affiché dans la zone des pages (PLU-82) : ce n'est pas un
-  // onglet, son icône de la barre est à l'état « sélectionné ».
-  isMailShown: boolean
+  // Application affichée dans la zone des pages à la place des onglets : Plume
+  // Mail (PLU-82, son icône de la barre est à l'état « sélectionné ») ou Notes
+  // (PLU-131). null quand ce sont les onglets.
+  shownApp: AppId | null
   // Onglets en son de la fenêtre, tous espaces et profils compris, du plus
   // récent au plus ancien : le mini-lecteur de la barre (PLU-90,
   // src/shared/media.ts) affiche le premier. Vide quand rien n'a joué.
@@ -838,35 +858,44 @@ export interface PageMotionApi {
   hidden: (id: number) => void
 }
 
-// Demande du main au voile du panneau Plume Mail (PLU-82, src/main/mail-panel.ts),
-// numérotée : le voile rappelle le numéro de l'animation dont il parle.
-// - open : la carte sort de l'icône (icon, en coordonnées du voile, posé sur
-//   la zone des pages) et grandit jusqu'à couvrir le voile ; ou, si une carte
-//   est déjà là (fermeture en cours), elle y repart depuis où elle en est.
-//   image : capture JPEG de la page de Plume Mail à montrer sur la carte ;
-//   null pour garder celle de la carte, ou montrer le fond et le titre de
-//   Plume Mail s'il n'y en a pas encore (première ouverture).
-// - reveal : la page de Plume Mail est posée sous la carte, qui s'efface.
+// Demande du main au voile du panneau des applications (PLU-82, PLU-131,
+// src/main/app-panel.ts), numérotée : le voile rappelle le numéro de
+// l'animation dont il parle.
+// - open : la carte de l'application (app) sort de son départ (icon, en
+//   coordonnées du voile, posé sur la zone des pages) et grandit jusqu'à
+//   couvrir le voile. isFresh : elle part toujours du départ ; sinon, une
+//   carte déjà là (fermeture en cours) y repart depuis où elle en est.
+//   image : capture JPEG de la page à montrer sur la carte ; null pour garder
+//   celle de la même application, ou montrer son fond et son titre s'il n'y en
+//   a pas encore (première ouverture).
+// - reveal : la page de l'application est posée sous la carte, qui s'efface.
 // - close : la carte (image, capture de la page) part de tout le voile et
-//   rentre dans l'icône ; ou, si elle est en train de sortir, y retourne
+//   rentre à son départ ; ou, si elle est en train de sortir, y retourne
 //   depuis où elle en est (image null).
-// - cancel : tout s'efface d'un coup (Plume Mail posé ou retiré sans animation).
+// - cancel : tout s'efface d'un coup (application posée ou retirée sans animation).
 // Avec « Réduire les animations » (Windows), le voile n'anime que l'opacité.
-export type MailPanelRequest =
-  | { type: 'open'; id: number; icon: Bounds; image: Uint8Array | null }
+export type AppPanelRequest =
+  | {
+      type: 'open'
+      id: number
+      app: AppId
+      icon: Bounds
+      image: Uint8Array | null
+      isFresh: boolean
+    }
   | { type: 'reveal'; id: number }
-  | { type: 'close'; id: number; icon: Bounds; image: Uint8Array | null }
+  | { type: 'close'; id: number; app: AppId; icon: Bounds; image: Uint8Array | null }
   | { type: 'cancel'; id: number }
 
-// Voile du panneau Plume Mail, exposé par le preload. Il ne fait que
-// dessiner la carte ; la vue de Plume Mail est posée et retirée par le main.
-export interface MailPanelApi {
+// Voile du panneau des applications, exposé par le preload. Il ne fait que
+// dessiner la carte ; les vues sont posées et retirées par le main.
+export interface AppPanelApi {
   // Renvoie une fonction qui annule l'abonnement.
-  onRequest: (listener: (request: MailPanelRequest) => void) => () => void
+  onRequest: (listener: (request: AppPanelRequest) => void) => () => void
   // La carte couvre tout le voile (fin d'ouverture, début de fermeture) :
-  // le main peut poser ou retirer la vue de Plume Mail dessous.
+  // le main peut poser ou retirer la vue de l'application dessous.
   covered: (id: number) => void
-  // La carte s'est effacée (ou est rentrée dans l'icône) : le main masque le voile.
+  // La carte s'est effacée (ou est rentrée à son départ) : le main masque le voile.
   hidden: (id: number) => void
 }
 
@@ -1035,7 +1064,7 @@ export interface PlumeApi {
   permissions: PermissionsApi
   permissionPrompt: PermissionPromptApi
   preview: PreviewApi
-  mailPanel: MailPanelApi
+  appPanel: AppPanelApi
   pageMotion: PageMotionApi
   pageDrop: PageDropApi
   dayOpening: DayOpeningApi

@@ -3,7 +3,7 @@
 // n'est pas un onglet (PLU-82) : c'est un panneau attaché à cette icône. Un
 // clic (ou un clic du milieu) lance la commande mail.open, qui le fait sortir
 // de l'icône jusqu'à la zone des pages, ou l'y fait rentrer s'il est déjà
-// affiché (src/main/mail-panel.ts) ; sans compte, il affiche « Connecter un
+// affiché (src/main/app-panel.ts) ; sans compte, il affiche « Connecter un
 // compte Gmail ». Tant que Plume Mail est affiché, l'icône est à l'état
 // « sélectionné », comme un onglet actif ; à chaque sortie et retour, elle
 // prend une petite inspiration.
@@ -143,7 +143,8 @@ export function setupMailButton(container: HTMLElement): void {
 
   // Plume Mail affiché ou rangé : l'état « sélectionné » suit, et l'icône
   // prend son inspiration au moment où la carte en part ou y revient.
-  const onTabs = ({ isMailShown }: TabsState): void => {
+  const onTabs = ({ shownApp }: TabsState): void => {
+    const isMailShown = shownApp === 'mail'
     if (isMailShown === isSelected) return
     const isFirst = isSelected === null
     isSelected = isMailShown

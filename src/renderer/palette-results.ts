@@ -22,6 +22,7 @@
 // ne fait que calculer la liste ; palette.ts l'affiche.
 
 import { formatAddress, isWebUrl, resolveAddress, searchUrl } from '../shared/address'
+import { appOfUrl } from '../shared/apps'
 import type { ArchivedTab } from '../shared/archive'
 import {
   bookmarkName,
@@ -57,7 +58,7 @@ import {
 } from '../shared/extensions'
 import { fold } from '../shared/fold'
 import type { HistoryEntry } from '../shared/history'
-import { isMailUrl, type MailAccount, type MailAccountsState } from '../shared/mail'
+import type { MailAccount, MailAccountsState } from '../shared/mail'
 import { isPrintableUrl } from '../shared/print'
 import {
   passwordsForUrl,
@@ -498,6 +499,9 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'profile.delete': 'delete',
   'profile.settings': 'settings',
   // Plume Mail : enveloppe, ajouter, se reconnecter, retirer, actualiser, réglages.
+  'notes.open': 'note',
+  'notes.new': 'edit',
+  'notes.chooseFolder': 'folder',
   'mail.open': 'mail',
   'mail.connect': 'add',
   'mail.addAccount': 'add',
@@ -643,10 +647,11 @@ function isAvailable(
   const activeSplit = active === undefined ? undefined : splitOf(state, active.id)
   const isSplit = activeSplit !== undefined
   // Une fenêtre privée n'a ni profils ni espaces, ni donc de couleur à
-  // changer, ni Plume Mail.
+  // changer, ni Plume Mail, ni Notes.
   const { frame } = current
-  const isPrivateOnly =
-    id.startsWith('space.') || id.startsWith('profile.') || id.startsWith('mail.')
+  const isPrivateOnly = ['space.', 'profile.', 'mail.', 'notes.'].some((prefix) =>
+    id.startsWith(prefix)
+  )
   if (isPrivateOnly && frame?.isPrivate !== false) return false
   const profileSpaces = frame ? shownProfileSpaces(frame) : []
   const profiles = frame?.profiles ?? []
@@ -829,9 +834,11 @@ function isAvailable(
       return bookmarks.entries.some(({ isPinned }) => isPinned)
     case 'download.clearList':
       return downloads.some((download) => !isActiveDownload(download))
-    // Plume Mail déjà affiché : « Ouvrir Plume Mail » le rangerait (PLU-82).
+    // Application déjà affichée : « Ouvrir Plume Mail » la rangerait (PLU-82).
     case 'mail.open':
-      return !state.isMailShown
+      return state.shownApp !== 'mail'
+    case 'notes.open':
+      return state.shownApp !== 'notes'
     // Plume Mail : retirer ou actualiser demande un compte connecté.
     case 'mail.removeAccount':
     case 'mail.refresh':
@@ -850,7 +857,7 @@ function isAvailable(
     case 'mail.fileTo':
     case 'mail.unsubscribe':
     case 'mail.toggleNav':
-      return state.isMailShown && (current.mail?.accounts.length ?? 0) > 0
+      return state.shownApp === 'mail' && (current.mail?.accounts.length ?? 0) > 0
     default:
       return true
   }
@@ -1887,9 +1894,12 @@ export function buildResults(
 
   const scored: { result: PaletteResult; score: number }[] = []
 
-  // plume://mail : « Ouvrir Plume Mail », en tête (rien dans une fenêtre privée).
-  if (isMailUrl(text)) {
-    return commandIds.includes('mail.open') ? [commandResult('mail.open', current)] : []
+  // plume://mail, plume://notes : « Ouvrir Plume Mail », « Ouvrir Notes », en
+  // tête (rien dans une fenêtre privée).
+  const app = appOfUrl(text)
+  if (app !== null) {
+    const id = app === 'mail' ? 'mail.open' : 'notes.open'
+    return commandIds.includes(id) ? [commandResult(id, current)] : []
   }
 
   // L'adresse, si le texte en est une, et toujours la recherche web, avec le

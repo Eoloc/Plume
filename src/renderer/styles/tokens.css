@@ -257,6 +257,79 @@
   --color-mail-badge-text: #ffffff;
   --color-mail-badge-reconnect: #f5a524;
 
+  /* Notes (PLU-131) : texte secondaire et sélection, papier d'une feuille
+     (dessinée ou tenue par la souris), teintes des dossiers, menus. */
+  --color-notes-muted: #a19bb1;
+  --color-notes-selected: rgb(200 186 255 / 17%);
+  --color-notes-popup: #282434;
+  --color-notes-sheet: #f7f3ff;
+  --color-notes-flying-top: #ffffff;
+  --color-notes-flying-bottom: #f3eefe;
+  --color-notes-flying-text: #26203a;
+  --color-notes-flying-line: #d8cdf2;
+  --color-notes-folder-0: #b9a8ff;
+  --color-notes-folder-1: #ffc9ad;
+  --color-notes-folder-2: #a6dfe2;
+  --color-notes-folder-3: #f0d69e;
+  --shadow-notes-popup: 0 16px 48px rgb(0 0 0 / 45%), 0 2px 8px rgb(0 0 0 / 30%);
+  --shadow-notes-thumbnail: 0 2px 6px rgb(10 4 30 / 22%);
+  --shadow-notes-flying: 0 18px 34px rgb(10 4 30 / 36%), 0 2px 5px rgb(10 4 30 / 20%);
+  /* Le ciel d'une note, celui de l'heure où elle a été créée (notes-sky.ts) :
+     la nuit (21 h à 5 h), le matin (7 h 30), le jour (11 h à 16 h) et le soir
+     (18 h 30) ; entre deux, les teintes se mêlent. Pour chacun : le ciel de
+     haut en bas, les nuages proches et ceux du lointain (reflet, corps,
+     ombre), la force des étoiles. */
+  --color-notes-night-top: #120d22;
+  --color-notes-night-middle: #251c47;
+  --color-notes-night-bottom: #4d3a78;
+  --color-notes-night-near-light: #8c77bd;
+  --color-notes-night-near: #6a559a;
+  --color-notes-night-near-shade: #47367a;
+  --color-notes-night-far-light: #5e4a8c;
+  --color-notes-night-far: #523f7d;
+  --color-notes-night-far-shade: #3a2b60;
+  --opacity-notes-night-stars: 1;
+  --color-notes-morning-top: #2c2358;
+  --color-notes-morning-middle: #7c5490;
+  --color-notes-morning-bottom: #e39fae;
+  --color-notes-morning-near-light: #f7cfd6;
+  --color-notes-morning-near: #c795b8;
+  --color-notes-morning-near-shade: #7d5c98;
+  --color-notes-morning-far-light: #c58fb4;
+  --color-notes-morning-far: #9a6ea4;
+  --color-notes-morning-far-shade: #6c4f8e;
+  --opacity-notes-morning-stars: 0.15;
+  --color-notes-day-top: #3d4a92;
+  --color-notes-day-middle: #6f7cc6;
+  --color-notes-day-bottom: #b4b6ea;
+  --color-notes-day-near-light: #f1eefe;
+  --color-notes-day-near: #c5c0ec;
+  --color-notes-day-near-shade: #8a83c4;
+  --color-notes-day-far-light: #a9a8e0;
+  --color-notes-day-far: #8f8fd0;
+  --color-notes-day-far-shade: #6f6fb6;
+  --opacity-notes-day-stars: 0;
+  --color-notes-evening-top: #2b1d52;
+  --color-notes-evening-middle: #8a4478;
+  --color-notes-evening-bottom: #f0986f;
+  --color-notes-evening-near-light: #f7b9a0;
+  --color-notes-evening-near: #b9719a;
+  --color-notes-evening-near-shade: #6b4388;
+  --color-notes-evening-far-light: #a85f92;
+  --color-notes-evening-far: #824b86;
+  --color-notes-evening-far-shade: #573a78;
+  --opacity-notes-evening-stars: 0.3;
+  --color-notes-star: #f6eeff;
+  --color-notes-wind-day: rgb(125 98 222 / 60%);
+  --color-notes-wind-night: rgb(255 244 255 / 60%);
+  --color-notes-sun-light: #fff0d2;
+  --color-notes-sun: #ffae8d;
+  --color-notes-sun-halo: rgb(255 205 170 / 62%);
+  --color-notes-moon-light: #fffdf8;
+  --color-notes-moon: #d9cdf6;
+  --color-notes-moon-halo: rgb(205 188 255 / 42%);
+  --color-notes-moon-crater: rgb(150 130 205 / 28%);
+
   /* Typographie */
   --font-family: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
   /* Grands titres seulement (PLU-86, styles/fonts.css) : écran d'accueil,
@@ -659,14 +732,44 @@
   --mail-badge-enter-scale: 0.4;
   --mail-button-shiver-angle: 8deg;
 
-  /* Panneau Plume Mail (PLU-82) : la carte qui sort de l'icône Mail a les
+  /* Panneau d'une application (Plume Mail, PLU-82 ; Notes) : la carte qui sort de l'icône Mail a les
      coins très arrondis d'une icône, puis ceux des pages (--content-radius) ;
      l'icône prend une petite inspiration (taille de départ) à chaque sortie
      et retour de Plume Mail. Icône et titre de la carte à la première
      ouverture, avant toute capture de la page. */
-  --mail-panel-icon-radius: 12px;
+  --app-panel-icon-radius: 12px;
   --mail-button-enter-scale: 0.82;
-  --font-size-mail-panel-icon: 40px;
+  --font-size-app-panel-icon: 40px;
+
+  /* Notes (PLU-131) : les trois colonnes (réduites dans une fenêtre étroite,
+     où il ne reste que le dessin des dossiers), la bande de ciel, la largeur
+     du texte, les lignes, les menus, la phrase du bas, la feuille qu'on tient. */
+  --notes-rail-width: 228px;
+  --notes-rail-width-medium: 212px;
+  --notes-rail-width-small: 56px;
+  --notes-list-width: 288px;
+  --notes-list-width-medium: 240px;
+  --notes-list-width-small: 200px;
+  --notes-sky-height: 196px;
+  --notes-sky-height-small: 150px;
+  --notes-page-width: 760px;
+  --notes-button-height: 36px;
+  --notes-folder-height: 44px;
+  --notes-thumbnail-size: 46px;
+  --notes-empty-sky-size: 96px;
+  --notes-check-size: 19px;
+  --notes-dot-size: 7px;
+  --notes-menu-width: 220px;
+  --notes-slash-width: 290px;
+  --notes-toast-width: 264px;
+  --notes-sheet-width: 132px;
+  --font-size-note: 16px;
+  --font-size-note-title: 40px;
+  --font-size-note-heading: 25px;
+  --font-size-note-quote: 21px;
+  --notes-popup-enter-scale: 0.94;
+  --notes-line-enter-offset: 10px;
+  --notes-side-enter-offset: -14px;
 
   /* Extensions : icône d'un bouton (barre, menu), son badge, menu des
      extensions accroché au coin de la page (même écart que le bloqueur,
@@ -930,6 +1033,12 @@
   --delai-accueil-onglets: 280ms;
   --cascade-accueil: 45ms;
   --duree-accueil-onglet: 500ms;
+  /* Notes (PLU-131) : trait d'une citation et dossier qui avale une note,
+     note qui tombe dedans, lignes qui se posent l'une après l'autre. */
+  --duree-notes-trait: 520ms;
+  --duree-notes-chute: 340ms;
+  --ease-notes-chute: cubic-bezier(0.5, 0, 0.6, 1);
+  --cascade-notes: 28ms;
 }
 
 /* Plein écran, barre masquée (PLU-126) : les pages touchent les bords de
@@ -1055,6 +1164,58 @@
     --color-mail-badge: #1f57d1;
     --color-mail-badge-text: #ffffff;
     --color-mail-badge-reconnect: #d97706;
+    --color-notes-muted: #676370;
+    --color-notes-selected: rgb(107 82 209 / 10%);
+    --color-notes-popup: #ffffff;
+    --color-notes-sheet: #ffffff;
+    --color-notes-folder-0: #7a62dc;
+    --color-notes-folder-1: #d9774a;
+    --color-notes-folder-2: #2d8f94;
+    --color-notes-folder-3: #a87a14;
+    --shadow-notes-popup: 0 16px 48px rgb(40 20 80 / 18%), 0 2px 8px rgb(0 0 0 / 8%);
+    --color-notes-night-top: #4a3d86;
+    --color-notes-night-middle: #8371bd;
+    --color-notes-night-bottom: #d3c0ef;
+    --color-notes-night-near-light: #ffffff;
+    --color-notes-night-near: #e9defa;
+    --color-notes-night-near-shade: #c3b0e6;
+    --color-notes-night-far-light: #c1afe6;
+    --color-notes-night-far: #a997d8;
+    --color-notes-night-far-shade: #8d7bc4;
+    --opacity-notes-night-stars: 1;
+    --color-notes-morning-top: #dcd4ff;
+    --color-notes-morning-middle: #fbdcec;
+    --color-notes-morning-bottom: #ffe0c4;
+    --color-notes-morning-near-light: #ffffff;
+    --color-notes-morning-near: #fff3fa;
+    --color-notes-morning-near-shade: #e6cdeb;
+    --color-notes-morning-far-light: #f9edf8;
+    --color-notes-morning-far: #f1e0f3;
+    --color-notes-morning-far-shade: #dcc6ea;
+    --opacity-notes-morning-stars: 0;
+    --color-notes-day-top: #b9c8ff;
+    --color-notes-day-middle: #d9e0ff;
+    --color-notes-day-bottom: #f4f2ff;
+    --color-notes-day-near-light: #ffffff;
+    --color-notes-day-near: #f8f7ff;
+    --color-notes-day-near-shade: #cfd2f3;
+    --color-notes-day-far-light: #eef0fe;
+    --color-notes-day-far: #dfe3fb;
+    --color-notes-day-far-shade: #c3caf0;
+    --opacity-notes-day-stars: 0;
+    --color-notes-evening-top: #b9a4ee;
+    --color-notes-evening-middle: #f4b4cf;
+    --color-notes-evening-bottom: #ffd0a8;
+    --color-notes-evening-near-light: #ffffff;
+    --color-notes-evening-near: #ffe9ea;
+    --color-notes-evening-near-shade: #e6b8d4;
+    --color-notes-evening-far-light: #fbdce4;
+    --color-notes-evening-far: #f0c3da;
+    --color-notes-evening-far-shade: #d4a2cf;
+    --opacity-notes-evening-stars: 0;
+    --color-notes-sun-light: #fff6df;
+    --color-notes-sun: #ffb98f;
+    --color-notes-sun-halo: rgb(255 226 190 / 62%);
   }
 }
 
@@ -1206,5 +1367,11 @@
     --duree-astre: 100ms;
     --duree-accueil: 1300ms;
     --duree-accueil-sortie: 100ms;
+    --notes-popup-enter-scale: 1;
+    --notes-line-enter-offset: 0px;
+    --notes-side-enter-offset: 0px;
+    --duree-notes-trait: 100ms;
+    --duree-notes-chute: 100ms;
+    --cascade-notes: 0ms;
   }
 }

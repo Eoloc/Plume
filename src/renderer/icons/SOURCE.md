@@ -76,6 +76,7 @@ l'ajouter à cette liste, à `ICON_NAMES` (src/renderer/icons.ts) et à
 | `more-horizontal.svg`        | `more_horizontal_16_regular.svg`        |
 | `music-note-2.svg`           | `music_note_2_16_regular.svg`           |
 | `next.svg`                   | `next_16_regular.svg`                   |
+| `note.svg`                   | `note_16_regular.svg`                   |
 | `open.svg`                   | `open_16_regular.svg`                   |
 | `paint-brush.svg`            | `paint_brush_16_regular.svg`            |
 | `panel-left.svg`             | `panel_left_16_regular.svg`             |

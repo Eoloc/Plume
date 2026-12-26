@@ -11,12 +11,12 @@
 // le temps de l'animation.
 // Seules ces interfaces, déclarées ici, peuvent piloter le main ; les pages web jamais.
 //
-// Les pages de Plume Mail (plume://mail, dans un onglet) sont déclarées à
-// part : elles n'ont droit qu'aux canaux de Plume Mail, que ni les interfaces
-// ni les pages web ne peuvent appeler.
+// Les pages des applications (plume://mail, plume://notes) sont déclarées à
+// part : chacune n'a droit qu'aux canaux de son application, que ni les
+// interfaces, ni les pages web, ni l'autre application ne peuvent appeler.
 
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
-import { isMailUrl } from '../shared/mail'
+import { appOfUrl, type AppId } from '../shared/apps'
 import { isInterfaceUrl } from './interface-page'
 
 // Fenêtre à laquelle appartient chaque interface.
@@ -75,48 +75,53 @@ export function windowFromEvent(
   return window && !window.isDestroyed() ? window : null
 }
 
-// Fenêtre de chaque page de Plume Mail.
-const mailWindows = new Map<Electron.WebContents, Electron.BrowserWindow>()
+// Application et fenêtre de chaque page d'application (Plume Mail, Notes).
+const appPages = new Map<Electron.WebContents, { app: AppId; window: Electron.BrowserWindow }>()
 
-// Déclare la page d'un onglet Plume Mail, dans une fenêtre. Sa navigation est
-// verrouillée par src/main/mail/session.ts.
-export function registerMailPage(
+// Déclare la page d'une application, dans une fenêtre. Sa navigation est
+// verrouillée par le module de l'application (src/main/mail/session.ts,
+// src/main/notes/session.ts).
+export function registerAppPage(
+  app: AppId,
   window: Electron.BrowserWindow,
   webContents: Electron.WebContents
 ): void {
-  mailWindows.set(webContents, window)
+  appPages.set(webContents, { app, window })
   webContents.once('destroyed', () => {
-    mailWindows.delete(webContents)
+    appPages.delete(webContents)
   })
 }
 
-// Retrouve la fenêtre de la page de Plume Mail qui a envoyé le message. Seul
-// son document principal, à l'adresse plume://mail, est accepté : ni une
-// interface, ni une page web, ni un sous-cadre.
-export function mailWindowFromEvent(
+// Retrouve la fenêtre de la page de cette application qui a envoyé le
+// message. Seul son document principal, à l'adresse de l'application
+// (plume://mail, plume://notes), est accepté : ni une interface, ni une page
+// web, ni un sous-cadre, ni une autre application.
+export function appWindowFromEvent(
+  app: AppId,
   event: IpcMainEvent | IpcMainInvokeEvent
 ): Electron.BrowserWindow | null {
   const frame = event.senderFrame
-  if (!frame || frame !== event.sender.mainFrame || !isMailUrl(frame.url)) return null
-  const window = mailWindows.get(event.sender)
-  return window && !window.isDestroyed() ? window : null
+  if (!frame || frame !== event.sender.mainFrame || appOfUrl(frame.url) !== app) return null
+  const page = appPages.get(event.sender)
+  return page?.app === app && !page.window.isDestroyed() ? page.window : null
 }
 
-// Pages de Plume Mail d'une fenêtre.
-export function mailPagesOf(window: Electron.BrowserWindow): Electron.WebContents[] {
-  return [...mailWindows]
-    .filter(([webContents, owner]) => owner === window && !webContents.isDestroyed())
-    .map(([webContents]) => webContents)
+// Pages d'une application dans une fenêtre.
+export function appPagesOf(app: AppId, window: Electron.BrowserWindow): Electron.WebContents[] {
+  return [...appPages]
+    .filter(([page, owner]) => owner.app === app && owner.window === window && !page.isDestroyed())
+    .map(([page]) => page)
 }
 
-// Envoie un message aux pages de Plume Mail (celles d'une fenêtre, ou toutes).
-export function sendToMailPages(
+// Envoie un message aux pages d'une application (celles d'une fenêtre, ou toutes).
+export function sendToAppPages(
+  app: AppId,
   channel: string,
   value: unknown,
   window: Electron.BrowserWindow | null = null
 ): void {
-  for (const [webContents, owner] of mailWindows) {
-    if (window !== null && owner !== window) continue
-    if (!webContents.isDestroyed()) webContents.send(channel, value)
+  for (const [page, owner] of appPages) {
+    if (owner.app !== app || (window !== null && owner.window !== window)) continue
+    if (!page.isDestroyed()) page.send(channel, value)
   }
 }

@@ -118,6 +118,7 @@ export function setupWelcome(root: HTMLElement): Welcome {
     watched: [title, hint],
     measure,
     restTime: REST_S,
+    windowControls: window.plume.windowControls,
     build: ({ width, height, isSmall, texts }, { ratio, isNight, isStill, time }) => {
       const palette = readPalette(canvas, isNight)
       const card = { palette, width, height, ratio, isStill }

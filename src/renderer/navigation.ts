@@ -16,6 +16,7 @@
 // Suivant sont désactivés, Actualiser lance « Plume Mail : actualiser ».
 // Un clic droit sur Actualiser propose de recharger sans le cache (PLU-115).
 
+import type { AppId } from '../shared/apps'
 import { blockedTotal } from '../shared/adblock'
 import { formatDomain } from '../shared/address'
 import { COMMANDS } from '../shared/commands'
@@ -25,7 +26,8 @@ import { DEFAULT_ZOOM, formatZoom, zoomLabel } from '../shared/zoom'
 import { commandTitle, labelButton } from './commands'
 
 const EMPTY_ADDRESS = 'Rechercher ou saisir une adresse'
-const MAIL_ADDRESS = 'Plume Mail'
+// Une application ouverte écrit son nom à la place de l'adresse.
+const APP_ADDRESSES: Readonly<Record<AppId, string>> = { mail: 'Plume Mail', notes: 'Notes' }
 // Au-delà, le compteur du bloqueur affiche « 99+ » (le nombre exact reste dans l'infobulle).
 const MAX_SHOWN_BLOCKED = 99
 
@@ -101,10 +103,11 @@ export function setupNavigation(container: HTMLElement): void {
     renderPasswords()
     const tab = state.tabs.find(({ id }) => id === state.activeTabId)
     const url = tab?.url ?? ''
-    isMail = state.isMailShown
+    isMail = state.shownApp === 'mail'
 
-    addressText.textContent = isMail ? MAIL_ADDRESS : url === '' ? EMPTY_ADDRESS : formatDomain(url)
-    address.classList.toggle('is-empty', url === '' && !isMail)
+    const appName = state.shownApp && APP_ADDRESSES[state.shownApp]
+    addressText.textContent = appName ?? (url === '' ? EMPTY_ADDRESS : formatDomain(url))
+    address.classList.toggle('is-empty', url === '' && appName === null)
     // Page non chiffrée : un cadenas ouvert le signale à côté du domaine.
     address.classList.toggle('is-insecure', url.startsWith('http:'))
     // L'infobulle donne l'adresse complète, puis l'action du clic.

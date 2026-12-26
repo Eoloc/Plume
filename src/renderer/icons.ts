@@ -70,6 +70,7 @@ export const ICON_NAMES = [
   'more-horizontal',
   'music-note-2',
   'next',
+  'note',
   'open',
   'paint-brush',
   'panel-left',

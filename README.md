@@ -939,10 +939,10 @@ archivés.
 - Icône masquée par le réglage : Ctrl+Maj+M et la palette marchent toujours, la carte part de
   l'endroit où serait l'icône. « Réduire les animations » (Windows) : un simple fondu.
 - Technique : la page est une `WebContentsView` native, que le CSS n'anime pas. Comme l'aperçu
-  d'un lien, un voile transparent (`src/renderer/mail-panel.ts`) dessine la carte animée par-dessus
-  la zone des pages ; `src/main/mail-panel.ts` capture la page (`capturePage()`) et pose ou
-  retire la vraie vue au bon moment (`src/main/tabs.ts`, `placeMailView`). Logique pure testée :
-  `src/shared/mail-panel.ts`.
+  d'un lien, un voile transparent (`src/renderer/app-panel.ts`) dessine la carte animée par-dessus
+  la zone des pages ; `src/main/app-panel.ts` capture la page (`capturePage()`) et pose ou
+  retire la vraie vue au bon moment (`src/main/tabs.ts`, `placeApp`). Logique pure testée :
+  `src/shared/app-panel.ts`.
 
 - **Ajouter un compte** (PLU-73) : « Ajouter un compte » (accueil, rail de Plume Mail,
   Paramètres > Mail) ou « Plume Mail : ajouter un compte » dans la palette ouvre la même fenêtre :
@@ -1420,3 +1420,55 @@ Pour retirer l'accès de Plume Mail chez Microsoft : https://account.live.com/co
   l'adresse d'un autre site (« https://www.banque.fr » vers autre-site.fr), « Ce lien mène à
   autre-site.fr… · Ouvrir quand même » s'affiche avant d'ouvrir l'onglet. Le main n'ouvre que
   les adresses qu'il vient de signaler à la page.
+
+## Notes
+
+Notes est une application de Plume pour écrire (PLU-131) : un panneau comme Plume Mail, pas un
+onglet, avec trois colonnes (les dossiers, la liste, la note). Elle est commune à tous les profils et
+à tous les espaces, et n'existe pas en navigation privée.
+
+- **L'ouvrir** : Ctrl+Maj+E, « Ouvrir Notes » ou « Nouvelle note » dans la palette. Le même
+  raccourci, Ctrl+W ou un clic sur un onglet la rangent. Une seule application est affichée à la
+  fois : passer de Plume Mail à Notes ne montre pas la page entre les deux.
+- **Écrire** : chaque ligne est un bloc. `#`, `-`, `[]` ou `>` puis espace en font un titre, une liste,
+  une case à cocher ou une citation ; « / » ouvre le même choix. Ctrl+B, Ctrl+I, Ctrl+Z. Coller du
+  texte ou du Markdown marche, coller du HTML n'en garde que le texte. Il n'y a pas de bouton
+  Enregistrer : la note est écrite 300 ms après la dernière frappe, et toujours avant de fermer.
+- **Ranger** : glisser une note sur un dossier, le menu en haut de la note, ou un clic droit. Un clic
+  droit sur un dossier le renomme ou le supprime (ses notes en sortent d'abord). Tout ce qui est
+  supprimé part à la corbeille du système, avec « Annuler ».
+- **Le ciel** d'une note est celui de l'heure où elle a été créée (`docs/DA.md`, « Le ciel d'une
+  note »).
+
+**Des fichiers, dans un dossier choisi.** À la première ouverture, Plume demande où les garder et
+propose OneDrive ou iCloud Drive s'il existe, sinon Documents. Chaque note est un fichier
+Markdown, lisible sans Plume :
+
+```text
+<dossier choisi>/Notes/Lisbonne.md
+<dossier choisi>/Notes/Idées/Ce que je veux dans Plume.md
+```
+
+```text
+---
+id: 5f0c…
+cree: 2026-12-24T09:42:00+01:00
+---
+Le texte de la note.
+```
+
+- Le dossier se change dans Paramètres > Général. Les fichiers déjà écrits ne sont ni déplacés ni
+  supprimés. Seul ce chemin est gardé sur chaque ordinateur : la synchronisation est l'affaire du
+  dossier choisi.
+- Un `.md` ajouté à la main apparaît aussi, avec l'heure du fichier. Ce que l'éditeur ne sait pas
+  montrer (tableau, bloc de code) reste en texte brut et n'est pas modifié.
+- **Rien ne se perd** : un fichier modifié ailleurs met la note à jour. S'il a changé des deux côtés,
+  les deux textes sont gardés, le second dans « Titre (autre version) ». Dossier introuvable ou en
+  lecture seule : un message le dit, le texte est gardé et rejoint le dossier dès que possible.
+- **Sécurité** : la page ne donne au main que des identifiants, jamais un chemin
+  (`src/preload/notes.ts`). Le main vérifie que chaque fichier reste dans le dossier choisi, liens
+  symboliques compris (`src/main/notes/note-files.ts`), écrit dans un fichier temporaire puis le
+  renomme. Le texte n'est jamais inséré comme du HTML (`src/renderer/notes-editor-dom.ts`).
+- **Ajouter une application** : le panneau est commun (`src/main/app-panel.ts`,
+  `src/shared/apps.ts`). Plume Mail et Notes y sont décrites, avec leur page dans
+  `src/main/app-pages.ts`.

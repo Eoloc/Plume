@@ -2,6 +2,7 @@
 
 import type { PlumeApi } from '../shared/ipc'
 import type { MailApi } from '../shared/mail'
+import type { NotesApi } from '../shared/notes'
 
 declare global {
   interface Window {
@@ -9,5 +10,7 @@ declare global {
     // Seulement dans la page de Plume Mail (src/preload/mail.ts), qui n'a
     // pas window.plume ; les interfaces n'ont pas window.plumeMail.
     plumeMail: MailApi
+    // De même pour Notes (src/preload/notes.ts).
+    plumeNotes: NotesApi
   }
 }

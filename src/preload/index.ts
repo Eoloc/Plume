@@ -17,7 +17,7 @@ import {
   type ErrorPageRequest,
   type FindRequest,
   type FrameState,
-  type MailPanelRequest,
+  type AppPanelRequest,
   type MediaMenuState,
   type PageMotionRequest,
   type PageDropRequest,
@@ -67,7 +67,7 @@ interface MainEvents {
   [IPC_CHANNELS.permissionsStateChanged]: SitePermissions[]
   [IPC_CHANNELS.permissionPromptRequest]: PermissionPromptRequest
   [IPC_CHANNELS.previewRequest]: PreviewRequest
-  [IPC_CHANNELS.mailPanelRequest]: MailPanelRequest
+  [IPC_CHANNELS.appPanelRequest]: AppPanelRequest
   [IPC_CHANNELS.pageMotionRequest]: PageMotionRequest
   [IPC_CHANNELS.pageDropRequest]: PageDropRequest
   [IPC_CHANNELS.dayOpeningRequest]: DayOpeningRequest
@@ -236,13 +236,13 @@ const api: PlumeApi = {
       ipcRenderer.send(IPC_CHANNELS.previewHidden, openId)
     }
   },
-  mailPanel: {
-    onRequest: (listener) => subscribe(IPC_CHANNELS.mailPanelRequest, listener),
+  appPanel: {
+    onRequest: (listener) => subscribe(IPC_CHANNELS.appPanelRequest, listener),
     covered: (id) => {
-      ipcRenderer.send(IPC_CHANNELS.mailPanelCovered, id)
+      ipcRenderer.send(IPC_CHANNELS.appPanelCovered, id)
     },
     hidden: (id) => {
-      ipcRenderer.send(IPC_CHANNELS.mailPanelHidden, id)
+      ipcRenderer.send(IPC_CHANNELS.appPanelHidden, id)
     }
   },
   pageMotion: {

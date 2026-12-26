@@ -31,7 +31,8 @@ import { join } from 'node:path'
 import { isFaviconUrl, isWebUrl } from '../shared/address'
 import { clampSplitRatio } from '../shared/layout'
 import { isMailUrl, isTabUrl } from '../shared/mail'
-import { withoutMailTabs } from '../shared/mail-panel'
+import { withoutMailTabs } from '../shared/app-panel'
+import { isAppId, type AppId } from '../shared/apps'
 import type { ProfileId, SpaceId } from '../shared/spaces'
 import { parseVolume } from '../shared/tab-audio'
 import { parseTabTimes } from '../shared/tab-sleep'
@@ -113,9 +114,9 @@ export interface SavedSession {
   // Dernier espace affiché de chaque profil : revenir au profil le rouvre.
   // Absent des sessions enregistrées avant les profils (PLU-45).
   activeSpaceByProfile: { profileId: ProfileId; spaceId: SpaceId }[]
-  // Plume Mail était affiché (PLU-82) : il se rouvre affiché. Absent des
-  // sessions enregistrées avant.
-  isMailShown: boolean
+  // Application affichée (Plume Mail, PLU-82 ; Notes, PLU-131) : elle se
+  // rouvre affichée. Les sessions d'avant Notes n'ont que isMailShown.
+  shownApp: AppId | null
   // Horloge d'usage (PLU-93), en millisecondes. Absente des sessions
   // enregistrées avant.
   usageClock: number
@@ -136,7 +137,7 @@ export function loadSession(): SavedSession | null {
 
 // Ne garde d'une session que les onglets épinglés de chaque espace, chacun
 // sur sa page d'origine (titre et icône enregistrés en attendant qu'elle se
-// charge), sans vue partagée ni Plume Mail. L'espace affiché reste le même.
+// charge), sans vue partagée ni application. L'espace affiché reste le même.
 export function pinnedTabsOnly(session: SavedSession): SavedSession {
   const spaces = session.spaces.flatMap(({ spaceId, tabs }) => {
     const pinned = tabs.flatMap((tab) => {
@@ -148,7 +149,7 @@ export function pinnedTabsOnly(session: SavedSession): SavedSession {
     })
     return pinned.length > 0 ? [{ spaceId, tabs: pinned, activeIndex: 0, splits: [] }] : []
   })
-  return { ...session, spaces, isMailShown: false }
+  return { ...session, spaces, shownApp: null }
 }
 
 // Enregistre la session des onglets d'une fenêtre à chaque changement.
@@ -207,7 +208,7 @@ function parseSession(data: unknown): SavedSession | null {
       spaces: tabs ? [{ spaceId: firstSpaceId, ...tabs }] : [],
       activeSpaceId: firstSpaceId,
       activeSpaceByProfile: [],
-      isMailShown: false,
+      shownApp: null,
       usageClock: 0
     }
   }
@@ -228,9 +229,15 @@ function parseSession(data: unknown): SavedSession | null {
     activeSpaceId:
       isSpaceId(activeSpaceId) && getSpace(activeSpaceId) ? activeSpaceId : firstSpaceId,
     activeSpaceByProfile: parseActiveSpaces(data['activeSpaceByProfile']),
-    isMailShown: data['isMailShown'] === true,
+    shownApp: parseShownApp(data),
     usageClock: usage ?? 0
   }
+}
+
+function parseShownApp(data: Record<string, unknown>): AppId | null {
+  const { shownApp } = data
+  if (isAppId(shownApp)) return shownApp
+  return data['isMailShown'] === true ? 'mail' : null
 }
 
 // Dernier espace affiché de chaque profil ; un espace qui n'est plus dans ce

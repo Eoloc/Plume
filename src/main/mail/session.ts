@@ -3,10 +3,8 @@
 // l'API de Plume Mail (src/preload/mail.ts), jamais à celle de l'interface ni
 // au script des pages web, et aucune page web n'a accès à son API.
 //
-// - Protocole plume: (déclaré privilégié avant le démarrage, comme https) :
-//   seule l'adresse plume://mail et ses fichiers sont servis, et seulement
-//   dans la session de Plume Mail. Toute autre adresse plume:// renvoie une
-//   erreur, et aucune autre session ne connaît ce protocole.
+// - Protocole plume: et fond de la vue : communs aux applications de Plume
+//   (src/main/app-pages.ts).
 // - Session persist:plume-mail, à part de celles des profils : aucune
 //   extension, aucun script du bloqueur de publicités, toutes les
 //   autorisations (caméra, notifications…) refusées.
@@ -28,17 +26,17 @@
 
 import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { basename, join, relative, resolve, isAbsolute } from 'node:path'
+import { basename, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
-import { app, nativeTheme, net, protocol, session, type WebContentsView } from 'electron'
+import { app, session, type WebContentsView } from 'electron'
 import { isWebUrl } from '../../shared/address'
 import { IPC_CHANNELS } from '../../shared/ipc'
-import { isMailUrl, MAIL_BACKGROUND, MAIL_SCHEME } from '../../shared/mail'
+import { isMailUrl } from '../../shared/mail'
 import { isTrackerRequest } from '../adblock'
 import { watchDownloads } from '../downloads'
 import { isMailtoUrl } from './mailto'
-import { devServerUrl } from '../interface-page'
+import { serveAppPage, watchAppBackground } from '../app-pages'
 
 const MAIL_PARTITION = 'persist:plume-mail'
 
@@ -62,61 +60,12 @@ let mailSession: Electron.Session | null = null
 // Dossier temporaire de chaque pièce jointe en cours de téléchargement, par
 // adresse (file://) : il est effacé à la fin du téléchargement.
 const attachmentFolders = new Map<string, string>()
-// Vues de Plume Mail ouvertes : leur fond suit le thème.
-const mailViews = new Set<WebContentsView>()
 // Liens que chaque page a demandé d'ouvrir, en attendant qu'elle les
 // confirme, et l'ouverture d'un onglet de sa fenêtre.
 const pageLinks = new WeakMap<
   Electron.WebContents,
   { pending: string[]; openTab: (url: string) => void }
 >()
-
-// À appeler avant que l'application ne soit prête (src/main/index.ts) : le
-// protocole plume: se comporte comme https (adresses standard, origine
-// sécurisée, fetch et stockage de la page).
-export function registerMailScheme(): void {
-  protocol.registerSchemesAsPrivileged([
-    {
-      scheme: MAIL_SCHEME,
-      privileges: { standard: true, secure: true, supportFetchAPI: true }
-    }
-  ])
-}
-
-function notFound(): Response {
-  return new Response('Adresse inconnue', {
-    status: 404,
-    headers: { 'Content-Type': 'text/plain; charset=utf-8' }
-  })
-}
-
-// Fichier compilé de la page (out/renderer) : mail.html pour plume://mail,
-// et les fichiers qu'elle charge (assets/…). Un chemin qui sortirait du
-// dossier est refusé.
-function rendererFile(pathname: string): string | null {
-  const name =
-    pathname === '' || pathname === '/' ? 'mail.html' : decodeURIComponent(pathname.slice(1))
-  if (name !== 'mail.html' && !name.startsWith('assets/')) return null
-  const root = join(__dirname, '../renderer')
-  const path = resolve(root, name)
-  const inside = relative(root, path)
-  return inside === '' || inside.startsWith('..') || isAbsolute(inside) ? null : path
-}
-
-// Répond à une adresse plume:// de la page de Plume Mail. En développement,
-// la page vient du serveur d'electron-vite (rechargement à chaud de son
-// code) ; sinon, des fichiers compilés.
-async function handleMailRequest(request: Request): Promise<Response> {
-  const url = new URL(request.url)
-  if (url.host !== 'mail') return notFound()
-  const devServer = devServerUrl()
-  if (devServer) {
-    const path = url.pathname === '' || url.pathname === '/' ? '/mail.html' : url.pathname
-    return net.fetch(`${devServer}${path}${url.search}`, { headers: request.headers })
-  }
-  const file = rendererFile(url.pathname)
-  return file ? net.fetch(pathToFileURL(file).toString()) : notFound()
-}
 
 // Retire un en-tête, quelle que soit sa casse ; vrai s'il y était.
 function dropHeader(headers: Record<string, unknown>, name: string): boolean {
@@ -182,7 +131,7 @@ function getMailSession(): Electron.Session {
       callback(false)
     })
     mailSession.setPermissionCheckHandler(() => false)
-    mailSession.protocol.handle(MAIL_SCHEME, handleMailRequest)
+    serveAppPage('mail', mailSession)
     protectRemoteContent(mailSession)
     watchDownloads(mailSession, false)
     // Fin du téléchargement d'une pièce jointe (terminé, annulé ou
@@ -238,18 +187,6 @@ export function mailPreferences(): Electron.WebPreferences {
   }
 }
 
-function backgroundColor(): string {
-  return nativeTheme.shouldUseDarkColors ? MAIL_BACKGROUND.dark : MAIL_BACKGROUND.light
-}
-
-// À appeler une seule fois au démarrage : le fond des vues de Plume Mail suit
-// le thème (le temps que la page s'affiche, ou se recharge).
-export function setupMailBackground(): void {
-  nativeTheme.on('updated', () => {
-    for (const view of mailViews) view.setBackgroundColor(backgroundColor())
-  })
-}
-
 // Un lien vers un site demande à s'ouvrir : la page le reçoit, avertit s'il
 // est trompeur, puis demande son ouverture (openMailLink).
 function requestLink(page: Electron.WebContents, url: string): void {
@@ -291,13 +228,9 @@ export function watchMailView(
   openTab: (url: string) => void,
   openMailto: (url: string) => void
 ): void {
-  view.setBackgroundColor(backgroundColor())
-  mailViews.add(view)
+  watchAppBackground(view)
   const { webContents } = view
   pageLinks.set(webContents, { pending: [], openTab })
-  webContents.once('destroyed', () => {
-    mailViews.delete(view)
-  })
   // Lien survolé (dans la page ou le vrai mail) : la page montre son adresse.
   webContents.on('update-target-url', (_event, url) => {
     webContents.send(IPC_CHANNELS.mailHoverLink, url)

@@ -17,6 +17,7 @@ import {
   type MailOAuthService
 } from './mail-accounts'
 import type { MailProviderId } from './mail-providers'
+import { APP_TITLES, appOfUrl } from './apps'
 import {
   isMailFolderId,
   isMailFolderName,
@@ -28,11 +29,7 @@ import {
 import { isSignatureInput } from './mail-signature'
 import type { MailUnsubscribeOffer, MailUnsubscribeResult } from './mail-unsubscribe'
 
-// Adresse de Plume Mail. Le protocole plume: est servi par le main
-// (src/main/mail/session.ts), seulement dans la session de Plume Mail.
-export const MAIL_SCHEME = 'plume'
-export const MAIL_URL = 'plume://mail'
-export const MAIL_TITLE = 'Mail'
+export const MAIL_TITLE = APP_TITLES.mail
 
 // Icône de l'onglet : une enveloppe, en image intégrée (une adresse data:
 // est acceptée comme icône de site, src/shared/address.ts).
@@ -45,27 +42,9 @@ export const MAIL_FAVICON =
       'stroke-linecap="round" stroke-linejoin="round"/></svg>'
   )
 
-// Fond de la vue de Plume Mail avant que sa page ne s'affiche, dans chaque
-// thème : égal à --color-surface (src/renderer/styles/tokens.css), pour
-// qu'aucun flash blanc n'apparaisse en thème sombre.
-export const MAIL_BACKGROUND = { light: '#ffffff', dark: '#1e1b26' } as const
-
-// Vrai pour l'adresse de Plume Mail (plume://mail, avec ou sans « / » final).
-// Toute autre adresse plume:// est refusée. Node ne sait pas que plume: est
-// un protocole standard : son chemin y est vide, quand Chromium y met « / ».
+// Vrai pour l'adresse de Plume Mail (plume://mail, src/shared/apps.ts).
 export function isMailUrl(address: string): boolean {
-  try {
-    const url = new URL(address)
-    return (
-      url.protocol === `${MAIL_SCHEME}:` &&
-      url.host === 'mail' &&
-      (url.pathname === '' || url.pathname === '/') &&
-      url.search === '' &&
-      url.hash === ''
-    )
-  } catch {
-    return false
-  }
+  return appOfUrl(address) === 'mail'
 }
 
 // Adresse qu'un onglet peut afficher, enregistrer avec la session et

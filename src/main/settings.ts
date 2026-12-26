@@ -54,6 +54,7 @@ function loadSettings(): Settings {
     restoreSession,
     recordHistory,
     downloadFolder,
+    appsFolder,
     askDownloadLocation,
     sleepDelay,
     tidyDelay,
@@ -87,6 +88,7 @@ function loadSettings(): Settings {
     recordHistory:
       typeof recordHistory === 'boolean' ? recordHistory : DEFAULT_SETTINGS.recordHistory,
     downloadFolder: isFolderPath(downloadFolder) ? downloadFolder : DEFAULT_SETTINGS.downloadFolder,
+    appsFolder: isFolderPath(appsFolder) ? appsFolder : DEFAULT_SETTINGS.appsFolder,
     askDownloadLocation:
       typeof askDownloadLocation === 'boolean'
         ? askDownloadLocation
@@ -133,7 +135,7 @@ function loadSettings(): Settings {
   }
 }
 
-// Un dossier de téléchargement : un chemin complet (C:\…), jamais relatif.
+// Un dossier choisi (téléchargements, Notes) : un chemin complet (C:\…), jamais relatif.
 export function isFolderPath(value: unknown): value is string {
   return typeof value === 'string' && value.length <= MAX_FOLDER_PATH_LENGTH && isAbsolute(value)
 }

@@ -84,8 +84,10 @@
 // choisi, lien ouvert depuis Mail…). Une fenêtre n'a qu'une vue Plume Mail,
 // créée à la première ouverture puis gardée en vie (conversation et brouillon
 // retrouvés), jamais en navigation privée. Elle sort de son icône et y
-// rentre en s'animant (src/main/mail-panel.ts) ; affichée à la fermeture de
-// Plume, elle se rouvre affichée au démarrage.
+// rentre en s'animant (src/main/app-panel.ts) ; affichée à la fermeture de
+// Plume, elle se rouvre affichée au démarrage. Notes (src/main/notes/,
+// PLU-131) est une seconde application, sur le même modèle : une seule
+// occupe la zone des pages à la fois, et l'autre garde sa vue, masquée.
 //
 // Mini-lecteur (src/main/media.ts, PLU-90, comme dans Arc) : la fenêtre
 // tient la file de ses onglets en son, tous espaces et profils compris : ce
@@ -159,7 +161,7 @@ import type { MediaModeKind } from '../shared/media-modes'
 import { clampVolume, stepVolume, TAB_VOLUME_MAX, tabsToMute } from '../shared/tab-audio'
 import { isSameSite, isWebUrl, resolveAddress } from '../shared/address'
 import type { BookmarkTab } from '../shared/bookmark-tab'
-import { isMailUrl, isTabUrl, MAIL_TITLE, MAIL_URL } from '../shared/mail'
+import { isTabUrl } from '../shared/mail'
 import {
   sessionKey,
   type ProfileId,
@@ -168,6 +170,7 @@ import {
   type SpaceState
 } from '../shared/spaces'
 import { DEFAULT_ZOOM } from '../shared/zoom'
+import { APP_TITLES, appOfUrl, appUrl, type AppId } from '../shared/apps'
 import type { ArchivedTabId } from '../shared/archive'
 import type { Point } from '../shared/motion-origin'
 import type { PageFrame } from '../shared/page-motion'
@@ -189,7 +192,7 @@ import { getPageErrors, hasPageError, watchPageErrors } from './page-errors'
 import { faviconOf, type PageFavicon } from './favicons'
 import { FullScreen } from './full-screen'
 import { recordFavicon, recordTitle, recordVisit } from './history'
-import { registerMailPage, sendToInterfaces, windowFromEvent } from './ipc-guard'
+import { registerAppPage, sendToInterfaces, windowFromEvent } from './ipc-guard'
 import {
   pageCallSince,
   pageMedia,
@@ -201,6 +204,7 @@ import {
 } from './media'
 import { isMailtoUrl, openMailto } from './mail/mailto'
 import { mailPreferences, watchMailView } from './mail/session'
+import { notesPreferences, watchNotesView } from './notes/session'
 import { isPopup, watchPopups } from './popup-window'
 import { getPrivateSession } from './private-window'
 import { getSettings } from './settings'
@@ -289,12 +293,12 @@ interface Tab {
   devtools: DevTools | null
 }
 
-// Animation du panneau Plume Mail (src/main/mail-panel.ts) : la carte sort de
-// l'icône ou y rentre (animate, sinon d'un coup), et le panneau appelle
-// placeMailView() au moment de poser ou de retirer la vue de Plume Mail.
-export interface MailAnimator {
-  open: (page: Electron.WebContents, animate: boolean) => void
-  close: (page: Electron.WebContents, animate: boolean) => void
+// Animation du panneau des applications (src/main/app-panel.ts) : la carte sort
+// de son départ ou y rentre (animate, sinon d'un coup), et le panneau appelle
+// placeApp() au moment de poser ou de retirer la vue de l'application.
+export interface AppAnimator {
+  open: (app: AppId, page: Electron.WebContents, animate: boolean) => void
+  close: (animate: boolean) => void
 }
 
 // Animation des pages de la vue partagée (PLU-84, src/main/page-motion.ts).
@@ -393,12 +397,12 @@ interface CreateTabOptions {
 }
 
 // Appelée pour l'interface de la fenêtre (frame), pour chaque nouvelle page
-// (celle de Plume Mail : mail), pour chaque page d'erreur posée sur une page
+// (celle d'une application : app), pour chaque page d'erreur posée sur une page
 // (interface), puis pour les outils de développement de chaque page à leur
 // ouverture : de quoi y brancher les raccourcis clavier.
 type WebContentsListener = (
   webContents: Electron.WebContents,
-  kind: 'frame' | 'page' | 'mail' | 'interface' | 'devtools'
+  kind: 'frame' | 'page' | 'app' | 'interface' | 'devtools'
 ) => void
 
 // Interface posée sur une page (la barre de recherche dans la page) qui peut
@@ -449,16 +453,16 @@ export class TabManager {
   private pageAnimator: PageAnimator | null = null
   private pendingMotion: { before: readonly Tab[] } | null = null
   private motionHidden = new Set<TabId>()
-  // Vue de Plume Mail, créée à sa première ouverture puis gardée en vie.
-  private mailView: WebContentsView | null = null
-  // Plume Mail est affiché : c'est l'état de référence, que l'interface
-  // reçoit aussitôt. La vue elle-même n'est posée (isMailViewPlaced) qu'une
-  // fois la carte de l'animation arrivée sur la zone des pages.
-  private isMailShown = false
+  // Vue de chaque application, créée à sa première ouverture puis gardée en vie.
+  private readonly appViews = new Map<AppId, WebContentsView>()
+  // Application affichée : c'est l'état de référence, que l'interface reçoit
+  // aussitôt. La vue elle-même n'est posée (placedApp) qu'une fois la carte
+  // de l'animation arrivée sur la zone des pages.
+  private shownApp: AppId | null = null
   // Dernier écran d'accueil annoncé au cadre (PageLayout.isEmpty, PLU-86).
   private isLayoutEmpty: boolean | null = null
-  private isMailViewPlaced = false
-  private mailAnimator: MailAnimator | null = null
+  private placedApp: AppId | null = null
+  private appAnimator: AppAnimator | null = null
   // File du mini-lecteur (PLU-90, PLU-97), dans son ordre d'affichage, et
   // minuteur du prochain onglet sur le départ.
   private mediaQueue: MediaEntry[] = []
@@ -532,7 +536,7 @@ export class TabManager {
         }
         group.tabs.length = 0
       }
-      this.mailView?.webContents.close()
+      for (const view of this.appViews.values()) view.webContents.close()
     })
   }
 
@@ -612,7 +616,7 @@ export class TabManager {
     for (const tab of this.tabs) {
       if (isFinal || shown.includes(tab)) this.placeTab(tab)
     }
-    if (isFinal || this.isMailViewPlaced) this.layoutMailView()
+    this.layoutApps(isFinal)
     this.notifyLayout(isFinal)
   }
 
@@ -676,16 +680,16 @@ export class TabManager {
     this.pageFocusTarget = target
   }
 
-  // Plume Mail affiché : aucun onglet n'est actif pour l'interface.
+  // Application affichée : aucun onglet n'est actif pour l'interface.
   getState(): TabsState {
     return {
       tabs: this.tabs.map(getTabState),
-      activeTabId: this.isMailShown ? null : this.activeTabId,
+      activeTabId: this.shownApp !== null ? null : this.activeTabId,
       closedTabs: this.closedTabs.map(getClosedTabState).reverse(),
       archivedTabIds: [...this.current.archivedTabIds],
       splits: this.splits.map(({ tabIds: [left, right] }) => [left, right]),
       spaceId: this.current.spaceId,
-      isMailShown: this.isMailShown,
+      shownApp: this.shownApp,
       media: this.mediaTracks(),
       tidyNotice: this.tidyNotice(),
       sentNotice: this.sentNotice?.notice ?? null,
@@ -773,7 +777,7 @@ export class TabManager {
         profileId,
         spaceId
       })),
-      isMailShown: this.isMailShown,
+      shownApp: this.shownApp,
       usageClock: usage
     }
   }
@@ -805,8 +809,8 @@ export class TabManager {
     const active = this.activeTabId
     this.activeTabId = null
     if (active !== null) this.activate(active)
-    // Plume Mail était affiché : il revient affiché, sans animation.
-    if (session.isMailShown) this.showMail(false)
+    // Une application était affichée : elle revient affichée, sans animation.
+    if (session.shownApp !== null) this.showApp(session.shownApp, false)
     this.scheduleNotify()
     if (isSpaceChanged) for (const listener of this.spaceListeners) listener()
   }
@@ -880,9 +884,9 @@ export class TabManager {
     this.scheduleNotify()
   }
 
-  // Onglet actif ; null si Plume Mail est affiché à la place des onglets.
+  // Onglet actif ; null si une application est affichée à la place des onglets.
   getActiveTab(): Tab | null {
-    return this.isMailShown ? null : this.selectedTab()
+    return this.shownApp !== null ? null : this.selectedTab()
   }
 
   // Onglet actif de l'espace affiché, même caché par Plume Mail : celui qui
@@ -891,10 +895,10 @@ export class TabManager {
     return this.tabs.find((tab) => tab.id === this.activeTabId) ?? null
   }
 
-  // Vrai si une page est affichée : celle de l'onglet actif, ou Plume Mail.
+  // Vrai si une page est affichée : celle de l'onglet actif, ou une application.
   // Sinon (onglet vide, espace sans onglet), la palette attend une adresse.
   isShowingPage(): boolean {
-    return this.isMailShown || (this.getActiveTab()?.hasPage ?? false)
+    return this.shownApp !== null || (this.getActiveTab()?.hasPage ?? false)
   }
 
   // Page de l'onglet actif, sur laquelle agit la navigation.
@@ -947,113 +951,137 @@ export class TabManager {
 
   // Suit les échecs de la page d'une vue (src/main/page-errors.ts) ; ses
   // pages d'erreur reçoivent les raccourcis clavier, comme la page.
-  private watchErrors(view: WebContentsView, isMail: boolean): void {
-    watchPageErrors(this.window, view, isMail, (webContents) => {
+  private watchErrors(view: WebContentsView, isApp: boolean): void {
+    watchPageErrors(this.window, view, isApp, (webContents) => {
       this.onWebContents(webContents, 'interface')
     })
   }
 
-  // Vue de Plume Mail de la fenêtre, créée à la première demande : une page
-  // de Plume, avec sa session et son preload (src/main/mail/session.ts), et
-  // pas les scripts, l'historique, les extensions ni le menu du clic droit
-  // des pages web. Elle passe sous les autres vues, comme les pages, et se
-  // charge aussitôt, masquée : la page est prête quand la carte de
-  // l'animation arrive. Un lien vers un site s'ouvre dans un onglet normal.
-  private ensureMailView(): WebContentsView {
-    if (this.mailView) return this.mailView
-    const view = new WebContentsView({ webPreferences: mailPreferences() })
-    this.mailView = view
+  // Vue d'une application dans la fenêtre, créée à la première demande : une
+  // page de Plume, avec sa session et son preload (src/main/mail/session.ts,
+  // src/main/notes/session.ts), et pas les scripts, l'historique, les
+  // extensions ni le menu du clic droit des pages web. Elle passe sous les
+  // autres vues, comme les pages, et se charge aussitôt, masquée : la page est
+  // prête quand la carte de l'animation arrive.
+  private ensureAppView(app: AppId): WebContentsView {
+    const existing = this.appViews.get(app)
+    if (existing) return existing
+    const view = new WebContentsView({
+      webPreferences: app === 'mail' ? mailPreferences() : notesPreferences()
+    })
+    this.appViews.set(app, view)
     view.setVisible(false)
     view.setBorderRadius(this.pageRadius)
     view.setBounds(this.pageBounds)
     this.window.contentView.addChildView(view, 0)
     const { webContents } = view
-    this.onWebContents(webContents, 'mail')
+    this.onWebContents(webContents, 'app')
     this.watchErrors(view, true)
-    registerMailPage(this.window, webContents)
-    watchMailView(
-      view,
-      (url) => this.openFromMail(url),
-      (url) => openMailto(this.window, url)
-    )
-    // Page d'erreur de Plume Mail (plantage) : elle masque la page tant
-    // qu'elle la couvre ; « Fermer » range Plume Mail (tab.close).
+    registerAppPage(app, this.window, webContents)
+    if (app === 'mail') {
+      // Un lien vers un site s'ouvre dans un onglet normal.
+      watchMailView(
+        view,
+        (url) => this.openFromApp(url),
+        (url) => openMailto(this.window, url)
+      )
+    } else watchNotesView(view)
+    // Page d'erreur de l'application (plantage) : elle masque la page tant
+    // qu'elle la couvre ; « Fermer » range l'application (tab.close).
     getPageErrors(webContents)?.setHost({
       onChange: () => {
-        if (this.isMailViewPlaced) view.setVisible(!hasPageError(webContents))
+        if (this.placedApp === app) view.setVisible(!hasPageError(webContents))
       },
       onActivate: () => undefined,
       leave: 'tab.close',
       radius: () => this.pageRadius
     })
-    // Son titre (« Mail (3) ») devient celui de la fenêtre quand il est affiché.
+    // Son titre (« Mail (3) ») devient celui de la fenêtre quand elle est affichée.
     webContents.on('page-title-updated', () => {
-      if (this.isMailShown) this.updateWindowTitle()
+      if (this.shownApp === app) this.updateWindowTitle()
     })
-    webContents.loadURL(MAIL_URL).catch(() => undefined)
+    webContents.loadURL(appUrl(app)).catch(() => undefined)
     return view
   }
 
-  // Fournie par le panneau Plume Mail (src/main/mail-panel.ts) : anime la
-  // sortie et le retour de Mail dans son icône.
-  setMailAnimator(animator: MailAnimator): void {
-    this.mailAnimator = animator
+  // Page de l'application affichée, null si ce sont les onglets.
+  private appPage(): Electron.WebContents | null {
+    if (this.shownApp === null) return null
+    return this.appViews.get(this.shownApp)?.webContents ?? null
   }
 
-  // Vrai si Plume Mail est affiché à la place des onglets (même pendant
-  // qu'il sort de son icône).
-  isMailOpen(): boolean {
-    return this.isMailShown
+  // Fournie par le panneau des applications (src/main/app-panel.ts) : anime
+  // leur sortie et leur retour.
+  setAppAnimator(animator: AppAnimator): void {
+    this.appAnimator = animator
   }
 
-  // Affiche Plume Mail à la place des onglets, en le faisant sortir de son
-  // icône (animate), ou d'un coup (au démarrage). Jamais dans une fenêtre
-  // privée. Renvoie sa page (null dans une fenêtre privée).
-  showMail(animate = true): Electron.WebContents | null {
+  // Application affichée à la place des onglets (même pendant qu'elle sort de
+  // son icône), null si ce sont les onglets.
+  getShownApp(): AppId | null {
+    return this.shownApp
+  }
+
+  // Affiche une application à la place des onglets, ou de l'autre
+  // application, en la faisant sortir de son icône (animate), ou d'un coup (au
+  // démarrage). Jamais dans une fenêtre privée. Renvoie sa page (null dans une
+  // fenêtre privée).
+  showApp(app: AppId, animate = true): Electron.WebContents | null {
     if (this.isPrivate) return null
-    const page = this.ensureMailView().webContents
-    if (this.isMailShown) return page
-    this.isMailShown = true
-    if (this.mailAnimator) this.mailAnimator.open(page, animate)
-    else this.placeMailView(true)
+    const page = this.ensureAppView(app).webContents
+    if (this.shownApp === app) return page
+    this.shownApp = app
+    if (this.appAnimator) this.appAnimator.open(app, page, animate)
+    else this.placeApp(app)
     this.focusActive()
     this.updateWindowTitle()
     this.scheduleNotify()
     return page
   }
 
-  // Range Plume Mail dans son icône : l'onglet actif de l'espace affiché
-  // revient (celui qui l'était avant, ou celui qu'on vient de choisir).
-  hideMail(animate = true): void {
-    const page = this.mailView?.webContents
-    if (!this.isMailShown || !page) return
-    this.isMailShown = false
-    if (this.mailAnimator) this.mailAnimator.close(page, animate)
-    else this.placeMailView(false)
+  showMail(): Electron.WebContents | null {
+    return this.showApp('mail')
+  }
+
+  // Range l'application affichée : l'onglet actif de l'espace affiché revient
+  // (celui qui l'était avant, ou celui qu'on vient de choisir).
+  hideApp(animate = true): void {
+    if (this.shownApp === null) return
+    this.shownApp = null
+    if (this.appAnimator) this.appAnimator.close(animate)
+    else this.placeApp(null)
     this.focusActive()
     this.updateWindowTitle()
     this.scheduleNotify()
   }
 
-  // Icône Mail, Ctrl+Maj+M : affiche Plume Mail, ou le range s'il l'est.
-  toggleMail(): void {
-    if (this.isMailShown) this.hideMail()
-    else this.showMail()
+  // Icône Mail, Ctrl+Maj+M, Ctrl+Maj+E : affiche l'application, ou la range.
+  toggleApp(app: AppId): void {
+    if (this.shownApp === app) this.hideApp()
+    else this.showApp(app)
   }
 
   // Appelée par le panneau quand la carte couvre la zone des pages : pose la
-  // vue de Plume Mail (placed) et masque les pages des onglets, ou l'inverse.
-  // Sans effet si la demande a changé entre-temps (Mail rouvert pendant sa
-  // fermeture, par exemple).
-  placeMailView(placed: boolean): void {
-    const view = this.mailView
-    if (!view || placed !== this.isMailShown) return
-    if (placed && this.isMailViewPlaced) return
-    this.isMailViewPlaced = placed
-    if (placed) {
-      this.layoutMailView()
+  // vue d'une application et masque les pages des onglets (ou l'autre
+  // application), ou l'inverse (null). Sans effet si la demande a changé
+  // entre-temps (application rouverte pendant sa fermeture, par exemple).
+  placeApp(app: AppId | null): void {
+    if (app !== this.shownApp || (app !== null && app === this.placedApp)) return
+    const before = this.placedApp
+    this.placedApp = app
+    const view = app === null ? undefined : this.appViews.get(app)
+    if (view) {
+      this.layoutApps(false)
       view.setVisible(!hasPageError(view.webContents))
       getPageErrors(view.webContents)?.setShown(true)
+    }
+    // Retirée après que sa remplaçante est posée : rien ne se voit entre les deux.
+    const previous = before === null ? undefined : this.appViews.get(before)
+    if (previous) {
+      previous.setVisible(false)
+      getPageErrors(previous.webContents)?.setShown(false)
+    }
+    if (view) {
       // Toutes les pages des onglets se cachent, celles qui viennent d'être
       // affichées comme celles d'un espace quitté pendant l'animation.
       for (const tab of this.allTabs()) {
@@ -1070,8 +1098,6 @@ export class TabManager {
       }
       this.notifyLayout()
     } else {
-      view.setVisible(false)
-      getPageErrors(view.webContents)?.setShown(false)
       // Les onglets affichés reviennent ; une page restée visible (espace
       // quitté pendant l'ouverture) se cache.
       const shown = this.shownTabs()
@@ -1079,19 +1105,22 @@ export class TabManager {
     }
   }
 
-  // Plume Mail prend toute la zone des pages ; sa page d'erreur aussi.
-  private layoutMailView(): void {
-    if (!this.mailView) return
-    this.mailView.setBorderRadius(this.pageRadius)
-    this.mailView.setBounds(this.pageBounds)
-    getPageErrors(this.mailView.webContents)?.place(this.pageBounds)
+  // Une application prend toute la zone des pages ; sa page d'erreur aussi.
+  // Celle qui n'est pas affichée ne suit qu'à la fin d'une animation (isFinal).
+  private layoutApps(isFinal: boolean): void {
+    for (const [app, view] of this.appViews) {
+      if (!isFinal && app !== this.placedApp) continue
+      view.setBorderRadius(this.pageRadius)
+      view.setBounds(this.pageBounds)
+      getPageErrors(view.webContents)?.place(this.pageBounds)
+    }
   }
 
-  // Ouvre une page pour Plume Mail (un lien d'un mail, la page de connexion
-  // de Google) dans un nouvel onglet de l'espace affiché (donc dans son
-  // profil), à la fin, et l'affiche : Plume Mail se range dans son icône.
+  // Ouvre une page pour une application (un lien d'un mail ou d'une note, la
+  // page de connexion de Google) dans un nouvel onglet de l'espace affiché (donc dans son
+  // profil), à la fin, et l'affiche : l'application se range.
   // Renvoie sa page.
-  openFromMail(url: string): Electron.WebContents {
+  openFromApp(url: string): Electron.WebContents {
     return this.create({ url, activate: true, openerId: null }).view.webContents
   }
 
@@ -1144,10 +1173,11 @@ export class TabManager {
   }
 
   // Affiche l'onglet d'une page, au besoin dans son espace (chrome.tabs.update),
-  // ou Plume Mail pour sa page.
+  // ou une application pour sa page.
   activatePage(webContents: Electron.WebContents): void {
-    if (webContents === this.mailView?.webContents) {
-      this.showMail()
+    for (const [app, view] of this.appViews) {
+      if (view.webContents !== webContents) continue
+      this.showApp(app)
       return
     }
     const group = this.groups.find(({ tabs }) =>
@@ -1188,13 +1218,13 @@ export class TabManager {
     this.preview = preview
   }
 
-  // Page que l'on regarde : celle de l'aperçu s'il est ouvert, sinon Plume
-  // Mail s'il est affiché, sinon celle de l'onglet actif ; null pour un
+  // Page que l'on regarde : celle de l'aperçu s'il est ouvert, sinon
+  // l'application affichée, sinon celle de l'onglet actif ; null pour un
   // onglet vide. La navigation, le zoom et les outils de développement
   // agissent sur elle.
   getShownPage(): Electron.WebContents | null {
     if (this.preview) return this.preview.page
-    if (this.isMailShown) return this.mailView?.webContents ?? null
+    if (this.shownApp !== null) return this.appPage()
     const tab = this.getActiveTab()
     return tab?.hasPage ? tab.view.webContents : null
   }
@@ -1207,7 +1237,7 @@ export class TabManager {
 
   // Outils de développement de la page affichée (F12) : ouvre ceux de
   // l'onglet actif, à la place choisie dans les paramètres, ou les ferme.
-  // Ceux d'un aperçu ou de Plume Mail s'ouvrent dans une fenêtre à part.
+  // Ceux d'un aperçu ou d'une application s'ouvrent dans une fenêtre à part.
   toggleDevTools(): void {
     const floating = this.floatingPage()
     if (floating) {
@@ -1264,11 +1294,11 @@ export class TabManager {
     tab.devtools?.show(panel)
   }
 
-  // Page affichée qui n'est pas celle d'un onglet : l'aperçu, ou Plume Mail.
+  // Page affichée qui n'est pas celle d'un onglet : l'aperçu, ou une application.
   // Ses outils de développement s'ouvrent dans une fenêtre à part.
   private floatingPage(): Electron.WebContents | null {
     if (this.preview) return this.preview.page
-    return this.isMailShown ? (this.mailView?.webContents ?? null) : null
+    return this.appPage()
   }
 
   // Raccourci des outils de développement pressé dans les outils eux-mêmes
@@ -1327,11 +1357,11 @@ export class TabManager {
   }
 
   // Emplacement dans la fenêtre d'une page affichée (celle de l'onglet actif,
-  // l'autre page de sa vue partagée, ou Plume Mail une fois posé), null pour
+  // l'autre page de sa vue partagée, ou une application une fois posée), null pour
   // une page qui ne l'est pas.
   getShownPageBounds(webContents: Electron.WebContents): Bounds | null {
-    if (webContents === this.mailView?.webContents) {
-      return this.isMailViewPlaced ? this.pageBounds : null
+    for (const [app, view] of this.appViews) {
+      if (view.webContents === webContents) return this.placedApp === app ? this.pageBounds : null
     }
     const tab = this.shownTabs().find((other) => other.view.webContents === webContents)
     return tab?.hasPage ? this.boundsOf(tab) : null
@@ -1358,7 +1388,7 @@ export class TabManager {
     // Un onglet fermé quitte sa vue partagée : l'autre onglet reprend toute la
     // place. Derrière Plume Mail, rien ne s'affiche : l'onglet qui prend sa
     // place reviendra quand Mail se rangera.
-    const isShown = group === this.current && !this.isMailShown
+    const isShown = group === this.current && this.shownApp === null
     const shownBefore = this.shownTabs()
     const split = splits.find(({ tabIds }) => tabIds.includes(tab.id))
     if (split) splits.splice(splits.indexOf(split), 1)
@@ -1422,11 +1452,11 @@ export class TabManager {
     const tab = this.tabs.find((other) => other.id === id)
     const target = this.tabs.find((other) => other.id === targetId)
     if (!tab || !target || !canMerge(tab, target) || !alignPin(tab, isPinned(target))) return
-    // La vue partagée s'affiche à la place de Plume Mail.
-    const wasMailShown = this.isMailShown
-    this.hideMail()
+    // La vue partagée s'affiche à la place de l'application.
+    const wasAppShown = this.shownApp !== null
+    this.hideApp()
     const shownBefore = this.shownTabs()
-    const frames = wasMailShown ? [] : this.shownFrames()
+    const frames = wasAppShown ? [] : this.shownFrames()
     const previous = this.splitOf(tab.id)
     if (previous) this.splits.splice(this.splits.indexOf(previous), 1)
     this.tabs.splice(this.tabs.indexOf(tab), 1)
@@ -1629,7 +1659,7 @@ export class TabManager {
   // si c'est là qu'il était) ; pour un onglet vide ou sans onglet, à
   // l'interface de la fenêtre. Si une interface recouvre les pages, c'est
   // elle qui le reçoit ; sinon, si un aperçu est ouvert, c'est lui ; sinon,
-  // si Plume Mail est affiché, sa page (même pendant son animation).
+  // l'application affichée (même pendant son animation).
   focusActive(): void {
     if (this.cover) {
       this.cover.focus()
@@ -1639,9 +1669,9 @@ export class TabManager {
       this.preview.focus()
       return
     }
-    const mail = this.isMailShown ? this.mailView?.webContents : undefined
-    if (mail) {
-      if (!getPageErrors(mail)?.focus()) mail.focus()
+    const app = this.appPage()
+    if (app) {
+      if (!getPageErrors(app)?.focus()) app.focus()
       return
     }
     const tab = this.getActiveTab()
@@ -1750,7 +1780,7 @@ export class TabManager {
     }
     // L'espace affiché perd (ou reçoit) un onglet : ses pages affichées
     // changent peut-être, le clavier suit son nouvel onglet actif.
-    if ((from === this.current || to === this.current) && !this.isMailShown) {
+    if ((from === this.current || to === this.current) && this.shownApp === null) {
       this.show(shownBefore)
       if (this.activeTabId !== activeBefore) {
         this.focusActive()
@@ -1990,11 +2020,12 @@ export class TabManager {
   }
 
   // Ouvre le texte saisi dans l'onglet actif, ou dans un nouvel onglet s'il
-  // n'y en a pas (ou si Plume Mail est affiché : l'onglet arrive à la fin de
-  // l'espace, et Mail se range). plume://mail ouvre Plume Mail.
+  // n'y en a pas (ou si une application est affichée : l'onglet arrive à la
+  // fin de l'espace, et elle se range). plume://mail ouvre Plume Mail.
   go(input: string): void {
-    if (isMailUrl(input.trim())) {
-      this.showMail()
+    const app = appOfUrl(input.trim())
+    if (app !== null) {
+      this.showApp(app)
       return
     }
     const url = resolveAddress(input, getSettings().searchEngine)
@@ -2281,14 +2312,14 @@ export class TabManager {
   }
 
   // Rend un onglet actif. focus : faux quand sa page vient de prendre le
-  // clavier elle-même (clic dans l'autre page d'une vue partagée). Plume
-  // Mail, s'il est affiché, se range dans son icône et laisse place à l'onglet.
+  // clavier elle-même (clic dans l'autre page d'une vue partagée).
+  // L'application affichée se range et laisse place à l'onglet.
   private select(id: TabId, focus: boolean): void {
     const tab = this.tabs.find((other) => other.id === id)
     if (!tab) return
-    if (this.isMailShown) {
+    if (this.shownApp !== null) {
       this.activeTabId = tab.id
-      this.hideMail()
+      this.hideApp()
       return
     }
     const shownBefore = this.shownTabs()
@@ -2395,7 +2426,7 @@ export class TabManager {
   // partagée, l'autre onglet de celle-ci, de gauche à droite. Aucun quand
   // Plume Mail est affiché.
   private shownTabs(): Tab[] {
-    return this.isMailShown ? [] : this.selectedTabs()
+    return this.shownApp !== null ? [] : this.selectedTabs()
   }
 
   // Les mêmes, même cachés par Plume Mail : ceux qui reviendront.
@@ -2555,10 +2586,12 @@ export class TabManager {
     this.window.webContents.send(IPC_CHANNELS.framePageLayout, layout)
   }
 
-  // plume://mail demandé dans un onglet affiche Plume Mail, qui n'est pas un onglet.
+  // plume://mail ou plume://notes demandé dans un onglet affiche
+  // l'application, qui n'est pas un onglet.
   private load(tab: Tab, url: string): void {
-    if (isMailUrl(url)) {
-      this.showMail()
+    const app = appOfUrl(url)
+    if (app !== null) {
+      this.showApp(app)
       return
     }
     tab.hasPage = true
@@ -2702,8 +2735,8 @@ export class TabManager {
     const tab = this.getActiveTab()
     const name = windowName(this.isPrivate)
     const title =
-      this.isMailShown && this.mailView
-        ? this.mailView.webContents.getTitle() || MAIL_TITLE
+      this.shownApp !== null
+        ? this.appPage()?.getTitle() || APP_TITLES[this.shownApp]
         : tab?.hasPage
           ? getTabState(tab).title
           : null

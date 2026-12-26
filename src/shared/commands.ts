@@ -606,6 +606,13 @@ export interface CommandArgs extends Record<SpaceColorCommand | ProfileColorComm
   'profile.delete': undefined
   // Ouvre les paramètres sur la section « Profils ».
   'profile.settings': undefined
+  // Notes (src/main/notes/, PLU-131) : affiche Notes, ou la range si elle
+  // l'est déjà. Pas en navigation privée.
+  'notes.open': undefined
+  // Affiche Notes sur une note neuve.
+  'notes.new': undefined
+  // Dossier des fichiers de Notes (paramètres), un par ordinateur.
+  'notes.chooseFolder': undefined
   // Plume Mail (src/main/mail/) : ouvre l'onglet plume://mail, ou affiche
   // celui de la fenêtre s'il existe déjà. Pas en navigation privée.
   'mail.open': undefined
@@ -2540,6 +2547,23 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'profile.settings': {
     label: 'Paramètres des profils',
     keywords: ['profils', 'espaces', 'réglages', 'options', 'gérer', 'connexions'],
+    shortcuts: []
+  },
+  // Les noms (« notes », « note », « nouvelle note ») passeront par les noms
+  // des commandes quand la palette les connaîtra (PLU-130).
+  'notes.open': {
+    label: 'Ouvrir Notes',
+    keywords: ['notes', 'note', 'écrire', 'bloc-notes', 'carnet', 'mémo', 'markdown'],
+    shortcuts: ['CmdOrCtrl+Shift+E']
+  },
+  'notes.new': {
+    label: 'Nouvelle note',
+    keywords: ['nouvelle note', 'notes', 'écrire', 'créer', 'ajouter', 'mémo'],
+    shortcuts: []
+  },
+  'notes.chooseFolder': {
+    label: 'Choisir le dossier de Notes',
+    keywords: ['notes', 'emplacement', 'onedrive', 'icloud', 'fichiers', 'paramètres', 'changer'],
     shortcuts: []
   },
   // Cmd+Maj+M sous macOS n'est pas pris par le système.

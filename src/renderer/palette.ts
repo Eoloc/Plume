@@ -36,6 +36,7 @@
 // clavier d'une ouverture à l'autre : ce qui est tapé juste après Ctrl+K,
 // avant que la palette ait reçu la demande d'ouverture, n'est pas perdu.
 
+import { appUrl } from '../shared/apps'
 import type { ArchivedTab } from '../shared/archive'
 import {
   findBookmarkNode,
@@ -50,7 +51,7 @@ import type { ImportSource } from '../shared/browser-import'
 import type { Download } from '../shared/downloads'
 import type { HistoryEntry } from '../shared/history'
 import type { ExtensionsState } from '../shared/extensions'
-import { MAIL_URL, type MailAccountsState } from '../shared/mail'
+import type { MailAccountsState } from '../shared/mail'
 import type { PasswordsState } from '../shared/passwords'
 import type { FrameState, PaletteMode, PaletteRequest, TabState, TabsState } from '../shared/ipc'
 import type { Bounds } from '../shared/layout'
@@ -371,7 +372,7 @@ function setupPalette(): void {
     archivedTabIds: [],
     splits: [],
     spaceId: null,
-    isMailShown: false,
+    shownApp: null,
     media: [],
     tidyNotice: null,
     sentNotice: null,
@@ -465,14 +466,14 @@ function setupPalette(): void {
     return Math.max(0, index)
   }
 
-  // Onglet actif de l'espace affiché ; null sur l'écran d'accueil ou Plume Mail.
+  // Onglet actif de l'espace affiché ; null sur l'écran d'accueil ou une application.
   const activeTab = (): TabState | null =>
-    tabsState.isMailShown
+    tabsState.shownApp !== null
       ? null
       : (tabsState.tabs.find(({ id }) => id === tabsState.activeTabId) ?? null)
 
-  // Vrai si une page est affichée : celle de l'onglet actif, ou Plume Mail.
-  const hasPage = (): boolean => tabsState.isMailShown || (activeTab()?.url ?? '') !== ''
+  // Vrai si une page est affichée : celle de l'onglet actif, ou une application.
+  const hasPage = (): boolean => tabsState.shownApp !== null || (activeTab()?.url ?? '') !== ''
 
   // Où part une adresse (ou un favori) choisie avec ces touches : Ctrl (Cmd
   // sous macOS) et Alt. isSameAddress : elle est déjà affichée. Pour Ctrl+K,
@@ -695,8 +696,8 @@ function setupPalette(): void {
       typed !== ''
         ? typed
         : mode === 'address'
-          ? tabsState.isMailShown
-            ? MAIL_URL
+          ? tabsState.shownApp !== null
+            ? appUrl(tabsState.shownApp)
             : (active?.url ?? '')
           : mode === 'bookmarkTitle'
             ? edited === null

@@ -1,5 +1,5 @@
-/* Voile du panneau Plume Mail (PLU-82, mail-panel.ts) : une carte qui sort de
-   l'icône Mail et grandit jusqu'à la zone des pages, ou y rentre. Elle est
+/* Voile du panneau des applications (PLU-82, app-panel.ts) : une carte qui sort
+   de son icône et grandit jusqu'à la zone des pages, ou y rentre. Elle est
    animée par le script (Web Animations), en transform et opacité ; seul le
    rayon de ses coins suit, pour rester celui d'une icône au départ. */
 
@@ -26,20 +26,20 @@ body {
   user-select: none;
 }
 
-.mail-panel {
+.app-panel {
   position: fixed;
   inset: 0;
 }
 
 /* Hors animation : rien n'est dessiné. Le main masque la vue juste après. */
-.mail-panel:not(.is-open) {
+.app-panel:not(.is-open) {
   visibility: hidden;
 }
 
-/* La carte occupe toute la zone des pages, comme la page de Plume Mail qui
-   la remplacera ; le script la ramène sur l'icône par une transformation
+/* La carte occupe toute la zone des pages, comme la page de l'application
+   qui la remplacera ; le script la ramène sur l'icône par une transformation
    partant de son coin haut gauche. */
-.mail-panel__card {
+.app-panel__card {
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -50,28 +50,27 @@ body {
   will-change: transform, opacity;
 }
 
-.mail-panel__content {
+.app-panel__content {
   position: absolute;
   inset: 0;
 }
 
 /* La capture a la taille de la zone des pages ; si la fenêtre a changé de
    taille depuis, elle la couvre sans se déformer. */
-.mail-panel__image {
+.app-panel__image {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.mail-panel:not(.has-image) .mail-panel__image,
-.mail-panel.has-image .mail-panel__placeholder {
+.app-panel:not(.has-image) .app-panel__image {
   display: none;
 }
 
-/* Première ouverture : l'enveloppe et le titre, au centre du fond de Plume Mail. */
-.mail-panel__placeholder {
-  display: flex;
+/* Première ouverture : l'icône et le titre, au centre du fond de l'application. */
+.app-panel__placeholder {
+  display: none;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -79,10 +78,15 @@ body {
   height: 100%;
 }
 
-/* Enveloppe, comme l'icône Mail de la barre. */
-.mail-panel__icon::before {
+.app-panel[data-app='mail']:not(.has-image) .app-panel__placeholder[data-for='mail'],
+.app-panel[data-app='notes']:not(.has-image) .app-panel__placeholder[data-for='notes'] {
+  display: flex;
+}
+
+/* Icône de l'application : l'enveloppe de la barre, ou la note. */
+.app-panel__icon::before {
   display: block;
-  font-size: var(--font-size-mail-panel-icon);
+  font-size: var(--font-size-app-panel-icon);
   width: 1em;
   height: 1em;
   background-color: currentColor;
@@ -90,7 +94,11 @@ body {
   mask: url('../icons/mail.svg') center / contain no-repeat;
 }
 
-.mail-panel__title {
+.app-panel__placeholder[data-for='notes'] .app-panel__icon::before {
+  mask-image: url('../icons/note.svg');
+}
+
+.app-panel__title {
   font-size: var(--font-size-title);
   font-weight: var(--font-weight-strong);
 }

@@ -242,10 +242,10 @@ import {
 } from '../../shared/settings'
 import { ignoreHistoryPrefix } from '../history'
 import {
-  mailPagesOf,
-  mailWindowFromEvent,
+  appPagesOf,
+  appWindowFromEvent,
   sendToInterfaces,
-  sendToMailPages,
+  sendToAppPages,
   windowFromEvent
 } from '../ipc-guard'
 import { getPanels } from '../panels'
@@ -309,7 +309,7 @@ import {
   type ThreadContent
 } from './provider'
 import type { MailPriority } from './quota'
-import { downloadMailAttachment, openMailLink, openMailTab, setupMailBackground } from './session'
+import { downloadMailAttachment, openMailLink, openMailTab } from './session'
 import {
   forgetUnsubscribes,
   postOneClick,
@@ -504,7 +504,7 @@ function mailState(): MailState {
 }
 
 function notifyState(): void {
-  sendToMailPages(IPC_CHANNELS.mailStateChanged, mailState())
+  sendToAppPages('mail', IPC_CHANNELS.mailStateChanged, mailState())
   for (const window of BrowserWindow.getAllWindows()) {
     sendToInterfaces(window, IPC_CHANNELS.mailAccountsStateChanged, getMailAccountsState())
   }
@@ -819,7 +819,7 @@ function shownMailPages(focused: boolean): Electron.WebContents[] {
     .filter((window) => window.isVisible() && !window.isMinimized())
     .filter((window) => !focused || window.isFocused())
     .flatMap((window) =>
-      mailPagesOf(window).filter(
+      appPagesOf('mail', window).filter(
         (page) => (getTabManager(window)?.getShownPageBounds(page) ?? null) !== null
       )
     )
@@ -952,7 +952,7 @@ async function checkAccounts(
   )
   const checks = [...results.values()].filter((result) => typeof result !== 'string')
   const anyChanged = checks.some(({ changed }) => changed)
-  const pages = BrowserWindow.getAllWindows().flatMap((window) => mailPagesOf(window))
+  const pages = BrowserWindow.getAllWindows().flatMap((window) => appPagesOf('mail', window))
   const changedPages = await Promise.all(
     pages.map(async (page) => {
       const listing = listings.get(page)
@@ -1044,7 +1044,7 @@ function showMailNotification(mails: readonly NewMail[]): void {
 // page ouvre la conversation du mail.
 function openNewMail(mail: NewMail | null): void {
   const windows = watchingWindows()
-  const window = windows.find((other) => mailPagesOf(other).length > 0) ?? windows[0]
+  const window = windows.find((other) => appPagesOf('mail', other).length > 0) ?? windows[0]
   if (!window) return
   if (window.isMinimized()) window.restore()
   window.show()
@@ -2490,7 +2490,7 @@ function markReady(page: Electron.WebContents): void {
 // Commande de la palette pour la page de Plume Mail de la fenêtre (archiver,
 // répondre…) : la page l'applique au fil choisi.
 export function runMailPageCommand(window: Electron.BrowserWindow, command: MailPageCommand): void {
-  for (const page of mailPagesOf(window)) deliverAction(page, { type: command })
+  for (const page of appPagesOf('mail', window)) deliverAction(page, { type: command })
 }
 
 // « Page précédente » (Alt+←, Cmd+[ sous macOS) sur une page de Plume Mail :
@@ -2588,7 +2588,7 @@ export async function connectMailAccount(
     return
   }
   const stopIgnoring = ignoreHistoryPrefix(`${auth.redirectOrigin}/`)
-  const page = tabs.openFromMail(auth.url)
+  const page = tabs.openFromApp(auth.url)
   const current: NonNullable<typeof authorization> = { auth, window, page }
   authorization = current
   setConnection({ isPending: true, error: null, service })
@@ -2872,18 +2872,17 @@ export function setMailGrouping(grouping: MailGrouping): void {
 
 // « Plume Mail : actualiser » : les pages de Plume Mail de la fenêtre rechargent leur liste.
 export function requestMailRefresh(window: Electron.BrowserWindow): void {
-  sendToMailPages(IPC_CHANNELS.mailRefreshRequest, null, window)
+  sendToAppPages('mail', IPC_CHANNELS.mailRefreshRequest, null, window)
 }
 
 // Vérifie qu'une demande vient d'une page de Plume Mail ; sinon, erreur.
 function checkMailSender(event: Electron.IpcMainInvokeEvent): void {
-  if (!mailWindowFromEvent(event)) throw new Error('Émetteur IPC non autorisé')
+  if (!appWindowFromEvent('mail', event)) throw new Error('Émetteur IPC non autorisé')
 }
 
 // À appeler une seule fois au démarrage, avant la première fenêtre.
 export function setupMail(): void {
   loadMailAccounts()
-  setupMailBackground()
   setupMailCache(getMailAccounts().map(({ id }) => id))
   onMailAccountsChange(() => {
     // Les identifiants de l'application viennent d'être renseignés : l'erreur
@@ -3038,7 +3037,7 @@ export function setupMail(): void {
   // Boutons « Se connecter avec Google / Microsoft » de la fenêtre « Ajouter
   // un compte mail ».
   ipcMain.on(IPC_CHANNELS.mailAddAccount, (event, service: unknown) => {
-    const window = mailWindowFromEvent(event)
+    const window = appWindowFromEvent('mail', event)
     if (window && isMailOAuthService(service)) void connectMailAccount(window, null, service)
   })
   // Comptes IMAP (PLU-73) : réglages d'une adresse, puis connexion.
@@ -3049,50 +3048,52 @@ export function setupMail(): void {
   })
   ipcMain.handle(IPC_CHANNELS.mailConnectImap, (event, request: unknown) => {
     checkMailSender(event)
-    const window = mailWindowFromEvent(event)
+    const window = appWindowFromEvent('mail', event)
     if (!window || !isMailImapConnectRequest(request)) throw new Error('Demande invalide')
     return connectImapFor(window, request)
   })
   // Page d'un fournisseur (mot de passe pour app…), dans un onglet de Plume :
   // seulement les adresses de la table des fournisseurs.
   ipcMain.on(IPC_CHANNELS.mailOpenProviderPage, (event, id: unknown) => {
-    const window = mailWindowFromEvent(event)
+    const window = appWindowFromEvent('mail', event)
     const link = isMailProviderId(id) ? mailProvider(id).link : null
-    if (window && link) getTabManager(window)?.openFromMail(link.url)
+    if (window && link) getTabManager(window)?.openFromApp(link.url)
   })
   ipcMain.on(IPC_CHANNELS.mailReconnect, (event, id: unknown) => {
-    const window = mailWindowFromEvent(event)
+    const window = appWindowFromEvent('mail', event)
     if (window && isMailAccountId(id)) void connectMailAccount(window, id)
   })
   ipcMain.on(IPC_CHANNELS.mailOpenInBrowser, (event) => {
-    if (mailWindowFromEvent(event)) openConsentInBrowser()
+    if (appWindowFromEvent('mail', event)) openConsentInBrowser()
   })
   ipcMain.on(IPC_CHANNELS.mailDownload, (event, ref: unknown) => {
-    if (mailWindowFromEvent(event) && isMailPartRef(ref)) void downloadFor(event.sender, ref)
+    if (appWindowFromEvent('mail', event) && isMailPartRef(ref)) void downloadFor(event.sender, ref)
   })
   ipcMain.on(IPC_CHANNELS.mailAllowImageSender, (event, ref: unknown) => {
-    if (mailWindowFromEvent(event) && isMailMessageRef(ref)) allowImageSenderOf(event.sender, ref)
+    if (appWindowFromEvent('mail', event) && isMailMessageRef(ref))
+      allowImageSenderOf(event.sender, ref)
   })
   ipcMain.on(IPC_CHANNELS.mailOpenLink, (event, url: unknown) => {
-    if (mailWindowFromEvent(event) && typeof url === 'string') openMailLink(event.sender, url)
+    if (appWindowFromEvent('mail', event) && typeof url === 'string')
+      openMailLink(event.sender, url)
   })
   ipcMain.on(IPC_CHANNELS.mailOpenSettings, (event) => {
-    const window = mailWindowFromEvent(event)
+    const window = appWindowFromEvent('mail', event)
     if (window) getPanels(window)?.open('settings', null, 'mail')
   })
   ipcMain.on(IPC_CHANNELS.mailCanGoBack, (event, value: unknown) => {
-    if (!mailWindowFromEvent(event) || typeof value !== 'boolean') return
+    if (!appWindowFromEvent('mail', event) || typeof value !== 'boolean') return
     if (value) canGoBack.add(event.sender)
     else canGoBack.delete(event.sender)
   })
   ipcMain.on(IPC_CHANNELS.mailConversationClosed, (event) => {
-    if (mailWindowFromEvent(event)) shownConversations.delete(event.sender)
+    if (appWindowFromEvent('mail', event)) shownConversations.delete(event.sender)
   })
   ipcMain.on(IPC_CHANNELS.mailSetGrouping, (event, grouping: unknown) => {
-    if (mailWindowFromEvent(event) && isMailGrouping(grouping)) setMailGrouping(grouping)
+    if (appWindowFromEvent('mail', event) && isMailGrouping(grouping)) setMailGrouping(grouping)
   })
   ipcMain.on(IPC_CHANNELS.mailDeleteDraft, (event, ref: unknown) => {
-    if (mailWindowFromEvent(event) && isMailDraftRef(ref)) deleteDraft(ref)
+    if (appWindowFromEvent('mail', event) && isMailDraftRef(ref)) deleteDraft(ref)
   })
 
   // Lien mailto: d'une page web ou d'un mail : un nouveau message prérempli.
