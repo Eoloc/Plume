@@ -1,5 +1,5 @@
 // Preload : seul pont entre le renderer (le cadre de la fenêtre, la barre, la
-// palette, la recherche dans la page, la bulle du zoom, celle des applications, les demandes d'autorisation, la liste
+// palette, la recherche dans la page, la bulle du zoom, celle des applications, la note rapide, les demandes d'autorisation, la liste
 // des comptes sous un champ de connexion, le voile de l'aperçu d'un lien, le
 // voile du panneau Plume Mail, le voile de dépôt d'un onglet sur la page, le ciel de l'accueil du matin, les pages d'erreur et les panneaux : paramètres, historique, favoris, téléchargements, bloqueur
 // de publicités, menu des extensions) et le main. Il s'exécute isolé (contextIsolation) et
@@ -45,6 +45,8 @@ import type { HistoryEntry, HistoryList } from '../shared/history'
 import type { MailAccountsState } from '../shared/mail'
 import type { PasswordId, PasswordsState } from '../shared/passwords'
 import type { SitePermissions } from '../shared/permissions'
+import type { QuickNoteRequest } from '../shared/quick-note'
+import type { QuickShortcutState } from '../shared/quick-shortcut'
 import { systemWindowControlsStyle, type Settings } from '../shared/settings'
 import type { UpdateState } from '../shared/updates'
 import type { VerificationState } from '../shared/user-verification'
@@ -66,6 +68,9 @@ interface MainEvents {
   [IPC_CHANNELS.findRequest]: FindRequest
   [IPC_CHANNELS.zoomBubbleRequest]: ZoomBubbleRequest
   [IPC_CHANNELS.appsBubbleRequest]: AppsBubbleRequest
+  [IPC_CHANNELS.quickNoteRequest]: QuickNoteRequest
+  [IPC_CHANNELS.quickCornerRequest]: boolean
+  [IPC_CHANNELS.quickShortcutStateChanged]: QuickShortcutState
   [IPC_CHANNELS.permissionsStateChanged]: SitePermissions[]
   [IPC_CHANNELS.permissionPromptRequest]: PermissionPromptRequest
   [IPC_CHANNELS.previewRequest]: PreviewRequest
@@ -226,6 +231,54 @@ const api: PlumeApi = {
     },
     hidden: (openId) => {
       ipcRenderer.send(IPC_CHANNELS.appsBubbleHidden, openId)
+    }
+  },
+  // Tout est vérifié par le main, qui ne l'accepte que de la note rapide.
+  quickNote: {
+    onRequest: (listener) => subscribe(IPC_CHANNELS.quickNoteRequest, listener),
+    ready: () => {
+      ipcRenderer.send(IPC_CHANNELS.quickNoteReady)
+    },
+    draft: (text) => {
+      ipcRenderer.send(IPC_CHANNELS.quickNoteDraft, text)
+    },
+    close: () => {
+      ipcRenderer.send(IPC_CHANNELS.quickNoteClose)
+    },
+    closing: (text) => {
+      ipcRenderer.send(IPC_CHANNELS.quickNoteClosing, text)
+    },
+    move: (at, rest) => {
+      ipcRenderer.send(IPC_CHANNELS.quickNoteMove, at, rest)
+    },
+    landed: (openId) => {
+      ipcRenderer.send(IPC_CHANNELS.quickNoteLanded, openId)
+    },
+    hidden: (openId) => {
+      ipcRenderer.send(IPC_CHANNELS.quickNoteHidden, openId)
+    },
+    mouse: (mouse) => {
+      ipcRenderer.send(IPC_CHANNELS.quickNoteMouse, mouse)
+    },
+    mouseThrough: (isThrough) => {
+      ipcRenderer.send(IPC_CHANNELS.quickNoteMouseThrough, isThrough)
+    },
+    openLink: (url) => {
+      ipcRenderer.send(IPC_CHANNELS.quickNoteOpenLink, url)
+    }
+  },
+  quickCorner: {
+    onRequest: (listener) => subscribe(IPC_CHANNELS.quickCornerRequest, listener),
+    hidden: () => {
+      ipcRenderer.send(IPC_CHANNELS.quickCornerHidden)
+    }
+  },
+  quickShortcut: {
+    getState: () =>
+      ipcRenderer.invoke(IPC_CHANNELS.quickShortcutGetState) as Promise<QuickShortcutState>,
+    onStateChange: (listener) => subscribe(IPC_CHANNELS.quickShortcutStateChanged, listener),
+    record: (isRecording) => {
+      ipcRenderer.send(IPC_CHANNELS.quickShortcutRecord, isRecording)
     }
   },
   permissions: {

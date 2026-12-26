@@ -190,6 +190,15 @@
   mask-image: url('../icons/document-arrow-right.svg');
 }
 
+/* Note rapide gardée (PLU-133). */
+.kept-notice .bar-indicator__icon {
+  color: var(--color-accent);
+}
+
+.kept-notice .bar-indicator__icon::before {
+  mask-image: url('../icons/note.svg');
+}
+
 /* Cache d'un site vidé (PLU-115) : la gomme. Une simple annonce, sans
    réaction au survol ni au clic. */
 .cache-notice .bar-indicator__icon::before {

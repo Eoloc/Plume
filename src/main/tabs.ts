@@ -122,6 +122,7 @@ import {
   type SplitState,
   type TabId,
   type TabState,
+  type KeptNotice,
   type SentNotice,
   type TabsState,
   type TidyNotice
@@ -173,6 +174,7 @@ import { DEFAULT_ZOOM } from '../shared/zoom'
 import { APP_TITLES, appOfUrl, appUrl, type AppId } from '../shared/apps'
 import type { ArchivedTabId } from '../shared/archive'
 import type { Point } from '../shared/motion-origin'
+import type { NoteId } from '../shared/notes'
 import type { PageFrame } from '../shared/page-motion'
 import { sleepDelayMs, tabRest, tidyDelayMs, type RestDelays } from '../shared/tab-sleep'
 import { transferTabs } from '../shared/tab-transfer'
@@ -248,6 +250,8 @@ const TIDY_NOTICE_MS = 10 * 1000
 const SENT_NOTICE_MS = 6 * 1000
 // Durée de la notice « Cache de exemple.fr vidé » (PLU-115).
 const CACHE_NOTICE_MS = 4 * 1000
+// Durée de la notice « Gardé dans Notes · Ouvrir » (PLU-133).
+const KEPT_NOTICE_MS = 4200
 
 interface Tab {
   id: TabId
@@ -475,6 +479,8 @@ export class TabManager {
   private sentNotice: { notice: SentNotice; timer: NodeJS.Timeout } | null = null
   // Site dont le cache vient d'être vidé, tant que la barre l'annonce (PLU-115).
   private cacheNotice: { site: string; timer: NodeJS.Timeout } | null = null
+  private keptNotice: { notice: KeptNotice; timer: NodeJS.Timeout } | null = null
+  private keptCount = 0
 
   constructor(window: BrowserWindow, onWebContents: WebContentsListener) {
     this.window = window
@@ -527,6 +533,7 @@ export class TabManager {
       if (this.tidyBatch) clearTimeout(this.tidyBatch.timer)
       if (this.sentNotice) clearTimeout(this.sentNotice.timer)
       if (this.cacheNotice) clearTimeout(this.cacheNotice.timer)
+      if (this.keptNotice) clearTimeout(this.keptNotice.timer)
       if (this.mediaTimer) clearTimeout(this.mediaTimer)
       stopWatchingSpaces?.()
       for (const group of this.groups) {
@@ -693,7 +700,8 @@ export class TabManager {
       media: this.mediaTracks(),
       tidyNotice: this.tidyNotice(),
       sentNotice: this.sentNotice?.notice ?? null,
-      cacheNotice: this.cacheNotice?.site ?? null
+      cacheNotice: this.cacheNotice?.site ?? null,
+      keptNotice: this.keptNotice?.notice ?? null
     }
   }
 
@@ -2234,6 +2242,24 @@ export class TabManager {
         this.cacheNotice = null
         this.scheduleNotify()
       }, CACHE_NOTICE_MS)
+    }
+    this.scheduleNotify()
+  }
+
+  // La barre annonce une note rapide gardée (PLU-133), et le bouton Apps
+  // rebondit. Une autre note remplace la notice ; null la retire.
+  showKeptNotice(noteId: NoteId | null): void {
+    if (this.window.isDestroyed()) return
+    if (this.keptNotice) clearTimeout(this.keptNotice.timer)
+    this.keptNotice = null
+    if (noteId !== null) {
+      this.keptCount += 1
+      this.keptNotice = {
+        notice: { id: this.keptCount, noteId },
+        timer: setTimeout(() => {
+          this.showKeptNotice(null)
+        }, KEPT_NOTICE_MS)
+      }
     }
     this.scheduleNotify()
   }

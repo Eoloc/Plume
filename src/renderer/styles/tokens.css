@@ -294,6 +294,19 @@
   --color-notes-folder-2: #a6dfe2;
   --color-notes-folder-3: #f0d69e;
   --shadow-notes-popup: 0 16px 48px rgb(0 0 0 / 45%), 0 2px 8px rgb(0 0 0 / 30%);
+  /* Note rapide (PLU-133) : bouton posé sur le ciel, poignée, dos de la note
+     pliée, feuille du coin (son dessous, puis le pli). Les mêmes dans les
+     deux thèmes : du papier. */
+  --color-quick-button: rgb(24 14 48 / 42%);
+  --color-quick-button-hover: rgb(24 14 48 / 66%);
+  --color-quick-on-sky: #ffffff;
+  --color-quick-back-light: #fdfbff;
+  --color-quick-back: #e7defb;
+  --color-quick-corner-under: #e9defd;
+  --color-quick-corner-light: #ffffff;
+  --color-quick-corner: #cbbdff;
+  --shadow-quick-folded: 0 14px 22px rgb(10 4 30 / 32%);
+  --shadow-quick-corner: -2px -2px 4px rgb(30 15 60 / 25%);
   --shadow-notes-thumbnail: 0 2px 6px rgb(10 4 30 / 22%);
   --shadow-notes-flying: 0 18px 34px rgb(10 4 30 / 36%), 0 2px 5px rgb(10 4 30 / 20%);
   /* Le ciel d'une note, celui de l'heure où elle a été créée (notes-sky.ts) :
@@ -779,6 +792,9 @@
   --apps-symbol-lift: -4px;
   --apps-symbol-pressed-scale: 0.94;
   --apps-badge-height: 17px;
+  --apps-quick-height: 38px;
+  --apps-quick-icon-angle: -10deg;
+  --apps-quick-icon-lift: -1px;
   --apps-badge-offset: -4px;
   --apps-reconnect-dot-size: 10px;
   --font-size-apps-badge: 11px;
@@ -790,6 +806,8 @@
      ouverture, avant toute capture de la page. */
   --app-panel-icon-radius: 12px;
   --apps-button-enter-scale: 0.82;
+  --apps-button-hop-scale: 1.28;
+  --apps-button-hop-angle: -6deg;
   --font-size-app-panel-icon: 40px;
 
   /* Notes (PLU-131) : les trois colonnes (réduites dans une fenêtre étroite,
@@ -821,6 +839,26 @@
   --notes-popup-enter-scale: 0.94;
   --notes-line-enter-offset: 10px;
   --notes-side-enter-offset: -14px;
+
+  /* Note rapide (PLU-133) : --quick-shadow-* doivent rester égales à
+     QUICK_NOTE_SHADOW (src/shared/quick-note.ts). Ses mouvements sont dans
+     src/shared/quick-note-motion.ts. --quick-corner-size : la feuille qui se
+     lève dans le coin de la page (CORNER_SIZE). */
+  --quick-shadow-top: 32px;
+  --quick-shadow-side: 48px;
+  --quick-shadow-bottom: 64px;
+  --quick-radius: 16px;
+  --quick-sky-height: 84px;
+  --quick-button-size: 26px;
+  --quick-handle-width: 38px;
+  --quick-handle-held-scale: 1.42;
+  --quick-button-hover-scale: 1.1;
+  --quick-button-pressed-scale: 0.92;
+  --quick-corner-size: 38px;
+  --quick-corner-enter-scale: 0;
+  --font-size-quick-title: 27px;
+  --font-size-quick-text: 15px;
+  --font-size-quick-quote: 18px;
 
   /* Extensions : icône d'un bouton (barre, menu), son badge, menu des
      extensions accroché au coin de la page (même écart que le bloqueur,
@@ -1421,6 +1459,14 @@
     --preview-link-enter-scale: 1;
     --mail-badge-enter-scale: 1;
     --apps-button-enter-scale: 1;
+    --apps-button-hop-scale: 1;
+    --apps-button-hop-angle: 0deg;
+    --apps-quick-icon-angle: 0deg;
+    --apps-quick-icon-lift: 0px;
+    --quick-handle-held-scale: 1;
+    --quick-button-hover-scale: 1;
+    --quick-button-pressed-scale: 1;
+    --quick-corner-enter-scale: 1;
     --apps-button-shiver-angle: 0deg;
     --apps-enter-scale: 1;
     --apps-exit-scale: 1;

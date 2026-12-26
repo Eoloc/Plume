@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="./styles/navigation.css" />
     <link rel="stylesheet" href="./styles/apps-button.css" />
     <link rel="stylesheet" href="./styles/mail-badge.css" />
+    <link rel="stylesheet" href="./styles/motes.css" />
     <link rel="stylesheet" href="./styles/feather.css" />
     <link rel="stylesheet" href="./styles/tab-bar.css" />
     <link rel="stylesheet" href="./styles/favorites.css" />
@@ -193,6 +194,13 @@
         <span class="bar-indicator__icon" aria-hidden="true"></span>
         <span class="bar-indicator__label"></span>
       </div>
+      <!-- Note rapide tout juste gardée (PLU-133), remplie par kept-notice.ts :
+           « Gardé dans Notes · Ouvrir », quelques secondes. -->
+      <button class="bar-indicator kept-notice" type="button" hidden>
+        <span class="bar-indicator__icon" aria-hidden="true"></span>
+        <span class="bar-indicator__label"></span>
+        <span class="bar-indicator__detail"></span>
+      </button>
       <!-- Première ouverture après une mise à jour (PLU-124), remplie par
            molt-notice.ts : « Plume a mué, c’est à jour. », une dizaine
            de secondes, une seule fois par version. -->
@@ -207,6 +215,8 @@
       <!-- Bord à tirer pour changer la largeur de la barre latérale. -->
       <div class="bar__resize" aria-hidden="true"></div>
     </div>
+    <!-- Étoiles du bouton Apps, quand une note rapide y arrive. -->
+    <div class="notes-air" aria-hidden="true"></div>
     <script type="module" src="./bar.ts"></script>
   </body>
 </html>

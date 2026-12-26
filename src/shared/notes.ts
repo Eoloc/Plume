@@ -85,8 +85,9 @@ export type NotesResult =
   | { ok: true; id: string | null; undoId: number | null }
   | { ok: false; reason: 'exists' | 'name' | 'failed' }
 
-// Demande du main à la page : « Nouvelle note » (palette).
-export type NotesRequest = 'new'
+// Demande du main à la page : « Nouvelle note » (palette), ou ouvrir celle-ci
+// (« Gardé dans Notes · Ouvrir », PLU-133).
+export type NotesRequest = 'new' | { open: NoteId }
 
 export interface NotesApi {
   getState: () => Promise<NotesState>

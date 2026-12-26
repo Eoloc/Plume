@@ -5,6 +5,7 @@
 // Les notes sont communes à tous les profils et à tous les espaces. Pas de
 // Notes dans une fenêtre privée (src/main/tabs.ts, showApp).
 
+import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { app, dialog, ipcMain, shell } from 'electron'
@@ -18,10 +19,12 @@ import {
   isNoteId,
   isNoteTitle,
   MAX_NOTE_SEARCH_LENGTH,
+  type NoteId,
   type NotesRequest,
   type NotesResult,
   type NotesState
 } from '../../shared/notes'
+import { finishedNote, isBlankNote } from '../../shared/quick-note'
 import { appWindowFromEvent, sendToAppPages } from '../ipc-guard'
 import { openMailto } from '../mail/mailto'
 import { getSettings, isFolderPath, updateSettings } from '../settings'
@@ -47,6 +50,9 @@ let notifyTimer: NodeJS.Timeout | null = null
 // Pages qui écoutent, et demandes arrivées avant.
 const readyPages = new WeakSet<Electron.WebContents>()
 const waitingRequests = new WeakMap<Electron.WebContents, NotesRequest>()
+// Notes rapides en cours : la révision dont part ce qu'on y écrit, null avant
+// le premier enregistrement.
+const jotBases = new Map<NoteId, string | null>()
 
 // Notes du dossier choisi, lues à leur première utilisation : Notes ne coûte
 // rien au démarrage de Plume. null tant qu'aucun dossier n'est choisi.
@@ -60,6 +66,7 @@ function getStore(): NoteStore | null {
       trash: (path) => shell.trashItem(path),
       onChange: notifySoon,
       onSaved: (saved) => {
+        if (jotBases.has(saved.id)) jotBases.set(saved.id, saved.revision)
         sendToAppPages('notes', IPC_CHANNELS.notesSaved, saved)
       }
     })
@@ -131,12 +138,58 @@ export async function chooseNotesFolder(window: Electron.BrowserWindow): Promise
   notifySoon()
 }
 
-// « Nouvelle note » : affiche Notes et lui demande une note.
-export function openNewNote(window: Electron.BrowserWindow): void {
+// Affiche Notes, et lui fait une demande dès que sa page est prête.
+function requestInNotes(window: Electron.BrowserWindow, request: NotesRequest): void {
   const page = getTabManager(window)?.showApp('notes') ?? null
   if (!page) return
-  if (readyPages.has(page)) page.send(IPC_CHANNELS.notesRequest, 'new' satisfies NotesRequest)
-  else waitingRequests.set(page, 'new')
+  if (readyPages.has(page)) page.send(IPC_CHANNELS.notesRequest, request)
+  else waitingRequests.set(page, request)
+}
+
+// « Nouvelle note » : affiche Notes sur une note neuve.
+export function openNewNote(window: Electron.BrowserWindow): void {
+  requestInNotes(window, 'new')
+}
+
+// « Gardé dans Notes · Ouvrir » (PLU-133) : affiche Notes sur cette note.
+export function openNote(window: Electron.BrowserWindow, id: NoteId): void {
+  requestInNotes(window, { open: id })
+}
+
+export function hasNotesFolder(): boolean {
+  return getSettings().appsFolder !== ''
+}
+
+// Note rapide en cours d'écriture (PLU-133, src/main/quick-note) : une note
+// sans dossier, dont le fichier suit la frappe dès le premier caractère.
+export interface Jot {
+  write: (title: string, body: string) => void
+  // Renvoie la note gardée, null si elle est vide.
+  finish: () => NoteId | null
+}
+
+export function startJot(): Jot | null {
+  if (!getStore()) return null
+  const id = randomUUID()
+  jotBases.set(id, null)
+  let last = { title: '', body: '' }
+  let isWritten = false
+  return {
+    write: (title, body) => {
+      if (title === last.title && body === last.body) return
+      last = { title, body }
+      if (!isWritten && isBlankNote(last)) return
+      isWritten = true
+      getStore()?.jot(id, title, body, jotBases.get(id) ?? null)
+    },
+    finish: () => {
+      const { title, body } = finishedNote(last)
+      const isKept =
+        isWritten && (getStore()?.endJot(id, title, body, jotBases.get(id) ?? null) ?? false)
+      jotBases.delete(id)
+      return isKept ? id : null
+    }
+  }
 }
 
 // Ce que demande la page, une fois l'émetteur vérifié.

@@ -38,7 +38,10 @@ export function updateWindowBackground(window: Electron.BrowserWindow): void {
   window.setBackgroundColor(windowBackground(window, frameColor(window)))
 }
 
-// Après un changement de thème.
+// Après un changement de thème. La fenêtre de la note rapide (PLU-133), sans
+// onglets, reste transparente.
 export function updateWindowBackgrounds(): void {
-  for (const window of BrowserWindow.getAllWindows()) updateWindowBackground(window)
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (getTabManager(window)) updateWindowBackground(window)
+  }
 }

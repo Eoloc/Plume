@@ -1,0 +1,279 @@
+/* Note rapide (PLU-133, quick-note.ts) : une petite carte par-dessus la page ou
+   un autre logiciel. Ce qui la déplace, la penche et la plie est calculé image
+   par image (src/shared/quick-note-motion.ts) ; ici, ce qu'on voit posé.
+   Maquette d'Alexandre : tailles et temps sont voulus. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Page transparente : seule la carte est dessinée. La vue la dépasse de la
+   place de son ombre (QUICK_NOTE_SHADOW, src/shared/quick-note.ts). */
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-base);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+button,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.quick {
+  position: absolute;
+  inset: var(--quick-shadow-top) var(--quick-shadow-side) var(--quick-shadow-bottom);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: var(--border-width) solid var(--color-separator);
+  border-radius: var(--quick-radius);
+  background: var(--color-notes-popup);
+  box-shadow: var(--shadow-notes-popup);
+}
+
+/* Fermée : invisible, mais prête. Son titre garde le clavier, pour qu'aucune
+   lettre tapée juste après Ctrl+E ne se perde. */
+.quick:not(.is-open) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ----- Le ciel, par où on la tient ----- */
+
+.quick__sky {
+  position: relative;
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  height: var(--quick-sky-height);
+  padding: var(--space-2);
+  cursor: grab;
+  touch-action: none;
+}
+
+.quick__sky:active {
+  cursor: grabbing;
+}
+
+.quick__sky canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.quick__handle {
+  position: absolute;
+  top: 7px;
+  left: calc(50% - var(--quick-handle-width) / 2);
+  width: var(--quick-handle-width);
+  height: 4px;
+  border-radius: 4px;
+  background: var(--color-quick-on-sky);
+  opacity: 0.5;
+  transition:
+    opacity var(--duree-instant) var(--ease-pose),
+    transform var(--duree-moyen) var(--ease-ressort);
+}
+
+.quick__sky:hover .quick__handle {
+  opacity: 0.9;
+  transform: scaleX(var(--quick-handle-held-scale));
+}
+
+.quick__close {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--quick-button-size);
+  height: var(--quick-button-size);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-quick-button);
+  color: var(--color-quick-on-sky);
+  font-size: var(--icon-size);
+  cursor: default;
+  transition:
+    background-color var(--duree-instant) var(--ease-pose),
+    transform var(--duree-moyen) var(--ease-ressort);
+}
+
+.quick__close:hover {
+  background: var(--color-quick-button-hover);
+  transform: scale(var(--quick-button-hover-scale));
+}
+
+.quick__close:active {
+  transform: scale(var(--quick-button-pressed-scale));
+}
+
+/* ----- Le texte ----- */
+
+.quick__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  cursor: text;
+}
+
+/* Place du menu « / ». */
+.quick__page {
+  position: relative;
+  padding: 2px 22px var(--space-1);
+}
+
+.quick__title {
+  display: block;
+  field-sizing: content;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font-family: var(--font-family-display);
+  font-size: var(--font-size-quick-title);
+  line-height: 1.25;
+  overflow: hidden;
+  resize: none;
+  user-select: text;
+}
+
+.quick__title::placeholder {
+  color: var(--color-notes-muted);
+}
+
+.quick .note__body {
+  margin-top: var(--space-1);
+  font-size: var(--font-size-quick-text);
+  line-height: 1.6;
+}
+
+/* La carte est petite : une citation y prend moins de place que dans Notes. */
+.quick .note-block--q {
+  padding-inline: 16px 12px;
+  font-size: var(--font-size-quick-quote);
+}
+
+/* ----- Le pied ----- */
+
+.quick__footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) 10px 10px 22px;
+  color: var(--color-notes-muted);
+  font-size: var(--font-size-small);
+}
+
+.quick__done {
+  padding: var(--space-1) 9px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-text);
+  cursor: default;
+  white-space: nowrap;
+}
+
+.quick__done:hover {
+  background: var(--color-control-hover);
+}
+
+.quick__done:active {
+  background: var(--color-control-pressed);
+}
+
+.quick__keys {
+  margin-inline-start: var(--space-1);
+  color: var(--color-notes-muted);
+}
+
+/* ----- Refermée : pliée en deux (quick-note-fold.ts) ----- */
+
+.quick-fold {
+  position: absolute;
+  inset: var(--quick-shadow-top) var(--quick-shadow-side) var(--quick-shadow-bottom);
+  perspective: 900px;
+  transform-origin: 50% 25%;
+  filter: drop-shadow(var(--shadow-quick-folded));
+  pointer-events: none;
+  will-change: transform;
+}
+
+.quick-fold__top,
+.quick-fold__bottom {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+.quick-fold__top {
+  clip-path: inset(0 0 50% 0 round 14px 14px 0 0);
+}
+
+.quick-fold__bottom {
+  transform-origin: 50% 50%;
+}
+
+.quick-fold__face,
+.quick-fold__back {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+}
+
+.quick-fold__face {
+  clip-path: inset(50% 0 0 0 round 0 0 14px 14px);
+}
+
+.quick-fold__back {
+  background: linear-gradient(var(--color-quick-back-light) 0, var(--color-quick-back) 50%);
+  clip-path: inset(0 0 50% 0 round 14px 14px 0 0);
+  transform: rotateX(180deg);
+}
+
+.quick-fold .quick {
+  inset: 0;
+  box-shadow: none;
+  opacity: 1;
+}
+
+/* Mouvements réduits : seules restent les couleurs. */
+@media (prefers-reduced-motion: reduce) {
+  .quick__sky .quick__handle {
+    transition: opacity var(--duree-instant) var(--ease-pose);
+  }
+
+  .quick__sky .quick__close {
+    transition: background-color var(--duree-instant) var(--ease-pose);
+  }
+}

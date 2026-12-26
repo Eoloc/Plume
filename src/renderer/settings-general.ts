@@ -6,11 +6,13 @@
 //
 // Le prénom de l'écran d'accueil (PLU-86) s'y écrit aussi : enregistré en
 // quittant le champ ou avec Entrée (commande settings.setFirstName). Et le
-// dossier de Notes (PLU-131, commande notes.chooseFolder).
+// dossier de Notes (PLU-131, commande notes.chooseFolder), et le raccourci de la
+// note rapide dans tout l'ordinateur (settings-quick-shortcut.ts).
 
 import type { DefaultBrowserState } from '../shared/default-browser'
 import { isFirstName, type Settings } from '../shared/settings'
 import { IS_MAC } from './platform'
+import { setupQuickShortcut } from './settings-quick-shortcut'
 
 function hintLabel(state: DefaultBrowserState): string {
   switch (state) {
@@ -32,6 +34,7 @@ export interface GeneralSettings {
 
 export function setupGeneralSettings(panel: HTMLElement): GeneralSettings {
   const { commands, defaultBrowser, frame, settings } = window.plume
+  const quickShortcut = setupQuickShortcut(panel)
 
   const section = panel.querySelector<HTMLElement>('[data-general-section]')
   const hint = panel.querySelector<HTMLElement>('[data-default-browser="hint"]')
@@ -85,6 +88,7 @@ export function setupGeneralSettings(panel: HTMLElement): GeneralSettings {
   return {
     open: (showSection) => {
       void defaultBrowser.getState().then(render)
+      quickShortcut.refresh()
       if (!showSection) return
       section.scrollIntoView({ block: 'start' })
       section.focus({ preventScroll: true })

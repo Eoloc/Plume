@@ -377,7 +377,8 @@ function setupPalette(): void {
     media: [],
     tidyNotice: null,
     sentNotice: null,
-    cacheNotice: null
+    cacheNotice: null,
+    keptNotice: null
   }
   let frameState: FrameState | null = null
   let settingsState: Settings | null = null

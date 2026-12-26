@@ -15,9 +15,11 @@ import { isWebUrl } from '../shared/address'
 import { COMMANDS, type CommandId, type CommandRunArgs } from '../shared/commands'
 import { MAX_ADDRESS_LENGTH } from '../shared/ipc'
 import { isPrintableUrl } from '../shared/print'
+import { isPassage, MAX_PASSAGE_LENGTH } from '../shared/quick-note'
 import { SEARCH_ENGINES } from '../shared/settings'
 import { runCommand } from './commands'
 import { extensionMenuItems } from './extensions'
+import { isPrivateWindow } from './private-window'
 import { getSettings } from './settings'
 
 // Entrée décrite par Plume, ou déjà construite par la bibliothèque des extensions.
@@ -193,6 +195,11 @@ function buildMenu(
         selection.slice(0, MAX_ADDRESS_LENGTH)
       )
     )
+    // Dans une note rapide, avec le lien de la page (PLU-133).
+    const passage = { text: selection.slice(0, MAX_PASSAGE_LENGTH), url: page.getURL() }
+    if (!isPrivateWindow(window) && isPassage(passage)) {
+      text.push(command('notes.keep', {}, passage))
+    }
   }
 
   // Clic sur la page elle-même (ni lien, ni image, ni texte, ni champ) : la navigation.
