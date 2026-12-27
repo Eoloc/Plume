@@ -311,7 +311,7 @@ Apps** (PLU-132) :
   Échap, un second clic sur le bouton ou un clic ailleurs, qui n'est pas perdu. Ouverte sans la
   souris, elle attend. Au clavier : flèches, puis Entrée ;
 - bulle ouverte ou application affichée, le bouton est à l'état « sélectionné » ;
-- sa pastille donne le nombre de conversations non lues de la boîte de réception, tous comptes
+- sa pastille donne le nombre de conversations non lues de Principale (PLU-136), tous comptes
   réunis (le même que le titre « Mail (3) »), « 99+ » au-delà de 99, rien à zéro. Elle suit la
   surveillance en arrière-plan de Plume Mail, même jamais ouvert, et apparaît avec une courte
   animation quand un mail arrive. Un point orange signale un compte Gmail à reconnecter ;
@@ -1003,17 +1003,43 @@ archivés.
   `delta`) ; retirer un compte Outlook efface sa connexion dans Plume, mais Microsoft n'offre pas
   de révocation à une application de bureau (voir plus bas).
 - **Liste, comme une messagerie** (PLU-61) : deux colonnes, la liste et la conversation. À
-  gauche, un rail étroit : « Toutes les boîtes » et chaque compte (pastilles), puis Envoyés,
-  Tous les messages et Corbeille (icônes, libellés en infobulle) ; son bouton du bas, Ctrl+Maj+B
+  gauche, un rail étroit : « Toutes les boîtes » et chaque compte (pastilles), puis
+  Principale, Promotions, Réseaux sociaux et Notifications avec leurs non lus, Envoyés, Tous les
+  messages et Corbeille (icônes, libellés en infobulle) ; son bouton du bas, Ctrl+Maj+B
   dans la page ou « Mail : déplier / replier les comptes et les boîtes » le déplie en colonne
   (choix mémorisé). En haut de la liste, la recherche (syntaxe de Gmail en infobulle : `from:`,
-  `has:attachment`…) et les pastilles « Tous · Non lus » (boîte de réception, non lus). Chaque
+  `has:attachment`…) et les pastilles « Tous · Non lus », qui filtrent la boîte affichée. Chaque
   conversation montre un rond d'initiales (couleur tirée de l'adresse ; deux ronds à plusieurs ;
   avec plusieurs comptes, une pastille de la couleur du compte), les personnes sans soi-même
   (« Jean », « Jean et Paul », « Jean, Paul et 2 autres » ; les destinataires dans Envoyés),
   l'heure, puis la dernière phrase (« Toi : … » si elle vient du compte, sans l'historique cité
   que Gmail met dans l'extrait) et l'objet en petit. Non lue : nom en gras et point bleu. Le
-  titre de l'onglet compte les conversations non lues de la boîte de réception (« Mail (3) »).
+  titre de l'onglet compte les conversations non lues de Principale (« Mail (3) »).
+- **Principale, Promotions, Réseaux sociaux, Notifications** (PLU-136) : la boîte de réception
+  est partagée en quatre boîtes, comme dans Gmail. Plume Mail s'ouvre sur Principale, où va
+  **tout ce qui n'est pas dans les trois autres** (mails sans catégorie et onglet « Forums »
+  compris) : aucun mail ne peut devenir introuvable. Une conversation est dans une seule boîte,
+  celle de son dernier message **reçu** : y répondre ne la déplace pas. Une recherche lancée
+  depuis l'une d'elles porte sur les quatre, et chaque résultat hors de Principale dit où il est
+  rangé. Seule Principale compte dans la pastille et le titre, sonne et notifie. **Corriger** :
+  glisser une conversation (ou celles choisies) sur une boîte, ou « Classer dans… » (V), puis
+  « Annuler » si besoin ; une conversation archivée ou rangée dans un dossier revient ainsi dans
+  la boîte de réception. Palette : « Plume Mail : Principale », « Plume Mail : Promotions »,
+  « Plume Mail : Réseaux sociaux », « Plume Mail : Notifications ».
+  - _Gmail_ : Plume suit les libellés `CATEGORY_…` de Gmail et les change quand on déplace un
+    mail ; le site et le téléphone montrent le même rangement.
+  - _Outlook et IMAP_ n'ont pas ces catégories : Plume classe lui-même, sur cet ordinateur, sans
+    rien changer sur le serveur. La première règle qui convient décide : 1. la boîte choisie à la
+    main pour cet expéditeur ; 2. quelqu'un à qui l'on a déjà écrit, Principale ; 3. un réseau
+    social (Facebook, LinkedIn, Discord…) ; 4. une lettre d'information (`List-Unsubscribe`),
+    Promotions ; 5. un envoi automatique (`Auto-Submitted`, `no-reply@`, `notifications@`…),
+    Notifications ; 6. le reste, Principale. Déplacer un mail retient le choix pour son
+    expéditeur (`%APPDATA%\Plume\mail-categories.json`, oublié quand on retire le compte) : ses
+    autres mails suivent. Une boîte clairsemée propose « Chercher dans les mails plus anciens ».
+  - Règles pures et testées dans `src/shared/mail-categories.ts`, choix dans
+    `src/main/mail/category-choices.ts`. Le cache des fils passe en version 3 (chaque fil garde
+    sa boîte) : un cache plus ancien est repris, la liste s'affiche tout de suite et ses fils
+    sont relus au fur et à mesure.
 - **Une ligne par conversation** (PLU-59) : comme dans une messagerie, une conversation
   n'occupe qu'une ligne, qui remonte en haut à l'heure de son dernier message, avec le nombre
   total de messages. Gmail range une réponse dans un fil à part quand elle n'a pas les en-têtes
@@ -1235,7 +1261,7 @@ archivés.
 - **Nouveau mail** : un petit son discret (moins d'une demi-seconde,
   `src/renderer/sounds/new-mail.wav`, fabriqué par `scripts/render-mail-sound.mjs`), un seul par
   actualisation même si plusieurs mails arrivent ensemble, au plus un toutes les 10 s. Seulement
-  pour un vrai mail reçu : dans la boîte de réception, non lu, ni envoyé par le compte, ni
+  pour un vrai mail reçu : dans Principale (PLU-136), non lu, ni envoyé par le compte, ni
   brouillon, ni indésirable, ni corbeille ; jamais pour les messages déjà là au premier
   chargement. Pas de son pour un mail que la conversation ouverte montre déjà à l'écran, fenêtre
   au premier plan. Dans Paramètres > Mail et la palette : « Son à la réception d'un mail »
@@ -1247,7 +1273,7 @@ archivés.
   (Paramètres > Système > Notifications, Assistant de concentration). En développement
   (`npm run dev`), Windows l'attribue à « Electron ».
 - **Pastille du bouton Apps** (PLU-69, PLU-132) : dans la barre et sur Mail dans la bulle, elle
-  compte les conversations non lues, même Plume Mail jamais ouvert, et un point orange signale un compte à reconnecter. Le main relit ce nombre
+  compte les conversations non lues de Principale, même Plume Mail jamais ouvert, et un point orange signale un compte à reconnecter. Le main relit ce nombre
   après chaque regard qui trouve du nouveau, après un changement de comptes et peu après une
   conversation lue ou rangée, puis l'envoie à la barre et à la bulle de chaque fenêtre (canal
   `mail-accounts:unread-changed`). Masquable : voir « La barre ».
@@ -1261,8 +1287,9 @@ archivés.
   seul après 1, 2, 4, 8 puis 16 s (ou le délai de `Retry-After`), sans rien afficher ; jamais un
   envoi : le bouton « Réessayer » reste le chemin. Si cela dure, la page le dit : « Le serveur
   de mail ralentit Plume Mail, nouvel essai dans 30 s » ou « Le serveur de mail ne répond pas
-  pour le moment ». Pour dépenser moins : le compteur de non-lus ne relit aucun fil (il réunit ceux déjà connus, les autres sont
-  lus peu à peu en arrière-plan), un regard qui trouve du nouveau ne relit que les fils changés,
+  pour le moment ». Pour dépenser moins : les compteurs de non-lus des quatre boîtes ne relisent aucun fil (une
+  recherche par boîte, refaite seulement si l'historique de Gmail a bougé, complétée par les fils
+  déjà connus ; ceux de Principale sont lus peu à peu en arrière-plan), un regard qui trouve du nouveau ne relit que les fils changés,
   et les résumés des fils sont gardés sur le disque, chiffrés (`safeStorage`), dans
   `%APPDATA%\Plume\mail-cache\<compte>.cache` : au démarrage, la boîte de réception s'affiche
   tout de suite, puis Gmail ne relit que ce qui a changé. Ce cache est effacé quand on retire le

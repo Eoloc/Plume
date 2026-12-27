@@ -3,13 +3,17 @@
 
 // Sans import de valeur depuis ./mail : les tests chargent ce fichier
 // directement dans Node.
-import type { MailBox, MailThread, MailThreadAction } from './mail'
+import type { MailBox, MailListQuery, MailThread, MailThreadAction } from './mail'
+import type { MailGrouping } from './settings'
+import { isMailCategory, MAIL_CATEGORIES, type MailCategory } from './mail-categories.ts'
 
-// Vrai si le fil a sa place dans la boîte : la boîte de réception ne garde
-// que ses fils hors corbeille, la corbeille que les siens ; un dossier
+const isInInbox = (thread: MailThread): boolean => thread.inInbox && !thread.inTrash
+
+// Vrai si le fil a sa place dans la boîte : Principale, Promotions, Réseaux
+// sociaux et Notifications (PLU-136) se partagent les fils de la boîte de
+// réception hors corbeille ; la corbeille ne garde que les siens ; un dossier
 // (PLU-89), ceux qui y sont encore, hors corbeille ; les autres boîtes tout ce
-// qui n'est pas à la corbeille. Un fil lu reste dans « Non lus » jusqu'au
-// prochain chargement, comme dans Gmail.
+// qui n'est pas à la corbeille.
 export function matchesFolder(thread: MailThread, folder: MailBox): boolean {
   if (typeof folder !== 'string') {
     return (
@@ -17,25 +21,76 @@ export function matchesFolder(thread: MailThread, folder: MailBox): boolean {
     )
   }
   if (folder === 'trash') return thread.inTrash
-  if (folder === 'inbox') return thread.inInbox && !thread.inTrash
+  if (isMailCategory(folder)) return isInInbox(thread) && thread.category === folder
   return !thread.inTrash
 }
 
-// Conversations non lues de la boîte de réception d'un compte (PLU-70), sans
-// relire ses fils : total, le nombre de fils non lus selon Gmail ; listed,
-// ceux dont on a reçu l'identifiant ; parmi eux, cached, les résumés de ceux
-// déjà gardés en mémoire, réunis comme dans la liste (group), et missing, le
-// nombre des autres, qui comptent chacun pour une conversation, comme les
-// fils au-delà de listed.
-export function unreadConversations(
-  total: number,
-  listed: number,
-  cached: readonly MailThread[],
-  missing: number,
-  group: (threads: readonly MailThread[]) => MailThread[]
-): number {
-  const unread = cached.filter((thread) => thread.unread && matchesFolder(thread, 'inbox'))
-  return group(unread).length + missing + Math.max(0, total - listed)
+// Vrai si le fil a sa place dans la liste demandée. Une recherche depuis l'une
+// des quatre boîtes porte sur toute la boîte de réception (PLU-136). Un fil lu
+// reste dans « Non lus » jusqu'au prochain chargement, comme dans Gmail.
+export function matchesQuery(
+  thread: MailThread,
+  { folder, search }: Pick<MailListQuery, 'folder' | 'search'>
+): boolean {
+  return isMailCategory(folder) && search !== '' ? isInInbox(thread) : matchesFolder(thread, folder)
+}
+
+// Conversations d'une des quatre boîtes (PLU-136). Une conversation peut réunir
+// des fils de boîtes différentes : elle n'est que dans celle de son dernier
+// message reçu. others : les fils de la boîte de réception déjà connus du même
+// compte, pour que chaque boîte la voie en entier et tranche pareil.
+export function categoryConversations(
+  listed: readonly MailThread[],
+  others: readonly MailThread[],
+  category: MailCategory
+): MailThread[] {
+  const shown = listed.filter((thread) => matchesFolder(thread, category))
+  const ids = new Set(shown.map(({ id }) => id))
+  const context = others.filter(
+    (thread) => !ids.has(thread.id) && isInInbox(thread) && thread.category !== category
+  )
+  return groupThreads([...shown, ...context]).filter(
+    (row) => row.category === category && row.threadIds.some((id) => ids.has(id))
+  )
+}
+
+// Fils non lus d'un compte : threads, les résumés déjà gardés ; missing, les
+// autres, avec la boîte où on les a trouvés ; overflow, les boîtes qui en ont
+// plus que la page lue.
+export interface UnreadThreads {
+  threads: readonly MailThread[]
+  missing: readonly { id: string; category: MailCategory }[]
+  overflow: readonly MailCategory[]
+}
+
+// Conversations non lues de chacune des quatre boîtes d'un compte (PLU-136),
+// sans relire ses fils (PLU-70), réunies comme dans la liste : par sujet, avec
+// les autres fils déjà connus de la boîte de réception (others), pour compter
+// une conversation dans la boîte où on la voit ; ou par personne, chaque boîte à
+// part. Un fil manquant compte pour une conversation, et une boîte qui déborde
+// pour atLeast au moins (« 99+ »).
+export function unreadByCategory(
+  { threads, missing, overflow }: UnreadThreads,
+  others: readonly MailThread[],
+  grouping: MailGrouping,
+  atLeast: number
+): Record<MailCategory, number> {
+  const unread = threads.filter((thread) => thread.unread && isInInbox(thread))
+  const ids = new Set([...unread, ...missing].map(({ id }) => id))
+  // Hors des non lus que l'on vient de lire : lu, même si on le croyait non lu.
+  const context = others
+    .filter((thread) => !ids.has(thread.id) && isInInbox(thread))
+    .map((thread) => ({ ...thread, unread: false }))
+  const rows =
+    grouping === 'people'
+      ? MAIL_CATEGORIES.flatMap((category) =>
+          groupByPeople(unread.filter((thread) => thread.category === category))
+        )
+      : groupThreads([...unread, ...context]).filter((row) => row.unread)
+  const counts = { primary: 0, promotions: 0, social: 0, updates: 0 }
+  for (const { category } of [...rows, ...missing]) counts[category] += 1
+  for (const category of overflow) counts[category] = Math.max(counts[category], atLeast)
+  return counts
 }
 
 // Le fil tel qu'il sera une fois l'action faite chez Gmail (la page et le
@@ -63,11 +118,16 @@ export function applyThreadAction(thread: MailThread, action: MailThreadAction):
 // Le fil tel qu'il sera une fois classé (PLU-89) : libellés ajoutés et
 // retirés (Gmail ; INBOX parmi eux : remis dans la boîte de réception, ou
 // archivé), ou déplacé dans un dossier (hors de la boîte de réception), remis
-// dans la boîte de réception (move : 'inbox') ou archivé ('archive').
+// dans la boîte de réception (move : 'inbox') ou archivé ('archive') ; ou mis
+// dans l'une des quatre boîtes de la boîte de réception (category, PLU-136).
 export function applyFiling(
   thread: MailThread,
-  request: { add: readonly string[]; remove: readonly string[] } | { move: string }
+  request:
+    | { add: readonly string[]; remove: readonly string[] }
+    | { move: string }
+    | { category: MailCategory }
 ): MailThread {
+  if ('category' in request) return { ...thread, category: request.category }
   if ('move' in request) {
     if (request.move === 'inbox') return { ...thread, folders: [], inInbox: true }
     if (request.move === 'archive') return { ...thread, folders: [], inInbox: false }
@@ -86,10 +146,13 @@ export function applyFiling(
   }
 }
 
-// Fils d'un compte déjà chargés, et s'il en reste à charger.
+// Fils d'un compte déjà chargés, et s'il en reste à charger. oldest : la date du
+// plus ancien fil chargé, même s'il n'est pas de cette boîte (PLU-136) ; sans
+// elle, celle du plus ancien de threads.
 export interface MailSource {
   threads: readonly MailThread[]
   hasMore: boolean
+  oldest?: number
 }
 
 // Réunit les fils de plusieurs comptes, du plus récent au plus ancien. Un
@@ -100,10 +163,9 @@ export interface MailSource {
 // au-dessus d'un fil plus récent d'un autre, chargé plus tard.
 export function mergeThreads(sources: readonly MailSource[]): MailThread[] {
   let horizon = -Infinity
-  for (const { threads, hasMore } of sources) {
-    if (!hasMore || threads.length === 0) continue
-    const oldest = Math.min(...threads.map(({ date }) => date))
-    horizon = Math.max(horizon, oldest)
+  for (const { threads, hasMore, oldest } of sources) {
+    if (!hasMore || (threads.length === 0 && oldest === undefined)) continue
+    horizon = Math.max(horizon, oldest ?? Math.min(...threads.map(({ date }) => date)))
   }
   return sources
     .flatMap(({ threads }) => threads)
@@ -203,13 +265,15 @@ export function messageIdsOf(header: string): string[] {
 // correspondants réunis. Son identifiant est celui du fil le plus ancien ;
 // son objet, celui du fil le plus récent (le nouvel objet après un
 // changement, PLU-65), tel qu'écrit la première fois (« Projet » plutôt que
-// « Re: Projet »).
+// « Re: Projet ») ; sa boîte (PLU-136), celle du dernier message reçu de tous
+// les fils : une réponse envoyée à part n'y change rien.
 function combine(threads: readonly MailThread[]): MailThread {
   const byDate = [...threads].sort((a, b) => b.date - a.date)
   const chronological = [...threads].sort((a, b) => a.firstDate - b.firstDate)
   const latest = byDate[0] as MailThread
   const oldest = chronological[0] as MailThread
   if (threads.length === 1) return latest
+  const received = byDate.reduce((a, b) => (b.categoryDate > a.categoryDate ? b : a))
   const subject = normalizeSubject(latest.subject)
   return {
     ...latest,
@@ -233,7 +297,10 @@ function combine(threads: readonly MailThread[]): MailThread {
     firstSender: oldest.firstSender,
     isForward: oldest.isForward,
     forwardTo: oldest.forwardTo,
-    folders: unique(threads.flatMap(({ folders }) => folders))
+    folders: unique(threads.flatMap(({ folders }) => folders)),
+    category: received.category,
+    categorySender: received.categorySender,
+    categoryDate: received.categoryDate
   }
 }
 

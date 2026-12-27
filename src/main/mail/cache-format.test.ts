@@ -1,6 +1,6 @@
 // Tests du fichier de cache de Plume Mail (src/main/mail/cache-format.ts) :
 // version actuelle, et reprise d'un fichier de la version 1, d'avant les
-// dossiers (PLU-89), lancés par npm test.
+// dossiers (PLU-89), ou 2, d'avant les quatre boîtes (PLU-136), lancés par npm test.
 
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
@@ -20,6 +20,14 @@ const piece = (id: string, more: Record<string, unknown> = {}): Record<string, u
   ...more
 })
 
+// Les champs ajoutés par la version 3.
+const CLASSIFIED = {
+  folders: ['Label_1'],
+  category: 'promotions',
+  categorySender: 'news@x.fr',
+  categoryDate: 10
+}
+
 const stored = (pieces: unknown[], historyId = 'h42'): Record<string, unknown> => ({
   id: 't1',
   historyId,
@@ -28,17 +36,17 @@ const stored = (pieces: unknown[], historyId = 'h42'): Record<string, unknown> =
 })
 
 describe('cache de Plume Mail', () => {
-  test('version 2 : relue telle quelle', () => {
+  test('version 3 : relue telle quelle', () => {
     const file = parseCacheFile(
       {
         version: CACHE_VERSION,
-        folders: ['inbox', 'trash'],
-        threads: [stored([piece('t1', { folders: ['Label_1'] })])]
+        folders: ['primary', 'trash'],
+        threads: [stored([piece('t1', CLASSIFIED)])]
       },
       ACCOUNT
     )
     assert.ok(file)
-    assert.deepEqual(file.folders, ['inbox', 'trash'])
+    assert.deepEqual(file.folders, ['primary', 'trash'])
     assert.equal(file.threads.length, 1)
     const [thread] = file.threads
     assert.ok(thread)
@@ -46,6 +54,7 @@ describe('cache de Plume Mail', () => {
     assert.ok(first)
     assert.equal(thread.historyId, 'h42')
     assert.deepEqual(first.folders, ['Label_1'])
+    assert.equal(first.category, 'promotions')
     assert.deepEqual(thread.members, [['t1', ['m1', 'm2']]])
   })
 
@@ -65,12 +74,35 @@ describe('cache de Plume Mail', () => {
     assert.equal(first.subject, 'Facture')
   })
 
-  test('version 2 sans dossiers sur un fil : ce fil est laissé de côté', () => {
+  test('version 2 : la liste s’affiche, dans Principale, et chaque fil sera relu', () => {
+    const file = parseCacheFile(
+      {
+        version: 2,
+        folders: ['inbox'],
+        threads: [stored([piece('t1', { folders: ['Label_1'] })])]
+      },
+      ACCOUNT
+    )
+    const [thread] = file?.threads ?? []
+    const [first] = thread?.pieces ?? []
+    assert.ok(thread && first)
+    assert.equal(thread.historyId, '')
+    assert.deepEqual(first.folders, ['Label_1'])
+    assert.equal(first.category, 'primary')
+    assert.equal(first.categorySender, '')
+    assert.equal(first.categoryDate, 0)
+  })
+
+  test('version 3 sans dossiers ou sans boîte valable : ce fil est laissé de côté', () => {
     const file = parseCacheFile(
       {
         version: CACHE_VERSION,
         folders: [],
-        threads: [stored([piece('t1')]), { ...stored([piece('t2', { folders: [] })]), id: 't2' }]
+        threads: [
+          stored([piece('t1')]),
+          { ...stored([piece('t2', CLASSIFIED)]), id: 't2' },
+          { ...stored([piece('t3', { ...CLASSIFIED, category: 'forums' })]), id: 't3' }
+        ]
       },
       ACCOUNT
     )
@@ -93,7 +125,7 @@ describe('cache de Plume Mail', () => {
   })
 
   test('version inconnue ou fichier illisible : rien', () => {
-    assert.equal(parseCacheFile({ version: 3, folders: [], threads: [] }, ACCOUNT), null)
+    assert.equal(parseCacheFile({ version: 4, folders: [], threads: [] }, ACCOUNT), null)
     assert.equal(parseCacheFile({ version: 2, threads: [] }, ACCOUNT), null)
     assert.equal(parseCacheFile(null, ACCOUNT), null)
     assert.equal(parseCacheFile('texte', ACCOUNT), null)

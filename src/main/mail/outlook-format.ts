@@ -36,6 +36,7 @@ export interface GraphMessage {
   from?: GraphRecipient
   toRecipients?: GraphRecipient[]
   ccRecipients?: GraphRecipient[]
+  bccRecipients?: GraphRecipient[]
   replyTo?: GraphRecipient[]
   receivedDateTime?: string
   sentDateTime?: string
@@ -52,11 +53,15 @@ export interface GraphMessage {
 
 // Propriétés MAPI lues avec chaque message (Graph ne donne pas ces en-têtes,
 // sauf pour un message reçu, et seulement tous ensemble) : In-Reply-To,
-// References et List-Unsubscribe.
+// References, List-Unsubscribe, et Auto-Submitted (PLU-136), que Microsoft range
+// sous le nom de l'en-tête (PS_INTERNET_HEADERS) : ce nom compte ses majuscules,
+// d'où les deux écritures.
 export const EXTENDED_HEADERS: Readonly<Record<string, string>> = {
   'String 0x1042': 'In-Reply-To',
   'String 0x1039': 'References',
-  'String 0x1045': 'List-Unsubscribe'
+  'String 0x1045': 'List-Unsubscribe',
+  'String {00020386-0000-0000-C000-000000000046} Name Auto-Submitted': 'Auto-Submitted',
+  'String {00020386-0000-0000-C000-000000000046} Name auto-submitted': 'Auto-Submitted'
 }
 
 // En-têtes Internet gardés d'un message reçu (internetMessageHeaders).
@@ -153,10 +158,9 @@ function messageHeaders(message: GraphMessage): GmailHeader[] {
     { name: 'Message-ID', value: message.internetMessageId ?? '' }
   ]
   for (const { id, value } of message.singleValueExtendedProperties ?? []) {
-    const key = Object.keys(EXTENDED_HEADERS).find(
-      (known) => known.toLowerCase() === (id ?? '').toLowerCase()
-    )
-    const name = key === undefined ? undefined : EXTENDED_HEADERS[key]
+    const name = Object.entries(EXTENDED_HEADERS).find(
+      ([known]) => known.toLowerCase() === (id ?? '').toLowerCase()
+    )?.[1]
     if (name !== undefined && value) headers.push({ name, value })
   }
   // En-têtes Internet d'un message reçu (format complet seulement) : le

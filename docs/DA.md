@@ -53,7 +53,7 @@ Durées propres à un élément : `--duree-balancement` (un balancement de la pl
 sur la courbe `--ease-balancement`),
 `--duree-defilement` (barre « en cours sans taille connue »), `--duree-surbrillance` (message
 d'origine d'un transfert dans Plume Mail), `--duree-joie` (pastille du bouton Apps en rose aube à
-l'arrivée d'un mail, yeux rieurs du cercle de couleurs), `--duree-etoile` (étoile du cercle de couleurs), `--duree-chute-plume` (plume d'une boîte de réception vide) et
+l'arrivée d'un mail, yeux rieurs du cercle de couleurs), `--duree-etoile` (étoile du cercle de couleurs), `--duree-chute-plume` (plume d'une boîte Principale vide) et
 `--duree-facteur` (un tour de la plume factrice de Plume Mail), `--duree-notes-trait` et
 `--duree-notes-chute` (Notes : trait d'une citation, note avalée par un dossier), `--duree-bulle`,
 `--ease-bulle` et `--cascade-apps` (bulle du bouton Apps), `--duree-ecriture` et
@@ -133,7 +133,7 @@ parce que seule la page affichée est redimensionnée pendant l'animation.
   principal.
 - **Accent doux** (`--color-accent-soft`, l'accent à 16 %) : fonds teintés.
 - **Joie** (`--color-joy`, rose aube **#F0B7D6**) : rare, réservé aux petits moments de joie (une
-  boîte de réception vide, une action réussie). Jamais pour un état permanent. Texte posé dessus :
+  boîte Principale vide, une action réussie). Jamais pour un état permanent. Texte posé dessus :
   `--color-on-joy`.
 - L'accent est posé sur : l'anneau de focus (`--color-focus-ring`), le fond léger et le trait de
   l'onglet actif (`--color-tab-active`, `.tab__highlight`), les boutons principaux
@@ -152,7 +152,7 @@ parce que seule la page affichée est redimensionnée pendant l'animation.
   de l'icône (#201A33 très dilué), jamais neutres. Une nouvelle couleur sombre suit la même
   règle.
 - **Instrument Serif** (`--font-family-display`, `styles/fonts.css`) : seulement les grands
-  titres (écran d'accueil, boîte de réception vide, titre des Paramètres et nom de la section en
+  titres (écran d'accueil, boîte Principale vide, titre des Paramètres et nom de la section en
   cours sous leur plume, « À propos de Plume », pages d'erreur, salutation de l'accueil du matin),
   toujours en graisse normale. Tout le reste en Segoe UI Variable
   (`--font-family`).
@@ -186,7 +186,7 @@ quelques endroits, discrets et rares :
   palette ; rien d'autre. Une brise la fait frémir de temps en temps ;
 - **pages d'erreur** (PLU-125) : petite, au-dessus du titre, elle joue ce qui est arrivé à la page.
   Jamais sur une alerte de sécurité ;
-- **boîte de réception vide** de Plume Mail : elle tombe au-dessus de « Plus rien. Respire. » ;
+- **boîte Principale vide** de Plume Mail : elle tombe au-dessus de « Plus rien. Respire. » ;
 - **attente de Plume Mail** : la plume factrice (PLU-88, `src/renderer/mail-loader.ts`,
   `styles/mail-loader.css`) écrit le mail qui arrive. Au premier chargement de la liste, une
   petite feuille se pose, la plume y écrit trois lignes ondulées (dévoilées sous sa pointe par
@@ -486,7 +486,7 @@ texte des mails envoyés (« Le …, … a écrit : ») ne sont pas concernés.
 | Avant                                                                               | Avec la DA                                                                  |
 | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | Aucun téléchargement pour le moment. Les fichiers reçus des sites apparaîtront ici. | Rien de téléchargé pour l’instant. Ce que tu récupères atterrira ici.       |
-| Aucun message ici. (boîte de réception vide)                                        | Plus rien. Respire.                                                         |
+| Aucun message ici. (boîte Principale vide)                                          | Plus rien. Respire.                                                         |
 | Aucune page visitée pour le moment.                                                 | Ton historique est encore une page blanche.                                 |
 | Impossible de vérifier les mises à jour : pas de connexion à Internet.              | Pas de réseau pour chercher une nouvelle version. Je réessaie tout seul.    |
 | Aucun résultat (recherche dans la page)                                             | Introuvable ici                                                             |

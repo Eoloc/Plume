@@ -61,6 +61,9 @@ export interface IndexedMessage {
   date: number
   snippet: string
   listUnsubscribe: boolean
+  // En-tête Auto-Submitted (PLU-136), vide s'il n'y en a pas ; null : message
+  // indexé avant que Plume ne le lise.
+  autoSubmitted: string | null
   authenticationResults: string[]
   seen: boolean
   flagged: boolean
@@ -179,8 +182,13 @@ export function messageLabels(message: IndexedMessage): string[] {
 }
 
 // Un message de l'index présenté comme un message de Gmail (format
-// metadata) : identifiants, libellés, extrait, heure et en-têtes.
-export function asGmailMessage(message: IndexedMessage, threadId: string): GmailMessage {
+// metadata) : identifiants, libellés, extrait, heure et en-têtes. labelIds : ses
+// libellés, avec celui de sa boîte (PLU-136) si l'on en a besoin.
+export function asGmailMessage(
+  message: IndexedMessage,
+  threadId: string,
+  labelIds: string[] = messageLabels(message)
+): GmailMessage {
   const headers = [
     { name: 'From', value: message.from },
     { name: 'To', value: message.to },
@@ -196,7 +204,7 @@ export function asGmailMessage(message: IndexedMessage, threadId: string): Gmail
   return {
     id: message.id,
     threadId,
-    labelIds: messageLabels(message),
+    labelIds,
     snippet: message.snippet,
     internalDate: String(message.date),
     payload: { headers }

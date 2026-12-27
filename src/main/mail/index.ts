@@ -110,6 +110,13 @@
 // ailleurs, déplacer les messages du fil (moveThread). La liste gardée pour la
 // page suit tout de suite, comme pour archiver.
 //
+// Principale, Promotions, Réseaux sociaux, Notifications (PLU-136) : les fils de
+// la boîte de réception se partagent ces quatre boîtes (MailThread.category).
+// Le service en renvoie parfois un peu plus que la boîte demandée : la liste ne
+// garde que les siens (rowsOf), et lit la suite si une page n'en a aucun
+// (readPages). Gmail : changer de boîte, c'est changer de libellé ; IMAP et
+// Outlook : Plume retient la boîte choisie pour l'expéditeur (classifySenders).
+//
 // Sécurité des messages (PLU-66) : le main dit à la page si le compte a déjà
 // écrit à un expéditeur (ses images s'affichent alors, réglage
 // « Correspondants » : une recherche Gmail par expéditeur, gardée en
@@ -125,8 +132,10 @@ import {
   providerOfDomain
 } from '../../shared/mail-providers'
 import {
+  gmailCategoryChange,
   isMailAccountId,
   isMailAddress,
+  isMailCategory,
   isMailImapConnectRequest,
   isMailOAuthService,
   isMailConversationRef,
@@ -147,6 +156,7 @@ import {
   type MailAccountFolders,
   type MailAccountId,
   type MailBox,
+  type MailCategory,
   type MailDiscovery,
   type MailImapConnectRequest,
   type MailOAuthService,
@@ -177,6 +187,7 @@ import {
   type MailThreadAction,
   type MailThreadActionRequest,
   type MailThreadRef,
+  type MailUnreadCounts,
   type MailUnsubscribeResult,
   type MailUserFolder,
   type UnsubscribeAction,
@@ -206,29 +217,31 @@ import {
 import {
   applyFiling,
   applyThreadAction,
+  categoryConversations,
   displayName,
   emailAddress,
   groupByPeople,
   isForwardSubject,
   groupThreads,
   matchesFolder,
+  matchesQuery,
   mergeMessages,
   mergeThreads,
   messageIdsOf,
   normalizeSubject,
   peopleKey,
   peopleSearch,
-  unreadConversations
+  unreadByCategory
 } from '../../shared/mail-list'
 import {
   applyThreadChanges,
   checkDelay,
-  isTrackedFolder,
   MAIL_CHECK_SHOWN_MS,
   mailAlert,
   newMails,
   notificationText,
   receivedMessages,
+  trackedFolder,
   type NewMail
 } from '../../shared/mail-live'
 import { hasRiskyEntry, isZipAttachment, zipEntryNames } from '../../shared/mail-safety'
@@ -285,6 +298,7 @@ import {
   markFolderListed,
   setupMailCache
 } from './cache-store'
+import { chooseCategory, chosenCategory, forgetCategoryChoices } from './category-choices'
 import { cachedGmailThreads, createGmail, forgetGmailAccount } from './gmail'
 import {
   AuthorizationCancelled,
@@ -303,10 +317,13 @@ import { buildMime, replyReferences, type MimeAttachment } from './mime'
 import {
   failureKind,
   MailFailure,
+  UNREAD_PAGE_SIZE,
   type MailProvider,
   type PartSource,
   type ReplyHeaders,
-  type ThreadContent
+  type ThreadContent,
+  type ThreadQuery,
+  type UnreadInbox
 } from './provider'
 import type { MailPriority } from './quota'
 import { downloadMailAttachment, openMailLink, openMailTab } from './session'
@@ -348,12 +365,13 @@ const PEOPLE_PAGE_MESSAGES = 20
 const PEOPLE_READ_BATCH = 5
 const PEOPLE_SEARCH_SIZE = 25
 const PEOPLE_SEARCH_PAGES = 4
-// Fils non lus de la boîte de réception dont on demande l'identifiant pour
-// les regrouper (titre de l'onglet, pastille) ; au-delà, chacun compte pour
-// une conversation. Seuls ceux déjà gardés en mémoire sont regroupés ; les
-// autres sont lus en arrière-plan, au plus UNREAD_PREFETCH_SIZE à la fois.
-const UNREAD_SAMPLE_SIZE = 100
+// Fils non lus lus en arrière-plan, au plus à la fois, pour les réunir en
+// conversations (les identifiants viennent d'UnreadInbox).
 const UNREAD_PREFETCH_SIZE = 25
+// Pages demandées de plus, au plus, quand une page n'a aucun fil de la boîte
+// affichée (PLU-136 : le service en renvoie, Plume les range ailleurs) ; après,
+// la suite vient en faisant défiler.
+const MAX_EMPTY_PAGES = 4
 // Au-delà de ce nombre de fils changés depuis le dernier regard, la liste est
 // relue page par page plutôt que fil par fil.
 const MAX_REFRESHED_THREADS = 30
@@ -361,14 +379,16 @@ const MAX_REFRESHED_THREADS = 30
 // pièce jointe sans miniature).
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
 
-// Libellés Gmail de chaque boîte ; un dossier (PLU-89) : le sien.
+// Libellés Gmail de chaque boîte ; un dossier (PLU-89) : le sien. Les quatre de
+// la boîte de réception (PLU-136) se distinguent ensuite par leur catégorie.
 function boxLabels(box: MailBox): readonly string[] {
   if (typeof box !== 'string') return [box.id]
   switch (box) {
-    case 'inbox':
+    case 'primary':
+    case 'promotions':
+    case 'social':
+    case 'updates':
       return ['INBOX']
-    case 'unread':
-      return ['UNREAD']
     case 'sent':
       return ['SENT']
     case 'all':
@@ -378,7 +398,21 @@ function boxLabels(box: MailBox): readonly string[] {
   }
 }
 
-// Clé d'une boîte, pour la retenir (« inbox », « dossier:Label_3 »).
+// Ce qu'on demande au service pour une liste. Une recherche depuis l'une des
+// quatre boîtes porte sur toute la boîte de réception (PLU-136).
+const threadQuery = (
+  { folder, unreadOnly, search }: MailListQuery,
+  pageToken: string | null,
+  pageSize: number
+): ThreadQuery => ({
+  labelIds: [...boxLabels(folder), ...(unreadOnly ? ['UNREAD'] : [])],
+  category: isMailCategory(folder) && search === '' ? folder : null,
+  search,
+  pageToken,
+  pageSize
+})
+
+// Clé d'une boîte, pour la retenir (« primary », « dossier:Label_3 »).
 const boxKey = (box: MailBox): string => (typeof box === 'string' ? box : `dossier:${box.id}`)
 
 // Libellés ajoutés et retirés par chaque action sur un fil (la corbeille a
@@ -472,6 +506,11 @@ const senderNames = new Map<MailAccountId, Promise<string>>()
 // Pour chaque compte, les expéditeurs à qui il a déjà écrit (vrai) ou non,
 // par adresse : oublié à chaque envoi (on vient peut-être de leur écrire).
 const knownSenders = new Map<MailAccountId, Map<string, Promise<boolean>>>()
+// Fils de la boîte de réception vus depuis le démarrage, par compte et par
+// identifiant (PLU-136) : une conversation dont les fils sont dans plusieurs
+// boîtes n'apparaît que dans l'une. Tenus à jour par les listes, l'historique
+// et les actions de la page ; jamais lus du disque, où ils peuvent dater.
+const inboxThreads = new Map<MailAccountId, Map<string, MailThread>>()
 // Pages prêtes à recevoir une commande de la palette, et commandes arrivées
 // avant (nouveau message d'un lien mailto: qui vient d'ouvrir Plume Mail).
 const readyPages = new WeakSet<Electron.WebContents>()
@@ -479,11 +518,12 @@ const watchedPages = new WeakSet<Electron.WebContents>()
 const queuedActions = new WeakMap<Electron.WebContents, MailPageAction[]>()
 
 // Garde une modification en cours, pour que le nombre de non lus l'attende.
-function track<T>(promise: Promise<T>): Promise<T> {
+function track<T>(accountId: MailAccountId, promise: Promise<T>): Promise<T> {
   const tracked: Promise<unknown> = promise
     .catch(() => undefined)
     .finally(() => {
       pendingReads.delete(tracked)
+      staleUnread.add(accountId)
       scheduleUnreadRefresh()
     })
   pendingReads.add(tracked)
@@ -581,6 +621,35 @@ function groupForList(threads: readonly MailThread[]): MailThread[] {
   return getSettings().mailGrouping === 'people' ? groupByPeople(threads) : groupThreads(threads)
 }
 
+// Retient des fils entiers (tous leurs morceaux) vus chez le service.
+function rememberInbox(accountId: MailAccountId, threads: readonly MailThread[]): void {
+  const known = inboxThreads.get(accountId) ?? new Map<string, MailThread>()
+  forgetInbox(accountId, new Set(threads.map(({ id }) => threadOfPiece(id))))
+  for (const thread of threads) if (thread.inInbox && !thread.inTrash) known.set(thread.id, thread)
+  inboxThreads.set(accountId, known)
+}
+
+function forgetInbox(accountId: MailAccountId, threadIds: ReadonlySet<string>): void {
+  const known = inboxThreads.get(accountId)
+  for (const id of [...(known?.keys() ?? [])]) {
+    if (threadIds.has(threadOfPiece(id))) known?.delete(id)
+  }
+}
+
+const inboxOf = (accountId: MailAccountId): MailThread[] => [
+  ...(inboxThreads.get(accountId)?.values() ?? [])
+]
+
+// Lignes d'un compte dans la liste. Par personne, chacune des quatre boîtes
+// (PLU-136) réunit ses propres fils : une même personne peut y avoir une ligne.
+function rowsOf(query: MailListQuery, { accountId, threads }: AccountListing): MailThread[] {
+  const { folder, search } = query
+  if (isMailCategory(folder) && search === '' && getSettings().mailGrouping !== 'people') {
+    return categoryConversations(threads, inboxOf(accountId), folder)
+  }
+  return groupForList(threads.filter((thread) => matchesQuery(thread, query)))
+}
+
 // Liste de la page : les fils de ses comptes qui ont encore leur place dans
 // la boîte (un fil archivé ou supprimé entre-temps n'y est plus), réunis en
 // conversations.
@@ -589,9 +658,12 @@ function toMailList(listing: Listing): MailList {
   listing.grouping = getSettings().mailGrouping
   return {
     threads: mergeThreads(
-      accounts.map(({ threads, nextPageToken }) => ({
-        threads: groupForList(threads.filter((thread) => matchesFolder(thread, query.folder))),
-        hasMore: nextPageToken !== null
+      accounts.map((item) => ({
+        threads: rowsOf(query, item),
+        hasMore: item.nextPageToken !== null,
+        ...(item.threads.length > 0 && {
+          oldest: Math.min(...item.threads.map(({ date }) => date))
+        })
       }))
     ),
     hasMore: accounts.some(({ nextPageToken, error }) => nextPageToken !== null && error === null),
@@ -605,6 +677,35 @@ function queryAccounts(query: MailListQuery): MailAccount[] {
   const accounts = getMailAccounts()
   const only = typeof query.folder === 'string' ? query.accountId : query.folder.accountId
   return only === null ? accounts : accounts.filter(({ id }) => id === only)
+}
+
+// Lit la page suivante d'un compte (token null : la première), et encore la
+// suivante tant qu'aucune ligne ne s'ajoute à la liste (PLU-136). Les pages lues
+// rejoignent threads ; renvoie de quoi lire la suite, et leur nombre.
+async function readPages(
+  provider: MailProvider,
+  query: MailListQuery,
+  item: AccountListing,
+  token: string | null,
+  pageSize: number
+): Promise<{ threads: MailThread[]; nextPageToken: string | null; pages: number }> {
+  let threads = token === null ? [] : item.threads
+  const rows = token === null ? 0 : rowsOf(query, item).length
+  let nextPageToken = token
+  let pages = 0
+  do {
+    const page = await provider.listThreads(threadQuery(query, nextPageToken, pageSize))
+    rememberInbox(item.accountId, page.threads)
+    const known = new Set(threads.map(({ id }) => id))
+    threads = [...threads, ...page.threads.filter(({ id }) => !known.has(id))]
+    nextPageToken = page.nextPageToken
+    pages += 1
+  } while (
+    nextPageToken !== null &&
+    pages <= MAX_EMPTY_PAGES &&
+    rowsOf(query, { ...item, threads }).length <= rows
+  )
+  return { threads, nextPageToken, pages }
 }
 
 // Lit les fils d'un compte depuis le début : la première page, ou autant de
@@ -622,22 +723,23 @@ async function loadAccount(query: MailListQuery, listing: AccountListing): Promi
   try {
     const provider = providerFor(account, 'list')
     const historyId = historyIds.has(account.id) ? '' : (await provider.getProfile()).historyId
-    const page = await provider.listThreads({
-      labelIds: boxLabels(query.folder),
-      search: query.search,
-      pageToken: null,
-      pageSize: Math.min(MAX_PAGE_SIZE, PAGE_SIZE * Math.max(1, listing.pages))
-    })
-    listing.threads = page.threads
-    listing.nextPageToken = page.nextPageToken
-    listing.pages = Math.max(1, listing.pages)
+    const wanted = Math.max(1, listing.pages)
+    const read = await readPages(
+      provider,
+      query,
+      listing,
+      null,
+      Math.min(MAX_PAGE_SIZE, PAGE_SIZE * wanted)
+    )
+    listing.threads = read.threads
+    listing.nextPageToken = read.nextPageToken
+    listing.pages = Math.min(MAX_PAGE_SIZE / PAGE_SIZE, wanted * read.pages)
     listing.error = null
     listing.fromCache = false
     if (historyId !== '' && !historyIds.has(account.id)) historyIds.set(account.id, historyId)
     // Le cache contient désormais les fils les plus récents de cette boîte.
-    if (query.search === '' && isTrackedFolder(query.folder)) {
-      markFolderListed(account.id, query.folder)
-    }
+    const folder = trackedFolder(query)
+    if (folder !== null) markFolderListed(account.id, folder)
   } catch (error) {
     listing.error = failureKind(error)
   }
@@ -654,10 +756,10 @@ function showFromCache(query: MailListQuery, listing: AccountListing): boolean {
   const key = `${listing.accountId}/${boxKey(query.folder)}`
   const account = getMailAccount(listing.accountId)
   if (!account || account.needsReconnect || shownFromCache.has(key)) return false
-  if (query.search !== '' || !isTrackedFolder(query.folder)) return false
-  if (!isFolderListed(account.id, query.folder)) return false
+  const folder = trackedFolder(query)
+  if (folder === null || !isFolderListed(account.id, folder)) return false
   const threads = cachedGmailThreads(account.id)
-    .filter((thread) => matchesFolder(thread, query.folder))
+    .filter((thread) => matchesFolder(thread, folder))
     .sort((a, b) => b.date - a.date)
     .slice(0, PAGE_SIZE)
   if (threads.length === 0) return false
@@ -713,16 +815,12 @@ async function moreFor(page: Electron.WebContents): Promise<MailList> {
       const account = getMailAccount(item.accountId)
       if (!account || item.nextPageToken === null || item.error !== null) return
       try {
-        const next = await providerFor(account, 'list').listThreads({
-          labelIds: boxLabels(listing.query.folder),
-          search: listing.query.search,
-          pageToken: item.nextPageToken,
-          pageSize: PAGE_SIZE
-        })
-        const known = new Set(item.threads.map(({ id }) => id))
-        item.threads.push(...next.threads.filter(({ id }) => !known.has(id)))
+        const provider = providerFor(account, 'list')
+        const token = item.nextPageToken
+        const next = await readPages(provider, listing.query, item, token, PAGE_SIZE)
+        item.threads = next.threads
         item.nextPageToken = next.nextPageToken
-        item.pages += 1
+        item.pages += next.pages
       } catch (error) {
         item.error = failureKind(error)
       }
@@ -842,6 +940,8 @@ async function readChanges(account: MailAccount): Promise<AccountCheck> {
   if (changes === null || 'tooOld' in changes) {
     const profile = await provider.getProfile()
     if (profile.historyId !== '') historyIds.set(account.id, profile.historyId)
+    inboxThreads.delete(account.id)
+    staleUnread.add(account.id)
     return { changed: changes !== null, threads: null, mails: [] }
   }
   historyIds.set(account.id, changes.historyId)
@@ -851,6 +951,16 @@ async function readChanges(account: MailAccount): Promise<AccountCheck> {
     ids !== null && ids.length <= MAX_REFRESHED_THREADS
       ? await provider.refreshThreads(ids).catch(() => null)
       : null
+  // Les non lus du compte ne sont relus qu'après un changement (PLU-136).
+  staleUnread.add(account.id)
+  if (threads === null) inboxThreads.delete(account.id)
+  else {
+    forgetInbox(account.id, new Set(threads.keys()))
+    rememberInbox(
+      account.id,
+      [...threads.values()].flatMap((pieces) => pieces ?? [])
+    )
+  }
   const candidates = receivedMessages(changes.added).slice(-MAX_NEW_MAILS)
   const read = await Promise.all(
     candidates.map(({ id }) => provider.incomingMessage(id).catch(() => null))
@@ -908,16 +1018,12 @@ async function applyChecks(
       }
       if (!result.changed && item.error === null) return false
       const { query } = listing
-      if (
-        item.error === null &&
-        result.threads !== null &&
-        query.search === '' &&
-        isTrackedFolder(query.folder)
-      ) {
+      const folder = trackedFolder(query)
+      if (item.error === null && result.threads !== null && folder !== null) {
         item.threads = applyThreadChanges(
           item.threads,
           result.threads,
-          query.folder,
+          folder,
           item.nextPageToken === null && !item.fromCache
         )
         return true
@@ -1138,6 +1244,7 @@ async function originThreads(
     try {
       const page = await provider.listThreads({
         labelIds: [],
+        category: null,
         search: `rfc822msgid:${missing}`,
         pageToken: null,
         pageSize: 1
@@ -1177,6 +1284,7 @@ async function linkedThreads(
       : provider
           .listThreads({
             labelIds: [],
+            category: null,
             search: `subject:"${subject}"`,
             pageToken: null,
             pageSize: LINKED_SEARCH_SIZE
@@ -1455,7 +1563,7 @@ function markThreadsRead(
 ): void {
   for (const threadId of threadIds) {
     const threadRef = { accountId: account.id, threadId }
-    void track(modifyThread(provider, threadId, 'read')).then(
+    void track(account.id, modifyThread(provider, threadId, 'read')).then(
       () => {
         updateListing(page, [threadRef], 'read')
       },
@@ -1543,6 +1651,7 @@ async function readOlder(
     searches++
     const result = await provider.listThreads({
       labelIds: [],
+      category: null,
       search: people.search,
       pageToken: people.pageToken,
       pageSize: PEOPLE_SEARCH_SIZE
@@ -1737,6 +1846,7 @@ async function knownSenderFor(page: Electron.WebContents, ref: MailMessageRef): 
     known = providerFor(account)
       .cachedThreads({
         labelIds: ['SENT'],
+        category: null,
         search: `{to:${address} cc:${address} bcc:${address}}`,
         pageToken: null,
         pageSize: 1
@@ -1866,17 +1976,23 @@ const prefetching = new Set<MailAccountId>()
 const prefetched = new Set<string>()
 const MAX_PREFETCHED = 5000
 
-// Lit en arrière-plan, sous le budget du compte, quelques fils non lus pas
-// encore gardés en mémoire, puis recompte : ils rejoignent leur conversation.
-// Après un échec (hors ligne, Gmail qui freine), ils seront redemandés au
-// prochain compte.
-function prefetchUnread(
-  account: MailAccount,
-  missing: readonly { id: string; historyId: string }[]
-): void {
+// Fils non lus de la boîte de réception de chaque compte, à leur dernière
+// lecture, et comptes à relire : seulement ceux dont l'historique a bougé, ou
+// que Plume vient de modifier (PLU-136, quatre requêtes chez Gmail).
+const unreadInboxes = new Map<MailAccountId, UnreadInbox>()
+const staleUnread = new Set<MailAccountId>()
+
+// Lit en arrière-plan, sous le budget du compte, quelques fils non lus de
+// Principale pas encore gardés en mémoire, puis recompte : ils rejoignent leur
+// conversation, et leur vraie boîte. Ceux des trois autres boîtes, qui ne
+// préviennent de rien, comptent chacun pour une conversation jusqu'à ce qu'on
+// les ouvre. Après un échec (hors ligne, Gmail qui freine), ils seront
+// redemandés à la prochaine lecture.
+function prefetchUnread(account: MailAccount, inbox: UnreadInbox): void {
   if (prefetching.has(account.id)) return
-  const keys = missing
-    .map(({ id, historyId }) => ({ id, key: `${account.id}/${id}/${historyId}` }))
+  const keys = inbox.missing
+    .filter(({ historyId, category }) => historyId !== null && category === 'primary')
+    .map(({ id, historyId }) => ({ id, key: `${account.id}/${id}/${historyId ?? ''}` }))
     .filter(({ key }) => !prefetched.has(key))
     .slice(0, UNREAD_PREFETCH_SIZE)
   if (keys.length === 0) return
@@ -1885,50 +2001,68 @@ function prefetchUnread(
   prefetching.add(account.id)
   void providerFor(account, 'background')
     .refreshThreads(keys.map(({ id }) => id))
-    .then(
-      () => true,
-      () => {
-        for (const { key } of keys) prefetched.delete(key)
-        return false
-      }
-    )
-    .then((isRead) => {
+    .catch(() => {
+      for (const { key } of keys) prefetched.delete(key)
+      return null
+    })
+    .then((read) => {
       prefetching.delete(account.id)
-      if (isRead) void refreshUnread()
+      if (read === null) return
+      const pieces = [...read.values()].flatMap((threads) => threads ?? [])
+      rememberInbox(account.id, pieces)
+      // Rien n'a été relu entre-temps : les fils lus prennent la place des manquants.
+      if (unreadInboxes.get(account.id) === inbox) {
+        unreadInboxes.set(account.id, {
+          ...inbox,
+          threads: [...inbox.threads, ...pieces],
+          missing: inbox.missing.filter(({ id }) => !read.has(id))
+        })
+      }
+      void refreshUnread().then(() => {
+        // Les pages ouvertes redemandent leurs nombres.
+        for (const window of BrowserWindow.getAllWindows()) {
+          for (const page of appPagesOf('mail', window)) {
+            if (!page.isDestroyed()) page.send(IPC_CHANNELS.mailListChanged, null)
+          }
+        }
+      })
     })
 }
 
-// Lignes non lues de la boîte de réception d'un compte, sans relire ses fils
-// (PLU-70) : le nombre de fils non lus selon Gmail, et les identifiants des
-// UNREAD_SAMPLE_SIZE plus récents. Ceux déjà gardés en mémoire sont réunis
-// comme dans la liste (par sujet ou par personne) ; les autres comptent
-// chacun pour une conversation, le temps d'être lus en arrière-plan.
-async function accountUnread(account: MailAccount): Promise<number> {
+// Conversations non lues des quatre boîtes d'un compte (PLU-136), relues
+// seulement s'il a changé ; null si elles n'ont jamais pu être lues.
+async function accountUnread(account: MailAccount): Promise<MailUnreadCounts | null> {
   await mailCacheReady(account.id)
-  const provider = providerFor(account, 'background')
-  const total = await provider.inboxUnread()
-  if (total <= 1) return total
-  const page = await provider.cachedThreads({
-    labelIds: ['INBOX', 'UNREAD'],
-    search: '',
-    pageToken: null,
-    pageSize: UNREAD_SAMPLE_SIZE
-  })
-  prefetchUnread(account, page.missing)
-  return unreadConversations(total, page.listed, page.threads, page.missing.length, groupForList)
+  if (staleUnread.has(account.id) || !unreadInboxes.has(account.id)) {
+    staleUnread.delete(account.id)
+    try {
+      const inbox = await providerFor(account, 'background').unreadInbox()
+      unreadInboxes.set(account.id, inbox)
+      rememberInbox(account.id, inbox.threads)
+    } catch {
+      staleUnread.add(account.id)
+    }
+  }
+  const inbox = unreadInboxes.get(account.id)
+  if (!inbox) return null
+  prefetchUnread(account, inbox)
+  return {
+    accountId: account.id,
+    counts: unreadByCategory(
+      inbox,
+      inboxOf(account.id),
+      getSettings().mailGrouping,
+      UNREAD_PAGE_SIZE
+    )
+  }
 }
 
-// Conversations non lues de la boîte de réception, tous comptes réunis ; null
-// si aucun compte n'a pu être lu.
-async function unreadCount(): Promise<number | null> {
+// Conversations non lues de chaque compte ; null si aucun n'a pu être lu.
+async function readUnreadCounts(): Promise<MailUnreadCounts[] | null> {
   await Promise.allSettled([...pendingReads])
-  const counts = await Promise.all(
-    getMailAccounts()
-      .filter(({ needsReconnect }) => !needsReconnect)
-      .map((account) => accountUnread(account).catch(() => null))
-  )
+  const counts = await Promise.all(watchedAccounts().map(accountUnread))
   const known = counts.filter((count) => count !== null)
-  return known.length === 0 ? null : known.reduce((sum, count) => sum + count, 0)
+  return known.length === 0 ? null : known
 }
 
 // ----- Pastille du bouton Apps (PLU-69) -----
@@ -1937,12 +2071,13 @@ async function unreadCount(): Promise<number | null> {
 // série de modifications avant de relire le nombre de non lus.
 const UNREAD_REFRESH_DELAY_MS = 500
 
-// Dernier nombre connu de conversations non lues, envoyé aux interfaces ;
-// null tant qu'il n'a jamais été lu.
+// Dernier nombre connu de conversations non lues de Principale, la seule boîte
+// qui prévient (PLU-136), envoyé aux interfaces ; null tant qu'il n'a jamais
+// été lu.
 let unread: number | null = null
 // Lecture en cours, et celle qui la suivra (demandée pendant la première).
-let unreadRun: Promise<number | null> | null = null
-let unreadNext: Promise<number | null> | null = null
+let unreadRun: Promise<MailUnreadCounts[] | null> | null = null
+let unreadNext: Promise<MailUnreadCounts[] | null> | null = null
 let unreadTimer: ReturnType<typeof setTimeout> | null = null
 // Comptes surveillés à la dernière lecture déclenchée par un changement de comptes.
 let unreadAccounts = ''
@@ -1950,7 +2085,8 @@ let unreadAccounts = ''
 // Envoie le nouveau nombre à l'interface de chaque fenêtre, s'il a changé.
 // Aucun compte lisible : sans compte surveillé, la pastille disparaît ; sinon
 // (hors ligne, Google injoignable), elle garde le dernier nombre connu.
-function publishUnread(count: number | null): void {
+function publishUnread(accounts: readonly MailUnreadCounts[] | null): void {
+  const count = accounts?.reduce((sum, { counts }) => sum + counts.primary, 0) ?? null
   const next = count ?? (watchedAccounts().length === 0 ? 0 : unread)
   if (next === null || next === unread) return
   unread = next
@@ -1959,17 +2095,17 @@ function publishUnread(count: number | null): void {
   }
 }
 
-// Relit le nombre de non lus et l'envoie aux interfaces. Une seule lecture à
-// la fois : une demande pendant la lecture en cours en lance une autre juste
-// après (la première a pu commencer avant le changement), une seule pour
+// Relit les non lus et envoie ceux de Principale aux interfaces. Une seule
+// lecture à la fois : une demande pendant la lecture en cours en lance une autre
+// juste après (la première a pu commencer avant le changement), une seule pour
 // toutes les demandes arrivées entre-temps.
-function refreshUnread(): Promise<number | null> {
+function refreshUnread(): Promise<MailUnreadCounts[] | null> {
   if (unreadRun === null) {
-    unreadRun = unreadCount()
+    unreadRun = readUnreadCounts()
       .catch(() => null)
-      .then((count) => {
-        publishUnread(count)
-        return count
+      .then((counts) => {
+        publishUnread(counts)
+        return counts
       })
       .finally(() => {
         unreadRun = null
@@ -2004,12 +2140,20 @@ function updateListing(
   refs: readonly MailThreadRef[],
   action: MailThreadAction
 ): void {
-  const listing = listings.get(page)
-  if (!listing) return
-  for (const item of listing.accounts) {
-    item.threads = item.threads.map((thread) =>
-      refs.some((ref) => sameThread(thread, ref)) ? applyThreadAction(thread, action) : thread
-    )
+  changeThreads(page, (thread) =>
+    refs.some((ref) => sameThread(thread, ref)) ? applyThreadAction(thread, action) : thread
+  )
+}
+
+// Change des fils gardés : ceux de la liste d'une page, et ceux vus dans la
+// boîte de réception (PLU-136).
+function changeThreads(
+  page: Electron.WebContents,
+  change: (thread: MailThread) => MailThread
+): void {
+  for (const item of listings.get(page)?.accounts ?? []) item.threads = item.threads.map(change)
+  for (const known of inboxThreads.values()) {
+    for (const [id, thread] of known) known.set(id, change(thread))
   }
 }
 
@@ -2058,7 +2202,7 @@ async function modifyThreadsFor(
       const account = getMailAccount(ref.accountId)
       try {
         if (!account) throw new MailFailure('unknown')
-        await track(modifyThread(providerFor(account), ref.threadId, action))
+        await track(account.id, modifyThread(providerFor(account), ref.threadId, action))
         updateListing(page, [ref], action)
       } catch (failure) {
         errors.push(failureKind(failure))
@@ -2086,10 +2230,11 @@ async function modifyMessageFor(
   if (!account || !target) return { ok: false, error: 'unknown' }
   const provider = providerFor(account)
   try {
-    if (action === 'trash') await track(provider.trashMessage(message.messageId))
-    else if (action === 'untrash') await track(provider.untrashMessage(message.messageId))
-    else {
-      await track(provider.modifyMessageLabels(message.messageId, ['UNREAD'], []))
+    if (action === 'trash') await track(account.id, provider.trashMessage(message.messageId))
+    else if (action === 'untrash') {
+      await track(account.id, provider.untrashMessage(message.messageId))
+    } else {
+      await track(account.id, provider.modifyMessageLabels(message.messageId, ['UNREAD'], []))
       // Le morceau de fil du message (un transfert découpé, PLU-67).
       const threadId = opened?.pieceOf.get(target.id) ?? target.threadId
       updateListing(page, [{ accountId: account.id, threadId }], 'unread')
@@ -2155,6 +2300,76 @@ async function foldersFor(force: boolean): Promise<MailAccountFolders[]> {
   )
 }
 
+// Boîte retenue pour un expéditeur avant son dernier classement
+// (« compte|adresse »), pour « Annuler ».
+const previousChoices = new Map<string, MailCategory | null>()
+
+// Met des fils d'un compte IMAP ou Outlook dans l'une des quatre boîtes
+// (PLU-136) : Plume retient cette boîte pour leur expéditeur, rien ne change sur
+// le serveur. Les autres fils de cet expéditeur suivent, et les pages ouvertes
+// reçoivent leur liste. undo : le choix d'avant est remis ; s'il n'y en avait
+// aucun, les fils concernés sont relus pour retrouver leur boîte.
+async function classifySenders(
+  page: Electron.WebContents,
+  account: MailAccount,
+  provider: MailProvider,
+  request: Extract<MailFileRequest, { category: MailCategory }>
+): Promise<MailResult<null>> {
+  try {
+    const senders = new Set<string>()
+    const listed = (): MailThread[] => [...listedThreads(page, account.id), ...inboxOf(account.id)]
+    for (const id of request.threadIds) {
+      const threadId = threadOfPiece(id)
+      const thread =
+        listed().find((item) => item.id === id) ??
+        (await provider.refreshThreads([threadId])).get(threadId)?.find((item) => item.id === id)
+      if (!thread || thread.categorySender === '') throw new MailFailure('unknown')
+      senders.add(thread.categorySender)
+    }
+    const boxes = new Map<string, MailCategory | null>()
+    for (const sender of senders) {
+      const key = `${account.id}|${sender}`
+      const before = request.undo ? previousChoices.get(key) : undefined
+      const box = before === undefined ? request.category : before
+      if (request.undo) previousChoices.delete(key)
+      else previousChoices.set(key, chosenCategory(account.id, sender))
+      chooseCategory(account.id, sender, box)
+      boxes.set(sender, box)
+    }
+    const isConcerned = (thread: MailThread): boolean =>
+      thread.accountId === account.id && boxes.has(thread.categorySender)
+    const moved = (thread: MailThread): MailThread =>
+      isConcerned(thread)
+        ? { ...thread, category: boxes.get(thread.categorySender) ?? request.category }
+        : thread
+    // Sans choix retenu, la boîte dépend des règles : ces fils sont relus.
+    const unsure = new Set(
+      listed()
+        .filter((thread) => isConcerned(thread) && boxes.get(thread.categorySender) === null)
+        .map(({ id }) => threadOfPiece(id))
+    )
+    const read = await provider.refreshThreads([...unsure].slice(0, MAX_REFRESHED_THREADS))
+    const pieces = new Map(
+      [...read.values()].flatMap((threads) => threads ?? []).map((piece) => [piece.id, piece])
+    )
+    const pages = BrowserWindow.getAllWindows().flatMap((window) => appPagesOf('mail', window))
+    for (const other of new Set([page, ...pages])) {
+      const listing = listings.get(other)
+      changeThreads(other, (thread) =>
+        thread.accountId === account.id ? (pieces.get(thread.id) ?? moved(thread)) : thread
+      )
+      if (listing && !other.isDestroyed()) {
+        other.send(IPC_CHANNELS.mailListChanged, toMailList(listing))
+      }
+    }
+    staleUnread.add(account.id)
+    scheduleUnreadRefresh()
+    return { ok: true, value: null }
+  } catch (error) {
+    return { ok: false, error: failureKind(error) }
+  }
+}
+
 // Classe des fils d'un compte, quelques-uns à la fois : libellés chez Gmail,
 // déplacement ailleurs. Un morceau d'un fil découpé (un transfert, PLU-67) :
 // seulement ses messages. La page les a déjà changés : en cas d'erreur, elle
@@ -2166,6 +2381,9 @@ async function fileThreadsFor(
   const account = getMailAccount(request.accountId)
   if (!account) return { ok: false, error: 'unknown' }
   const provider = providerFor(account)
+  if ('category' in request && !provider.multipleFolders) {
+    return classifySenders(page, account, provider, request)
+  }
   if (!('move' in request) && !provider.multipleFolders) return { ok: false, error: 'unknown' }
   const errors: MailErrorKind[] = []
   const queue = [...request.threadIds]
@@ -2176,23 +2394,20 @@ async function fileThreadsFor(
       if (messages !== null) return provider.moveMessages(messages, request.move)
       return provider.moveThread(threadId, request.move)
     }
-    if (messages !== null) {
-      return provider.modifyMessagesLabels(messages, request.add, request.remove)
-    }
-    return provider.modifyLabels(threadId, request.add, request.remove)
+    // Ses libellés, ou ceux de l'une des quatre boîtes (PLU-136).
+    const { add, remove } = 'category' in request ? gmailCategoryChange(request.category) : request
+    if (messages !== null) return provider.modifyMessagesLabels(messages, add, remove)
+    return provider.modifyLabels(threadId, add, remove)
   }
   const worker = async (): Promise<void> => {
     for (let threadId = queue.shift(); threadId; threadId = queue.shift()) {
       try {
-        await track(fileOne(threadId))
-        const listing = listings.get(page)
-        for (const item of listing?.accounts ?? []) {
-          item.threads = item.threads.map((thread) =>
-            sameThread(thread, { accountId: account.id, threadId })
-              ? applyFiling(thread, request)
-              : thread
-          )
-        }
+        await track(account.id, fileOne(threadId))
+        changeThreads(page, (thread) =>
+          sameThread(thread, { accountId: account.id, threadId })
+            ? applyFiling(thread, request)
+            : thread
+        )
       } catch (failure) {
         errors.push(failureKind(failure))
       }
@@ -2476,7 +2691,10 @@ function markReady(page: Electron.WebContents): void {
   readyPages.add(page)
   if (!watchedPages.has(page)) {
     watchedPages.add(page)
-    page.on('did-start-loading', () => {
+    // La page elle-même se recharge. Pas un cadre : celui du vrai mail revient à
+    // about:blank quand une conversation se ferme, et la page reste prête.
+    page.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+      if (!isMainFrame || isSameDocument) return
       readyPages.delete(page)
       canGoBack.delete(page)
       shownConversations.delete(page)
@@ -2513,6 +2731,16 @@ export function openMailCompose(
   const page = getTabManager(window)?.showMail() ?? null
   if (!page) return false
   deliverAction(page, { type: 'compose', prefill })
+  return true
+}
+
+// Ouvre Plume Mail sur l'une des quatre boîtes (PLU-136, palette). Faux en
+// fenêtre privée ou sans compte.
+export function openMailBox(window: Electron.BrowserWindow, box: MailCategory): boolean {
+  if (isPrivateWindow(window) || getMailAccounts().length === 0) return false
+  const page = getTabManager(window)?.showMail() ?? null
+  if (!page) return false
+  deliverAction(page, { type: 'openBox', box })
   return true
 }
 
@@ -2814,6 +3042,10 @@ export async function removeMailAccountWithConfirm(
   void forgetMailCache(id)
   // Ses désabonnements retenus (PLU-79).
   forgetUnsubscribes(id)
+  // Ses expéditeurs rangés à la main, et ses non lus (PLU-136).
+  forgetCategoryChoices(id)
+  inboxThreads.delete(id)
+  unreadInboxes.delete(id)
   if (isImap) return
   if (isOutlook) {
     if (window.isDestroyed()) return
@@ -2868,6 +3100,8 @@ export function forgetMailImageSenders(): void {
 export function setMailGrouping(grouping: MailGrouping): void {
   updateSettings({ mailGrouping: grouping })
   notifyState()
+  // Les mêmes fils font un autre nombre de conversations.
+  void refreshUnread()
 }
 
 // « Plume Mail : actualiser » : les pages de Plume Mail de la fenêtre rechargent leur liste.
@@ -2982,9 +3216,9 @@ export function setupMail(): void {
     if (!isMailMessageRef(ref)) throw new Error('Demande invalide')
     return knownSenderFor(event.sender, ref)
   })
-  // Titre « Mail (3) » : le même nombre que la pastille de la barre. Une
+  // Nombres du rail et titre « Mail (3) » (Principale, comme la pastille). Une
   // lecture déjà en cours (lancée par le même regard) sert aux deux.
-  ipcMain.handle(IPC_CHANNELS.mailUnreadCount, (event) => {
+  ipcMain.handle(IPC_CHANNELS.mailUnreadCounts, (event) => {
     checkMailSender(event)
     return unreadRun ?? refreshUnread()
   })

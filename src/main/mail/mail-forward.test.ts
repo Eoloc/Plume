@@ -298,6 +298,9 @@ describe('regroupement de la liste (PLU-67)', () => {
     isForward: false,
     forwardTo: [],
     folders: [],
+    category: 'primary',
+    categorySender: '',
+    categoryDate: 0,
     ...more
   })
   const origin = piece('t', {})

@@ -40,6 +40,15 @@
 import { net } from 'electron'
 import type { MailAccountId, MailMessage, MailPart, MailThread } from '../../shared/mail'
 import {
+  categoryOfLabels,
+  classifyMessage,
+  decidingMessage,
+  gmailCategorySearch,
+  labelsOfCategory,
+  MAIL_CATEGORIES,
+  type SenderKnowledge
+} from '../../shared/mail-categories'
+import {
   isForwardMessage,
   pieceId,
   splitThread,
@@ -65,6 +74,7 @@ import { logMailError } from './mail-log'
 import { uploadBody } from './mime'
 import {
   MailFailure,
+  UNREAD_PAGE_SIZE,
   type FoundMessage,
   type MailProvider,
   type PartSource,
@@ -72,7 +82,8 @@ import {
   type ReplyHeaders,
   type ThreadContent,
   type ThreadPage,
-  type ThreadQuery
+  type ThreadQuery,
+  type UnreadInbox
 } from './provider'
 import {
   QuotaLimiter,
@@ -447,6 +458,20 @@ export function cacheEntry(
   }
 }
 
+// Message d'un service sans catégories (IMAP, Outlook), avec le libellé de la
+// boîte où Plume le classe (PLU-136), comme chez Gmail.
+export function withCategory(message: GmailMessage, knowledge: SenderKnowledge): GmailMessage {
+  const category = classifyMessage(
+    {
+      sender: emailAddress(header(message.payload, 'From')),
+      isNewsletter: header(message.payload, 'List-Unsubscribe') !== '',
+      autoSubmitted: header(message.payload, 'Auto-Submitted')
+    },
+    knowledge
+  )
+  return { ...message, labelIds: [...(message.labelIds ?? []), ...labelsOfCategory(category)] }
+}
+
 // Résumé d'un morceau de fil pour la liste.
 export function summarize(
   accountId: MailAccountId,
@@ -458,6 +483,10 @@ export function summarize(
   const first = messages[0]
   const last = messages.at(-1)
   const own = email.toLowerCase()
+  // Envoyé par le compte : libellé SENT, ou son adresse en expéditeur.
+  const isOwn = (message: GmailMessage): boolean =>
+    hasLabel(message, 'SENT') || emailAddress(header(message.payload, 'From')) === own
+  const deciding = decidingMessage(messages, (message) => hasLabel(message, 'INBOX'), isOwn)
   const senders: string[] = []
   for (const message of messages) {
     const from = header(message.payload, 'From')
@@ -489,10 +518,7 @@ export function summarize(
     date: Number(last?.internalDate ?? 0),
     firstDate: Number(first?.internalDate ?? 0),
     messageCount: messages.length,
-    // Envoyé par le compte : libellé SENT, ou son adresse en expéditeur.
-    lastIsOwn:
-      last !== undefined &&
-      (hasLabel(last, 'SENT') || emailAddress(header(last.payload, 'From')) === own),
+    lastIsOwn: last !== undefined && isOwn(last),
     unread: messages.some((message) => hasLabel(message, 'UNREAD')),
     starred: messages.some((message) => hasLabel(message, 'STARRED')),
     inInbox: messages.some((message) => hasLabel(message, 'INBOX')),
@@ -519,7 +545,10 @@ export function summarize(
     // Dossiers (PLU-89) : les libellés de l'utilisateur de ses messages.
     folders: [
       ...new Set(messages.flatMap(({ labelIds }) => (labelIds ?? []).filter(isFolderLabel)))
-    ]
+    ],
+    category: categoryOfLabels(deciding?.labelIds ?? []),
+    categorySender: emailAddress(header(deciding?.payload, 'From')),
+    categoryDate: deciding && !isOwn(deciding) ? Number(deciding.internalDate ?? 0) : 0
   }
 }
 
@@ -640,6 +669,7 @@ export function createGmail(
   // Identifiants (et historyId) des fils d'une page de la liste.
   const listThreadIds = async ({
     labelIds,
+    category,
     search,
     pageToken,
     pageSize
@@ -651,7 +681,9 @@ export function createGmail(
     for (const label of labelIds) params.append('labelIds', label)
     // La corbeille n'est listée que si on la demande expressément.
     if (labelIds.includes('TRASH')) params.set('includeSpamTrash', 'true')
-    if (search.trim() !== '') params.set('q', search.trim())
+    const terms = [category === null ? '' : gmailCategorySearch(category), search.trim()]
+    const q = terms.filter((term) => term !== '').join(' ')
+    if (q !== '') params.set('q', q)
     if (pageToken) params.set('pageToken', pageToken)
     const path = `threads?${params.toString()}`
     const page = required(
@@ -993,12 +1025,40 @@ export function createGmail(
       })
     },
 
-    inboxUnread: async () => {
-      const label = required(
-        await call<{ threadsUnread?: number }>('labels.get', 'labels/INBOX'),
-        'labels/INBOX'
+    // Une page d'identifiants par boîte (quatre threads.list) : labels.get sur
+    // CATEGORY_… compterait aussi les mails archivés. Un fil trouvé dans deux
+    // boîtes (ses messages n'ont pas la même) n'est gardé qu'une fois.
+    unreadInbox: async () => {
+      const pages = await Promise.all(
+        MAIL_CATEGORIES.map(async (category) => {
+          const page = await listThreadIds({
+            labelIds: ['INBOX', 'UNREAD'],
+            category,
+            search: '',
+            pageToken: null,
+            pageSize: UNREAD_PAGE_SIZE
+          })
+          return { category, ...page }
+        })
       )
-      return label.threadsUnread ?? 0
+      const result: UnreadInbox = {
+        threads: [],
+        missing: [],
+        overflow: pages
+          .filter(({ nextPageToken }) => nextPageToken !== null)
+          .map(({ category }) => category)
+      }
+      const seen = new Set<string>()
+      for (const { category, threads } of pages) {
+        for (const item of threads) {
+          if (seen.has(item.id)) continue
+          seen.add(item.id)
+          const cached = threadCache.get(cacheKey(accountId, item.id))
+          if (cached?.historyId === item.historyId) result.threads.push(...cached.pieces)
+          else result.missing.push({ ...item, category })
+        }
+      }
+      return result
     },
 
     // Tout l'historique depuis ce point (lu, archivé… et messages ajoutés),

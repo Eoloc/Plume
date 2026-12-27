@@ -13,12 +13,12 @@
 // retire le compte.
 //
 // Format du fichier et passage d'une version à l'autre (PLU-89 : les dossiers
-// de chaque fil) : src/main/mail/cache-format.ts.
+// de chaque fil ; PLU-136 : sa boîte) : src/main/mail/cache-format.ts.
 //
 // Comptes IMAP (PLU-73) : leur index local (en-têtes, extraits, drapeaux et
 // dossiers des messages, src/main/mail/imap.ts), dans mail-cache\<compte>.imap,
 // chiffré de même et effacé avec le compte. Une fois déchiffré :
-//   { "version": 1, "folders": ["inbox"], "threads": [{ "id": "…", "historyId": "…",
+//   { "version": 3, "folders": ["primary"], "threads": [{ "id": "…", "historyId": "…",
 //     "pieces": [<MailThread>…], "members": [["<morceau>", ["<message>"…]]] }] }
 
 import { app } from 'electron'
@@ -59,7 +59,12 @@ async function readCache(accountId: MailAccountId): Promise<void> {
     if (!file) return
     restoreGmailCache(accountId, file.threads)
     const known = listedFolders.get(accountId) ?? new Set<MailFolder>()
-    for (const folder of file.folders) if (isMailFolder(folder)) known.add(folder)
+    for (const folder of file.folders) {
+      // Avant PLU-136, une seule « boîte de réception » : Principale s'affiche
+      // aussitôt avec ses fils, puis chacun rejoint sa boîte une fois relu.
+      if (folder === 'inbox') known.add('primary')
+      else if (isMailFolder(folder)) known.add(folder)
+    }
     listedFolders.set(accountId, known)
   } catch {
     // Pas encore de cache, ou illisible (autre session Windows) : la liste

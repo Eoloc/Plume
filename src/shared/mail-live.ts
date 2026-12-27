@@ -4,7 +4,8 @@
 // notification. Le main s'en sert (src/main/mail/index.ts) ; testé par
 // src/main/mail/mail-live.test.ts.
 
-import type { MailBox, MailThread } from './mail'
+import type { MailBox, MailListQuery, MailThread } from './mail'
+import { categoryOfLabels, isMailCategory, type MailCategory } from './mail-categories.ts'
 import { threadOfPiece } from './mail-forward.ts'
 import { displayName, emailAddress, matchesFolder } from './mail-list.ts'
 
@@ -64,8 +65,20 @@ export function checkDelay(isShown: boolean, failures: number, isRateLimited = f
 // Boîtes dont Plume sait dire, d'après un résumé de fil, s'il en fait partie
 // (matchesFolder) : leur liste peut suivre les fils changés un par un, ou
 // s'afficher depuis le cache (PLU-70). Les autres sont relues chez Gmail.
-export function isTrackedFolder(folder: MailBox): folder is 'inbox' | 'trash' {
-  return folder === 'inbox' || folder === 'trash'
+export type TrackedFolder = MailCategory | 'trash'
+
+export function isTrackedFolder(folder: MailBox): folder is TrackedFolder {
+  return isMailCategory(folder) || folder === 'trash'
+}
+
+// La boîte suivie d'une liste, entière : ni recherche, ni « Non lus » ; null :
+// la liste est à relire chez Gmail.
+export function trackedFolder({
+  folder,
+  search,
+  unreadOnly
+}: Pick<MailListQuery, 'folder' | 'search' | 'unreadOnly'>): TrackedFolder | null {
+  return search === '' && !unreadOnly && isTrackedFolder(folder) ? folder : null
 }
 
 // Liste d'une boîte après des changements lus dans l'historique (PLU-70) :
@@ -113,7 +126,8 @@ export function receivedMessages(added: readonly AddedMessage[]): AddedMessage[]
 
 // Second tri, avec les en-têtes et les libellés relus : toujours reçus, pas
 // encore lus (pas lus entre-temps sur le téléphone), et pas envoyés par le
-// compte lui-même (ownEmail).
+// compte lui-même (ownEmail). Seule la boîte Principale prévient (PLU-136) :
+// ni son ni notification pour Promotions, Réseaux sociaux et Notifications.
 export function newMails(
   messages: readonly IncomingMessage[],
   ownEmail: string
@@ -121,7 +135,10 @@ export function newMails(
   const own = ownEmail.toLowerCase()
   return messages.filter(
     ({ labelIds, from }) =>
-      isReceived(labelIds) && labelIds.includes('UNREAD') && emailAddress(from) !== own
+      isReceived(labelIds) &&
+      labelIds.includes('UNREAD') &&
+      categoryOfLabels(labelIds) === 'primary' &&
+      emailAddress(from) !== own
   )
 }
 

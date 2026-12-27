@@ -92,6 +92,18 @@ button {
     0 0 0 calc(var(--border-width) * 3) var(--color-danger);
 }
 
+/* Non lus des quatre boîtes (PLU-136) : dans le rail, en petit au coin de
+   l'icône ; rail déplié, à droite du libellé. */
+.mail-nav__item .mail-nav__count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
 .mail-nav__action {
   display: flex;
   align-items: center;
@@ -130,6 +142,11 @@ button {
     display: block;
   }
 
+  .mail.is-nav-open:not(.is-viewing) .mail-nav__item .mail-nav__count {
+    position: static;
+    flex-shrink: 0;
+  }
+
   .mail.is-nav-open:not(.is-viewing) .mail-nav__item.needs-reconnect .mail-nav__dot {
     box-shadow: none;
   }
@@ -162,6 +179,7 @@ button {
 }
 
 .mail-nav__item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -288,6 +306,18 @@ button {
 
 .mail-search::placeholder {
   color: var(--color-text-muted);
+}
+
+/* Boîte affichée, hors de Principale (PLU-136), avant « Tous · Non lus ». */
+.mail-box-name {
+  overflow: hidden;
+  align-self: center;
+  max-width: var(--mail-label-max-width);
+  margin-right: var(--space-1);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Pastilles « Tous · Non lus », sous la recherche, comme dans Messenger. */
@@ -3051,8 +3081,9 @@ button.mail-origin:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-/* Une conversation glissée au-dessus d'un dossier de son compte. */
-.mail-folder__item.is-drop-target {
+/* Une conversation glissée au-dessus d'un dossier de son compte, ou de l'une
+   des quatre boîtes (PLU-136). */
+.mail-nav__item.is-drop-target {
   background: var(--color-accent-soft);
   box-shadow: 0 0 0 2px var(--color-accent);
 }
@@ -3060,12 +3091,6 @@ button.mail-origin:focus-visible {
 /* Couleur d'un libellé Gmail : l'icône du dossier, ses pastilles. */
 .mail-icon.is-colored {
   color: var(--mail-folder-color);
-}
-
-.mail-filter--folder {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
 }
 
 /* Libellés Gmail d'une conversation, après les personnes. */
@@ -3091,6 +3116,11 @@ button.mail-origin:focus-visible {
   font-size: var(--font-size-small);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Résultat d'une recherche : la boîte où il est rangé (PLU-136). */
+.mail-thread__label--box {
+  flex-shrink: 0;
 }
 
 /* Menu d'un dossier (clic droit) et sélecteur « Classer dans… » : ils
@@ -3166,6 +3196,12 @@ button.mail-origin:focus-visible {
 .mail-picker__item.is-active,
 .mail-picker__item:hover:not(:disabled) {
   background: var(--color-palette-selected);
+}
+
+/* Les quatre boîtes (PLU-136), séparées des dossiers par un filet. */
+.mail-picker__item.is-last-box {
+  border-bottom: var(--border-width) solid var(--color-separator);
+  border-radius: 0;
 }
 
 .mail-picker__item:disabled {

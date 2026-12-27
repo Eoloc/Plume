@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import type { MailThread } from '../../shared/mail.ts'
-import { groupThreads, unreadConversations } from '../../shared/mail-list.ts'
+import { unreadByCategory } from '../../shared/mail-list.ts'
 import {
   applyThreadChanges,
   checkDelay,
@@ -466,28 +466,77 @@ function thread(id: string, fields: Partial<MailThread> = {}): MailThread {
     isForward: false,
     forwardTo: [],
     folders: [],
+    category: 'primary',
+    categorySender: '',
+    categoryDate: 0,
     ...fields
   }
 }
 
-describe('unreadConversations', () => {
-  test('les fils gardés sont réunis, les autres comptent pour un', () => {
-    const cached = [
+describe('unreadByCategory', () => {
+  const none = { primary: 0, promotions: 0, social: 0, updates: 0 }
+
+  test('les fils gardés sont réunis, les autres comptent pour un, dans leur boîte', () => {
+    const threads = [
       thread('t1', { unread: true, subject: 'Réunion', date: 3 }),
       thread('t2', { unread: true, subject: 'RE: Réunion', date: 2 }),
-      thread('t3', { unread: true, subject: 'Facture', date: 1 })
+      thread('t3', { unread: true, subject: 'Facture', date: 1, category: 'updates' })
     ]
-    // 3 fils gardés (2 conversations), 2 à lire, 5 fils non lus au-delà des 100.
-    assert.equal(unreadConversations(105, 100, cached, 2, groupThreads), 2 + 2 + 5)
+    const missing = [
+      { id: 't4', category: 'primary' as const },
+      { id: 't5', category: 'promotions' as const }
+    ]
+    const counts = unreadByCategory({ threads, missing, overflow: [] }, [], 'subject', 100)
+    assert.deepEqual(counts, { primary: 2, promotions: 1, social: 0, updates: 1 })
   })
 
   test('un fil gardé lu entre-temps ou hors de la boîte ne compte pas', () => {
-    const cached = [
+    const threads = [
       thread('t1', { unread: false }),
       thread('t2', { unread: true, inInbox: false }),
       thread('t3', { unread: true })
     ]
-    assert.equal(unreadConversations(3, 3, cached, 0, groupThreads), 1)
+    const counts = unreadByCategory({ threads, missing: [], overflow: [] }, [], 'people', 100)
+    assert.deepEqual(counts, { ...none, primary: 1 })
+  })
+
+  test('une boîte qui déborde de la page lue compte « 99+ »', () => {
+    const threads = [thread('t1', { unread: true, category: 'promotions' })]
+    const counts = unreadByCategory(
+      { threads, missing: [], overflow: ['promotions'] },
+      [],
+      'subject',
+      100
+    )
+    assert.deepEqual(counts, { ...none, promotions: 100 })
+  })
+
+  test('une conversation compte dans la boîte où la liste la montre', () => {
+    // Son fil non lu est dans Principale, mais son dernier message reçu est
+    // dans Notifications, déjà lu.
+    const threads = [thread('t1', { unread: true, subject: 'Commande', date: 1, categoryDate: 1 })]
+    const others = [
+      thread('t2', {
+        subject: 'Re: Commande',
+        date: 2,
+        firstDate: 2,
+        categoryDate: 2,
+        category: 'updates'
+      })
+    ]
+    const counts = unreadByCategory({ threads, missing: [], overflow: [] }, others, 'subject', 100)
+    assert.deepEqual(counts, { ...none, updates: 1 })
+  })
+
+  test('un autre fil resté « non lu » en mémoire, mais lu ailleurs, ne compte pas', () => {
+    const others = [thread('t2', { unread: true })]
+    const counts = unreadByCategory(
+      { threads: [], missing: [], overflow: [] },
+      others,
+      'subject',
+      100
+    )
+    assert.deepEqual(counts, none)
   })
 })
 
@@ -503,7 +552,7 @@ describe('applyThreadChanges', () => {
       ['t2', [thread('t2', { date: 20, unread: true })]],
       ['t1', null]
     ])
-    const next = applyThreadChanges(listed, changes, 'inbox', false)
+    const next = applyThreadChanges(listed, changes, 'primary', false)
     assert.deepEqual(
       next.map(({ id, unread }) => [id, unread]),
       [
@@ -519,12 +568,12 @@ describe('applyThreadChanges', () => {
       ['t0', [thread('t0', { date: 5 })]],
       ['t8', [thread('t8', { date: 35, inInbox: false })]]
     ])
-    const next = applyThreadChanges(listed, changes, 'inbox', false)
+    const next = applyThreadChanges(listed, changes, 'primary', false)
     assert.deepEqual(
       next.map(({ id }) => id),
       ['t9', 't3', 't2', 't1']
     )
-    const complete = applyThreadChanges(listed, changes, 'inbox', true)
+    const complete = applyThreadChanges(listed, changes, 'primary', true)
     assert.deepEqual(
       complete.map(({ id }) => id),
       ['t9', 't3', 't2', 't1', 't0']
@@ -533,7 +582,7 @@ describe('applyThreadChanges', () => {
 
   test('un fil découpé (transfert) garde tous ses morceaux', () => {
     const changes = new Map([['t2', [thread('t2', { date: 20 }), thread('t2-m5', { date: 25 })]]])
-    const next = applyThreadChanges(listed, changes, 'inbox', false)
+    const next = applyThreadChanges(listed, changes, 'primary', false)
     assert.deepEqual(
       next.map(({ id }) => id),
       ['t3', 't2-m5', 't2', 't1']

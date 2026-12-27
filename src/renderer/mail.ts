@@ -5,11 +5,12 @@
 //
 // Deux colonnes, comme une messagerie (PLU-61), plus un rail étroit :
 // - Le rail : « Toutes les boîtes » et chaque compte (pastilles de couleur),
-//   puis les boîtes Envoyés, Tous les messages et Corbeille (icônes),
-//   libellés en infobulle. Son bouton du bas (ou Ctrl+Maj+B) le déplie en
+//   puis les boîtes (icônes) : Principale, Promotions, Réseaux sociaux et
+//   Notifications (PLU-136), avec leurs non lus, Envoyés, Tous les messages
+//   et Corbeille, libellés en infobulle. Son bouton du bas (ou Ctrl+Maj+B) le déplie en
 //   colonne avec les libellés ; ce choix est mémorisé.
 // - La liste : la recherche (syntaxe de Gmail), les pastilles « Tous · Non
-//   lus » (boîte de réception, non lus) et le choix « Sujet · Personne », puis
+//   lus » (de la boîte affichée) et le choix « Sujet · Personne », puis
 //   les conversations de tous les comptes choisis, du plus récent au plus
 //   ancien, chargées au défilement : initiales, personnes, dernière phrase et
 //   heure. Une conversation (une ligne) peut réunir plusieurs fils Gmail :
@@ -48,12 +49,19 @@
 // Un clic sur la notification d'un nouveau mail ouvre sa conversation. Tout
 // texte venu d'un message est inséré comme du texte (textContent), jamais
 // comme du HTML. Le titre de l'onglet compte les conversations non lues de
-// la boîte de réception (« Mail (3) »).
+// Principale (« Mail (3) »), la seule boîte qui prévient (PLU-136).
+//
+// Principale, Promotions, Réseaux sociaux, Notifications (PLU-136) : glisser une
+// conversation sur l'une d'elles, ou « Classer dans… » (V), l'y met. Une
+// recherche depuis l'une d'elles porte sur toute la boîte de réception ; un
+// résultat hors de Principale dit alors où il est rangé.
 
 import { COMMANDS, type CommandId } from '../shared/commands'
 import {
+  isMailCategory,
   isMailClientError,
   mailActionErrorMessage,
+  MAIL_CATEGORY_LABELS,
   MAIL_ERROR_MESSAGES,
   MAIL_FOLDER_LABELS,
   MAIL_FOLDERS,
@@ -64,6 +72,7 @@ import {
   sameBox,
   type MailAccount,
   type MailAccountId,
+  type MailCategory,
   type MailErrorKind,
   type MailFileRequest,
   type MailFolder,
@@ -76,10 +85,11 @@ import {
   type MailResult,
   type MailState,
   type MailThread,
-  type MailThreadAction
+  type MailThreadAction,
+  type MailUnreadCounts
 } from '../shared/mail'
 import { formatRecipient, parseRecipient, splitRecipientList } from '../shared/mail-compose'
-import { applyFiling, applyThreadAction, matchesFolder, type MailPerson } from '../shared/mail-list'
+import { applyFiling, applyThreadAction, matchesQuery, type MailPerson } from '../shared/mail-list'
 import { threadOfPiece } from '../shared/mail-forward'
 import { misleadingLink } from '../shared/mail-safety'
 import { snippetText } from '../shared/mail-text'
@@ -103,14 +113,8 @@ const LOAD_MORE_MARGIN_PX = 600
 const LINK_WARNING_DURATION_MS = 10 * 1000
 // Rail déplié en colonne (Ctrl+Maj+B), mémorisé d'une ouverture à l'autre.
 const NAV_OPEN_KEY = 'plume-mail:nav-open'
-// Boîtes du rail ; la boîte de réception et les non lus sont les pastilles
-// « Tous · Non lus » en haut de la liste.
-const RAIL_FOLDERS: readonly MailFolder[] = ['sent', 'all', 'trash']
-const FILTER_FOLDERS: readonly MailFolder[] = ['inbox', 'unread']
-const FILTER_LABELS: Readonly<Partial<Record<MailFolder, string>>> = {
-  inbox: 'Tous',
-  unread: 'Non lus'
-}
+// Au-delà, le rail écrit « 99+ ».
+const MAX_SHOWN_COUNT = 99
 // Choix « Sujet · Personne » (PLU-64) : libellé court, icône, et la commande
 // de la palette qui fait la même chose (son libellé en infobulle).
 const GROUPINGS: readonly {
@@ -174,14 +178,14 @@ const folders = setupFolders({
   currentBox: () => query.folder,
   open: (folder) => {
     const box: MailFolderRef = { kind: 'folder', accountId: folder.accountId, id: folder.id }
-    if (!sameBox(box, query.folder)) select({ folder: box })
+    if (!sameBox(box, query.folder)) select({ folder: box, unreadOnly: false })
   },
   changed: (folder) => {
     if (!sameBox(folder, query.folder)) return
     // Renommé chez Gmail ou Outlook : même identifiant, la liste reste ;
     // supprimé (ou renommé en IMAP, nouveau chemin) : retour à la boîte de réception.
     if (folders.folderOf(folder.accountId, folder.id)) renderFilters()
-    else select({ folder: 'inbox' })
+    else select({ folder: 'primary', unreadOnly: false })
   },
   expandNav: () => {
     if (!isNavOpen) toggleNav()
@@ -209,8 +213,13 @@ let state: MailState = {
 // Regroupement de la liste affichée : quand le réglage change, la liste est
 // regroupée (regroup).
 let listGrouping: MailGrouping = 'subject'
-let query: MailListQuery = { accountId: null, folder: 'inbox', search: '' }
+let query: MailListQuery = { accountId: null, folder: 'primary', unreadOnly: false, search: '' }
 let list: MailList = { threads: [], hasMore: false, errors: [] }
+// Conversations non lues des quatre boîtes de chaque compte (PLU-136).
+let unreadCounts: MailUnreadCounts[] = []
+// La dernière suite chargée n'a rien ajouté : la boîte est clairsemée, et ses
+// mails plus anciens ne sont cherchés qu'à la demande (PLU-136).
+let isSparse = false
 let isLoading = false
 let isLoadingMore = false
 // Numéro de la dernière demande : une réponse plus ancienne, arrivée en
@@ -234,7 +243,7 @@ const threadKey = ({ accountId, id }: Pick<MailThread, 'accountId' | 'id'>): str
 // Fils montrés : ceux de la liste qui ont encore leur place dans la boîte
 // (un fil archivé ou supprimé la quitte tout de suite).
 const visibleThreads = (): MailThread[] =>
-  list.threads.filter((thread) => matchesFolder(thread, query.folder))
+  list.threads.filter((thread) => matchesQuery(thread, query))
 
 // Date d'un fil : l'heure aujourd'hui, le jour cette année, sinon la date complète.
 function formatDate(time: number): string {
@@ -295,15 +304,41 @@ function renderNav(): void {
   accountsNav.replaceChildren(all, ...accounts)
 
   foldersNav.replaceChildren(
-    ...RAIL_FOLDERS.map((folder) => {
+    ...MAIL_FOLDERS.map((folder) => {
       const item = navItem(MAIL_FOLDER_LABELS[folder], query.folder === folder, null)
       item.dataset['folder'] = folder
       // Une boîte n'a pas de pastille, mais une icône.
       item.querySelector('.mail-nav__dot')?.replaceWith(mailIcon(folder))
+      if (isMailCategory(folder)) {
+        const count = document.createElement('span')
+        count.className = 'mail-nav__count'
+        item.append(count)
+      }
       return item
     })
   )
+  renderCounts()
   folders.renderNav(userFoldersNav)
+}
+
+// Non lus des quatre boîtes (PLU-136), pour le compte affiché ou tous réunis.
+function renderCounts(): void {
+  for (const item of foldersNav.querySelectorAll<HTMLElement>('[data-folder]')) {
+    const box = item.dataset['folder']
+    const label = item.querySelector<HTMLElement>('.mail-nav__count')
+    if (!isMailCategory(box) || !label) continue
+    const count = unreadCounts
+      .filter(({ accountId }) => query.accountId === null || accountId === query.accountId)
+      .reduce((sum, { counts }) => sum + counts[box], 0)
+    label.hidden = count === 0
+    label.textContent = count > MAX_SHOWN_COUNT ? `${String(MAX_SHOWN_COUNT)}+` : String(count)
+    const unread = count > 1 ? 'non lues' : 'non lue'
+    item.title =
+      count === 0
+        ? MAIL_CATEGORY_LABELS[box]
+        : `${MAIL_CATEGORY_LABELS[box]} · ${label.textContent} ${unread}`
+    item.setAttribute('aria-label', item.title)
+  }
 }
 
 // Choix « Sujet · Personne », à droite des pastilles : deux icônes, avec leur
@@ -335,42 +370,34 @@ function groupingSwitch(): HTMLElement {
   return group
 }
 
-// Pastilles de filtre en haut de la liste, comme dans Messenger : « Tous »
-// (boîte de réception) et « Non lus ». Une boîte choisie dans le rail
-// (Envoyés…) ou un dossier (PLU-89) s'y ajoute, actif : on voit où l'on est,
-// « Tous » y ramène.
+// Pastilles de filtre en haut de la liste, comme dans Messenger : « Tous » et
+// « Non lus », dans la boîte affichée (PLU-136). Hors de Principale, le nom de
+// cette boîte ou du dossier (PLU-89) les précède : on voit où l'on est, même
+// rail replié.
 function renderFilters(): void {
   const box = query.folder
-  const boxes: MailFolder[] =
-    typeof box !== 'string' || FILTER_FOLDERS.includes(box)
-      ? [...FILTER_FOLDERS]
-      : [...FILTER_FOLDERS, box]
-  const pills = boxes.map((folder) => {
+  const boxName = document.createElement('span')
+  boxName.className = 'mail-box-name'
+  if (typeof box === 'string') {
+    boxName.hidden = box === 'primary'
+    boxName.textContent = MAIL_FOLDER_LABELS[box]
+  } else {
+    const folder = folders.folderOf(box.accountId, box.id)
+    boxName.textContent = folder?.name ?? 'Dossier'
+    boxName.title = folder ? `Dossier : ${folderLabel(folder)}` : 'Dossier'
+  }
+  const pills = [false, true].map((unreadOnly) => {
     const pill = document.createElement('button')
     pill.type = 'button'
     pill.className = 'mail-filter'
-    const isActive = folder === box
+    const isActive = unreadOnly === query.unreadOnly
     pill.classList.toggle('is-active', isActive)
     pill.setAttribute('aria-pressed', String(isActive))
-    pill.dataset['folder'] = folder
-    pill.textContent = FILTER_LABELS[folder] ?? MAIL_FOLDER_LABELS[folder]
-    pill.title = MAIL_FOLDER_LABELS[folder]
+    pill.dataset['unreadOnly'] = String(unreadOnly)
+    pill.textContent = unreadOnly ? 'Non lus' : 'Tous'
     return pill
   })
-  if (typeof box !== 'string') {
-    const folder = folders.folderOf(box.accountId, box.id)
-    const pill = document.createElement('button')
-    pill.type = 'button'
-    pill.className = 'mail-filter is-active mail-filter--folder'
-    pill.setAttribute('aria-pressed', 'true')
-    pill.append(mailIcon('folder'))
-    const name = document.createElement('span')
-    name.textContent = folder?.name ?? 'Dossier'
-    pill.append(name)
-    pill.title = folder ? `Dossier : ${folderLabel(folder)}` : 'Dossier'
-    pills.push(pill)
-  }
-  filtersBar.replaceChildren(...pills, groupingSwitch())
+  filtersBar.replaceChildren(boxName, ...pills, groupingSwitch())
 }
 
 // Rail déplié ou replié (bouton du bas, Ctrl+Maj+B) ; le choix est mémorisé.
@@ -584,6 +611,14 @@ function threadRow(thread: MailThread): HTMLElement {
   who.className = 'mail-thread__people'
   who.textContent = peopleText(people)
   top.append(who)
+  // Recherche dans toute la boîte de réception : où est rangé ce résultat (PLU-136).
+  if (isMailCategory(query.folder) && query.search !== '' && thread.category !== 'primary') {
+    const box = document.createElement('span')
+    box.className = 'mail-thread__label mail-thread__label--box'
+    box.textContent = MAIL_CATEGORY_LABELS[thread.category]
+    box.title = `Rangé dans ${MAIL_CATEGORY_LABELS[thread.category]}`
+    top.append(box)
+  }
   // Libellés Gmail du fil, discrets, hors du dossier ouvert (PLU-89).
   const labels = folders.chips(thread)
   if (labels) top.append(labels)
@@ -685,11 +720,20 @@ function renderThreads(): void {
     !isLoading &&
     threads.length === 0 &&
     list.errors.length === 0 &&
-    query.folder === 'inbox' &&
+    !list.hasMore &&
+    query.folder === 'primary' &&
+    !query.unreadOnly &&
     query.search === ''
   if (empty.hidden === isEmptyInbox) empty.hidden = !isEmptyInbox
   if (isLoading || isEmptyInbox) status.textContent = ''
-  else if (threads.length === 0 && list.errors.length === 0) {
+  else if (isSparse && list.hasMore && !isLoadingMore) {
+    const older = document.createElement('button')
+    older.type = 'button'
+    older.className = 'mail-link'
+    older.textContent = 'Chercher dans les mails plus anciens'
+    older.addEventListener('click', () => void loadMore())
+    status.replaceChildren(older)
+  } else if (threads.length === 0 && list.errors.length === 0) {
     status.textContent =
       query.search === '' ? 'Rien par ici.' : 'Rien ne ressemble à ça dans tes mails.'
   } else status.textContent = ''
@@ -755,6 +799,7 @@ function render(): void {
 // quand on approche de son bas.
 function fillIfNeeded(): void {
   const { scrollTop, clientHeight, scrollHeight } = threadsList
+  if (isSparse) return
   if (scrollTop + clientHeight >= scrollHeight - LOAD_MORE_MARGIN_PX) void loadMore()
 }
 
@@ -766,12 +811,15 @@ function applyList(next: MailList): void {
   requestAnimationFrame(fillIfNeeded)
 }
 
-// Titre de l'onglet : « Mail (3) » s'il reste des conversations non lues dans
-// la boîte de réception, tous comptes réunis.
+// Non lus du rail, et titre de l'onglet : « Mail (3) » s'il reste des
+// conversations non lues dans Principale, tous comptes réunis.
 async function updateUnread(): Promise<void> {
   const id = ++unreadId
-  const count = state.accounts.length === 0 ? 0 : await plumeMail.unreadCount()
-  if (id !== unreadId || count === null) return
+  const next = state.accounts.length === 0 ? [] : await plumeMail.unreadCounts()
+  if (id !== unreadId || next === null) return
+  unreadCounts = next
+  renderCounts()
+  const count = next.reduce((sum, { counts }) => sum + counts.primary, 0)
   document.title = count > 0 ? `${MAIL_TITLE} (${String(count)})` : MAIL_TITLE
 }
 
@@ -781,6 +829,7 @@ async function load(): Promise<void> {
   const id = ++requestId
   isLoading = true
   isLoadingMore = false
+  isSparse = false
   moreLoader.cancel()
   // Rien à montrer en attendant (première ouverture, autre boîte) : la plume
   // factrice va chercher les mails, si ça dure.
@@ -805,6 +854,7 @@ async function load(): Promise<void> {
 async function loadMore(): Promise<void> {
   if (!list.hasMore || isLoading || isLoadingMore) return
   const id = requestId
+  const shown = visibleThreads().length
   isLoadingMore = true
   moreLoader.start()
   renderThreads()
@@ -815,6 +865,7 @@ async function loadMore(): Promise<void> {
   await moreLoader.finish()
   isLoadingMore = false
   if (id !== requestId) return
+  isSparse = next.threads.length <= shown
   applyList(next)
 }
 
@@ -919,18 +970,35 @@ accountsNav.addEventListener('click', (event) => {
   // Un dossier d'un autre compte (PLU-89) laisse la place à la boîte de réception.
   const box = query.folder
   const keepsBox = typeof box === 'string' || accountId === null || box.accountId === accountId
-  select(keepsBox ? { accountId } : { accountId, folder: 'inbox' })
+  select(keepsBox ? { accountId } : { accountId, folder: 'primary', unreadOnly: false })
 })
 
-// Une boîte du rail, ou une pastille de filtre.
-function onFolderClick(event: MouseEvent): void {
+// Affiche une boîte. L'une des quatre de la boîte de réception (PLU-136) : sans
+// la recherche, qui porte sur les quatre à la fois.
+function openBox(folder: MailFolder): void {
+  const keepsSearch = !isMailCategory(folder)
+  if (folder === query.folder && (keepsSearch || query.search === '')) return
+  window.clearTimeout(searchTimer)
+  if (!keepsSearch && search) search.value = ''
+  select({ folder, unreadOnly: false, search: keepsSearch ? query.search : '' })
+}
+
+foldersNav.addEventListener('click', (event) => {
   if (!(event.target instanceof Element)) return
   const folder = event.target.closest<HTMLElement>('[data-folder]')?.dataset['folder']
   const chosen = MAIL_FOLDERS.find((other) => other === folder)
-  if (chosen && chosen !== query.folder) select({ folder: chosen })
-}
-foldersNav.addEventListener('click', onFolderClick)
-filtersBar.addEventListener('click', onFolderClick)
+  if (chosen) openBox(chosen)
+})
+folders.acceptBoxDrops(foldersNav)
+
+// « Tous · Non lus », dans la boîte affichée.
+filtersBar.addEventListener('click', (event) => {
+  if (!(event.target instanceof Element)) return
+  const value = event.target.closest<HTMLElement>('[data-unread-only]')?.dataset['unreadOnly']
+  if (value === undefined) return
+  const unreadOnly = value === 'true'
+  if (unreadOnly !== query.unreadOnly) select({ unreadOnly })
+})
 
 let searchTimer: number | undefined
 search.addEventListener('input', () => {
@@ -1044,7 +1112,7 @@ async function runThreadAction(
   const shownRequest = requestId
   const before = threads.map((thread) => ({ thread, saved: { ...thread } }))
   for (const thread of threads) Object.assign(thread, applyThreadAction(thread, action))
-  const leaving = threads.filter((thread) => !matchesFolder(thread, query.folder))
+  const leaving = threads.filter((thread) => !matchesQuery(thread, query))
   for (const thread of leaving) selected.delete(threadKey(thread))
   const open = conversation.current()
   // Le fil ouvert quitte la boîte, ou on le marque non lu : il se ferme
@@ -1118,73 +1186,197 @@ async function runThreadAction(
   void updateUnread()
 }
 
-// Classe des fils d'un même compte dans un dossier (PLU-89) : tout de suite
-// dans la page, puis chez le service, comme runThreadAction. Ceux qui
-// quittent la boîte glissent dehors, et la ligne fine propose « Annuler » :
-// Gmail, les libellés inverses ; ailleurs, chaque fil retourne d'où il venait
-// (boîte de réception, son dossier, ou Archive).
-async function runFiling(
+// Un classement : ce que devient chaque fil dans la page (change), ce qu'on
+// demande au service (requests, dans l'ordre), la phrase de la ligne fine (null :
+// aucune), et de quoi le défaire.
+interface Filing {
+  change: (thread: MailThread) => MailThread
+  requests: MailFileRequest[]
+  text: string | null
+  undo: () => void
+  retry: () => void
+}
+
+// Classe des fils d'un même compte dans un dossier (PLU-89) : Gmail, des
+// libellés ; ailleurs, un déplacement, et « Annuler » renvoie chaque fil d'où il
+// venait (boîte de réception, son dossier, ou Archive). Ou, quel que soit leur
+// compte, dans l'une des quatre boîtes de la boîte de réception (PLU-136).
+function runFiling(
   threads: readonly MailThread[],
   choice: FilingChoice,
   undoable = true
 ): Promise<void> {
+  if ('category' in choice) return runClassifying(threads, choice.category, choice)
   const [first] = threads
-  if (!first) return
-  const shownRequest = requestId
+  if (!first) return Promise.resolve()
   const threadIds = threads.flatMap(({ threadIds: ids }) => ids)
-  const request: MailFileRequest =
-    'move' in choice
-      ? { accountId: first.accountId, threadIds, move: choice.move }
-      : { accountId: first.accountId, threadIds, add: choice.add, remove: choice.remove }
-  const before = threads.map((thread) => ({ thread, saved: { ...thread } }))
   // Ce que fait « Annuler » : un classement par endroit d'origine.
   const undoChoices: { threads: MailThread[]; choice: FilingChoice }[] =
     'move' in choice
-      ? [
-          ...before.reduce((groups, { thread, saved }) => {
-            const origin = saved.inInbox ? 'inbox' : (saved.folders[0] ?? 'archive')
-            groups.set(origin, [...(groups.get(origin) ?? []), thread])
-            return groups
-          }, new Map<string, MailThread[]>())
-        ].map(([move, group]) => ({ threads: group, choice: { move, text: () => '' } }))
+      ? [...groupBy(threads, originOf)].map(([move, group]) => ({
+          threads: group,
+          choice: { move, text: () => '' }
+        }))
       : [
           {
             threads: [...threads],
             choice: { add: choice.remove, remove: choice.add, text: () => '' }
           }
         ]
-  for (const thread of threads) Object.assign(thread, applyFiling(thread, choice))
-  const leaving = threads.filter((thread) => !matchesFolder(thread, query.folder))
+  return applyFilingTo(threads, {
+    change: (thread) => applyFiling(thread, choice),
+    requests: [
+      'move' in choice
+        ? { accountId: first.accountId, threadIds, move: choice.move }
+        : { accountId: first.accountId, threadIds, add: choice.add, remove: choice.remove }
+    ],
+    text: undoable ? choice.text(threads.length) : null,
+    undo: () => {
+      for (const item of undoChoices) {
+        void runFiling(listedThreads(item.threads), item.choice, false)
+      }
+    },
+    retry: () => void runFiling(listedThreads(threads), choice, undoable)
+  })
+}
+
+function groupBy(
+  threads: readonly MailThread[],
+  keyOf: (thread: MailThread) => string
+): Map<string, MailThread[]> {
+  const groups = new Map<string, MailThread[]>()
+  for (const thread of threads) {
+    const key = keyOf(thread)
+    groups.set(key, [...(groups.get(key) ?? []), thread])
+  }
+  return groups
+}
+
+// D'où vient un fil d'un compte IMAP ou Outlook : la boîte de réception, son
+// dossier, ou Archive.
+const originOf = (thread: MailThread): string =>
+  thread.inInbox ? 'inbox' : (thread.folders[0] ?? 'archive')
+
+// Met des fils dans Principale, Promotions, Réseaux sociaux ou Notifications
+// (PLU-136). Un fil archivé ou d'un dossier y revient avec : ces boîtes sont la
+// boîte de réception. « Annuler » remet chacun dans sa boîte, et où il était.
+function runClassifying(
+  threads: readonly MailThread[],
+  category: MailCategory,
+  choice: FilingChoice
+): Promise<void> {
+  const before = threads.map((thread) => ({ ...thread }))
+  const savedOf = new Map(before.map((thread) => [threadKey(thread), thread]))
+  const idsOf = (group: readonly MailThread[]): string[] =>
+    group.flatMap(({ threadIds }) => threadIds)
+  // Une demande par compte et par boîte (une par boîte d'origine pour annuler).
+  const classify = (undo: boolean): MailFileRequest[] =>
+    [...groupBy(before, (thread) => `${thread.accountId}/${undo ? thread.category : ''}`)].flatMap(
+      ([, group]) => {
+        const [first] = group
+        if (!first) return []
+        const box = undo ? first.category : category
+        return [{ accountId: first.accountId, threadIds: idsOf(group), category: box, undo }]
+      }
+    )
+  // Ceux qui n'étaient pas dans la boîte de réception, par compte et par origine.
+  const outside = [
+    ...groupBy(
+      before.filter(({ inInbox }) => !inInbox),
+      (thread) => `${thread.accountId}/${originOf(thread)}`
+    ).values()
+  ]
+  const moveInbox = (undo: boolean): MailFileRequest[] =>
+    outside.flatMap((group): MailFileRequest[] => {
+      const [first] = group
+      if (!first) return []
+      const target = { accountId: first.accountId, threadIds: idsOf(group) }
+      if (accountOf(first.accountId)?.service === 'gmail') {
+        return [
+          undo
+            ? { ...target, add: [], remove: ['INBOX'] }
+            : { ...target, add: ['INBOX'], remove: [] }
+        ]
+      }
+      return [{ ...target, move: undo ? originOf(first) : 'inbox' }]
+    })
+  return applyFilingTo(threads, {
+    change: (thread) => {
+      const isGmail = accountOf(thread.accountId)?.service === 'gmail'
+      const inbox =
+        thread.inInbox || isGmail
+          ? { ...thread, inInbox: true }
+          : applyFiling(thread, { move: 'inbox' })
+      return applyFiling(inbox, { category })
+    },
+    requests: [...classify(false), ...moveInbox(false)],
+    text: choice.text(threads.length),
+    undo: () => {
+      void applyFilingTo(listedThreads(threads), {
+        change: (thread) => {
+          const saved = savedOf.get(threadKey(thread))
+          if (!saved) return thread
+          const { category: box, inInbox, folders: places } = saved
+          return { ...thread, category: box, inInbox, folders: places }
+        },
+        requests: [...classify(true), ...moveInbox(true)],
+        text: null,
+        undo: () => undefined,
+        retry: () => void refresh()
+      })
+    },
+    retry: () => void runClassifying(listedThreads(threads), category, choice)
+  })
+}
+
+// Fait un classement : tout de suite dans la page, puis chez le service, comme
+// runThreadAction. Les fils qui quittent la boîte glissent dehors, et la ligne
+// fine propose « Annuler ».
+async function applyFilingTo(threads: readonly MailThread[], filing: Filing): Promise<void> {
+  const [first] = threads
+  if (!first) return
+  const shownRequest = requestId
+  const before = threads.map((thread) => ({ thread, saved: { ...thread } }))
+  for (const thread of threads) Object.assign(thread, filing.change(thread))
+  const leaving = threads.filter((thread) => !matchesQuery(thread, query))
   for (const thread of leaving) selected.delete(threadKey(thread))
   const open = conversation.current()
   if (open && leaving.includes(open)) conversation.close(false)
   conversation.refreshActions()
 
-  const pending = plumeMail.fileThreads(request)
+  // L'une après l'autre ; la première refusée arrête les suivantes.
+  const send = async (): Promise<MailResult<null>> => {
+    for (const request of filing.requests) {
+      const result = await plumeMail.fileThreads(request)
+      if (!result.ok) return result
+    }
+    return { ok: true, value: null }
+  }
+  const pending = send()
   let answer: MailResult<null> | null = null
   void pending.then((result) => {
     answer = result
   })
   const undo = (result: MailResult<null>): void => {
-    if (!result.ok) return
-    for (const item of undoChoices) void runFiling(listedThreads(item.threads), item.choice, false)
+    if (result.ok) filing.undo()
   }
-  const note = undoable
-    ? listNotes.add(
-        {
-          text: choice.text(threads.length),
-          isUndo: true,
-          action: {
-            label: 'Annuler',
-            run: () => {
-              if (answer) undo(answer)
-              else void pending.then(undo)
+  const note =
+    filing.text === null
+      ? null
+      : listNotes.add(
+          {
+            text: filing.text,
+            isUndo: true,
+            action: {
+              label: 'Annuler',
+              run: () => {
+                if (answer) undo(answer)
+                else void pending.then(undo)
+              }
             }
-          }
-        },
-        (leaving[0] ?? first).date
-      )
-    : null
+          },
+          (leaving[0] ?? first).date
+        )
   renderThreadsAnimated(leaving, note?.element)
 
   const result = await pending
@@ -1197,10 +1389,7 @@ async function runFiling(
         {
           text: refusedText(result.error),
           tone: 'error',
-          action: {
-            label: 'Réessayer',
-            run: () => void runFiling(listedThreads(threads), choice, undoable)
-          }
+          action: { label: 'Réessayer', run: filing.retry }
         },
         first.date
       )
@@ -1403,6 +1592,7 @@ function handleAction(action: MailPageAction): void {
   if (action.type === 'compose') newMessage.open(action.prefill)
   else if (action.type === 'toggleNav') toggleNav()
   else if (action.type === 'back') goBack()
+  else if (action.type === 'openBox') showBox(action.box)
   else if (action.type === 'openThread') openNewMail(action)
   else void runPageCommand(action.type)
 }
@@ -1419,9 +1609,17 @@ const rowOfMail = (mail: { accountId: MailAccountId; threadId: string }): MailTh
       accountId === mail.accountId && threadIds.some((id) => threadOfPiece(id) === mail.threadId)
   )
 
+// Commande de la palette (PLU-136) : une boîte, de tous les comptes, sans recherche.
+function showBox(box: MailCategory): void {
+  if (query.accountId === null && query.folder === box && query.search === '') return
+  window.clearTimeout(searchTimer)
+  if (search) search.value = ''
+  select({ accountId: null, folder: box, unreadOnly: false, search: '' })
+}
+
 // Un clic sur la notification : la conversation du mail s'ouvre. Si la liste
-// affichée ne la contient pas (autre boîte, recherche), la boîte de réception
-// de tous les comptes se charge d'abord.
+// affichée ne la contient pas (autre boîte, recherche), Principale, d'où vient
+// toute notification (PLU-136), se charge d'abord pour tous les comptes.
 function openNewMail(mail: { accountId: MailAccountId; threadId: string }): void {
   pendingMail = mail
   if (isLoading) return
@@ -1430,7 +1628,7 @@ function openNewMail(mail: { accountId: MailAccountId; threadId: string }): void
     return
   }
   if (search) search.value = ''
-  select({ accountId: null, folder: 'inbox', search: '' })
+  select({ accountId: null, folder: 'primary', unreadOnly: false, search: '' })
 }
 
 function openPending(): void {
@@ -1767,7 +1965,7 @@ function onState(next: MailState): void {
   const after = state.accounts.map(({ id, needsReconnect }) => `${id}${String(needsReconnect)}`)
   if (query.accountId !== null && !accountOf(query.accountId)) query.accountId = null
   if (typeof query.folder !== 'string' && !accountOf(query.folder.accountId)) {
-    query.folder = 'inbox'
+    query.folder = 'primary'
   }
   render()
   newMessage.refreshAccounts()

@@ -93,6 +93,16 @@ describe('receivedMessages', () => {
 })
 
 describe('newMails', () => {
+  test('seule Principale prévient (PLU-136)', () => {
+    for (const label of ['CATEGORY_PROMOTIONS', 'CATEGORY_SOCIAL', 'CATEGORY_UPDATES']) {
+      assert.deepEqual(newMails([incoming({ labelIds: ['INBOX', 'UNREAD', label] })], OWN), [])
+    }
+    for (const label of ['CATEGORY_PERSONAL', 'CATEGORY_FORUMS']) {
+      const mail = incoming({ labelIds: ['INBOX', 'UNREAD', label] })
+      assert.equal(newMails([mail], OWN).length, 1)
+    }
+  })
+
   test('un mail reçu et non lu est nouveau', () => {
     assert.equal(newMails([incoming()], OWN).length, 1)
   })
