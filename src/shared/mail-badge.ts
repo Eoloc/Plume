@@ -1,10 +1,10 @@
 // Bouton Apps de la barre (PLU-69, PLU-132) et symbole de Mail dans sa bulle :
 // ce qu'affiche leur pastille et ce que lit un lecteur d'écran, d'après le nombre de conversations non lues de la boîte
-// de réception (tous comptes réunis) et les comptes à reconnecter. La barre
+// Principale (tous comptes réunis, PLU-136) et les comptes à reconnecter. La barre
 // s'en sert (src/renderer/apps-button.ts, apps-bubble.ts) ; testé par
 // src/main/mail/mail-badge.test.ts.
 
-// Au-delà, la pastille affiche « 99+ » (le nombre exact reste dans l'infobulle).
+// Au-delà, la pastille affiche « 99+ » : Plume ne compte pas plus loin (PLU-136).
 export const MAX_SHOWN_UNREAD = 99
 
 const RECONNECT = 'Un compte Gmail doit être reconnecté'
@@ -17,9 +17,13 @@ export function unreadBadgeText(count: number): string {
   return count > MAX_SHOWN_UNREAD ? `${String(MAX_SHOWN_UNREAD)}+` : String(count)
 }
 
-// « 1 conversation non lue », « 3 conversations non lues » ; vide à zéro.
+// « 1 conversation non lue », « 3 conversations non lues », « plus de 99
+// conversations non lues » ; vide à zéro.
 export function unreadText(count: number): string {
   if (count <= 0) return ''
+  if (count > MAX_SHOWN_UNREAD) {
+    return `plus de ${String(MAX_SHOWN_UNREAD)} conversations non lues`
+  }
   return count === 1 ? '1 conversation non lue' : `${String(count)} conversations non lues`
 }
 

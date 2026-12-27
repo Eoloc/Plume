@@ -5,6 +5,13 @@
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
+const PEOPLE = [
+  'M6 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+  'M1.5 13.5a4.5 4.5 0 0 1 9 0',
+  'M10.5 2.7a2.5 2.5 0 0 1 0 4.6',
+  'M12 9.4a4.5 4.5 0 0 1 2.5 4.1'
+] as const
+
 // Tracés de chaque icône, sur une grille de 16 × 16.
 const ICONS = {
   image: [
@@ -24,7 +31,18 @@ const ICONS = {
     'M3.5 3h9a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z',
     'M6.5 3v10'
   ],
-  inbox: ['M2.5 9.5 4 3.5h8l1.5 6v3a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z', 'M2.5 9.5h3l1 1.5h3l1-1.5h3'],
+  // Les quatre boîtes de la boîte de réception (PLU-136) : un bac, une
+  // étiquette, deux personnes, une cloche.
+  primary: [
+    'M2.5 9.5 4 3.5h8l1.5 6v3a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z',
+    'M2.5 9.5h3l1 1.5h3l1-1.5h3'
+  ],
+  promotions: [
+    'M8.5 2.5h4a1 1 0 0 1 1 1v4L7.5 13.5a1 1 0 0 1-1.4 0L2.5 9.9a1 1 0 0 1 0-1.4z',
+    'M10.75 5.25h.01'
+  ],
+  social: PEOPLE,
+  updates: ['M4 11.5V7a4 4 0 0 1 8 0v4.5', 'M2.5 11.5h11', 'M6.75 13.75h2.5'],
   unread: ['M2.5 4.5h11v7a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1z', 'M2.5 4.5 8 9l5.5-4.5'],
   sent: ['M13.5 2.5 2.5 7l4.5 2 2 4.5z', 'M13.5 2.5 7 9'],
   all: ['M2.5 5.5 8 3l5.5 2.5L8 8z', 'M2.5 8.5 8 11l5.5-2.5', 'M2.5 11.5 8 14l5.5-2.5'],
@@ -60,12 +78,7 @@ const ICONS = {
     'M5.5 5.5h5',
     'M5.5 7.5h3'
   ],
-  people: [
-    'M6 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
-    'M1.5 13.5a4.5 4.5 0 0 1 9 0',
-    'M10.5 2.7a2.5 2.5 0 0 1 0 4.6',
-    'M12 9.4a4.5 4.5 0 0 1 2.5 4.1'
-  ],
+  people: PEOPLE,
   // Ligne de réponse : coche d'un choix du menu « + », destinataires à déplier.
   check: ['M3.5 8.5 6.5 11.5 12.5 4.5'],
   // Avertissement (expéditeur non vérifié, fichier à risque) : un triangle.

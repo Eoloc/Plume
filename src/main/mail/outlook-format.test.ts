@@ -126,6 +126,25 @@ describe('message présenté comme un message de Gmail', () => {
     })
   })
 
+  test('Auto-Submitted, quelle que soit l’écriture du nom (PLU-136)', () => {
+    for (const name of ['Auto-Submitted', 'auto-submitted']) {
+      const gmail = asGmailMessage(
+        {
+          id: ID,
+          singleValueExtendedProperties: [
+            {
+              id: `String {00020386-0000-0000-c000-000000000046} Name ${name}`,
+              value: 'auto-generated'
+            }
+          ]
+        },
+        FOLDERS
+      )
+      const header = gmail.payload?.headers?.find((item) => item.name === 'Auto-Submitted')
+      assert.equal(header?.value, 'auto-generated')
+    }
+  })
+
   test('en-têtes de désabonnement des en-têtes Internet (PLU-79)', () => {
     const gmail = asGmailMessage(
       {

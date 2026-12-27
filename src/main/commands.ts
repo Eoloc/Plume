@@ -154,6 +154,7 @@ import {
   forgetMailImageSenders,
   goBackInMail,
   importGmailSignature,
+  openMailBox,
   openMailCompose,
   openAddAccount,
   removeMailAccountWithConfirm,
@@ -162,6 +163,7 @@ import {
   setMailGrouping,
   setMailRemoteImages
 } from './mail'
+import type { MailCategory } from '../shared/mail-categories'
 import { openMailLog } from './mail/mail-log'
 import { getPageErrors, reloadPage } from './page-errors'
 import { getPalette, type Palette } from './palette'
@@ -515,6 +517,19 @@ function mailPageCommand(command: MailPageCommand): CommandHandler<undefined> {
     isValidArg: isNothing,
     run: ({ window }) => {
       if (!isPrivateWindow(window)) runMailPageCommand(window, command)
+    }
+  }
+}
+
+// L'une des quatre boîtes de Plume Mail (PLU-136) ; sans compte connecté, Plume
+// Mail s'ouvre sur son accueil.
+function mailBoxCommand(box: MailCategory): CommandHandler<undefined> {
+  return {
+    isValidArg: isNothing,
+    run: ({ window, tabs, preview }) => {
+      if (isPrivateWindow(window)) return
+      preview.close()
+      if (!openMailBox(window, box)) tabs.showMail()
     }
   }
 }
@@ -3220,6 +3235,10 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       })
     }
   },
+  'mail.openPrimary': mailBoxCommand('primary'),
+  'mail.openPromotions': mailBoxCommand('promotions'),
+  'mail.openSocial': mailBoxCommand('social'),
+  'mail.openUpdates': mailBoxCommand('updates'),
   // Sans compte connecté, Plume Mail s'ouvre sur son accueil.
   'mail.compose': {
     isValidArg: isNothing,

@@ -54,11 +54,17 @@ import {
 import { createTransport } from 'nodemailer'
 import type {
   MailAccountId,
+  MailCategory,
   MailMessage,
   MailPart,
   MailServer,
   MailThread
 } from '../../shared/mail'
+import {
+  classifyMessage,
+  labelsOfCategory,
+  type SenderKnowledge
+} from '../../shared/mail-categories'
 import { imapFolderId, imapFolderPath, imapFolders } from '../../shared/mail-folders'
 import { threadOfPiece } from '../../shared/mail-forward'
 import { emailAddress, splitAddresses, displayName } from '../../shared/mail-list'
@@ -72,6 +78,7 @@ import {
   type ImapServer
 } from './accounts'
 import { readImapIndex, saveImapIndex } from './cache-store'
+import { chosenCategory } from './category-choices'
 import {
   cacheEntry,
   cachedThread,
@@ -113,6 +120,7 @@ import {
 } from './mime-read'
 import {
   MailFailure,
+  UNREAD_PAGE_SIZE,
   type FoundMessage,
   type HistoryChanges,
   type MailProvider,
@@ -120,7 +128,8 @@ import {
   type ProviderFolder,
   type ReplyHeaders,
   type ThreadContent,
-  type ThreadPage
+  type ThreadPage,
+  type UnreadInbox
 } from './provider'
 
 // Messages indexés d'un dossier au départ, puis à chaque page de plus.
@@ -139,8 +148,14 @@ const INDEX_HEADERS = [
   'in-reply-to',
   'references',
   'list-unsubscribe',
+  'auto-submitted',
   'authentication-results'
 ]
+// Messages dont l'en-tête Auto-Submitted est relu d'un coup (index d'avant PLU-136).
+const HEADER_BATCH = 500
+// Une boîte clairsemée (Promotions…, PLU-136) ne fait indexer qu'autant de fois
+// INDEX_BATCH messages par page : la suite vient en faisant défiler.
+const MAX_CATEGORY_EXTENDS = 5
 // Dossiers suivis par les regards (nouveaux mails, lus ailleurs…).
 const WATCHED_BOXES: readonly BoxRole[] = ['inbox', 'sent']
 // Dossiers dont on reconstruit les fils.
@@ -205,6 +220,8 @@ interface Session {
   // Fils reconstruits (par message), recalculés quand l'index change.
   threads: Map<string, string> | null
   members: Map<string, IndexedMessage[]> | null
+  // Adresses à qui le compte a déjà écrit (PLU-136), recalculées de même.
+  recipients: Set<string> | null
   lastListSync: number
   syncing: Promise<void> | null
   raw: Map<string, Buffer>
@@ -231,6 +248,7 @@ function sessionOf(accountId: MailAccountId): Session {
       loading: null,
       threads: null,
       members: null,
+      recipients: null,
       lastListSync: 0,
       syncing: null,
       raw: new Map(),
@@ -621,6 +639,7 @@ function parseIndex(data: unknown): ImapIndex {
       date: Number(item['date']) || 0,
       snippet: text('snippet'),
       listUnsubscribe: item['listUnsubscribe'] === true,
+      autoSubmitted: typeof item['autoSubmitted'] === 'string' ? item['autoSubmitted'] : null,
       authenticationResults: Array.isArray(item['authenticationResults'])
         ? item['authenticationResults'].filter((value) => typeof value === 'string')
         : [],
@@ -660,6 +679,7 @@ async function loadIndex(session: Session): Promise<ImapIndex> {
 function indexChanged(session: Session): void {
   session.threads = null
   session.members = null
+  session.recipients = null
   const index = session.index
   if (index) saveImapIndex(session.accountId, () => indexData(index))
 }
@@ -689,6 +709,17 @@ function threadsOf(
   session.threads = threads
   session.members = members
   return { threads, members }
+}
+
+// Adresses à qui le compte a déjà écrit, d'après les messages envoyés de l'index.
+function recipientsOf(session: Session, index: ImapIndex): ReadonlySet<string> {
+  session.recipients ??= new Set(
+    [...index.messages.values()]
+      .filter(({ places }) => places.some(({ box }) => box === 'sent'))
+      .flatMap(({ to, cc }) => [...splitAddresses(to), ...splitAddresses(cc)])
+      .map(emailAddress)
+  )
+  return session.recipients
 }
 
 // Message de l'index à cet emplacement.
@@ -811,6 +842,7 @@ async function indexMessages(
       }
       known.seen = flags.has('\\Seen')
       known.flagged = flags.has('\\Flagged')
+      known.autoSubmitted ??= value('auto-submitted')
       continue
     }
     const message: IndexedMessage = {
@@ -827,6 +859,7 @@ async function indexMessages(
       date,
       snippet: snippets.get(item.uid) ?? '',
       listUnsubscribe: value('list-unsubscribe') !== '',
+      autoSubmitted: value('auto-submitted'),
       authenticationResults: headers
         .filter((entry) => entry.name.toLowerCase() === 'authentication-results')
         .map((entry) => entry.value),
@@ -839,6 +872,42 @@ async function indexMessages(
     added.push(message)
   }
   return added
+}
+
+// Lit l'en-tête Auto-Submitted des messages d'un dossier (déjà ouvert) indexés
+// avant PLU-136, une fois pour toutes ; renvoie ceux qui l'ont.
+async function readAutoSubmitted(
+  client: ImapFlow,
+  index: ImapIndex,
+  role: BoxKey
+): Promise<string[]> {
+  const waiting = new Map<number, IndexedMessage>()
+  for (const message of index.messages.values()) {
+    if (message.autoSubmitted !== null) continue
+    for (const { box, uid } of message.places) if (box === role) waiting.set(uid, message)
+  }
+  const found: string[] = []
+  const uids = [...waiting.keys()]
+  for (let start = 0; start < uids.length; start += HEADER_BATCH) {
+    const batch = uids.slice(start, start + HEADER_BATCH)
+    const fetched = await client.fetchAll(
+      batch.join(','),
+      { uid: true, headers: ['auto-submitted'] },
+      { uid: true }
+    )
+    for (const uid of batch) {
+      const message = waiting.get(uid)
+      if (message) message.autoSubmitted = ''
+    }
+    for (const item of fetched) {
+      const message = waiting.get(item.uid)
+      const value = parseHeaders(item.headers?.toString('utf8') ?? '')[0]?.value ?? ''
+      if (!message || value === '') continue
+      message.autoSubmitted = value
+      found.push(message.id)
+    }
+  }
+  return found
 }
 
 const uidsFrom = (uids: number[] | false | undefined, min: number): number[] =>
@@ -959,6 +1028,16 @@ async function syncBox(
         message.seen = seen
         message.flagged = flagged
         changed.add(message.id)
+      }
+    }
+    if (role === 'inbox') {
+      const isOld = [...index.messages.values()].some(
+        (message) =>
+          message.autoSubmitted === null && message.places.some(({ box }) => box === role)
+      )
+      if (isOld) {
+        for (const id of await readAutoSubmitted(client, index, role)) changed.add(id)
+        indexChanged(session)
       }
     }
     state.uidNext = mailbox.uidNext
@@ -1099,22 +1178,22 @@ const placeRank = (box: BoxKey): number => (isFolderBox(box) ? 1.5 : PLACE_ORDER
 const readablePlace = (message: IndexedMessage): Place | undefined =>
   [...message.places].sort((a, b) => placeRank(a.box) - placeRank(b.box))[0]
 
-// Empreinte d'un fil dans son état actuel (pour le cache des résumés).
-const stateOf = (messages: readonly IndexedMessage[]): string =>
+// Empreinte d'un fil dans son état actuel (pour le cache des résumés), boîte de
+// chaque message comprise (PLU-136) : elle change si l'on range son expéditeur.
+const stateOf = (
+  messages: readonly IndexedMessage[],
+  categoryOf: (message: IndexedMessage) => MailCategory
+): string =>
   shortHash(
     messages
       .map(
         (message) =>
           `${message.id}:${message.seen ? '1' : '0'}${message.flagged ? '1' : '0'}:${message.places
             .map(({ box, uid }) => `${box}${String(uid)}`)
-            .join('.')}`
+            .join('.')}:${categoryOf(message)}`
       )
       .join(',')
   )
-
-function gmailThread(threadId: string, messages: readonly IndexedMessage[]): GmailThread {
-  return { id: threadId, messages: messages.map((message) => asGmailMessage(message, threadId)) }
-}
 
 // Vrai si un fil correspond à la boîte demandée (libellés de Gmail).
 function matchesLabels(messages: readonly IndexedMessage[], labelIds: readonly string[]): boolean {
@@ -1147,12 +1226,38 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
   const session = sessionOf(accountId)
   const own = email.toLowerCase()
 
+  // Boîte d'un message parmi les quatre de la boîte de réception (PLU-136),
+  // d'après l'index seul : rien n'est changé sur le serveur.
+  const knowledge: SenderKnowledge = {
+    chosen: (address) => chosenCategory(accountId, address),
+    isKnown: (address) =>
+      address === own ||
+      (session.index !== null && recipientsOf(session, session.index).has(address))
+  }
+  const categoryOf = (message: IndexedMessage): MailCategory =>
+    classifyMessage(
+      {
+        sender: emailAddress(message.from),
+        isNewsletter: message.listUnsubscribe,
+        autoSubmitted: message.autoSubmitted ?? ''
+      },
+      knowledge
+    )
+  const labelsOf = (message: IndexedMessage): string[] => [
+    ...messageLabels(message),
+    ...labelsOfCategory(categoryOf(message))
+  ]
+  const gmailThread = (threadId: string, messages: readonly IndexedMessage[]): GmailThread => ({
+    id: threadId,
+    messages: messages.map((message) => asGmailMessage(message, threadId, labelsOf(message)))
+  })
+
   // Résumé d'un fil gardé (ou recalculé s'il a changé).
   const entryOf = (
     threadId: string,
     messages: readonly IndexedMessage[]
   ): ReturnType<typeof cacheEntry> => {
-    const state = stateOf(messages)
+    const state = stateOf(messages, categoryOf)
     const cached = cachedThread(accountId, threadId)
     if (cached?.historyId === state) return cached
     const entry = cacheEntry(accountId, email, gmailThread(threadId, messages), state)
@@ -1166,9 +1271,11 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
   }
 
   // Fils d'une boîte, du plus récent au plus ancien (dernier message).
+  // category (PLU-136) : ceux dont un message de la boîte de réception y est.
   const listedThreads = (
     index: ImapIndex,
     labelIds: readonly string[],
+    category: MailCategory | null,
     only: ReadonlySet<string> | null
   ): [string, IndexedMessage[]][] => {
     const { threads, members } = threadsOf(session, index)
@@ -1176,7 +1283,14 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
     return [...members]
       .filter(
         ([threadId, messages]) =>
-          (wanted === null || wanted.has(threadId)) && matchesLabels(messages, labelIds)
+          (wanted === null || wanted.has(threadId)) &&
+          matchesLabels(messages, labelIds) &&
+          (category === null ||
+            messages.some(
+              (message) =>
+                message.places.some(({ box }) => box === 'inbox') &&
+                categoryOf(message) === category
+            ))
       )
       .sort((a, b) => (b[1].at(-1)?.date ?? 0) - (a[1].at(-1)?.date ?? 0))
   }
@@ -1485,7 +1599,7 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
   const incoming = (message: IndexedMessage, threadId: string): IncomingMessage => ({
     id: message.id,
     threadId,
-    labelIds: messageLabels(message),
+    labelIds: labelsOf(message),
     from: message.from,
     subject: message.subject.trim(),
     snippet: message.snippet,
@@ -1577,15 +1691,21 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
       return { email, historyId: historyOf(index) }
     },
 
-    listThreads: async ({ labelIds, search, pageToken, pageSize }) => {
+    listThreads: async ({ labelIds, category, search, pageToken, pageSize }) => {
       const roles = boxesFor(labelIds)
       if (pageToken === null) await syncForList(roles)
       const index = await loadIndex(session)
       const offset = pageToken === null ? 0 : Number(pageToken) || 0
       const only = search.trim() === '' ? null : await searchMessages(search, roles)
-      let threads = listedThreads(index, labelIds, only)
+      let threads = listedThreads(index, labelIds, category, only)
       // Plus assez de fils indexés pour cette page : les messages suivants.
-      while (only === null && threads.length < offset + pageSize) {
+      for (
+        let extended = 0;
+        only === null &&
+        threads.length < offset + pageSize &&
+        (category === null || extended < MAX_CATEGORY_EXTENDS);
+        extended++
+      ) {
         const more = { extended: false }
         await withClient(session, 'imap.more', async (client) => {
           for (const role of roles)
@@ -1593,7 +1713,7 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
         })
         if (!more.extended) break
         indexChanged(session)
-        threads = listedThreads(index, labelIds, only)
+        threads = listedThreads(index, labelIds, category, only)
       }
       const page = threads.slice(offset, offset + pageSize)
       const more =
@@ -1601,7 +1721,10 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
         (only === null && roles.some((role) => index.boxes[role]?.complete === false))
       const result: ThreadPage = {
         threads: page.flatMap(([threadId, messages]) => entryOf(threadId, messages).pieces),
-        nextPageToken: more && page.length > 0 ? String(offset + pageSize) : null
+        // Une page peut être vide sans être la dernière : l'indexation d'une boîte
+        // clairsemée s'est arrêtée avant d'en trouver (MAX_CATEGORY_EXTENDS).
+        nextPageToken:
+          more && (page.length > 0 || category !== null) ? String(offset + page.length) : null
       }
       return result
     },
@@ -1609,7 +1732,7 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
     // Depuis l'index local, sans relire le serveur.
     cachedThreads: async ({ labelIds, pageSize }) => {
       const index = await loadIndex(session)
-      const listed = listedThreads(index, labelIds, null).slice(0, pageSize)
+      const listed = listedThreads(index, labelIds, null, null).slice(0, pageSize)
       return {
         threads: listed.flatMap(([threadId, messages]) => entryOf(threadId, messages).pieces),
         missing: [],
@@ -1866,12 +1989,26 @@ export function createImap(accountId: MailAccountId, email: string): MailProvide
     },
 
     // STATUS de la boîte de réception d'abord : l'index n'est relu que si
-    // elle a bougé ; puis les conversations non lues, comptées dans l'index.
-    inboxUnread: async () => {
+    // elle a bougé ; puis les fils non lus, tous dans l'index. Les plus récents
+    // ont leur résumé ; pour les autres, la boîte de leur dernier message suffit.
+    unreadInbox: async () => {
       const index = await loadIndex(session)
       const moved = await movedBoxes(session, index, ['inbox'])
       if (moved.length > 0) await syncBoxes(session, moved)
-      return listedThreads(index, ['INBOX', 'UNREAD'], null).length
+      const unread = listedThreads(index, ['INBOX', 'UNREAD'], null, null)
+      const result: UnreadInbox = {
+        threads: unread
+          .slice(0, UNREAD_PAGE_SIZE)
+          .flatMap(([threadId, messages]) => entryOf(threadId, messages).pieces),
+        missing: unread.slice(UNREAD_PAGE_SIZE).flatMap(([id, messages]) => {
+          const last = messages
+            .filter(({ places }) => places.some(({ box }) => box === 'inbox'))
+            .at(-1)
+          return last ? [{ id, historyId: null, category: categoryOf(last) }] : []
+        }),
+        overflow: []
+      }
+      return result
     },
 
     changesSince: async (historyId): Promise<HistoryChanges> => {

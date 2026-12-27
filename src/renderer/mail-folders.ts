@@ -12,8 +12,11 @@
 //   Gmail : des cases à cocher (un fil peut avoir plusieurs libellés), et
 //   « Archiver aussi » ; on valide par Entrée ou « Appliquer ». IMAP et
 //   Outlook : un clic déplace (un dossier est un endroit). Taper un nom qui
-//   n'existe pas propose « Nouveau dossier « … » ».
-// - Glisser une conversation de la liste sur un dossier la classe.
+//   n'existe pas propose « Nouveau dossier « … » ». En tête, les quatre boîtes
+//   de la boîte de réception (PLU-136) : un clic y met la conversation, quel que
+//   soit le compte ; une sélection de plusieurs comptes n'a que ces choix.
+// - Glisser une conversation de la liste sur un dossier, ou sur l'une de ces
+//   quatre boîtes, la classe.
 //
 // Les dossiers viennent du main (window.plumeMail.folders) ; classer passe
 // par la page (mail.ts), qui anime la liste et propose « Annuler ».
@@ -22,14 +25,18 @@ import {
   flatFolders,
   folderLabel,
   folderTree,
+  isMailCategory,
   isMailFolderName,
   mailActionErrorMessage,
+  MAIL_CATEGORIES,
+  MAIL_CATEGORY_LABELS,
   MAIL_ERROR_MESSAGES,
   MAX_FOLDER_NAME_LENGTH,
   type MailAccount,
   type MailAccountFolders,
   type MailAccountId,
   type MailBox,
+  type MailCategory,
   type MailErrorKind,
   type MailFolderNode,
   type MailFolderRef,
@@ -49,9 +56,12 @@ const MAX_CHIPS = 3
 const { plumeMail } = window
 
 // Ce qu'on a choisi dans le sélecteur : des libellés à ajouter et retirer
-// (Gmail ; INBOX retiré : archiver aussi), ou un dossier où déplacer. text :
-// ce que dit la ligne fine, selon le nombre de conversations.
-export type FilingChoice = ({ add: string[]; remove: string[] } | { move: string }) & {
+// (Gmail ; INBOX retiré : archiver aussi), un dossier où déplacer, ou l'une des
+// quatre boîtes de la boîte de réception (PLU-136). text : ce que dit la ligne
+// fine, selon le nombre de conversations.
+export type FilingChoice = (
+  { add: string[]; remove: string[] } | { move: string } | { category: MailCategory }
+) & {
   text: (count: number) => string
 }
 
@@ -80,6 +90,8 @@ export interface FoldersView {
   chips: (thread: MailThread) => HTMLElement | null
   // Le sélecteur « Classer dans… », sous anchor (sinon en haut de la liste).
   openPicker: (threads: readonly MailThread[], anchor: Element | null) => void
+  // Les quatre boîtes du rail (PLU-136) reçoivent les conversations glissées.
+  acceptBoxDrops: (container: HTMLElement) => void
   // Conversations glissées depuis la liste (null : fin du glissement).
   setDragged: (threads: readonly MailThread[] | null) => void
 }
@@ -541,9 +553,49 @@ export function setupFolders(host: FoldersHost): FoldersView {
   }
 
   function clearDropTargets(): void {
-    for (const item of document.querySelectorAll('.mail-folder__item.is-drop-target')) {
+    for (const item of document.querySelectorAll('.mail-nav__item.is-drop-target')) {
       item.classList.remove('is-drop-target')
     }
+  }
+
+  // Vrai si la conversation est déjà dans cette boîte.
+  const isInBox = (thread: MailThread, box: MailCategory): boolean =>
+    thread.inInbox && !thread.inTrash && thread.category === box
+
+  // Mettre dans l'une des quatre boîtes (PLU-136).
+  const boxChoice = (category: MailCategory): FilingChoice => ({
+    category,
+    text: (count) =>
+      `${conversations(count)} ${agreed(count, 'classée')} dans ${MAIL_CATEGORY_LABELS[category]}`
+  })
+
+  // Boîte du rail sous la souris, si l'une des conversations glissées n'y est pas.
+  function boxTarget(event: DragEvent): { item: HTMLElement; box: MailCategory } | null {
+    if (!dragged || !(event.target instanceof Element)) return null
+    const item = event.target.closest<HTMLElement>('[data-folder]')
+    const box = item?.dataset['folder']
+    if (!item || !isMailCategory(box)) return null
+    return dragged.every((thread) => isInBox(thread, box)) ? null : { item, box }
+  }
+
+  function acceptBoxDrops(container: HTMLElement): void {
+    container.addEventListener('dragover', (event) => {
+      const target = boxTarget(event)
+      clearDropTargets()
+      if (!target) return
+      event.preventDefault()
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+      target.item.classList.add('is-drop-target')
+    })
+    container.addEventListener('dragleave', clearDropTargets)
+    container.addEventListener('drop', (event) => {
+      const target = boxTarget(event)
+      clearDropTargets()
+      if (!target || !dragged) return
+      event.preventDefault()
+      host.file(dragged, boxChoice(target.box))
+      dragged = null
+    })
   }
 
   function attach(container: HTMLElement): void {
@@ -631,34 +683,26 @@ export function setupFolders(host: FoldersHost): FoldersView {
       showToast({ text: 'Choisis d’abord une conversation à classer.' })
       return
     }
-    if (threads.some(({ accountId }) => accountId !== first.accountId)) {
-      showToast({ text: 'Choisis des conversations d’un seul compte pour les classer.' })
-      return
-    }
-    const account = accountOf(first.accountId)
-    if (!account) return
-    if (!listOf(account.id)) await (loading ?? load(false))
-    const list = listOf(account.id)
-    if (!list || list.error !== null) {
-      showToast({
-        text: 'Les dossiers de ce compte sont indisponibles pour l’instant.',
-        tone: 'error'
-      })
-      return
-    }
-    showPicker(threads, account, list, anchor)
+    // Plusieurs comptes, ou dossiers indisponibles : seulement les quatre
+    // boîtes, communes à tous (PLU-136).
+    const isOneAccount = threads.every(({ accountId }) => accountId === first.accountId)
+    const account = isOneAccount ? accountOf(first.accountId) : undefined
+    if (account && !listOf(account.id)) await (loading ?? load(false))
+    const list = account ? listOf(account.id) : undefined
+    showPicker(threads, account && list?.error === null ? { account, list } : null, anchor)
   }
 
   function showPicker(
     threads: readonly MailThread[],
-    account: MailAccount,
-    list: MailAccountFolders,
+    // Le compte des conversations et ses dossiers ; null : aucun dossier à proposer.
+    source: { account: MailAccount; list: MailAccountFolders } | null,
     anchor: Element | null
   ): void {
-    const isLabels = list.labels
+    const userFolders = source?.list.folders ?? []
+    const isLabels = source?.list.labels === true
     // Gmail : état de départ de chaque libellé (tous les fils l'ont, certains, aucun).
     const initial = new Map<string, 'all' | 'some' | 'none'>()
-    for (const folder of list.folders) {
+    for (const folder of userFolders) {
       const count = threads.filter((thread) => thread.folders.includes(folder.id)).length
       initial.set(folder.id, count === 0 ? 'none' : count === threads.length ? 'all' : 'some')
     }
@@ -672,7 +716,7 @@ export function setupFolders(host: FoldersHost): FoldersView {
     const search = document.createElement('input')
     search.className = 'mail-picker__search'
     search.type = 'search'
-    search.placeholder = isLabels ? 'Classer dans… (libellés Gmail)' : 'Déplacer vers…'
+    search.placeholder = 'Classer dans…'
     search.setAttribute('aria-label', search.placeholder)
     search.autocomplete = 'off'
     search.spellcheck = false
@@ -698,12 +742,13 @@ export function setupFolders(host: FoldersHost): FoldersView {
       element.append(footer)
     }
 
-    let active = 0
-    // Entrées affichées : un dossier, la boîte de réception (IMAP, Outlook),
-    // ou « Nouveau dossier « … » ».
+    // Le premier choix utile : la boîte où est déjà la conversation est grisée.
+    let active = threads.every((thread) => isInBox(thread, 'primary')) ? 1 : 0
+    // Entrées affichées : l'une des quatre boîtes, un dossier, ou « Nouveau
+    // dossier « … » ».
     type Entry =
       | { type: 'folder'; folder: MailUserFolder }
-      | { type: 'inbox' }
+      | { type: 'box'; box: MailCategory }
       | { type: 'create'; name: string }
     let entries: Entry[] = []
 
@@ -726,19 +771,21 @@ export function setupFolders(host: FoldersHost): FoldersView {
 
     function render(): void {
       const filter = plain(search.value.trim())
-      const all = flatFolders(list.folders)
+      const all = flatFolders(userFolders)
       const matches = all.filter((folder) => plain(folderLabel(folder)).includes(filter))
       const isInFolder = (folder: MailUserFolder): boolean =>
         threads.every((thread) => thread.folders.includes(folder.id))
       entries = [
-        ...(!isLabels && filter === '' && threads.some(({ inInbox }) => !inInbox)
-          ? [{ type: 'inbox' } as const]
-          : []),
+        ...MAIL_CATEGORIES.filter((box) => plain(MAIL_CATEGORY_LABELS[box]).includes(filter)).map(
+          (box) => ({ type: 'box', box }) as const
+        ),
         ...matches.map((folder) => ({ type: 'folder', folder }) as const)
       ]
       const name = search.value.trim()
       const exists = all.some((folder) => plain(folder.name) === plain(name))
-      if (name !== '' && !exists && isMailFolderName(name)) entries.push({ type: 'create', name })
+      if (source && name !== '' && !exists && isMailFolderName(name)) {
+        entries.push({ type: 'create', name })
+      }
       active = Math.min(active, Math.max(0, entries.length - 1))
       options.replaceChildren(
         ...entries.map((entry, index) => {
@@ -754,10 +801,18 @@ export function setupFolders(host: FoldersHost): FoldersView {
             item.setAttribute('role', 'option')
             item.append(mailIcon('add'))
             text.textContent = `Nouveau dossier « ${entry.name} »`
-          } else if (entry.type === 'inbox') {
+          } else if (entry.type === 'box') {
+            const { box } = entry
             item.setAttribute('role', 'option')
-            item.append(mailIcon('inbox'))
-            text.textContent = 'Boîte de réception'
+            item.append(mailIcon(box))
+            text.textContent = MAIL_CATEGORY_LABELS[box]
+            item.disabled = threads.every((thread) => isInBox(thread, box))
+            if (item.disabled) {
+              item.title = `${MAIL_CATEGORY_LABELS[box]} · ${threads.length > 1 ? 'elles y sont' : 'elle y est'} déjà`
+            }
+            // Un filet sépare les boîtes des dossiers.
+            const next = entries[index + 1]
+            item.classList.toggle('is-last-box', next !== undefined && next.type !== 'box')
           } else {
             const { folder } = entry
             if (filter === '')
@@ -793,9 +848,9 @@ export function setupFolders(host: FoldersHost): FoldersView {
         const empty = document.createElement('p')
         empty.className = 'mail-picker__empty'
         empty.textContent =
-          list.folders.length === 0
+          source && userFolders.length === 0
             ? 'Aucun dossier : tape un nom pour en créer un.'
-            : 'Aucun dossier de ce nom.'
+            : 'Rien de ce nom.'
         options.append(empty)
       }
       refreshApply()
@@ -816,7 +871,7 @@ export function setupFolders(host: FoldersHost): FoldersView {
       const names = (ids: readonly string[]): string =>
         ids
           .filter((id) => id !== 'INBOX')
-          .map((id) => list.folders.find((folder) => folder.id === id))
+          .map((id) => userFolders.find((folder) => folder.id === id))
           .filter((folder) => folder !== undefined)
           .map((folder) => folder.name)
           .join(', ')
@@ -843,17 +898,15 @@ export function setupFolders(host: FoldersHost): FoldersView {
     async function choose(index: number): Promise<void> {
       const entry = entries[index]
       if (!entry) return
-      if (entry.type === 'inbox') {
-        finish({
-          move: 'inbox',
-          text: (count) =>
-            `${conversations(count)} ${agreed(count, 'remise')} dans la boîte de réception`
-        })
+      if (entry.type === 'box') {
+        const { box } = entry
+        finish(threads.every((thread) => isInBox(thread, box)) ? null : boxChoice(box))
         return
       }
       if (entry.type === 'create') {
         close()
-        const created = await createFolder(account, null, entry.name)
+        if (!source) return
+        const created = await createFolder(source.account, null, entry.name)
         if (created) host.file(threads, choiceFor(created))
         return
       }
@@ -948,6 +1001,7 @@ export function setupFolders(host: FoldersHost): FoldersView {
     },
     folderOf,
     chips,
+    acceptBoxDrops,
     openPicker: (threads, anchor) => {
       void openPicker(threads, anchor)
     },

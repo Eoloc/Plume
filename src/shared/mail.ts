@@ -16,6 +16,12 @@ import {
   type MailImapConnectRequest,
   type MailOAuthService
 } from './mail-accounts'
+import {
+  isMailCategory,
+  MAIL_CATEGORIES,
+  MAIL_CATEGORY_LABELS,
+  type MailCategory
+} from './mail-categories'
 import type { MailProviderId } from './mail-providers'
 import { APP_TITLES, appOfUrl } from './apps'
 import {
@@ -60,6 +66,9 @@ export * from './mail-accounts'
 export * from './mail-signature'
 // Se désabonner d'une lettre d'information (PLU-79) : src/shared/mail-unsubscribe.ts
 export * from './mail-unsubscribe'
+// Principale, Promotions, Réseaux sociaux, Notifications (PLU-136) :
+// src/shared/mail-categories.ts
+export * from './mail-categories'
 // Dossiers et libellés de chaque compte (PLU-89) : src/shared/mail-folders.ts
 export * from './mail-folders'
 
@@ -214,14 +223,14 @@ export interface MailState extends MailAccountsState {
   grouping: MailGrouping
 }
 
-// Boîtes proposées pour chaque compte (ou toutes réunies).
-export type MailFolder = 'inbox' | 'unread' | 'sent' | 'all' | 'trash'
+// Boîtes proposées pour chaque compte (ou toutes réunies) : les quatre qui se
+// partagent la boîte de réception (PLU-136), puis les autres.
+export type MailFolder = MailCategory | 'sent' | 'all' | 'trash'
 
-export const MAIL_FOLDERS: readonly MailFolder[] = ['inbox', 'unread', 'sent', 'all', 'trash']
+export const MAIL_FOLDERS: readonly MailFolder[] = [...MAIL_CATEGORIES, 'sent', 'all', 'trash']
 
 export const MAIL_FOLDER_LABELS: Readonly<Record<MailFolder, string>> = {
-  inbox: 'Boîte de réception',
-  unread: 'Non lus',
+  ...MAIL_CATEGORY_LABELS,
   sent: 'Envoyés',
   all: 'Tous les messages',
   trash: 'Corbeille'
@@ -244,20 +253,24 @@ export const MAX_MAIL_SEARCH_LENGTH = 512
 
 // Liste demandée par la page : un compte (null : toutes les boîtes), une
 // boîte et une recherche. Un dossier (PLU-89) n'est demandé qu'à son compte,
-// même dans « Toutes les boîtes ».
+// même dans « Toutes les boîtes ». unreadOnly : seulement les non lus de cette
+// boîte (pastille « Non lus »). Une recherche depuis l'une des quatre boîtes de
+// la boîte de réception (PLU-136) porte sur les quatre.
 export interface MailListQuery {
   accountId: MailAccountId | null
   folder: MailBox
+  unreadOnly: boolean
   search: string
 }
 
 export function isMailListQuery(value: unknown): value is MailListQuery {
   if (typeof value !== 'object' || value === null) return false
-  const { accountId, folder, search } = value as Record<string, unknown>
+  const { accountId, folder, unreadOnly, search } = value as Record<string, unknown>
   return (
     (accountId === null || isMailAccountId(accountId)) &&
     (isMailFolder(folder) ||
       (isMailFolderRef(folder) && (accountId === null || folder.accountId === accountId))) &&
+    typeof unreadOnly === 'boolean' &&
     typeof search === 'string' &&
     search.length <= MAX_MAIL_SEARCH_LENGTH
   )
@@ -323,6 +336,18 @@ export interface MailThread {
   // Dossiers du compte où sont ses messages (PLU-89) : libellés de
   // l'utilisateur chez Gmail, dossier IMAP ou Outlook (leurs identifiants).
   folders: string[]
+  // Sa boîte parmi les quatre de la boîte de réception (PLU-136) : celle de
+  // son dernier message reçu. categorySender : l'adresse (en minuscules) de
+  // l'expéditeur de ce message ; categoryDate : sa date (0 : aucun message reçu).
+  category: MailCategory
+  categorySender: string
+  categoryDate: number
+}
+
+// Conversations non lues de chacune des quatre boîtes d'un compte (PLU-136).
+export interface MailUnreadCounts {
+  accountId: MailAccountId
+  counts: Record<MailCategory, number>
 }
 
 // Liste affichée : les fils de tous les comptes demandés, du plus récent au
@@ -589,10 +614,14 @@ export function isMailMessageActionRequest(value: unknown): value is MailMessage
 // Classer des fils d'un même compte : chez Gmail, ajouter et retirer des
 // libellés (add, remove ; INBOX parmi eux : archiver ou désarchiver) ;
 // ailleurs, les déplacer (move : un dossier, ou 'inbox' et 'archive' pour les
-// remettre où ils étaient, « Annuler »).
+// remettre où ils étaient, « Annuler »). Pour tous : les mettre dans l'une des
+// quatre boîtes de la boîte de réception (category, PLU-136) ; undo : c'est
+// l'annulation d'un tel classement (IMAP et Outlook : le choix retenu avant pour
+// l'expéditeur est remis).
 export type MailFileRequest =
   | { accountId: MailAccountId; threadIds: string[]; add: string[]; remove: string[] }
   | { accountId: MailAccountId; threadIds: string[]; move: string }
+  | { accountId: MailAccountId; threadIds: string[]; category: MailCategory; undo: boolean }
 
 const isFolderIds = (value: unknown): value is string[] =>
   Array.isArray(value) && value.length <= 100 && value.every(isMailFolderId)
@@ -604,9 +633,11 @@ export function isMailFileRequest(value: unknown): value is MailFileRequest {
   const isTarget =
     'move' in request
       ? isMailFolderId(request['move'])
-      : isFolderIds(request['add']) &&
-        isFolderIds(request['remove']) &&
-        request['add'].length + request['remove'].length > 0
+      : 'category' in request
+        ? isMailCategory(request['category']) && typeof request['undo'] === 'boolean'
+        : isFolderIds(request['add']) &&
+          isFolderIds(request['remove']) &&
+          request['add'].length + request['remove'].length > 0
   return (
     isMailAccountId(accountId) &&
     Array.isArray(threadIds) &&
@@ -830,6 +861,8 @@ export type MailPageAction =
   | { type: 'addAccount'; reconnectId: MailAccountId | null }
   | { type: 'compose'; prefill: MailComposePrefill | null }
   | { type: 'back' }
+  // Ouvre l'une des quatre boîtes de la boîte de réception (PLU-136, palette).
+  | { type: 'openBox'; box: MailCategory }
   | { type: 'openThread'; accountId: MailAccountId; threadId: string }
 
 // Page de Plume Mail, exposée par son preload (src/preload/mail.ts) sous
@@ -876,9 +909,9 @@ export interface MailApi {
   // Adresse du lien survolé, vide quand la souris le quitte (comme la barre
   // d'état d'un navigateur).
   onHoverLink: (listener: (url: string) => void) => () => void
-  // Nombre de conversations non lues dans la boîte de réception, tous comptes
-  // réunis (titre de l'onglet) ; null s'il n'a pas pu être lu.
-  unreadCount: () => Promise<number | null>
+  // Conversations non lues de chacune des quatre boîtes, par compte (rail ;
+  // Principale : aussi le titre de l'onglet) ; null si rien n'a pu être lu.
+  unreadCounts: () => Promise<MailUnreadCounts[] | null>
   // Connecte un compte Gmail ou Outlook (boutons « Se connecter avec… »).
   addAccount: (service: MailOAuthService) => void
   // Comptes IMAP (PLU-73) : les réglages d'une adresse (recherchés par le

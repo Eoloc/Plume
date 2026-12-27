@@ -639,6 +639,11 @@ export interface CommandArgs extends Record<SpaceColorCommand | ProfileColorComm
   // Plume Mail (src/main/mail/) : ouvre l'onglet plume://mail, ou affiche
   // celui de la fenêtre s'il existe déjà. Pas en navigation privée.
   'mail.open': undefined
+  // L'une des quatre boîtes de la boîte de réception (PLU-136), tous comptes réunis.
+  'mail.openPrimary': undefined
+  'mail.openPromotions': undefined
+  'mail.openSocial': undefined
+  'mail.openUpdates': undefined
   // Ajouter un compte : la palette propose Gmail ou Outlook (PLU-49).
   'mail.connect': undefined
   // Connecte un compte Gmail : la page de consentement de Google s'ouvre
@@ -2688,6 +2693,32 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     names: ['mail', 'mails', 'plume mail'],
     keywords: ['mail', 'e-mail', 'courriel', 'gmail', 'messagerie', 'boîte', 'réception'],
     shortcuts: ['CmdOrCtrl+Shift+M']
+  },
+  // Les quatre boîtes (PLU-136) : « promotions » ou « notifications » seuls se
+  // cherchent sur le web, d'où « mail … ».
+  'mail.openPrimary': {
+    label: 'Plume Mail : Principale',
+    names: ['mail principale', 'mails principale', 'boîte principale', 'boîte de réception'],
+    keywords: ['mail', 'gmail', 'boîte', 'réception', 'principale', 'inbox'],
+    shortcuts: []
+  },
+  'mail.openPromotions': {
+    label: 'Plume Mail : Promotions',
+    names: ['mail promotions', 'mails promotions', 'mail promos'],
+    keywords: ['mail', 'gmail', 'boîte', 'promotions', 'newsletters', 'publicités'],
+    shortcuts: []
+  },
+  'mail.openSocial': {
+    label: 'Plume Mail : Réseaux sociaux',
+    names: ['mail réseaux sociaux', 'mails réseaux sociaux'],
+    keywords: ['mail', 'gmail', 'boîte', 'réseaux', 'sociaux', 'facebook', 'linkedin'],
+    shortcuts: []
+  },
+  'mail.openUpdates': {
+    label: 'Plume Mail : Notifications',
+    names: ['mail notifications', 'mails notifications'],
+    keywords: ['mail', 'gmail', 'boîte', 'notifications', 'automatiques', 'no-reply'],
+    shortcuts: []
   },
   // Fenêtre « Ajouter un compte mail » (PLU-73) : n'importe quelle adresse,
   // avec son mot de passe, ou les boutons Google et Microsoft.

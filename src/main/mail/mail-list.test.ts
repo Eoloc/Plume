@@ -5,6 +5,9 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import type { MailThread } from '../../shared/mail.ts'
 import {
+  applyFiling,
+  categoryConversations,
+  matchesQuery,
   applyThreadAction,
   avatarColor,
   CONVERSATION_GAP_MS,
@@ -62,6 +65,9 @@ function thread(
     isForward: false,
     forwardTo: [],
     folders: [],
+    category: 'primary',
+    categorySender: '',
+    categoryDate: date,
     ...more
   }
 }
@@ -138,14 +144,14 @@ describe('en-têtes', () => {
 describe('matchesFolder et applyThreadAction', () => {
   test('un fil archivé quitte la boîte de réception, pas « Tous les messages »', () => {
     const archived = applyThreadAction(thread('perso', 'a', 1), 'archive')
-    assert.equal(matchesFolder(archived, 'inbox'), false)
+    assert.equal(matchesFolder(archived, 'primary'), false)
     assert.equal(matchesFolder(archived, 'all'), true)
-    assert.equal(matchesFolder(applyThreadAction(archived, 'unarchive'), 'inbox'), true)
+    assert.equal(matchesFolder(applyThreadAction(archived, 'unarchive'), 'primary'), true)
   })
 
   test('un fil à la corbeille n’apparaît que dans la corbeille', () => {
     const trashed = applyThreadAction(thread('perso', 't', 1), 'trash')
-    for (const folder of ['inbox', 'unread', 'sent', 'all'] as const) {
+    for (const folder of ['primary', 'promotions', 'social', 'updates', 'sent', 'all'] as const) {
       assert.equal(matchesFolder(trashed, folder), false, folder)
     }
     assert.equal(matchesFolder(trashed, 'trash'), true)
@@ -154,7 +160,7 @@ describe('matchesFolder et applyThreadAction', () => {
   test('restaurer un fil le remet dans la boîte de réception', () => {
     const archived = { ...thread('perso', 'r', 1), inInbox: false, inTrash: true }
     const restored = applyThreadAction(archived, 'untrash')
-    assert.equal(matchesFolder(restored, 'inbox'), true)
+    assert.equal(matchesFolder(restored, 'primary'), true)
     assert.equal(matchesFolder(restored, 'trash'), false)
   })
 
@@ -164,7 +170,71 @@ describe('matchesFolder et applyThreadAction', () => {
     assert.equal(applyThreadAction({ ...base, unread: true }, 'read').unread, false)
     assert.equal(applyThreadAction(base, 'star').starred, true)
     assert.equal(applyThreadAction({ ...base, starred: true }, 'unstar').starred, false)
-    assert.equal(matchesFolder(applyThreadAction(base, 'star'), 'inbox'), true)
+    assert.equal(matchesFolder(applyThreadAction(base, 'star'), 'primary'), true)
+  })
+})
+
+describe('les quatre boîtes (PLU-136)', () => {
+  const promo = thread('perso', 'promo', 2, { category: 'promotions' })
+  const mail = thread('perso', 'mail', 1)
+
+  test('chaque fil de la boîte de réception est dans une seule boîte', () => {
+    const boxes = ['primary', 'promotions', 'social', 'updates'] as const
+    for (const item of [promo, mail]) {
+      assert.deepEqual(
+        boxes.filter((box) => matchesFolder(item, box)),
+        [item.category]
+      )
+    }
+    const archived = applyThreadAction(promo, 'archive')
+    assert.equal(matchesFolder(archived, 'promotions'), false)
+  })
+
+  test('une recherche depuis une boîte porte sur toute la boîte de réception', () => {
+    assert.equal(matchesQuery(promo, { folder: 'primary', search: '' }), false)
+    assert.equal(matchesQuery(promo, { folder: 'primary', search: 'soldes' }), true)
+    const archived = applyThreadAction(promo, 'archive')
+    assert.equal(matchesQuery(archived, { folder: 'primary', search: 'soldes' }), false)
+    assert.equal(matchesQuery(promo, { folder: 'trash', search: 'soldes' }), false)
+  })
+
+  test('classer change la boîte, rien d’autre', () => {
+    assert.deepEqual(applyFiling(promo, { category: 'primary' }), { ...promo, category: 'primary' })
+  })
+
+  test('une conversation de deux boîtes : celle de son dernier message reçu', () => {
+    const first = thread('perso', 'a', 1, { correspondents: ['marie@x.fr'], subject: 'Commande' })
+    const last = thread('perso', 'b', 2, {
+      correspondents: ['marie@x.fr'],
+      subject: 'Re: Commande',
+      category: 'updates'
+    })
+    assert.deepEqual(ids(categoryConversations([first], [last], 'primary')), [])
+    const [row] = categoryConversations([last], [first], 'updates')
+    assert.deepEqual(row?.threadIds.toSorted(), ['a', 'b'])
+  })
+
+  test('une réponse envoyée à part ne change pas la boîte', () => {
+    const received = thread('perso', 'a', 1, {
+      correspondents: ['marie@x.fr'],
+      subject: 'Commande',
+      category: 'updates'
+    })
+    const sent = thread('perso', 'b', 2, {
+      correspondents: ['marie@x.fr'],
+      subject: 'Re: Commande',
+      categoryDate: 0
+    })
+    assert.equal(groupThreads([received, sent])[0]?.category, 'updates')
+  })
+
+  test('mergeThreads : un compte qui a chargé plus loin que ses fils montrés', () => {
+    const pro = [thread('pro', 'p', 5)]
+    const merged = mergeThreads([
+      { threads: [thread('perso', 'a', 10)], hasMore: true, oldest: 3 },
+      { threads: pro, hasMore: false }
+    ])
+    assert.deepEqual(ids(merged), ['a', 'p'])
   })
 })
 
@@ -298,8 +368,8 @@ describe('groupThreads', () => {
       base('b', 'Re: Projet', 2)
     ])
     assert.ok(conversation)
-    assert.equal(matchesFolder(conversation, 'inbox'), true)
-    assert.equal(matchesFolder(applyThreadAction(conversation, 'archive'), 'inbox'), false)
+    assert.equal(matchesFolder(conversation, 'primary'), true)
+    assert.equal(matchesFolder(applyThreadAction(conversation, 'archive'), 'primary'), false)
   })
 
   test('mergeThreads trie les conversations par leur dernier message', () => {

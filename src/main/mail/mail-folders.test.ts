@@ -72,6 +72,9 @@ function thread(more: Partial<MailThread> = {}): MailThread {
     isForward: false,
     forwardTo: [],
     folders: [],
+    category: 'primary',
+    categorySender: '',
+    categoryDate: 1,
     ...more
   }
 }
@@ -187,6 +190,7 @@ describe('IMAP', () => {
       date: 0,
       snippet: '',
       listUnsubscribe: false,
+      autoSubmitted: '',
       authenticationResults: [],
       seen: true,
       flagged: false,
@@ -238,14 +242,14 @@ describe('classer un fil', () => {
     assert.deepEqual(filed.folders, ['Label_1'])
     assert.equal(filed.inInbox, false)
     assert.equal(matchesFolder(filed, box), true)
-    assert.equal(matchesFolder(filed, 'inbox'), false)
+    assert.equal(matchesFolder(filed, 'primary'), false)
   })
 
   test('IMAP, Outlook : déplacé, puis remis où il était', () => {
     const moved = applyFiling(thread(), { move: '#Factures' })
     assert.deepEqual(moved.folders, ['#Factures'])
     assert.equal(moved.inInbox, false)
-    assert.equal(matchesFolder(moved, 'inbox'), false)
+    assert.equal(matchesFolder(moved, 'primary'), false)
     const back = applyFiling(moved, { move: 'inbox' })
     assert.deepEqual(back.folders, [])
     assert.equal(back.inInbox, true)

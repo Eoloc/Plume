@@ -39,6 +39,7 @@ function message(fields: Partial<IndexedMessage> & { messageId: string }): Index
     date: 0,
     snippet: '',
     listUnsubscribe: false,
+    autoSubmitted: '',
     authenticationResults: [],
     seen: true,
     flagged: false,

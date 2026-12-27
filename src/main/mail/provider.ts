@@ -5,6 +5,7 @@
 // traduit lui-même.
 
 import type {
+  MailCategory,
   MailConversation,
   MailErrorKind,
   MailMessage,
@@ -37,9 +38,12 @@ export interface ThreadPage {
 }
 
 // Boîte demandée : libellés (INBOX, UNREAD, SENT ; aucun pour tous les
-// messages) et recherche avec la syntaxe du service.
+// messages) et recherche avec la syntaxe du service. category : l'une des quatre
+// boîtes de la boîte de réception (PLU-136 ; null : toutes) ; le service peut en
+// renvoyer un peu plus, la liste ne garde ensuite que les fils de cette boîte.
 export interface ThreadQuery {
   labelIds: readonly string[]
+  category: MailCategory | null
   search: string
   pageToken: string | null
   pageSize: number
@@ -114,6 +118,20 @@ export type HistoryChanges =
   | { changed: boolean; historyId: string; added: AddedMessage[]; threadIds: string[] | null }
   | { tooOld: true }
 
+// Fils non lus demandés pour chaque boîte par le compteur ; au-delà, « 99+ ».
+export const UNREAD_PAGE_SIZE = 100
+
+// Fils non lus de la boîte de réception, sans les relire (PLU-70) : threads, les
+// résumés de ceux déjà gardés en mémoire et inchangés ; missing, les autres,
+// avec la boîte où on les a trouvés et l'historyId donné par la liste (null :
+// inutile de le lire) ; overflow, les boîtes qui en ont plus que
+// UNREAD_PAGE_SIZE (PLU-136).
+export interface UnreadInbox {
+  threads: MailThread[]
+  missing: { id: string; historyId: string | null; category: MailCategory }[]
+  overflow: MailCategory[]
+}
+
 // Fils d'une page de la liste déjà gardés en mémoire, inchangés depuis
 // (leurs résumés), et ceux qu'il faudrait relire (missing, avec l'historyId
 // donné par la liste) ; listed : le nombre de fils de la page.
@@ -137,7 +155,7 @@ export interface MailProvider {
   getProfile: () => Promise<{ email: string; historyId: string }>
   listThreads: (query: ThreadQuery) => Promise<ThreadPage>
   // Une page de la liste sans relire ses fils : seulement ceux déjà gardés
-  // en mémoire (compteur de non-lus, PLU-70).
+  // en mémoire (PLU-70).
   cachedThreads: (query: ThreadQuery) => Promise<CachedPage>
   // Relit des fils (leurs résumés), par identifiant de fil ; null : le fil
   // n'existe plus.
@@ -188,8 +206,8 @@ export interface MailProvider {
   ) => Promise<void>
   trashMessage: (messageId: string) => Promise<void>
   untrashMessage: (messageId: string) => Promise<void>
-  // Nombre de fils non lus dans la boîte de réception.
-  inboxUnread: () => Promise<number>
+  // Fils non lus de la boîte de réception, pour compter ceux de chaque boîte.
+  unreadInbox: () => Promise<UnreadInbox>
   changesSince: (historyId: string) => Promise<HistoryChanges>
   // En-têtes et libellés actuels d'un message ajouté (nouveau mail, PLU-68) ;
   // null s'il n'existe plus.

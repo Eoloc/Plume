@@ -60,9 +60,13 @@ import {
   rememberThread,
   shownMessages,
   summarize,
+  withCategory,
   type AccessToken,
-  type CachedThread
+  type CachedThread,
+  type GmailMessage
 } from './gmail'
+import { categoryOfLabels, type SenderKnowledge } from '../../shared/mail-categories'
+import { chosenCategory } from './category-choices'
 import { logMailError } from './mail-log'
 import { encodeHeaderText } from './mime'
 import {
@@ -89,7 +93,8 @@ import {
   type ReplyHeaders,
   type ThreadContent,
   type ThreadPage,
-  type ThreadQuery
+  type ThreadQuery,
+  type UnreadInbox
 } from './provider'
 import {
   sendWithRetries,
@@ -119,8 +124,12 @@ const DELTA_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
 // Un message reçu un peu avant le début du suivi compte encore comme nouveau
 // (horloges du poste et de Microsoft légèrement décalées).
 const DELTA_MARGIN_MS = 2 * 60 * 1000
-// Non lus comptés un par un (par conversation) ; au-delà, le nombre de Graph.
-const UNREAD_SAMPLE_SIZE = 200
+// Messages non lus lus d'un coup pour les compter, et pages lues au plus.
+const UNREAD_PAGE_TOP = 200
+const UNREAD_PAGES = 3
+// Derniers messages envoyés où l'on relève les adresses à qui le compte a déjà
+// écrit (PLU-136).
+const SENT_SAMPLE_SIZE = 500
 // Images intégrées lues avec le message, au plus de cette taille chacune.
 const MAX_INLINE_BYTES = 2 * 1024 * 1024
 // Champs lus pour la liste, et en plus pour la lecture d'une conversation.
@@ -201,9 +210,13 @@ interface OutlookHistory {
 // Dossiers connus de chaque compte, lus une fois.
 const folderCache = new Map<MailAccountId, Promise<OutlookFolders>>()
 
+// Adresses à qui chaque compte a déjà écrit, relues après un envoi.
+const recipientCache = new Map<MailAccountId, Promise<ReadonlySet<string>>>()
+
 // Oublie ce qui est gardé d'un compte retiré (les fils : forgetGmailAccount).
 export function forgetOutlookAccount(accountId: MailAccountId): void {
   folderCache.delete(accountId)
+  recipientCache.delete(accountId)
 }
 
 // Paramètres d'une requête OData : les espaces en %20 (jamais en +), le $ gardé.
@@ -217,22 +230,40 @@ const quote = (value: string): string => `'${value.replace(/'/g, "''")}'`
 const segment = (localId: string): string => encodeURIComponent(toGraphId(localId))
 
 // Empreinte d'un message dans son état actuel : elle change avec lui (lu,
-// déplacé…), par sa changeKey.
-const messageKey = (message: GraphMessage): string =>
-  createHash('sha1')
-    .update(`${message.id}:${message.changeKey ?? ''}`)
+// déplacé…), par sa changeKey ; et avec ce que Plume sait de son expéditeur
+// (PLU-136 : rangé à la main, ou déjà contacté), qui peut changer sa boîte.
+const messageKey = (message: GraphMessage, knowledge: SenderKnowledge): string => {
+  const sender = emailAddress(formatRecipient(message.from))
+  const mark = knowledge.chosen(sender) ?? (knowledge.isKnown(sender) ? 'known' : '')
+  return createHash('sha1')
+    .update(`${message.id}:${message.changeKey ?? ''}:${mark}`)
     .digest('hex')
     .slice(0, 12)
+}
 
 // « historyId » d'un fil gardé : les empreintes de tous ses messages. Une
 // page de la liste le garde tant que chacun de ses messages y figure.
-const historyOf = (messages: readonly GraphMessage[]): string =>
-  messages.map(messageKey).sort().join(',')
+const historyOf = (messages: readonly GraphMessage[], knowledge: SenderKnowledge): string =>
+  messages
+    .map((message) => messageKey(message, knowledge))
+    .sort()
+    .join(',')
 
-const isCurrent = (entry: CachedThread, listed: readonly GraphMessage[]): boolean => {
+const isCurrent = (
+  entry: CachedThread,
+  listed: readonly GraphMessage[],
+  knowledge: SenderKnowledge
+): boolean => {
   const keys = new Set(entry.historyId.split(','))
-  return listed.every((message) => keys.has(messageKey(message)))
+  return listed.every((message) => keys.has(messageKey(message, knowledge)))
 }
+
+// Un message présenté comme chez Gmail, avec le libellé de sa boîte (PLU-136).
+const asClassifiedMessage = (
+  message: GraphMessage,
+  known: OutlookFolders,
+  knowledge: SenderKnowledge
+): GmailMessage => withCategory(asGmailMessage(message, known), knowledge)
 
 const byTime = (a: GraphMessage, b: GraphMessage): number => messageTime(a) - messageTime(b)
 
@@ -391,6 +422,49 @@ export function createOutlook(
     return id
   }
 
+  // ----- Expéditeurs -----
+
+  // Adresses à qui le compte a déjà écrit, d'après ses derniers messages envoyés.
+  const readRecipients = async (): Promise<ReadonlySet<string>> => {
+    const page = await call<GraphPage<GraphMessage>>(
+      'graph.list',
+      `mailFolders/sentitems/messages?${query({
+        $select: 'toRecipients,ccRecipients,bccRecipients',
+        $orderby: 'sentDateTime desc',
+        $top: String(SENT_SAMPLE_SIZE)
+      })}`
+    )
+    return new Set(
+      (page?.value ?? [])
+        .flatMap((message) => [
+          ...(message.toRecipients ?? []),
+          ...(message.ccRecipients ?? []),
+          ...(message.bccRecipients ?? [])
+        ])
+        .map((recipient) => (recipient.emailAddress?.address ?? '').trim().toLowerCase())
+        .filter((address) => address !== '')
+    )
+  }
+
+  // Ce que Plume sait des expéditeurs, pour classer leurs mails (PLU-136).
+  const senderKnowledge = async (): Promise<SenderKnowledge> => {
+    let reading = recipientCache.get(accountId)
+    if (!reading) {
+      reading = readRecipients()
+      recipientCache.set(accountId, reading)
+      // Un échec n'est pas gardé : la prochaine liste réessaie.
+      const failed = reading
+      failed.catch(() => {
+        if (recipientCache.get(accountId) === failed) recipientCache.delete(accountId)
+      })
+    }
+    const recipients = await reading
+    return {
+      chosen: (address) => chosenCategory(accountId, address),
+      isKnown: (address) => address === own || recipients.has(address)
+    }
+  }
+
   // ----- Conversations -----
 
   // Messages d'une conversation (tous dossiers confondus), du plus ancien au
@@ -417,16 +491,20 @@ export function createOutlook(
   // Une conversation relue pour la liste et gardée en mémoire ; null si elle
   // n'existe plus.
   const fetchThread = async (id: string): Promise<CachedThread | null> => {
-    const [known, messages] = await Promise.all([
+    const [known, knowledge, messages] = await Promise.all([
       folders(),
+      senderKnowledge(),
       conversationMessages(id, LIST_FIELDS, { expand: true })
     ])
     if (messages.length === 0) {
       forgetThread(accountId, id)
       return null
     }
-    const thread = { id, messages: messages.map((message) => asGmailMessage(message, known)) }
-    const entry = cacheEntry(accountId, email, thread, historyOf(messages))
+    const thread = {
+      id,
+      messages: messages.map((message) => asClassifiedMessage(message, known, knowledge))
+    }
+    const entry = cacheEntry(accountId, email, thread, historyOf(messages, knowledge))
     rememberThread(accountId, id, entry)
     return entry
   }
@@ -438,7 +516,9 @@ export function createOutlook(
     listed: readonly GraphMessage[] | null
   ): Promise<CachedThread> => {
     const cached = cachedThread(accountId, id)
-    if (cached && (listed === null || isCurrent(cached, listed))) return cached
+    if (cached && (listed === null || isCurrent(cached, listed, await senderKnowledge()))) {
+      return cached
+    }
     const entry = await fetchThread(id)
     if (!entry) throw new MailFailure('unknown', `introuvable : conversation ${id}`)
     return entry
@@ -464,6 +544,8 @@ export function createOutlook(
             ? 'mailFolders/sentitems/messages'
             : 'messages'
     const params: Record<string, string> = { $select: LIST_FIELDS, $top: String(pageSize) }
+    // De quoi classer chaque message sans relire sa conversation (PLU-136).
+    if (listQuery.category !== null) params['$expand'] = EXTENDED_EXPAND
     const translated = graphSearch(search, email)
     if (translated && 'filter' in translated) params['$filter'] = translated.filter
     else if (translated) params['$search'] = searchParam(translated.search)
@@ -803,9 +885,22 @@ export function createOutlook(
     },
 
     listThreads: async (listQuery) => {
-      const page = await listConversations(listQuery)
+      const { category } = listQuery
+      const [page, known, knowledge] = await Promise.all([
+        listConversations(listQuery),
+        folders(),
+        senderKnowledge()
+      ])
+      // Une conversation dont le dernier message reçu est d'une autre boîte
+      // (PLU-136) n'est pas lue : elle ne serait pas affichée.
+      const isWanted = (listed: readonly GraphMessage[]): boolean => {
+        const last = listed.find((message) => !isOwnMessage(message, known))
+        if (category === null || !last) return true
+        const { labelIds } = asClassifiedMessage(last, known, knowledge)
+        return categoryOfLabels(labelIds ?? []) === category
+      }
       const entries = await mapLimit(
-        page.conversations,
+        page.conversations.filter(({ listed }) => isWanted(listed)),
         CONVERSATION_CONCURRENCY,
         ({ id, listed }) => loadThread(id, listed)
       )
@@ -817,13 +912,13 @@ export function createOutlook(
     },
 
     cachedThreads: async (listQuery) => {
-      const page = await listConversations(listQuery)
+      const [knowledge, page] = await Promise.all([senderKnowledge(), listConversations(listQuery)])
       const threads: MailThread[] = []
       const missing: { id: string; historyId: string }[] = []
       for (const { id, listed } of page.conversations) {
         const cached = cachedThread(accountId, id)
-        if (cached && isCurrent(cached, listed)) threads.push(...cached.pieces)
-        else missing.push({ id, historyId: historyOf(listed) })
+        if (cached && isCurrent(cached, listed, knowledge)) threads.push(...cached.pieces)
+        else missing.push({ id, historyId: historyOf(listed, knowledge) })
       }
       return { threads, missing, listed: page.conversations.length }
     },
@@ -839,8 +934,9 @@ export function createOutlook(
     readThread: async (id) => {
       const threadId = threadOfPiece(id)
       // Le corps tel qu'il est (HTML le plus souvent), et sa version texte.
-      const [known, graphMessages, texts] = await Promise.all([
+      const [known, knowledge, graphMessages, texts] = await Promise.all([
         folders(),
+        senderKnowledge(),
         conversationMessages(threadId, FULL_FIELDS, { expand: true }),
         conversationMessages(threadId, 'id,body,receivedDateTime,sentDateTime', {
           prefer: ['outlook.body-content-type="text"']
@@ -851,9 +947,9 @@ export function createOutlook(
       const byLocalId = new Map(graphMessages.map((message) => [toLocalId(message.id), message]))
       const thread = {
         id: threadId,
-        messages: graphMessages.map((message) => asGmailMessage(message, known))
+        messages: graphMessages.map((message) => asClassifiedMessage(message, known, knowledge))
       }
-      const entry = cacheEntry(accountId, email, thread, historyOf(graphMessages))
+      const entry = cacheEntry(accountId, email, thread, historyOf(graphMessages, knowledge))
       rememberThread(accountId, threadId, entry)
       const pieces = piecesOf(thread, email)
       const piece = pieces.find((item) => item.id === id)
@@ -1001,6 +1097,7 @@ export function createOutlook(
         body: await mimeBody(raw, threadId),
         contentType: 'text/plain'
       })
+      recipientCache.delete(accountId)
     },
 
     createDraft,
@@ -1042,27 +1139,39 @@ export function createOutlook(
       await untrashMessages(await readMessages([messageId]))
     },
 
-    // Conversations non lues de la boîte de réception : comptées une à une
-    // parmi les UNREAD_SAMPLE_SIZE messages non lus les plus récents ; au-delà,
-    // le nombre de messages non lus du dossier.
-    inboxUnread: async () => {
-      const page = await call<GraphPage<GraphMessage>>(
-        'graph.list',
-        `mailFolders/inbox/messages?${query({
-          $filter: 'isRead eq false',
-          $select: 'conversationId',
-          $top: String(UNREAD_SAMPLE_SIZE)
-        })}`
-      )
-      const unread = page?.value ?? []
-      if (unread.length < UNREAD_SAMPLE_SIZE) {
-        return new Set(unread.map((message) => message.conversationId ?? message.id)).size
+    // Messages non lus de la boîte de réception, par conversation, dans la limite
+    // de UNREAD_PAGES pages. Une conversation pas encore gardée est classée
+    // d'après son dernier message listé, sans la relire.
+    unreadInbox: async () => {
+      const [known, knowledge] = await Promise.all([folders(), senderKnowledge()])
+      const conversations = new Map<string, GraphMessage[]>()
+      let target: string | undefined = `mailFolders/inbox/messages?${query({
+        $filter: 'receivedDateTime ge 1900-01-01T00:00:00Z and isRead eq false',
+        $orderby: 'receivedDateTime desc',
+        $select: LIST_FIELDS,
+        $expand: EXTENDED_EXPAND,
+        $top: String(UNREAD_PAGE_TOP)
+      })}`
+      for (let pages = 0; target !== undefined && pages < UNREAD_PAGES; pages++) {
+        const page: GraphPage<GraphMessage> | null = await call('graph.list', target)
+        for (const message of page?.value ?? []) {
+          if (message.isDraft === true) continue
+          const id = toLocalId(message.conversationId ?? message.id)
+          conversations.set(id, [...(conversations.get(id) ?? []), message])
+        }
+        target = page?.['@odata.nextLink']
       }
-      const inbox = await call<{ unreadItemCount?: number }>(
-        'graph.folder',
-        'mailFolders/inbox?$select=unreadItemCount'
-      )
-      return inbox?.unreadItemCount ?? unread.length
+      const result: UnreadInbox = { threads: [], missing: [], overflow: [] }
+      for (const [id, listed] of conversations) {
+        const cached = cachedThread(accountId, id)
+        const [last] = listed
+        if (cached && isCurrent(cached, listed, knowledge)) result.threads.push(...cached.pieces)
+        else if (last) {
+          const { labelIds } = asClassifiedMessage(last, known, knowledge)
+          result.missing.push({ id, historyId: null, category: categoryOfLabels(labelIds ?? []) })
+        }
+      }
+      return result
     },
 
     // Requêtes delta de la boîte de réception et des éléments envoyés depuis
@@ -1099,6 +1208,8 @@ export function createOutlook(
           if (wasReady) {
             for (const item of page.value ?? []) {
               changed = true
+              // Un mail envoyé (d'ici ou d'ailleurs) : peut-être à une nouvelle adresse.
+              if (name === 'sent') recipientCache.delete(accountId)
               if (item['@removed'] !== undefined) {
                 const thread = cachedThreadOf(accountId, toLocalId(item.id))
                 if (thread !== null) threadIds.add(thread)
@@ -1143,9 +1254,13 @@ export function createOutlook(
     },
 
     incomingMessage: async (messageId) => {
-      const [known, message] = await Promise.all([folders(), readMessage(messageId, LIST_FIELDS)])
+      const [known, knowledge, message] = await Promise.all([
+        folders(),
+        senderKnowledge(),
+        readMessage(messageId, LIST_FIELDS)
+      ])
       if (!message) return null
-      const gmail = asGmailMessage(message, known)
+      const gmail = asClassifiedMessage(message, known, knowledge)
       const result: IncomingMessage = {
         id: gmail.id,
         threadId: gmail.threadId,

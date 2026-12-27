@@ -37,11 +37,11 @@ describe('unreadLabel', () => {
     assert.equal(unreadLabel('Applications', 0, false), 'Applications')
   })
 
-  test('le nombre exact de conversations non lues, même au-delà de 99', () => {
+  test('le nombre de conversations non lues, « plus de 99 » au-delà', () => {
     assert.equal(unreadLabel('Applications', 3, false), 'Applications, 3 conversations non lues')
     assert.equal(
       unreadLabel('Applications', 150, false),
-      'Applications, 150 conversations non lues'
+      'Applications, plus de 99 conversations non lues'
     )
   })
 

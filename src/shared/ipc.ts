@@ -197,7 +197,7 @@ export const IPC_CHANNELS = {
   // Nouveau mail (PLU-68) : le cadre de la fenêtre joue le son.
   mailNewMailSound: 'mail-accounts:new-mail-sound',
   // Pastille du bouton Apps de la barre (PLU-69) : conversations non lues de
-  // la boîte de réception, tous comptes réunis.
+  // Principale (PLU-136), tous comptes réunis.
   mailUnreadGet: 'mail-accounts:get-unread',
   mailUnreadChanged: 'mail-accounts:unread-changed',
   // Page de Plume Mail (plume://mail) : le main n'accepte ces messages que
@@ -220,7 +220,7 @@ export const IPC_CHANNELS = {
   mailLinkRequest: 'mail:link-request',
   mailOpenLink: 'mail:open-link',
   mailHoverLink: 'mail:hover-link',
-  mailUnreadCount: 'mail:unread-count',
+  mailUnreadCounts: 'mail:unread-counts',
   mailAddAccount: 'mail:add-account',
   mailReconnect: 'mail:reconnect',
   mailOpenInBrowser: 'mail:open-in-browser',

@@ -17,6 +17,7 @@ import type {
   MailResult,
   MailSendResult,
   MailState,
+  MailUnreadCounts,
   MailUnsubscribeResult,
   MailUserFolder
 } from '../shared/mail'
@@ -82,7 +83,8 @@ const api: MailApi = {
     ipcRenderer.send(IPC_CHANNELS.mailOpenLink, url)
   },
   onHoverLink: (listener) => subscribe(IPC_CHANNELS.mailHoverLink, listener),
-  unreadCount: () => ipcRenderer.invoke(IPC_CHANNELS.mailUnreadCount) as Promise<number | null>,
+  unreadCounts: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.mailUnreadCounts) as Promise<MailUnreadCounts[] | null>,
   addAccount: (service) => {
     ipcRenderer.send(IPC_CHANNELS.mailAddAccount, service)
   },

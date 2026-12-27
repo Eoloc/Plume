@@ -9,12 +9,16 @@
 //   version 1 est repris : ses résumés reçoivent une liste vide, et leur
 //   historyId est effacé, pour que chaque fil soit relu (avec ses dossiers) la
 //   prochaine fois qu'une liste le contient. La liste s'affiche donc toujours
-//   tout de suite au démarrage.
+//   tout de suite au démarrage ;
+// - 3 (PLU-136) : chaque résumé a sa boîte (category, categorySender,
+//   categoryDate). Une version plus ancienne est reprise de même : ses fils
+//   sont dans Principale en attendant d'être relus.
 
 import type { MailThread } from '../../shared/mail'
+import { isMailCategory } from '../../shared/mail-categories.ts'
 import type { StoredThread } from './gmail'
 
-export const CACHE_VERSION = 2
+export const CACHE_VERSION = 3
 
 // Contenu d'un fichier : les boîtes déjà listées (non vérifiées ici : la
 // liste des boîtes vit dans src/shared/mail.ts) et les fils gardés.
@@ -26,7 +30,8 @@ export interface CacheFile {
 const isString = (value: unknown): value is string => typeof value === 'string'
 
 // Un résumé de fil enregistré, vérifié (le fichier vient du disque) ; ceux
-// de la version 1 reçoivent leurs dossiers (aucun).
+// de la version 1 reçoivent leurs dossiers (aucun), ceux des versions 1 et 2
+// leur boîte (Principale).
 function parsePiece(value: unknown, accountId: string, version: number): MailThread | null {
   if (typeof value !== 'object' || value === null) return null
   const fields = value as Record<string, unknown>
@@ -39,11 +44,21 @@ function parsePiece(value: unknown, accountId: string, version: number): MailThr
     Array.isArray(fields['senders'])
   if (!isPiece) return null
   const folders = fields['folders']
-  if (version >= 2) {
-    if (!Array.isArray(folders) || !folders.every(isString)) return null
-    return value as MailThread
+  if (version >= 2 && (!Array.isArray(folders) || !folders.every(isString))) return null
+  if (version >= 3) {
+    const isClassified =
+      isMailCategory(fields['category']) &&
+      isString(fields['categorySender']) &&
+      typeof fields['categoryDate'] === 'number'
+    return isClassified ? (value as MailThread) : null
   }
-  return { ...(value as MailThread), folders: [] }
+  return {
+    ...(value as MailThread),
+    folders: version >= 2 ? (folders as string[]) : [],
+    category: 'primary',
+    categorySender: '',
+    categoryDate: 0
+  }
 }
 
 // Un fil enregistré, vérifié ; null s'il est illisible.
@@ -62,8 +77,8 @@ function parseThread(value: unknown, accountId: string, version: number): Stored
   if (!parsed.every((piece) => piece !== null) || !members.every(isMember)) return null
   return {
     id,
-    // Version 1 : le fil sera relu (ses dossiers manquent).
-    historyId: version >= 2 ? historyId : '',
+    // Version plus ancienne : le fil sera relu (il lui manque sa boîte).
+    historyId: version === CACHE_VERSION ? historyId : '',
     pieces: parsed,
     members
   }
@@ -74,7 +89,8 @@ function parseThread(value: unknown, accountId: string, version: number): Stored
 export function parseCacheFile(data: unknown, accountId: string): CacheFile | null {
   if (typeof data !== 'object' || data === null) return null
   const { version, folders, threads } = data as Record<string, unknown>
-  if ((version !== 1 && version !== CACHE_VERSION) || !Array.isArray(threads)) return null
+  if (version !== 1 && version !== 2 && version !== CACHE_VERSION) return null
+  if (!Array.isArray(threads)) return null
   if (!Array.isArray(folders)) return null
   return {
     folders: folders.filter(isString),
