@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Rien ne vient d'Internet : une tâche est du texte, posé comme du texte.
+         Les styles en ligne ne servent qu'aux couleurs et positions calculées. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; object-src 'none'"
+    />
+    <title>Tâches</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/fonts.css" />
+    <link rel="stylesheet" href="./styles/icons.css" />
+    <link rel="stylesheet" href="./styles/app-parts.css" />
+    <link rel="stylesheet" href="./styles/motes.css" />
+    <link rel="stylesheet" href="./styles/tasks.css" />
+  </head>
+  <body>
+    <!-- Tâches (plume://tasks, PLU-135), dans le panneau des applications : à
+         gauche aujourd'hui, un jour et les projets ; à droite la journée sous son
+         ciel, ou les tâches d'un projet. Remplie par tasks.ts, qui ne parle au
+         main que par window.plumeTasks (src/preload/tasks.ts). -->
+
+    <!-- Première ouverture : où garder les tâches. -->
+    <main class="tasks-welcome" data-welcome hidden>
+      <div class="tasks-welcome__sky"><canvas aria-hidden="true" data-welcome-sky></canvas></div>
+      <p class="tasks-welcome__text">Où veux-tu garder tes tâches ?</p>
+      <p class="tasks-welcome__hint">Le même dossier servira à tes notes.</p>
+      <button class="notes-button" type="button" data-choose-folder>Choisir un dossier</button>
+    </main>
+
+    <div class="tasks" data-app hidden>
+      <nav class="tasks-rail" aria-label="Tâches">
+        <button class="tasks-entry" type="button" title="Aujourd’hui" data-go-today>
+          <span class="icon" data-icon="weather-sunny" aria-hidden="true"></span>
+          <span class="tasks-entry__name">Aujourd’hui</span>
+          <span class="tasks-entry__count" data-today-count></span>
+        </button>
+        <button class="tasks-entry" type="button" title="Un jour" data-go-some data-drop="day:">
+          <span class="icon" data-icon="clock" aria-hidden="true"></span>
+          <span class="tasks-entry__name">Un jour</span>
+          <span class="tasks-entry__count" data-some-count></span>
+        </button>
+        <h2 class="tasks-rail__label">
+          <span>Projets</span>
+          <button class="tasks-plus" type="button" title="Nouveau projet" data-new-project>
+            <span class="icon" data-icon="add" aria-hidden="true"></span>
+          </button>
+        </h2>
+        <div class="tasks-rail__projects" data-rail-projects></div>
+        <span data-project-draft hidden></span>
+        <button
+          class="tasks-entry tasks-entry--finished"
+          type="button"
+          title="Projets terminés"
+          aria-expanded="false"
+          data-finished
+          hidden
+        >
+          <span class="icon" data-icon="checkmark" aria-hidden="true"></span>
+          <span class="tasks-entry__name">Terminés</span>
+          <span class="tasks-entry__count" data-finished-count></span>
+        </button>
+        <div class="tasks-rail__projects" data-rail-finished hidden></div>
+      </nav>
+
+      <main class="tasks-view" data-view>
+        <div class="tasks-problem" role="alert" data-problem hidden>
+          <span data-problem-text></span>
+          <button class="notes-link" type="button" data-choose-folder>Choisir un dossier</button>
+        </div>
+
+        <!-- Une journée. -->
+        <div class="tasks-day" data-day hidden>
+          <div class="tasks-sky"><canvas aria-hidden="true" data-sky></canvas></div>
+          <div class="tasks-day__grid">
+            <header class="tasks-day__head">
+              <h1 class="tasks-title" data-day-title></h1>
+              <p class="tasks-day__sub" data-day-sub></p>
+            </header>
+            <section class="tasks-day__main">
+              <div class="tasks-goals" data-goals-section>
+                <h2 class="tasks-heading">
+                  <span>Objectifs du jour</span>
+                  <button
+                    class="tasks-plus"
+                    type="button"
+                    title="Ajouter un objectif"
+                    data-new-goal
+                  >
+                    <span class="icon" data-icon="add" aria-hidden="true"></span>
+                  </button>
+                </h2>
+                <div data-goals></div>
+                <span data-goal-draft hidden></span>
+                <button class="tasks-hint" type="button" data-goal-hint hidden>
+                  Qu’est-ce qui compte aujourd’hui ?
+                </button>
+              </div>
+              <h2 class="tasks-heading">
+                <span data-day-heading></span>
+                <span class="tasks-heading__count" data-day-count></span>
+              </h2>
+              <div class="tasks-rows" role="list" data-day-rows></div>
+              <div class="tasks-empty" data-empty hidden>
+                <p class="tasks-empty__title" data-empty-title></p>
+                <p class="tasks-empty__text" data-empty-text></p>
+              </div>
+              <label class="tasks-add" data-day-add>
+                <span class="icon" data-icon="add" aria-hidden="true"></span>
+                <input
+                  type="text"
+                  maxlength="500"
+                  placeholder="Ajouter, par exemple « Réserver le train samedi #Lisbonne »"
+                  aria-label="Ajouter une tâche"
+                  autocomplete="off"
+                  spellcheck="true"
+                  data-day-input
+                />
+              </label>
+            </section>
+            <section class="tasks-day__side">
+              <h2 class="tasks-heading">
+                <button class="tasks-week-name" type="button" data-week-name></button>
+                <span class="tasks-heading__tools">
+                  <button
+                    class="tasks-plus"
+                    type="button"
+                    title="Semaine d’avant"
+                    data-week-before
+                    data-turn
+                  >
+                    <span class="icon" data-icon="chevron-left" aria-hidden="true"></span>
+                  </button>
+                  <button
+                    class="tasks-plus"
+                    type="button"
+                    title="Semaine d’après"
+                    data-week-after
+                    data-turn
+                  >
+                    <span class="icon" data-icon="chevron-right" aria-hidden="true"></span>
+                  </button>
+                </span>
+              </h2>
+              <div class="tasks-week" data-week></div>
+              <h2 class="tasks-heading">
+                <span>Objectifs de la semaine</span>
+                <button
+                  class="tasks-plus"
+                  type="button"
+                  title="Ajouter un objectif de la semaine"
+                  data-new-week-goal
+                >
+                  <span class="icon" data-icon="add" aria-hidden="true"></span>
+                </button>
+              </h2>
+              <div data-week-goals></div>
+              <span data-week-goal-draft hidden></span>
+              <button class="tasks-hint" type="button" data-week-goal-hint hidden>
+                Un cap pour la semaine ?
+              </button>
+              <h2 class="tasks-heading tasks-heading--projects">
+                <span>Projets en cours</span>
+                <button class="tasks-plus" type="button" title="Nouveau projet" data-new-project>
+                  <span class="icon" data-icon="add" aria-hidden="true"></span>
+                </button>
+              </h2>
+              <div data-projects></div>
+              <button class="tasks-hint" type="button" data-project-hint data-new-project hidden>
+                Commencer un projet
+              </button>
+            </section>
+          </div>
+        </div>
+
+        <!-- Un projet, ou les tâches sans date. -->
+        <div class="tasks-page" data-page hidden>
+          <header class="tasks-page__head">
+            <h1 class="tasks-title tasks-title--project" data-page-title></h1>
+            <button
+              class="tasks-plus tasks-page__more"
+              type="button"
+              title="Actions du projet"
+              aria-haspopup="menu"
+              data-page-more
+            >
+              <span class="icon" data-icon="more-horizontal" aria-hidden="true"></span>
+            </button>
+          </header>
+          <p class="tasks-page__phrase" data-page-phrase></p>
+          <h2 class="tasks-heading">
+            <span data-page-heading></span>
+            <span class="tasks-heading__count" data-page-count></span>
+          </h2>
+          <p class="tasks-page__locked" data-page-locked hidden></p>
+          <div class="tasks-rows" role="list" data-page-rows></div>
+          <label class="tasks-add" data-page-add>
+            <span class="icon" data-icon="add" aria-hidden="true"></span>
+            <input
+              type="text"
+              maxlength="500"
+              placeholder="Ajouter une tâche"
+              aria-label="Ajouter une tâche"
+              autocomplete="off"
+              spellcheck="true"
+              data-page-input
+            />
+          </label>
+        </div>
+      </main>
+    </div>
+
+    <div class="notes-toast" role="status" data-toast hidden>
+      <span data-toast-text></span>
+      <button class="notes-link" type="button" data-toast-action hidden></button>
+    </div>
+    <div class="notes-air" aria-hidden="true" data-air></div>
+    <script type="module" src="./tasks.ts"></script>
+  </body>
+</html>

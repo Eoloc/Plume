@@ -126,6 +126,23 @@ export const IPC_CHANNELS = {
   notesUndo: 'notes:undo',
   notesOpenLink: 'notes:open-link',
   notesRequest: 'notes:request',
+  tasksGetState: 'tasks:get-state',
+  tasksStateChanged: 'tasks:state-changed',
+  tasksChooseFolder: 'tasks:choose-folder',
+  tasksAdd: 'tasks:add',
+  tasksAddGoal: 'tasks:add-goal',
+  tasksEdit: 'tasks:edit',
+  tasksRemove: 'tasks:remove',
+  tasksCreateProject: 'tasks:create-project',
+  tasksRenameProject: 'tasks:rename-project',
+  tasksSetPhrase: 'tasks:set-phrase',
+  tasksFinishProject: 'tasks:finish-project',
+  tasksRemoveProject: 'tasks:remove-project',
+  tasksUndo: 'tasks:undo',
+  tasksRequest: 'tasks:request',
+  // Tâches du jour qui restent, pour la bulle du bouton Apps.
+  tasksGetLeft: 'tasks:get-left',
+  tasksLeftChanged: 'tasks:left-changed',
   previewRequest: 'preview:request',
   previewRevealed: 'preview:revealed',
   previewCovered: 'preview:covered',
@@ -1172,6 +1189,14 @@ export interface DayOpeningApi {
 }
 
 // API complète disponible dans le renderer sous `window.plume`.
+// Tâches du jour qui restent (PLU-135), sur le symbole de Tâches dans la bulle
+// du bouton Apps.
+export interface TasksLeftApi {
+  get: () => Promise<number>
+  // Renvoie une fonction qui annule l'abonnement.
+  onChange: (listener: (left: number) => void) => () => void
+}
+
 export interface PlumeApi {
   windowControls: WindowControlsApi
   haptics: HapticsApi
@@ -1209,4 +1234,5 @@ export interface PlumeApi {
   defaultBrowser: DefaultBrowserApi
   updates: UpdatesApi
   mailAccounts: MailAccountsApi
+  tasksLeft: TasksLeftApi
 }

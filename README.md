@@ -302,9 +302,11 @@ Son en-tête réunit les contrôles de la fenêtre, Précédent, Suivant, Actual
 Apps** (PLU-132) :
 
 - un clic (ou « Ouvrir les applications » dans la palette) en fait sortir une petite bulle avec les
-  applications de Plume, Mail et Notes. Un clic sur l'une l'ouvre sans fermer la bulle, un fond
-  glisse jusqu'à elle ; un clic sur l'application déjà affichée la range. Ctrl+Maj+M et Ctrl+Maj+E
-  les ouvrent sans passer par la bulle ;
+  applications de Plume, Mail, Notes et Tâches. Un clic sur l'une l'ouvre sans fermer la bulle, un
+  fond glisse jusqu'à elle ; un clic sur l'application déjà affichée la range. Ctrl+Maj+M,
+  Ctrl+Maj+E et Ctrl+Maj+K les ouvrent sans passer par la bulle ;
+- sur Tâches, la bulle montre ce qu'il reste à faire aujourd'hui. Ce nombre ne s'ajoute pas à la
+  pastille du bouton : elle ne parle que des mails ;
 - la bulle rentre dans le bouton quand la souris la quitte (12 px de marge, 220 ms de grâce), avec
   Échap, un second clic sur le bouton ou un clic ailleurs, qui n'est pas perdu. Ouverte sans la
   souris, elle attend. Au clavier : flèches, puis Entrée ;
@@ -1499,7 +1501,7 @@ Le texte de la note.
   symboliques compris (`src/main/notes/note-files.ts`), écrit dans un fichier temporaire puis le
   renomme. Le texte n'est jamais inséré comme du HTML (`src/renderer/notes-editor-dom.ts`).
 - **Ajouter une application** : le panneau est commun (`src/main/app-panel.ts`,
-  `src/shared/apps.ts`). Plume Mail et Notes y sont décrites, avec leur page dans
+  `src/shared/apps.ts`). Plume Mail, Notes et Tâches y sont décrites, avec leur page dans
   `src/main/app-pages.ts` ; la bulle du bouton Apps les montre dans l'ordre de cette liste, avec leur
   symbole (`src/renderer/app-symbols.ts`, `docs/DA.md`, « Les symboles des applications »).
 
@@ -1563,3 +1565,63 @@ La même note, en vue partagée (PLU-134) : la page d'un côté, la note de l'au
   places viennent du même calcul (`splitArea`, `src/shared/layout.ts`). La carte garde sa vue : elle
   change vraiment de taille, image par image, donc le texte ne s'étire pas et le curseur ne bouge pas.
   La page, elle, passe par le voile de la vue partagée (`src/main/page-motion.ts`).
+
+## Tâches
+
+Tâches est l'application de Plume pour savoir quoi faire (PLU-135) : les objectifs et les tâches du
+jour, la semaine, les projets. Un panneau comme Plume Mail et Notes, commun à tous les profils et à
+tous les espaces, absent en navigation privée.
+
+- **L'ouvrir** : Tâches dans la bulle du bouton Apps, Ctrl+Maj+K, « Ouvrir Tâches » dans la palette
+  (« to do » suffit). « Nouvelle tâche » met tout de suite le clavier dans la ligne d'ajout.
+- **Ajouter** : une phrase. « Réserver le train samedi #Lisbonne » pose la tâche samedi, dans le
+  projet Lisbonne. Compris : aujourd'hui, demain, les jours de la semaine (« samedi » dit un samedi :
+  aujourd'hui ; « lundi » dit un jeudi : lundi qui vient) et `#` suivi du début d'un projet. Le reste
+  demeure dans le texte (`src/shared/tasks-phrase.ts`).
+- **Cocher** : la tâche se barre, puis descend sous les autres une seconde plus tard. Pas faite, elle
+  passe au lendemain avec « depuis hier » écrit doucement. Jamais de rouge, jamais de retard compté.
+- **Déplacer** : « Demain » au survol, ou glisser la tâche sur un jour, un projet, un objectif de la
+  semaine ou « Un jour ». S'attarder sur les flèches de la semaine la tourne sans lâcher la tâche. Un
+  clic droit propose le reste : une date plus lointaine, le projet, l'objectif, Supprimer.
+- **Modifier** : double clic sur le texte d'une tâche, d'un objectif, le nom d'un projet ; un clic sur
+  la phrase d'un projet. Entrée garde, Échap abandonne. « Annuler » reste quelques secondes après un
+  déplacement ou une suppression.
+- **Au clavier** : ↑ et ↓ d'une tâche à l'autre, Espace coche, F2 modifie, Suppr supprime, touche Menu
+  pour les autres actions.
+- **Un jour** réunit les tâches sans date. **Un projet** a un nom, une phrase et ses tâches ; un clic
+  sur le jour d'une tâche le change. Terminé, il reste sous « Terminés » et peut reprendre.
+- **Objectifs** : ceux du jour, et ceux de la semaine, dont la barre avance quand les tâches qu'ils
+  regroupent sont cochées. Un objectif reste à son jour ou à sa semaine, il ne suit pas.
+- Pas de rappel, de notification ni de tâche qui se répète.
+
+**Des fichiers, dans le même dossier que les notes** (Paramètres > Général). Un fichier par projet,
+lisible et modifiable sans Plume :
+
+```text
+<dossier choisi>/Tâches/Lisbonne.md
+<dossier choisi>/Tâches/Sans projet.md
+<dossier choisi>/Tâches/Objectifs.md
+```
+
+```text
+---
+cree: 2026-12-25T09:42:00+01:00
+couleur: 2
+---
+Cinq jours en février.
+
+- [ ] Réserver le train @2026-12-26 ^k3f9
+- [x] Poser les congés @2026-12-23
+```
+
+- `@2026-12-26` est le jour, sans heure ni fuseau. Dans `Objectifs.md`, `@2026-S52` est une semaine.
+  `^k3f9` relie une tâche à son objectif de la semaine, qui porte la même marque ; Plume l'écrit seul.
+- **Une ligne que Plume ne comprend pas est gardée telle quelle** (titre, tableau, bloc de code), et
+  chaque changement ne touche que sa ligne (`src/main/tasks/task-file.ts`).
+- **Rien ne se perd** : mêmes règles que Notes (`src/main/tasks/store.ts`). Un fichier modifié
+  ailleurs met la vue à jour, et ce qui venait d'être changé ici est rejoué dessus ; un texte modifié
+  des deux côtés donne deux tâches. Deux tâches au même texte ne sont jamais confondues.
+- **Le jour change à minuit**, Plume ouvert ou au réveil de l'ordinateur (`src/main/tasks/index.ts`).
+  Les tâches pas faites suivent sans que rien ne soit écrit : le fichier garde leur jour d'origine.
+- **Sécurité** : la page ne connaît que des identifiants, jamais un chemin (`src/preload/tasks.ts`), et
+  le main vérifie tout ce qu'elle envoie (`src/shared/tasks.ts`).

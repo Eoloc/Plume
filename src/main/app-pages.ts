@@ -1,6 +1,6 @@
-// Pages des applications de Plume (plume://mail, plume://notes) : ce qu'elles
+// Pages des applications de Plume (plume://mail, plume://notes, plume://tasks) : ce qu'elles
 // ont en commun. Ce sont des pages de Plume, pas des sites : chacune a sa
-// session et son preload (src/main/mail/session.ts, src/main/notes/session.ts).
+// session et son preload (src/main/mail/session.ts, src/main/local-app.ts).
 //
 // Protocole plume: (déclaré privilégié avant le démarrage, comme https) :
 // seules l'adresse de l'application et les fichiers de sa page sont servis, et

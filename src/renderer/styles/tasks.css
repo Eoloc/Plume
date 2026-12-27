@@ -1,0 +1,1078 @@
+/* Tâches (tasks.html, PLU-135), dans le panneau des applications : une page
+   opaque, aux couleurs de la carte des pages. À gauche aujourd'hui, un jour et
+   les projets ; à droite la journée sous son ciel, ou les tâches d'un projet.
+   Une fenêtre étroite ne garde que les dessins de la colonne et met la journée
+   sur une seule. Mouvements de la maquette d'Alexandre : ses courbes et ses
+   durées sont dans tokens.css. Boutons, menu et phrase du bas : app-parts.css.
+
+   --color-project : la teinte du projet, posée sur chaque ligne par le script. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--color-surface);
+}
+
+body {
+  --color-project: var(--color-notes-muted);
+
+  color: var(--color-text);
+  font-family: var(--font-family);
+  font-size: var(--font-size-base);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  text-align: start;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: -2px;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+::placeholder {
+  color: var(--color-notes-muted);
+  opacity: 1;
+}
+
+.tasks {
+  display: grid;
+  grid-template-columns: var(--tasks-rail-width) minmax(0, 1fr);
+  height: 100%;
+}
+
+/* ----- Première ouverture ----- */
+
+.tasks-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+}
+
+.tasks-welcome__sky {
+  width: 100%;
+  height: 46%;
+}
+
+.tasks-welcome__text,
+.tasks-welcome__hint {
+  margin: var(--space-4) var(--space-4) 0;
+  text-align: center;
+  animation: notes-pose var(--duree-long) var(--ease-pose) backwards;
+}
+
+.tasks-welcome__text {
+  font-family: var(--font-family-display);
+  font-size: var(--font-size-display-title);
+  line-height: 1.2;
+}
+
+.tasks-welcome__hint {
+  margin: 6px var(--space-4) 20px;
+  color: var(--color-notes-muted);
+}
+
+/* ----- La colonne de gauche ----- */
+
+.tasks-rail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 18px 10px var(--space-3);
+  border-inline-end: var(--border-width) solid var(--color-separator);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+nav.tasks-rail > * {
+  animation: tasks-side var(--duree-long) calc(var(--cascade-notes) * 4) var(--ease-pose) backwards;
+}
+
+.tasks .tasks-rail > :nth-child(1) {
+  animation-delay: 0ms;
+}
+
+.tasks .tasks-rail > :nth-child(2) {
+  animation-delay: var(--cascade-notes);
+}
+
+.tasks .tasks-rail > :nth-child(3) {
+  animation-delay: calc(var(--cascade-notes) * 2);
+}
+
+.tasks .tasks-rail > :nth-child(4) {
+  animation-delay: calc(var(--cascade-notes) * 3);
+}
+
+@keyframes tasks-side {
+  from {
+    opacity: 0;
+    transform: translateX(var(--notes-side-enter-offset));
+  }
+}
+
+.tasks-rail__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: var(--space-3) 2px 2px 10px;
+  color: var(--color-notes-muted);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-medium);
+}
+
+.tasks-entry {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: var(--tasks-rail-row-height);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  transition:
+    background-color var(--duree-instant) var(--ease-pose),
+    box-shadow var(--duree-instant) var(--ease-pose);
+}
+
+.tasks-entry .icon {
+  font-size: var(--icon-size-palette);
+}
+
+.tasks-entry:hover {
+  background: var(--color-control-hover);
+}
+
+.tasks-entry.is-current,
+.tasks-entry.is-target {
+  background: var(--color-notes-selected);
+}
+
+.tasks-entry.is-target {
+  box-shadow: inset 0 0 0 1.5px var(--color-accent);
+}
+
+.tasks-entry__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tasks-entry__count {
+  color: var(--color-notes-muted);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-medium);
+}
+
+.tasks-entry--finished {
+  margin-top: var(--space-2);
+  color: var(--color-notes-muted);
+}
+
+.tasks-dot {
+  flex: none;
+  width: var(--tasks-dot-size);
+  height: var(--tasks-dot-size);
+  border-radius: 50%;
+  background: var(--color-project);
+}
+
+.tasks-field {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  user-select: text;
+}
+
+.tasks-field--project {
+  flex: none;
+  height: var(--tasks-rail-row-height);
+  padding: 0 10px 0 29px;
+  border-radius: 8px;
+  background: var(--color-notes-selected);
+  animation: tasks-side var(--duree-moyen) var(--ease-pose);
+}
+
+.tasks-field--goal {
+  padding: 5px 0;
+  font-family: var(--font-family-display);
+  font-size: var(--font-size-tasks-goal);
+  line-height: 1.2;
+}
+
+.tasks-field--aim {
+  margin-bottom: 6px;
+  padding: var(--space-1) 0;
+}
+
+/* ----- Petits boutons ----- */
+
+.tasks-plus {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-notes-muted);
+  font-size: var(--icon-size);
+  transition:
+    background-color var(--duree-instant) var(--ease-pose),
+    color var(--duree-instant) var(--ease-pose);
+}
+
+/* Plus facile à viser que son dessin. */
+.tasks-plus::after {
+  position: absolute;
+  inset: -4px;
+  content: '';
+}
+
+.tasks-plus:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+.tasks-plus .icon {
+  transition: transform var(--duree-long) var(--ease-ressort);
+}
+
+.tasks-plus:hover .icon[data-icon='add'] {
+  transform: rotate(90deg);
+}
+
+.tasks-hint {
+  display: block;
+  margin: 0 -8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--color-notes-muted);
+}
+
+.tasks-hint:hover {
+  background: var(--color-control-hover);
+  color: var(--color-text);
+}
+
+/* ----- La journée ----- */
+
+.tasks-view {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-color: var(--color-separator) transparent;
+  scrollbar-width: thin;
+}
+
+.tasks-problem {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: var(--border-width) solid var(--color-separator);
+  background: var(--color-notes-popup);
+  font-size: var(--font-size-address);
+  animation: notes-pose var(--duree-moyen) var(--ease-pose);
+}
+
+.tasks-day {
+  position: relative;
+}
+
+/* En haut à droite seulement : il s'efface avant la date, et vers le bas. */
+.tasks-sky {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: var(--tasks-sky-width);
+  height: var(--tasks-sky-height);
+  overflow: hidden;
+  mask: linear-gradient(90deg, transparent, #000 46%), linear-gradient(#000 48%, transparent);
+  mask-composite: intersect;
+  pointer-events: none;
+}
+
+.tasks-day__grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 0 52px;
+  max-width: var(--tasks-day-width);
+  padding: 38px 44px 40px;
+}
+
+.tasks-day__head {
+  grid-column: 1 / -1;
+  min-height: var(--tasks-head-height);
+}
+
+div.tasks-day__grid > * {
+  animation: notes-pose var(--duree-long) var(--ease-pose) backwards;
+}
+
+.tasks-day__grid > .tasks-day__main {
+  min-width: 0;
+  animation-delay: var(--cascade-symbole);
+}
+
+.tasks-day__grid > .tasks-day__side {
+  min-width: 0;
+  animation-delay: calc(var(--cascade-symbole) * 2);
+}
+
+.tasks-title {
+  margin: 0;
+  font-family: var(--font-family-display);
+  font-size: var(--font-size-tasks-title);
+  font-weight: 400;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.tasks-day__sub {
+  margin: var(--space-2) 0 0;
+  color: var(--color-notes-muted);
+}
+
+.tasks-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 22px;
+  margin: 0 0 6px;
+  font-size: var(--font-size-address);
+  font-weight: var(--font-weight-strong);
+}
+
+.tasks-heading__count {
+  color: var(--color-notes-muted);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+}
+
+.tasks-heading__tools {
+  display: flex;
+  gap: 2px;
+}
+
+.tasks-heading--projects {
+  margin-top: 28px;
+}
+
+/* ----- Les objectifs du jour ----- */
+
+.tasks-goals {
+  margin-bottom: 30px;
+}
+
+.tasks-goal {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  padding: 5px 0;
+}
+
+.tasks-goal__ring {
+  position: relative;
+  flex: none;
+  width: var(--tasks-goal-size);
+  height: var(--tasks-goal-size);
+  padding: 0;
+  border: 1.5px solid var(--color-accent);
+  border-radius: 50%;
+  background: none;
+  transform: translateY(1px);
+  transition:
+    background-color var(--duree-court) var(--ease-pose),
+    transform var(--duree-long) var(--ease-ressort);
+}
+
+.tasks-goal__ring::after {
+  position: absolute;
+  inset: -12px;
+  content: '';
+}
+
+.tasks-goal__ring:hover {
+  transform: translateY(1px) scale(var(--tasks-check-hover-scale));
+}
+
+.tasks-goal .tasks-goal__ring:focus-visible,
+.task .task__check:focus-visible {
+  outline-offset: 3px;
+}
+
+.tasks-goal.is-done .tasks-goal__ring {
+  background: var(--color-accent);
+  transform: translateY(1px) scale(var(--tasks-goal-done-scale));
+}
+
+.tasks-goal__text {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-family-display);
+  font-size: var(--font-size-tasks-goal);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+/* Le trait qui barre se tire de gauche à droite. */
+.tasks-strike {
+  background: linear-gradient(currentColor, currentColor) 0 56% / 0 1px no-repeat;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition:
+    background-size var(--duree-long) var(--ease-pose),
+    opacity var(--duree-moyen) var(--ease-pose);
+}
+
+.is-done .tasks-strike {
+  background-size: 100% 1px;
+  opacity: 0.5;
+}
+
+/* ----- Une tâche ----- */
+
+/* Ce qui part reste un instant à sa place (tasks-rows.ts). */
+.tasks-rows,
+.tasks-list {
+  position: relative;
+}
+
+.task {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--tasks-row-height);
+  margin: 0 -8px;
+  padding: 0 var(--space-2);
+  border-radius: 8px;
+  cursor: grab;
+  transition: background-color var(--duree-instant) var(--ease-pose);
+}
+
+.task:hover {
+  background: var(--color-control-hover);
+}
+
+.task.is-held {
+  opacity: 0.35;
+}
+
+.is-leaving {
+  pointer-events: none;
+}
+
+.task__check {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tasks-check-size);
+  height: var(--tasks-check-size);
+  padding: 0;
+  border: 1.6px solid var(--color-project);
+  border-radius: 50%;
+  background: none;
+  transition:
+    background-color var(--duree-court) var(--ease-pose),
+    transform var(--duree-moyen) var(--ease-ressort);
+}
+
+.task__check::after {
+  position: absolute;
+  inset: -11px;
+  content: '';
+}
+
+.task__check:hover {
+  transform: scale(var(--tasks-check-hover-scale));
+}
+
+.task__check svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: var(--color-surface);
+  stroke-dasharray: 16;
+  stroke-dashoffset: 16;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.2;
+  transition: stroke-dashoffset var(--duree-moyen) var(--cascade-symbole) var(--ease-pose);
+}
+
+.task.is-done .task__check {
+  background: var(--color-project);
+}
+
+.task.is-done .task__check svg {
+  stroke-dashoffset: 0;
+}
+
+.task__text {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+
+.task__since {
+  flex: none;
+  color: var(--color-notes-muted);
+  font-size: var(--font-size-small);
+}
+
+.task__source,
+.task__day,
+.task__tomorrow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 7px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-notes-muted);
+  font-size: var(--font-size-small);
+}
+
+.task__source {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 190px;
+}
+
+.task__source:hover,
+.task__day:hover {
+  background: var(--color-field-bg);
+  color: var(--color-text);
+}
+
+.task__source .tasks-dot {
+  width: var(--tasks-dot-size-small);
+  height: var(--tasks-dot-size-small);
+}
+
+.task__source-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task__day.is-today {
+  color: var(--color-accent);
+}
+
+/* « Demain », au survol, à la place du projet. */
+.task .task__tomorrow {
+  position: absolute;
+  right: 6px;
+  border: var(--border-width) solid var(--color-separator);
+  background: var(--color-notes-popup);
+  color: var(--color-text);
+  opacity: 0;
+  transition: opacity var(--duree-instant) var(--ease-pose);
+}
+
+.task:hover .task__tomorrow,
+.task .task__tomorrow:focus-visible {
+  opacity: 1;
+}
+
+.task:hover .task__tomorrow + .task__source,
+.task .task__tomorrow:focus-visible + .task__source {
+  visibility: hidden;
+}
+
+.tasks-add {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 42px;
+  color: var(--color-notes-muted);
+}
+
+.tasks-add .icon {
+  margin: 0 2px;
+  font-size: var(--icon-size-palette);
+}
+
+.tasks-add input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--color-text);
+  text-overflow: ellipsis;
+}
+
+.tasks-empty {
+  padding: 26px 0 18px;
+  animation: notes-pose var(--duree-long) calc(var(--cascade-symbole) * 3) var(--ease-pose)
+    backwards;
+}
+
+.tasks-empty__title {
+  margin: 0;
+  font-family: var(--font-family-display);
+  font-size: var(--font-size-tasks-empty);
+  line-height: 1.2;
+}
+
+.tasks-empty__text {
+  margin: 6px 0 0;
+  color: var(--color-notes-muted);
+}
+
+/* ----- La semaine ----- */
+
+.tasks-week-name {
+  margin: 0 -6px;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  font-weight: inherit;
+}
+
+.tasks-week-name:hover {
+  background: var(--color-control-hover);
+}
+
+.tasks-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-1);
+  margin-bottom: 26px;
+}
+
+.tasks-weekday {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 7px 0 var(--space-2);
+  border: var(--border-width) solid transparent;
+  border-radius: 8px;
+  background: none;
+  transition:
+    background-color var(--duree-instant) var(--ease-pose),
+    border-color var(--duree-instant) var(--ease-pose),
+    transform var(--duree-court) var(--ease-ressort);
+}
+
+.tasks-weekday__name {
+  color: var(--color-notes-muted);
+  font-size: var(--font-size-small);
+}
+
+.tasks-weekday__number {
+  font-size: var(--font-size-tasks-phrase);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-medium);
+}
+
+.tasks-weekday__dots {
+  display: flex;
+  gap: 3px;
+  height: var(--tasks-week-dot-size);
+  margin-top: 3px;
+}
+
+.tasks-weekday__dots .tasks-dot {
+  width: var(--tasks-week-dot-size);
+  height: var(--tasks-week-dot-size);
+}
+
+.tasks-weekday:hover {
+  background: var(--color-control-hover);
+}
+
+.tasks-weekday.is-current,
+.tasks-weekday.is-target {
+  background: var(--color-notes-selected);
+}
+
+.tasks-weekday.is-today .tasks-weekday__number {
+  color: var(--color-accent);
+  font-weight: var(--font-weight-strong);
+}
+
+.tasks-weekday.is-target {
+  border-color: var(--color-accent);
+  transform: scale(var(--tasks-target-scale));
+}
+
+/* ----- Les objectifs de la semaine ----- */
+
+.tasks-aim {
+  margin: 0 -8px 6px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: 8px;
+  transition:
+    background-color var(--duree-instant) var(--ease-pose),
+    box-shadow var(--duree-instant) var(--ease-pose);
+}
+
+.tasks-aim.is-target {
+  background: var(--color-notes-selected);
+  box-shadow: inset 0 0 0 1.5px var(--color-accent);
+}
+
+.tasks-aim__line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.tasks-aim__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tasks-aim__count {
+  flex: none;
+  color: var(--color-notes-muted);
+  font-size: var(--font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.tasks-aim__ring {
+  width: var(--tasks-goal-size);
+  height: var(--tasks-goal-size);
+  transform: none;
+}
+
+.tasks-aim.is-done .tasks-aim__ring {
+  background: var(--color-accent);
+}
+
+.tasks-aim__bar {
+  height: var(--tasks-bar-height);
+  margin-top: 6px;
+  border-radius: var(--tasks-bar-height);
+  background: var(--color-field-bg);
+  overflow: hidden;
+}
+
+.tasks-aim__fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--tasks-bar-height);
+  background: var(--color-project);
+  transform: scaleX(0);
+  transform-origin: 0 0;
+  transition: transform var(--duree-long) var(--ease-ressort);
+}
+
+/* ----- Les projets en cours ----- */
+
+.tasks-project {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  width: calc(100% + 16px);
+  margin: 0 -8px;
+  padding: 9px var(--space-2);
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  transition: background-color var(--duree-instant) var(--ease-pose);
+}
+
+.tasks-project:hover {
+  background: var(--color-control-hover);
+}
+
+.tasks-project__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.tasks-project__name,
+.tasks-project__next {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tasks-project__next {
+  color: var(--color-notes-muted);
+  font-size: var(--font-size-address);
+}
+
+/* ----- Un projet, ou « Un jour » ----- */
+
+.tasks-page {
+  max-width: var(--tasks-page-width);
+  margin: 0 auto;
+  padding: 38px 44px 90px;
+  animation: notes-pose var(--duree-long) var(--ease-pose) backwards;
+}
+
+.tasks-page__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.tasks-page__head .tasks-title--project {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-size-tasks-project);
+}
+
+.tasks-page__more {
+  width: 30px;
+  height: 30px;
+  font-size: var(--icon-size-palette);
+}
+
+.tasks-page__phrase {
+  min-height: 24px;
+  margin: var(--space-2) 0 30px;
+  color: var(--color-notes-muted);
+  font-size: var(--font-size-tasks-phrase);
+  overflow-wrap: anywhere;
+}
+
+.tasks-page__phrase.is-editable {
+  cursor: text;
+}
+
+.tasks-page__locked {
+  color: var(--color-notes-muted);
+}
+
+/* ----- Choisir une date ----- */
+
+.tasks-calendar {
+  position: fixed;
+  z-index: 5;
+  width: var(--tasks-calendar-width);
+  padding: 10px;
+  border: var(--border-width) solid var(--color-separator);
+  border-radius: var(--radius-panel);
+  background: var(--color-notes-popup);
+  box-shadow: var(--shadow-notes-popup);
+  animation: notes-hatch var(--duree-court) var(--ease-pose);
+}
+
+.tasks-calendar.is-leaving {
+  opacity: 0;
+  transition: opacity var(--duree-court-sortie) var(--ease-envol);
+}
+
+.tasks-calendar__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  padding-inline-start: 7px;
+  font-weight: var(--font-weight-strong);
+}
+
+.tasks-calendar__days {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+}
+
+.tasks-calendar__name {
+  color: var(--color-notes-muted);
+  font-size: var(--font-size-small);
+  line-height: 24px;
+  text-align: center;
+}
+
+.tasks-calendar__day {
+  height: var(--tasks-calendar-day-size);
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.tasks-calendar__day:hover:not(:disabled) {
+  background: var(--color-control-hover);
+}
+
+.tasks-calendar__day:disabled,
+.tasks-calendar__day.is-outside {
+  color: var(--color-notes-muted);
+}
+
+.tasks-calendar__day:disabled {
+  opacity: 0.5;
+}
+
+.tasks-calendar__day.is-today {
+  color: var(--color-accent);
+  font-weight: var(--font-weight-strong);
+}
+
+.tasks-calendar__day.is-current {
+  background: var(--color-notes-selected);
+}
+
+.tasks-calendar__foot {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-1);
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: var(--border-width) solid var(--color-separator);
+}
+
+/* ----- Fenêtres étroites ----- */
+
+@media (max-width: 1120px) {
+  .tasks .tasks-day__grid {
+    gap: 0 34px;
+    padding: 32px 28px;
+  }
+}
+
+@media (max-width: 860px) {
+  .tasks {
+    grid-template-columns: var(--tasks-rail-width-small) minmax(0, 1fr);
+  }
+
+  .tasks .tasks-rail {
+    padding: 14px 6px;
+  }
+
+  .tasks .tasks-entry {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .tasks .tasks-entry__name,
+  .tasks .tasks-entry__count,
+  .tasks .tasks-rail__label > span {
+    display: none;
+  }
+
+  .tasks .tasks-rail__label {
+    justify-content: center;
+    margin: var(--space-3) 0 2px;
+  }
+
+  /* Le nom se tape par-dessus la page. */
+  .tasks .tasks-field--project {
+    position: fixed;
+    z-index: 3;
+    width: var(--tasks-rail-width);
+    padding-inline-start: 10px;
+    background: var(--color-notes-popup);
+    box-shadow: var(--shadow-notes-popup);
+  }
+
+  .tasks .tasks-day__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tasks .tasks-title {
+    font-size: var(--font-size-tasks-title-small);
+  }
+
+  .tasks .tasks-sky {
+    width: var(--tasks-sky-width-small);
+  }
+
+  .tasks .tasks-day__side {
+    margin-top: 34px;
+  }
+
+  .tasks .tasks-page {
+    padding: 32px 24px 70px;
+  }
+
+  .tasks .task .task__tomorrow {
+    display: none;
+  }
+
+  .tasks .task__source {
+    max-width: 110px;
+    visibility: visible;
+  }
+}
+
+/* Plus rien ne se déplace : seules restent les couleurs et les fondus. */
+@media (prefers-reduced-motion: reduce) {
+  .tasks .tasks-plus .icon,
+  .tasks .tasks-goal .tasks-goal__ring,
+  .tasks .tasks-aim .tasks-aim__fill,
+  .tasks .task .task__check,
+  .tasks .task .task__check svg,
+  .tasks .tasks-weekday {
+    transition: none;
+  }
+
+  .tasks .tasks-plus:hover .icon[data-icon='add'] {
+    transform: none;
+  }
+
+  .tasks .tasks-strike {
+    transition: opacity var(--duree-moyen) var(--ease-pose);
+  }
+}

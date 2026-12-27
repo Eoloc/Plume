@@ -11,11 +11,12 @@ export default defineConfig({
       }
     }
   },
-  // Sept preloads : celui des interfaces de Plume, celui des pages web
+  // Huit preloads : celui des interfaces de Plume, celui des pages web
   // (gestionnaire de mots de passe), celui des pages de connexion Google
   // (objet window.chrome), celui du bloqueur de publicités (scriptlets),
   // celui du mini-lecteur (ce que jouent les pages), celui de Plume Mail
-  // (plume://mail) et celui de Notes (plume://notes).
+  // (plume://mail), celui de Notes (plume://notes) et celui de Tâches
+  // (plume://tasks).
   // Sandboxés, ils ne peuvent charger aucun autre fichier : chacun est
   // compilé d'un seul tenant, sans partie commune.
   preload: {
@@ -29,7 +30,8 @@ export default defineConfig({
           'adblock-page': resolve(__dirname, 'src/preload/adblock-page.ts'),
           'media-page': resolve(__dirname, 'src/preload/media-page.ts'),
           mail: resolve(__dirname, 'src/preload/mail.ts'),
-          notes: resolve(__dirname, 'src/preload/notes.ts')
+          notes: resolve(__dirname, 'src/preload/notes.ts'),
+          tasks: resolve(__dirname, 'src/preload/tasks.ts')
         }
       }
     }
@@ -50,7 +52,7 @@ export default defineConfig({
         // l'historique, les favoris, les téléchargements, le panneau du
         // bloqueur de publicités, le menu des extensions, le contenu d'un
         // dossier de la grille (barre horizontale), le cercle de couleurs et le ciel de l'accueil
-        // du matin. Plus Plume Mail et Notes,
+        // du matin. Plus Plume Mail, Notes et Tâches,
         // servies par le protocole plume: (src/main/app-pages.ts).
         input: {
           index: resolve(__dirname, 'src/renderer/index.html'),
@@ -78,7 +80,8 @@ export default defineConfig({
           folder: resolve(__dirname, 'src/renderer/folder.html'),
           'color-wheel': resolve(__dirname, 'src/renderer/color-wheel.html'),
           mail: resolve(__dirname, 'src/renderer/mail.html'),
-          notes: resolve(__dirname, 'src/renderer/notes.html')
+          notes: resolve(__dirname, 'src/renderer/notes.html'),
+          tasks: resolve(__dirname, 'src/renderer/tasks.html')
         }
       }
     }

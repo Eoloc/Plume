@@ -1,4 +1,4 @@
-// Accès au disque de Notes (PLU-131) : lire, écrire sans jamais laisser un
+// Accès au disque de Notes (PLU-131) et de Tâches (PLU-135) : lire, écrire sans jamais laisser un
 // fichier à moitié écrit, et ne jamais sortir du dossier choisi, même par un
 // lien symbolique. Sans Electron, testé par store.test.ts.
 
@@ -23,8 +23,10 @@ import { isAbsolute, join, relative, sep } from 'node:path'
 import { MAX_NOTE_BYTES, type NoteLock } from '../../shared/notes.ts'
 import { isVisibleFolder, noteNameOf } from './file-names.ts'
 
-// Sous-dossier des notes dans le dossier choisi, qui servira aussi à Tâches.
+// Sous-dossier des notes dans le dossier choisi, et celui des tâches
+// (src/main/tasks). Partout ici, top est l'un des deux.
 export const NOTES_FOLDER = 'Notes'
+export const TASKS_FOLDER = 'Tâches'
 
 export interface FoundFile {
   folder: string
@@ -71,9 +73,14 @@ export function isRemoteFile({ blocks, size }: Pick<Stats, 'blocks' | 'size'>): 
 
 // Dossier des notes (ou un de ses sous-dossiers), vérifié à chaque opération :
 // ni lui ni le chemin qui y mène ne sortent du dossier choisi.
-export function checkedFolder(chosen: string, folder: string, shouldCreate = false): string {
+export function checkedFolder(
+  chosen: string,
+  folder: string,
+  shouldCreate = false,
+  top = NOTES_FOLDER
+): string {
   const root = realpathSync(chosen)
-  const path = join(chosen, NOTES_FOLDER, folder)
+  const path = join(chosen, top, folder)
   if (folder !== '' && !isPlainName(folder)) throw new Error('Dossier refusé.')
   if (shouldCreate) mkdirSync(path, { recursive: true })
   if (!statSync(path).isDirectory() || !isInside(root, realpathSync(path))) {
@@ -82,9 +89,14 @@ export function checkedFolder(chosen: string, folder: string, shouldCreate = fal
   return path
 }
 
-export function checkedFile(chosen: string, folder: string, filename: string): string {
+export function checkedFile(
+  chosen: string,
+  folder: string,
+  filename: string,
+  top = NOTES_FOLDER
+): string {
   if (!isPlainName(filename)) throw new Error('Fichier refusé.')
-  const path = join(checkedFolder(chosen, folder), filename)
+  const path = join(checkedFolder(chosen, folder, false, top), filename)
   const stats = lstatSync(path, { throwIfNoEntry: false })
   if (stats !== undefined && !stats.isFile()) throw new Error('Ce fichier est un lien.')
   return path
@@ -125,10 +137,11 @@ export function decodeNote(data: Buffer): { text: string } | { lock: NoteLock } 
 
 export async function readNote(
   chosen: string,
-  file: FoundFile
+  file: FoundFile,
+  top = NOTES_FOLDER
 ): Promise<{ text: string } | { lock: NoteLock }> {
   if (file.size > MAX_NOTE_BYTES) return { lock: 'size' }
-  return decodeNote(await readFile(join(chosen, NOTES_FOLDER, file.folder, file.filename)))
+  return decodeNote(await readFile(join(chosen, top, file.folder, file.filename)))
 }
 
 export function readNoteNow(path: string): { text: string } | { lock: NoteLock } {
@@ -147,13 +160,14 @@ export async function eachLimit<Item>(
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, work))
 }
 
-// Dossiers et fichiers des notes, sans les lire : un seul niveau de dossiers.
+// Dossiers et fichiers des notes, sans les lire : un seul niveau de dossiers
+// (aucun pour les tâches).
 // Un lien symbolique n'est pas suivi. Échoue si le dossier choisi a disparu.
-export async function readTree(chosen: string): Promise<FoundTree> {
+export async function readTree(chosen: string, topName = NOTES_FOLDER): Promise<FoundTree> {
   const root = await realpath(chosen)
   if (!(await stat(root)).isDirectory()) throw new Error('Dossier introuvable.')
   const tree: FoundTree = { folders: [], files: [] }
-  const top = join(chosen, NOTES_FOLDER)
+  const top = join(chosen, topName)
   let real: string
   try {
     real = await realpath(top)
@@ -161,7 +175,7 @@ export async function readTree(chosen: string): Promise<FoundTree> {
     if (errorCode(error) === 'ENOENT') return tree
     throw error
   }
-  if (!isInside(root, real)) throw new Error('Le dossier Notes sort du dossier choisi.')
+  if (!isInside(root, real)) throw new Error(`Le dossier ${topName} sort du dossier choisi.`)
 
   const readFolder = async (folder: string): Promise<void> => {
     const path = join(top, folder)
@@ -169,7 +183,8 @@ export async function readTree(chosen: string): Promise<FoundTree> {
     await eachLimit(entries, 16, async (entry) => {
       const isNote = noteNameOf(entry.name) !== null
       // Un fichier de OneDrive est annoncé comme un lien : lstat tranche.
-      const canBeFolder = folder === '' && !entry.isFile() && isVisibleFolder(entry.name)
+      const canBeFolder =
+        topName === NOTES_FOLDER && folder === '' && !entry.isFile() && isVisibleFolder(entry.name)
       if (!isNote && !canBeFolder) return
       try {
         const stats = await lstat(join(path, entry.name))

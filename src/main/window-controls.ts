@@ -66,8 +66,9 @@ function notifyWindowState(window: Electron.BrowserWindow): void {
   if (window.isDestroyed()) return
   const state = getWindowState(window)
   sendToInterfaces(window, IPC_CHANNELS.windowStateChanged, state)
-  // Notes a un ciel, qui ne bouge que si on le regarde (PLU-131).
+  // Notes et Tâches ont un ciel, qui ne bouge que si on le regarde.
   sendToAppPages('notes', IPC_CHANNELS.windowStateChanged, state, window)
+  sendToAppPages('tasks', IPC_CHANNELS.windowStateChanged, state, window)
 }
 
 // L'accueil du matin couvre la fenêtre, ou commence à s'effacer.
@@ -125,7 +126,10 @@ export function registerWindowControls(): void {
   })
 
   ipcMain.handle(IPC_CHANNELS.windowGetState, (event) => {
-    const window = windowFromEvent(event) ?? appWindowFromEvent('notes', event)
+    const window =
+      windowFromEvent(event) ??
+      appWindowFromEvent('notes', event) ??
+      appWindowFromEvent('tasks', event)
     if (!window) throw new Error('Émetteur IPC non autorisé')
     return getWindowState(window)
   })

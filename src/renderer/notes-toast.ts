@@ -1,4 +1,4 @@
-// Notes (PLU-131) : la phrase en bas à gauche, avec « Annuler ». Elle attend
+// Notes (PLU-131) et Tâches (PLU-135) : la phrase en bas à gauche, avec « Annuler ». Elle attend
 // tant que la souris ou le clavier est dessus.
 
 const SHOWN_MS = 4200
@@ -12,7 +12,7 @@ export interface NotesToast {
 export function setupNotesToast(): NotesToast {
   const find = (name: string): HTMLElement => {
     const element = document.querySelector<HTMLElement>(`[data-${name}]`)
-    if (!element) throw new Error(`Élément « ${name} » introuvable dans notes.html`)
+    if (!element) throw new Error(`Élément « ${name} » introuvable dans la page`)
     return element
   }
   const toast = find('toast')

@@ -1,6 +1,7 @@
 // Le ciel d'une note (PLU-131) : celui de l'heure où elle a été créée, en bande
 // au-dessus du texte (setupNoteSky) et en vignette dans la liste
-// (setupThumbnails). Porté de la maquette avec les nuages et les souffles de
+// (setupThumbnails). C'est aussi celui de la journée de Tâches (setupDaySky,
+// PLU-135), dont les nuages s'écartent quand tout est fait. Porté de la maquette avec les nuages et les souffles de
 // l'accueil du matin (day-opening-cloud.ts, day-opening-gust.ts) ; garder ses
 // réglages. Les teintes de chaque heure sont dans tokens.css (--color-notes-*).
 //
@@ -11,7 +12,7 @@
 import type { NotesApi } from '../shared/notes'
 import { Cloud } from './day-opening-cloud.ts'
 import { airline, drawGust, type Gust } from './day-opening-gust.ts'
-import { clamp, item, mix, noise, smooth, TAU } from './day-opening-math.ts'
+import { clamp, item, mix, noise, smooth, Spring, TAU } from './day-opening-math.ts'
 import { colorReader, css, type Color, type Tint } from './day-opening-palette.ts'
 import { setupStage, type StageScene, type StageView } from './sky-stage.ts'
 import { prefersReducedMotion } from './sky.ts'
@@ -146,6 +147,9 @@ export interface SkyMood {
   // Secondes depuis le départ vers une autre heure.
   since: number
   wind: number
+  // Nuages écartés (tout est fait), et où ils en sont, de 0 à 1.
+  isParted: boolean
+  open: Spring
 }
 
 export const calmMood = (hour: number): SkyMood => ({
@@ -153,7 +157,9 @@ export const calmMood = (hour: number): SkyMood => ({
   from: hour,
   to: hour,
   since: TRAVEL_S,
-  wind: 0
+  wind: 0,
+  isParted: false,
+  open: new Spring(0, 0.5, 0.9)
 })
 
 interface Star {
@@ -169,6 +175,8 @@ interface Drifter {
   cloud: Cloud
   home: number
   seed: number
+  // Vers où il s'écarte : -1 à gauche, 1 à droite.
+  side: number
 }
 
 interface Rows {
@@ -177,11 +185,14 @@ interface Rows {
   front: Drifter[]
 }
 
+// La bande d'une note, sa vignette, ou la journée de Tâches.
+export type SkyKind = 'band' | 'thumbnail' | 'day'
+
 export interface NoteSkyOptions {
   width: number
   height: number
   ratio: number
-  isThumbnail: boolean
+  kind: SkyKind
   seed: number
   palette: NotePalette
   mood: SkyMood
@@ -208,7 +219,8 @@ export class NoteSky implements StageScene {
     this.#c = context
     this.#options = options
     this.#mood = options.mood
-    const { width, height, ratio, isThumbnail, seed } = options
+    const { width, height, ratio, kind, seed } = options
+    const isThumbnail = kind === 'thumbnail'
     canvas.width = Math.round(width * ratio)
     canvas.height = Math.round(height * ratio)
     this.time = options.time ?? noise(seed) * 40
@@ -227,7 +239,8 @@ export class NoteSky implements StageScene {
   }
 
   get isMoving(): boolean {
-    return this.#mood.since < TRAVEL_S + 0.1 || this.#gusts.length > 0
+    const { since, open } = this.#mood
+    return since < TRAVEL_S + 0.1 || this.#gusts.length > 0 || Math.abs(open.speed) > 0.005
   }
 
   get isQuiet(): boolean {
@@ -265,24 +278,26 @@ export class NoteSky implements StageScene {
     mood.since += seconds
     mood.wind *= Math.exp(-seconds * 1.5)
     mood.hour = mix(mood.from, mood.to, smooth(0, TRAVEL_S, mood.since))
+    mood.open.step(mood.isParted ? 1 : 0, seconds)
     this.#gusts = this.#gusts.filter((gust) => this.time - gust.at < GUST_S * 1.25)
     const slow = this.time * 1.1
-    const move = (row: readonly Drifter[], pull: number, isStill = false): void => {
-      for (const { cloud, home, seed } of row) {
-        cloud.x = home + (isStill ? 0 : Math.sin(slow * 0.09 + seed) * 16 * cloud.k)
+    const move = (row: readonly Drifter[], pull: number, apart: number, isStill = false): void => {
+      for (const { cloud, home, seed, side } of row) {
+        const drift = isStill ? 0 : Math.sin(slow * 0.09 + seed) * 16 * cloud.k
+        cloud.x = home + drift + side * mood.open.value * apart
         const wave = 0.7 + 0.3 * Math.sin(this.time * 7 - home * 0.012)
         const air = 0.05 * Math.sin(this.time * 1.3 + seed)
         cloud.step(seconds, this.time, (mood.wind * wave + air) * (0.6 + pull), null)
       }
     }
-    move(this.#rows.far, 0.5)
-    move(this.#rows.near, 0.8)
-    move(this.#rows.front, 0.45, true)
+    move(this.#rows.far, 0.5, 90)
+    move(this.#rows.near, 0.8, 150)
+    move(this.#rows.front, 0.45, 0, true)
   }
 
   draw(): void {
     const c = this.#c
-    const { width, height, ratio, isThumbnail, palette } = this.#options
+    const { width, height, ratio, kind, palette } = this.#options
     const { hour } = this.#mood
     const moment = this.#momentNow()
     c.setTransform(ratio, 0, 0, ratio, 0, 0)
@@ -302,7 +317,7 @@ export class NoteSky implements StageScene {
     const wind = !palette.isNight && moment.stars < 0.5 ? palette.windDay : palette.windNight
     for (const gust of this.#gusts) drawGust(c, gust, this.time, 0.77, wind)
     for (const { cloud } of this.#rows.near) cloud.draw(c, lightX)
-    if (isThumbnail) return
+    if (kind !== 'band') return
     for (const { cloud } of this.#rows.front) cloud.draw(c, lightX)
     // Le bas de la bande est déjà la page.
     const edge = c.createLinearGradient(0, height - 14, 0, height)
@@ -315,7 +330,8 @@ export class NoteSky implements StageScene {
   #drifter(x: number, y: number, k: number, seed: number): Drifter {
     // La teinte de l'heure est posée avant chaque dessin (#momentNow).
     const { near } = this.#options.palette.moments.night
-    return { cloud: new Cloud(x, y, k, near, seed), home: x, seed }
+    const side = x < this.#options.width / 2 ? -1 : 1
+    return { cloud: new Cloud(x, y, k, near, seed), home: x, seed, side }
   }
 
   #thumbnailRows(): Rows {
@@ -331,8 +347,9 @@ export class NoteSky implements StageScene {
   }
 
   #bandRows(): Rows {
-    const { width, height } = this.#options
-    const k = clamp(height / 190, 0.5, 1.05)
+    const { width, height, kind } = this.#options
+    const isDay = kind === 'day'
+    const k = isDay ? 0.86 : clamp(height / 190, 0.5, 1.05)
     const count = Math.ceil(width / (330 * k)) + 1
     const row = (length: number, place: (i: number) => Drifter): Drifter[] =>
       Array.from({ length }, (_, i) => place(i))
@@ -353,7 +370,8 @@ export class NoteSky implements StageScene {
           50 + i * 5
         )
       ),
-      front: row(Math.ceil(width / (165 * k)) + 1, (i) =>
+      // La journée s'efface en bas dans la page : pas de premier rang.
+      front: row(isDay ? 0 : Math.ceil(width / (165 * k)) + 1, (i) =>
         this.#drifter(
           i * 165 * k + noise(i + 30) * 30 * k,
           height + 7 * k,
@@ -418,7 +436,8 @@ export class NoteSky implements StageScene {
   // couchent. Renvoie leur place, null s'ils sont couchés.
   #drawOrb(course: number, isMoon: boolean): number | null {
     const c = this.#c
-    const { width, height, isThumbnail, palette } = this.#options
+    const { width, height, kind, palette } = this.#options
+    const isThumbnail = kind === 'thumbnail'
     const seen = smooth(-0.03, 0.05, course) * (1 - smooth(0.95, 1.03, course))
     if (seen === 0) return null
     const r = isThumbnail ? width * 0.17 : clamp(height * 0.12, 9, 24)
@@ -495,7 +514,7 @@ export function setupNoteSky(
       scene = new NoteSky(canvas, {
         ...layout,
         ratio,
-        isThumbnail: false,
+        kind: 'band',
         seed: BAND_SEED,
         palette,
         mood,
@@ -531,6 +550,90 @@ export function setupNoteSky(
       isShown = false
       scene = null
       stage.clear()
+    },
+    breeze,
+    gust: () => {
+      if (prefersReducedMotion() || !scene) return
+      breeze(0.9)
+      scene.gust()
+      stage.wake()
+    }
+  }
+}
+
+// ----- La journée de Tâches (PLU-135) -----
+
+const DAY_SEED = 4
+// Un matin dans le thème clair, un début de nuit dans le thème sombre.
+const DAY_HOUR = { light: 8.2, dark: 21.2 } as const
+
+export interface DaySky {
+  show: () => void
+  hide: () => void
+  // Tout est fait : les nuages s'écartent, ou se referment.
+  part: (isParted: boolean) => void
+  breeze: (power: number) => void
+  gust: () => void
+}
+
+export function setupDaySky(
+  canvas: HTMLCanvasElement,
+  windowControls: NotesApi['windowControls']
+): DaySky {
+  const mood = calmMood(DAY_HOUR.light)
+  let scene: NoteSky | null = null
+  let isShown = false
+  const stage = setupStage({
+    canvas,
+    watched: [],
+    restTime: 0,
+    windowControls,
+    measure: () => {
+      const width = canvas.clientWidth
+      const height = canvas.clientHeight
+      return width > 0 && height > 0 ? { width, height } : null
+    },
+    build: (layout, { ratio, isNight, time }: StageView) => {
+      const hour = isNight ? DAY_HOUR.dark : DAY_HOUR.light
+      Object.assign(mood, { hour, from: hour, to: hour })
+      scene = new NoteSky(canvas, {
+        ...layout,
+        ratio,
+        kind: 'day',
+        seed: DAY_SEED,
+        palette: readNotePalette(document.documentElement, isNight),
+        mood,
+        ...(time > 0 && { time })
+      })
+      scene.advance(0)
+      return scene
+    }
+  })
+  const breeze = (power: number): void => {
+    if (!prefersReducedMotion()) mood.wind = Math.min(MAX_WIND, mood.wind + power)
+  }
+  return {
+    show: () => {
+      if (isShown) return
+      isShown = true
+      stage.play()
+    },
+    hide: () => {
+      isShown = false
+      scene = null
+      stage.clear()
+    },
+    part: (isParted) => {
+      if (isParted === mood.isParted) return
+      mood.isParted = isParted
+      const isStill = prefersReducedMotion()
+      if (!isShown || isStill) Object.assign(mood.open, { value: isParted ? 1 : 0, speed: 0 })
+      if (!isShown || !scene) return
+      if (isStill) {
+        scene.advance(0)
+        canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 100 })
+      } else breeze(0.9)
+      stage.wake()
     },
     breeze,
     gust: () => {
@@ -580,7 +683,7 @@ export function setupThumbnails(root: HTMLElement): NoteThumbnails {
       width,
       height,
       ratio: Math.min(2, window.devicePixelRatio),
-      isThumbnail: true,
+      kind: 'thumbnail',
       seed: thumbnail.seed,
       palette,
       mood: calmMood(thumbnail.hour)

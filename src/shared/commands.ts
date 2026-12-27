@@ -616,7 +616,12 @@ export interface CommandArgs extends Record<SpaceColorCommand | ProfileColorComm
   'notes.open': undefined
   // Affiche Notes sur une note neuve.
   'notes.new': undefined
-  // Dossier des fichiers de Notes (paramètres), un par ordinateur.
+  // Tâches (src/main/tasks/, PLU-135) : affiche Tâches, ou la range si elle
+  // l'est déjà. Pas en navigation privée.
+  'tasks.open': undefined
+  // Affiche Tâches, le clavier dans la ligne d'ajout.
+  'tasks.new': undefined
+  // Dossier des fichiers de Notes et de Tâches (paramètres), un par ordinateur.
   'notes.chooseFolder': undefined
   // Note rapide (PLU-133) : ouvre la petite carte, ou la referme et la garde.
   // 'apps' : elle sort du bouton Apps. Pas en navigation privée.
@@ -2608,9 +2613,29 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['nouvelle note', 'notes', 'écrire', 'créer', 'ajouter', 'mémo'],
     shortcuts: []
   },
+  'tasks.open': {
+    label: 'Ouvrir Tâches',
+    names: ['tâches', 'to-do', 'todo', 'to do list'],
+    keywords: ['tâches', 'liste', 'à faire', 'objectifs', 'projets', 'semaine', 'rappels'],
+    shortcuts: ['CmdOrCtrl+Shift+K']
+  },
+  'tasks.new': {
+    label: 'Nouvelle tâche',
+    keywords: ['nouvelle tâche', 'tâches', 'à faire', 'ajouter', 'créer', 'to-do'],
+    shortcuts: []
+  },
   'notes.chooseFolder': {
-    label: 'Choisir le dossier de Notes',
-    keywords: ['notes', 'emplacement', 'onedrive', 'icloud', 'fichiers', 'paramètres', 'changer'],
+    label: 'Choisir le dossier de Notes et de Tâches',
+    keywords: [
+      'notes',
+      'tâches',
+      'emplacement',
+      'onedrive',
+      'icloud',
+      'fichiers',
+      'paramètres',
+      'changer'
+    ],
     shortcuts: []
   },
   'notes.quick': {

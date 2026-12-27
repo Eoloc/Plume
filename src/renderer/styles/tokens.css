@@ -843,6 +843,39 @@
   --notes-line-enter-offset: 10px;
   --notes-side-enter-offset: -14px;
 
+  /* Tâches (PLU-135) : la colonne de gauche, le ciel du haut, les deux colonnes
+     de la journée, les lignes, les coches, les titres en serif. */
+  --tasks-rail-width: 212px;
+  --tasks-rail-width-small: 52px;
+  --tasks-rail-row-height: 34px;
+  /* Il commence après la date, même « Mercredi 30 décembre ». */
+  --tasks-sky-width: min(62%, 100% - 400px);
+  --tasks-sky-width-small: calc(100% - 290px);
+  --tasks-sky-height: 200px;
+  --tasks-head-height: 154px;
+  --tasks-day-width: 1240px;
+  --tasks-page-width: 760px;
+  --tasks-row-height: 40px;
+  --tasks-check-size: 20px;
+  --tasks-goal-size: 15px;
+  --tasks-dot-size: 9px;
+  --tasks-dot-size-small: 7px;
+  --tasks-week-dot-size: 5px;
+  --tasks-bar-height: 4px;
+  --tasks-calendar-width: 252px;
+  --tasks-calendar-day-size: 32px;
+  --font-size-tasks-title: 46px;
+  --font-size-tasks-title-small: 34px;
+  --font-size-tasks-project: 44px;
+  --font-size-tasks-empty: 30px;
+  --font-size-tasks-goal: 27px;
+  --font-size-tasks-phrase: 16px;
+  --tasks-line-drop-offset: -10px;
+  --tasks-check-hover-scale: 1.12;
+  --tasks-goal-done-scale: 1.18;
+  --tasks-target-scale: 1.1;
+  --tasks-week-turn-offset: 14px;
+
   /* Note rapide (PLU-133) : --quick-shadow-* doivent rester égales à
      QUICK_NOTE_SHADOW (src/shared/quick-note.ts). Ses mouvements sont dans
      src/shared/quick-note-motion.ts. --quick-corner-size : la feuille qui se
@@ -1510,5 +1543,10 @@
     --duree-notes-trait: 100ms;
     --duree-notes-chute: 100ms;
     --cascade-notes: 0ms;
+    --tasks-line-drop-offset: 0px;
+    --tasks-check-hover-scale: 1;
+    --tasks-goal-done-scale: 1;
+    --tasks-target-scale: 1;
+    --tasks-week-turn-offset: 0px;
   }
 }

@@ -14,8 +14,6 @@ import { STAR_PATH } from './sky.ts'
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
-export type AppSymbolName = AppId | 'tasks'
-
 type Attributes = Readonly<Record<string, string | number>>
 
 function shape(tag: string, attributes: Attributes, ...children: Element[]): SVGElement {
@@ -49,7 +47,7 @@ function gradient(
 
 // L'objet de chaque symbole, dans le cadre de 48 × 48. `fill` : le dégradé qui
 // lui est propre (la plume, la lune).
-const OBJECTS: Readonly<Record<AppSymbolName, (fill: string) => SVGElement[]>> = {
+const OBJECTS: Readonly<Record<AppId, (fill: string) => SVGElement[]>> = {
   mail: () => [
     shape(
       'g',
@@ -102,7 +100,7 @@ const OBJECTS: Readonly<Record<AppSymbolName, (fill: string) => SVGElement[]>> =
 }
 
 // Dessin décoratif : le nom de l'application est écrit dessous.
-export function createAppSymbol(name: AppSymbolName): SVGSVGElement {
+export function createAppSymbol(name: AppId): SVGSVGElement {
   lastId += 1
   const sky = `app-sky-${String(lastId)}`
   const own = `app-object-${String(lastId)}`

@@ -34,7 +34,8 @@ export function splitHeader(content: string): { header: string; body: string } {
   return { header: content.slice(0, end), body: content.slice(end) }
 }
 
-function field(header: string, name: string): string | null {
+// Valeur d'une ligne « nom: valeur », null si elle manque.
+export function readField(header: string, name: string): string | null {
   const line = new RegExp(`^${name}[ \\t]*:[ \\t]*(.*?)[ \\t]*$`, 'm').exec(header)
   const value = line?.[1]?.replace(/\r$/, '')
   if (value === undefined || value === '') return null
@@ -48,17 +49,30 @@ function field(header: string, name: string): string | null {
 }
 
 export function readHeader(header: string): NoteHeader {
-  const id = field(header, 'id')
-  const created = field(header, 'cree')
+  const id = readField(header, 'id')
+  const created = readField(header, 'cree')
   return {
     id: isNoteId(id) ? id : null,
     created: created !== null && CREATED.test(created) ? created : null,
-    title: field(header, 'titre')
+    title: readField(header, 'titre')
   }
 }
 
-// En-tête avec ces valeurs ; le reste ne change pas. Sans en-tête, il est créé.
 export function writeHeader(header: string, body: string, values: NoteHeader): string {
+  return writeFields(header, body, {
+    id: values.id,
+    cree: values.created,
+    titre: values.title === null ? null : JSON.stringify(values.title)
+  })
+}
+
+// En-tête avec ces valeurs (null : ligne retirée) ; le reste ne change pas.
+// Sans en-tête, il est créé.
+export function writeFields(
+  header: string,
+  body: string,
+  values: Readonly<Record<string, string | null>>
+): string {
   const start = header.startsWith(BOM) ? BOM : ''
   const text = header.slice(start.length)
   const eol = /\r\n|\n/.exec(text === '' ? body : text)?.[0] ?? '\n'
@@ -72,9 +86,7 @@ export function writeHeader(header: string, body: string, values: NoteHeader): s
     } else if (index === -1) lines.push(`${name}: ${value}`)
     else lines[index] = `${name}: ${value}`
   }
-  set('id', values.id)
-  set('cree', values.created)
-  set('titre', values.title === null ? null : JSON.stringify(values.title))
+  for (const [name, value] of Object.entries(values)) set(name, value)
   return `${start}${['---', ...lines, '---', ''].join(eol)}`
 }
 

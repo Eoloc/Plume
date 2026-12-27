@@ -213,9 +213,9 @@ import {
   setPageVolume,
   watchPageMedia
 } from './media'
+import { localAppPreferences, watchLocalAppView } from './local-app'
 import { isMailtoUrl, openMailto } from './mail/mailto'
 import { mailPreferences, watchMailView } from './mail/session'
-import { notesPreferences, watchNotesView } from './notes/session'
 import { isPopup, watchPopups } from './popup-window'
 import { getPrivateSession } from './private-window'
 import { getSettings } from './settings'
@@ -1010,7 +1010,7 @@ export class TabManager {
 
   // Vue d'une application dans la fenêtre, créée à la première demande : une
   // page de Plume, avec sa session et son preload (src/main/mail/session.ts,
-  // src/main/notes/session.ts), et pas les scripts, l'historique, les
+  // src/main/local-app.ts), et pas les scripts, l'historique, les
   // extensions ni le menu du clic droit des pages web. Elle passe sous les
   // autres vues, comme les pages, et se charge aussitôt, masquée : la page est
   // prête quand la carte de l'animation arrive.
@@ -1018,7 +1018,7 @@ export class TabManager {
     const existing = this.appViews.get(app)
     if (existing) return existing
     const view = new WebContentsView({
-      webPreferences: app === 'mail' ? mailPreferences() : notesPreferences()
+      webPreferences: app === 'mail' ? mailPreferences() : localAppPreferences(app)
     })
     this.appViews.set(app, view)
     view.setVisible(false)
@@ -1036,7 +1036,7 @@ export class TabManager {
         (url) => this.openFromApp(url),
         (url) => openMailto(this.window, url)
       )
-    } else watchNotesView(view)
+    } else watchLocalAppView(app, view)
     // Page d'erreur de l'application (plantage) : elle masque la page tant
     // qu'elle la couvre ; « Fermer » range l'application (tab.close).
     getPageErrors(webContents)?.setHost({
