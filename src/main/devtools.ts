@@ -107,7 +107,7 @@ export class DevTools {
   // Page des outils, gardée à part : la vue ne la rend plus une fois détruite.
   readonly webContents: Electron.WebContents
   private readonly page: Electron.WebContents
-  private readonly window: Electron.BaseWindow
+  private window: Electron.BaseWindow
   private readonly onClose: () => void
   private dockValue: DevToolsDock
   private separateWindow: BaseWindow | null = null
@@ -202,6 +202,17 @@ export class DevTools {
     const wasDocked = this.isDocked
     this.dockValue = dock
     if (wasDocked !== this.isDocked) this.place()
+  }
+
+  // Leur page passe dans une autre fenêtre de Plume (PLU-137) : ancrés, les
+  // outils la suivent sans se recharger ; dans leur propre fenêtre, ils y restent.
+  moveTo(window: Electron.BaseWindow): void {
+    if (this.isClosed) return
+    if (this.isDocked && !this.window.isDestroyed()) {
+      this.window.contentView.removeChildView(this.view)
+    }
+    this.window = window
+    if (this.isDocked) this.place()
   }
 
   // Ferme les outils. La page peut déjà être détruite (onglet fermé).

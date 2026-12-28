@@ -142,6 +142,48 @@ export function cascadePlacement(
   }
 }
 
+// Point d'une fenêtre, depuis son coin haut gauche, et la taille qu'elle avait.
+export interface Offset {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+// Nouvelle fenêtre pour un onglet lâché au point `cursor` (PLU-137) : de la
+// taille `size`, posée pour que la souris y soit au même endroit que dans la
+// fenêtre d'où il vient (en proportion, si celle-ci était agrandie), puis
+// ramenée juste assez pour tenir dans la zone de travail de l'écran.
+export function tornWindowBounds(
+  cursor: { x: number; y: number },
+  grab: Offset,
+  size: { width: number; height: number },
+  area: Rect
+): Rect {
+  const { width, height } = fitSize(size, area)
+  const share = (position: number, total: number): number =>
+    total > 0 ? Math.min(1, Math.max(0, position / total)) : 0
+  return clampInto(
+    {
+      x: Math.round(cursor.x - share(grab.x, grab.width) * width),
+      y: Math.round(cursor.y - share(grab.y, grab.height) * height),
+      width,
+      height
+    },
+    area
+  )
+}
+
+// Vrai si le point est hors du rectangle, à plus de `margin` de ses bords.
+export function isOutside(point: { x: number; y: number }, rect: Rect, margin: number): boolean {
+  return (
+    point.x < rect.x - margin ||
+    point.y < rect.y - margin ||
+    point.x >= rect.x + rect.width + margin ||
+    point.y >= rect.y + rect.height + margin
+  )
+}
+
 // Écran qui recouvre la plus grande part du rectangle (comme
 // screen.getDisplayMatching), undefined s'il n'en touche aucun.
 export function matchingDisplay(

@@ -44,6 +44,8 @@ export class QuickCorner {
   #delay: NodeJS.Timeout | null = null
   #polling: NodeJS.Timeout | null = null
   #cursor = 'pointer'
+  // Pages déjà suivies : l'une d'elles peut quitter la fenêtre et y revenir (PLU-137).
+  readonly #watched = new WeakSet<Electron.WebContents>()
 
   constructor(options: QuickCornerOptions) {
     this.#options = options
@@ -61,7 +63,8 @@ export class QuickCorner {
   // Suit la souris au-dessus d'une page ou d'une application.
   watch(webContents: Electron.WebContents): void {
     const { window } = this.#options
-    if (isPrivateWindow(window)) return
+    if (isPrivateWindow(window) || this.#watched.has(webContents)) return
+    this.#watched.add(webContents)
     let isPressed = false
     webContents.on('cursor-changed', (_event, type) => {
       this.#cursor = type

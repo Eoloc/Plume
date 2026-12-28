@@ -84,6 +84,8 @@
   gap: var(--tab-gap);
   min-width: 0;
   min-height: 0;
+  /* L'onglet soulevé dépasse un peu en largeur : jamais de barre horizontale. */
+  overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: thin;
   -webkit-app-region: no-drag;
@@ -565,6 +567,12 @@
 /* Vers la page affichée : la copie ne peut pas sortir de la barre, c'est le
    voile de dépôt, posé sur la page, qui montre l'onglet sous la souris. */
 .tab.tab-ghost--page {
+  visibility: hidden;
+}
+
+/* Hors de la fenêtre (PLU-137) : une petite fenêtre, sous la souris, le montre. */
+.tab.tab-ghost--outside,
+.tab-group.tab-ghost--outside {
   visibility: hidden;
 }
 

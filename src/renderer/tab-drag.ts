@@ -93,6 +93,8 @@ export interface TabDropTarget {
   // Renvoie vrai si la cible garde la copie flottante : l'onglet va la
   // rejoindre, et la cible la retirera à son arrivée. Sinon la copie s'efface.
   drop: (id: TabId, ghost: HTMLElement) => boolean
+  // Glissement terminé, quelle qu'en soit l'issue (après un éventuel dépôt).
+  end?: () => void
 }
 
 // Ce que le clic et le dépôt dans la liste demandent au main.
@@ -183,6 +185,9 @@ export interface TabDrag {
   cancel: () => void
   // Souris du glissement en cours, null s'il n'y en a pas.
   pointer: () => { pointerId: number; client: { x: number; y: number } } | null
+  // Ce que survole la souris a changé sans qu'elle bouge ici (l'onglet est
+  // sorti de la fenêtre, ou y revient).
+  refresh: () => void
   // Reprend le glissement de l'onglet `id` (ou du cadre de sa vue partagée,
   // isGroup) avec la souris toujours enfoncée, après un changement d'espace
   // (PLU-106) : l'onglet, centré sous la souris, glisse dans cette liste.
@@ -309,6 +314,9 @@ function markSplit(current: Drag, element: HTMLElement | null): void {
 // la liste vue comme une cible, pour un onglet qui quitte sa vue partagée.
 // pageTarget : la page affichée, qui passe avant toutes les autres (elle ne
 // répond que hors de la barre, là où les autres répondent encore).
+// outsideTarget : hors de la fenêtre (PLU-137), avant même la page ; elle seule
+// répond aussi quand la souris semble encore dans le cadre d'une vue partagée,
+// les coordonnées de la barre s'arrêtant au bord de la fenêtre.
 // spaceTarget : les pastilles des espaces, juste après (au-dessus d'elles,
 // les zones d'onglets répondraient encore), pour tout ce qu'on glisse.
 export function setupTabDrag(
@@ -317,7 +325,8 @@ export function setupTabDrag(
   targets: readonly TabDropTarget[],
   ownTarget: TabDropTarget,
   pageTarget: TabDropTarget,
-  spaceTarget: TabDropTarget
+  spaceTarget: TabDropTarget,
+  outsideTarget: TabDropTarget
 ): TabDrag {
   let drag: Drag | null = null
   // Places restées décalées après un dépôt, en attendant la réponse du main.
@@ -403,8 +412,9 @@ export function setupTabDrag(
   // partagée proposée (la souris s'attarde au milieu d'un onglet) met cet
   // onglet en évidence sans rien déplacer : les places restent écartées.
   const update = (current: Drag): void => {
-    const { swap } = current
-    if (swap && isInFrame(current, swap)) {
+    const { swap, client } = current
+    const isOutside = outsideTarget.hover(client.x, client.y, current.canSplit, false)
+    if (swap && !isOutside && isInFrame(current, swap)) {
       updateSwap(current, swap)
       return
     }
@@ -525,6 +535,9 @@ export function setupTabDrag(
     current.item.classList.remove('is-dragging')
     const { ghost, target, splitWith, swap } = current
     markSplit(current, null)
+    const end = (): void => {
+      for (const other of current.targets) other.end?.()
+    }
 
     if (ghost) {
       // Déposé sur une cible : l'onglet, lui, est resté à sa place. Si la
@@ -559,6 +572,7 @@ export function setupTabDrag(
       drop(current)
       resetItems(current.items, current.axis)
     }
+    end()
   }
 
   // Prépare le glissement de `item` : un onglet, ou le cadre `group` d'une
@@ -623,11 +637,12 @@ export function setupTabDrag(
       grab: inList(list, axis, pointer),
       pointer,
       client,
-      // Une vue partagée entière ne se déplace que dans sa zone, ou vers un
-      // autre espace. Un onglet qui la quitte peut aussi revenir dans sa zone.
+      // Une vue partagée entière ne se déplace que dans sa zone, vers un autre
+      // espace ou une autre fenêtre. Un onglet qui la quitte peut aussi revenir
+      // dans sa zone.
       targets: isGroup
-        ? [spaceTarget]
-        : [pageTarget, spaceTarget, ...(isHalf ? [ownTarget] : []), ...targets],
+        ? [outsideTarget, spaceTarget]
+        : [outsideTarget, pageTarget, spaceTarget, ...(isHalf ? [ownTarget] : []), ...targets],
       target: null,
       ghost: null,
       ghostClass: null,
@@ -652,7 +667,9 @@ export function setupTabDrag(
     drag = prepare(item, group, isHalf, event.pointerId, { x: event.clientX, y: event.clientY })
   })
 
-  list.addEventListener('pointermove', (event) => {
+  // Écouté dans toute la barre : d'un geste vif, la souris a déjà quitté la
+  // liste, ou la fenêtre, au premier mouvement (PLU-137).
+  window.addEventListener('pointermove', (event) => {
     if (drag?.pointerId !== event.pointerId) return
     // Bouton relâché sans que l'interface le voie (hors de la fenêtre…) : rien à déplacer.
     if ((event.buttons & 1) === 0) {
@@ -673,7 +690,7 @@ export function setupTabDrag(
 
   // Relâché sans avoir glissé : c'est un clic, l'onglet s'affiche. Pour une
   // vue partagée saisie par son cadre, l'onglet que celui-ci désigne.
-  list.addEventListener('pointerup', (event) => {
+  window.addEventListener('pointerup', (event) => {
     if (drag?.pointerId !== event.pointerId) return
     const { item, isStarted } = drag
     // L'onglet est déposé là où le bouton est relâché, même si la souris a
@@ -707,6 +724,9 @@ export function setupTabDrag(
     },
     pointer: () =>
       drag?.isStarted ? { pointerId: drag.pointerId, client: { ...drag.client } } : null,
+    refresh: () => {
+      if (drag?.isStarted) update(drag)
+    },
     resume: (id, isGroup, pointerId, client) => {
       if (drag) return
       const tab = list.querySelector<HTMLElement>(`.tab[data-tab-id="${String(id)}"]`)

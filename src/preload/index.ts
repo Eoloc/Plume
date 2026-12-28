@@ -22,6 +22,7 @@ import {
   type MediaMenuState,
   type PageMotionRequest,
   type PageDropRequest,
+  type TabGhostRequest,
   type PageDropZone,
   type PaletteRequest,
   type PanelRequest,
@@ -77,6 +78,8 @@ interface MainEvents {
   [IPC_CHANNELS.appPanelRequest]: AppPanelRequest
   [IPC_CHANNELS.pageMotionRequest]: PageMotionRequest
   [IPC_CHANNELS.pageDropRequest]: PageDropRequest
+  [IPC_CHANNELS.tabTearOutside]: boolean
+  [IPC_CHANNELS.tabGhostRequest]: TabGhostRequest
   [IPC_CHANNELS.dayOpeningRequest]: DayOpeningRequest
   [IPC_CHANNELS.dayOpeningReveal]: boolean
   [IPC_CHANNELS.errorPageRequest]: ErrorPageRequest
@@ -347,6 +350,25 @@ const api: PlumeApi = {
     onRequest: (listener) => subscribe(IPC_CHANNELS.pageDropRequest, listener),
     hidden: (showId) => {
       ipcRenderer.send(IPC_CHANNELS.pageDropHidden, showId)
+    }
+  },
+  tabTear: {
+    // L'onglet est vérifié par le main, qui n'écoute que la barre.
+    begin: (id, withSplit) => {
+      ipcRenderer.send(IPC_CHANNELS.tabTearBegin, id, withSplit)
+    },
+    onOutside: (listener) => subscribe(IPC_CHANNELS.tabTearOutside, listener),
+    drop: () => {
+      ipcRenderer.send(IPC_CHANNELS.tabTearDrop)
+    },
+    end: () => {
+      ipcRenderer.send(IPC_CHANNELS.tabTearEnd)
+    }
+  },
+  tabGhost: {
+    onRequest: (listener) => subscribe(IPC_CHANNELS.tabGhostRequest, listener),
+    hidden: (showId) => {
+      ipcRenderer.send(IPC_CHANNELS.tabGhostHidden, showId)
     }
   },
   dayOpening: {

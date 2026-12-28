@@ -10,7 +10,6 @@
 // session privée) : elle partage ses cookies, son identifiant de navigateur
 // et ses autorisations. Comme ses pages, elle est isolée et sandboxée.
 
-import type { BrowserWindow } from 'electron'
 import { isWebUrl } from '../shared/address'
 
 // Vrai pour une fenêtre surgissante : Chromium la demande dans une nouvelle
@@ -28,20 +27,27 @@ export function isPopup({ disposition, features }: Electron.HandlerDetails): boo
 // est vidée, ne laisse rien derrière elle). Leurs propres liens « nouvel
 // onglet » s'ouvrent dans un onglet de cette fenêtre (openTab) ; une page
 // ouverte par une fenêtre surgissante peut elle-même en ouvrir une.
+// currentWindow : la fenêtre où est la page en ce moment ; si elle en a changé
+// depuis (PLU-137), ses fenêtres surgissantes la suivent.
 export function watchPopups(
-  window: BrowserWindow,
+  currentWindow: () => Electron.BrowserWindow,
   webContents: Electron.WebContents,
   openTab: (url: string) => void
 ): void {
   webContents.on('did-create-window', (popup) => {
     // Sous Windows, sans cela, la fenêtre aurait le menu par défaut d'Electron.
     popup.setMenu(null)
-    const close = (): void => {
-      if (!popup.isDestroyed()) popup.close()
+    let owner = currentWindow()
+    const onOwnerClosed = (): void => {
+      const next = currentWindow()
+      if (next !== owner && !next.isDestroyed()) {
+        owner = next
+        owner.once('closed', onOwnerClosed)
+      } else if (!popup.isDestroyed()) popup.close()
     }
-    window.once('closed', close)
+    owner.once('closed', onOwnerClosed)
     popup.once('closed', () => {
-      window.off('closed', close)
+      owner.off('closed', onOwnerClosed)
     })
     popup.webContents.setWindowOpenHandler((details) => {
       if (!isWebUrl(details.url)) return { action: 'deny' }
@@ -49,6 +55,6 @@ export function watchPopups(
       openTab(details.url)
       return { action: 'deny' }
     })
-    watchPopups(window, popup.webContents, openTab)
+    watchPopups(currentWindow, popup.webContents, openTab)
   })
 }

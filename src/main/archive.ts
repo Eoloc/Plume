@@ -24,7 +24,7 @@ import type { SpaceId } from '../shared/spaces'
 import { parseSideNote, type SideNote } from '../shared/side-note'
 import { parseVolume } from '../shared/tab-audio'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
-import { parseBookmarkUrl, parseHistory, type SavedHistory } from './session-store'
+import { parseBookmarkUrl, parseHistory, type SavedHistory } from './session-format'
 import { readSettings, writeSettings } from './settings-file'
 import { isSpaceId } from './spaces'
 

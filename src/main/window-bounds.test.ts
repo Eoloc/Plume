@@ -6,9 +6,11 @@ import { describe, test } from 'node:test'
 import {
   cascadePlacement,
   defaultPlacement,
+  isOutside,
   parseWindowState,
   restorePlacement,
   serializeWindowState,
+  tornWindowBounds,
   type DisplayArea,
   type SavedWindowState
 } from './window-bounds.ts'
@@ -232,5 +234,59 @@ describe('parseWindowState', () => {
     assert.equal(parseWindowState({ ...valid, bounds: { ...state.bounds, x: Infinity } }), null)
     assert.equal(parseWindowState({ ...valid, bounds: { ...state.bounds, y: '20' } }), null)
     assert.equal(parseWindowState({ ...valid, display: { id: 1 } }), null)
+  })
+})
+
+describe('Fenêtre d’un onglet lâché dehors (PLU-137)', () => {
+  const size = { width: 1200, height: 800 }
+  // Saisi en haut à gauche de sa fenêtre, comme un onglet de la barre latérale.
+  const grab = { x: 120, y: 200, ...size }
+
+  test('la souris est au même endroit que dans la fenêtre d’où il vient', () => {
+    assert.deepEqual(tornWindowBounds({ x: 500, y: 300 }, grab, size, primary.workArea), {
+      x: 380,
+      y: 100,
+      ...size
+    })
+  })
+
+  test('elle tient dans l’écran où il est lâché, même à gauche du principal', () => {
+    assert.deepEqual(tornWindowBounds({ x: -10, y: 820 }, grab, size, left.workArea), {
+      x: -1200,
+      y: 32,
+      ...size
+    })
+  })
+
+  test('plus grande que l’écran, elle est réduite', () => {
+    const area = { x: 0, y: 0, width: 1000, height: 700 }
+    assert.deepEqual(tornWindowBounds({ x: 500, y: 300 }, grab, size, area), area)
+  })
+
+  test('sortie d’une fenêtre agrandie, la souris garde sa place en proportion', () => {
+    const maximized = { x: 960, y: 0, width: 1920, height: 1032 }
+    const { x } = tornWindowBounds({ x: 3000, y: 500 }, maximized, size, right.workArea)
+    assert.equal(x, 2400)
+  })
+})
+
+describe('Souris hors de la fenêtre (PLU-137)', () => {
+  const rect = { x: 100, y: 100, width: 400, height: 300 }
+
+  test('le bord et la marge comptent comme dedans', () => {
+    assert.equal(isOutside({ x: 100, y: 100 }, rect, 0), false)
+    assert.equal(isOutside({ x: 90, y: 200 }, rect, 16), false)
+    assert.equal(isOutside({ x: 515, y: 200 }, rect, 16), false)
+  })
+
+  test('au-delà, il est sorti, des quatre côtés', () => {
+    for (const point of [
+      { x: 83, y: 200 },
+      { x: 516, y: 200 },
+      { x: 300, y: 83 },
+      { x: 300, y: 416 }
+    ]) {
+      assert.equal(isOutside(point, rect, 16), true)
+    }
   })
 })

@@ -91,7 +91,8 @@ export function setMaximizedOnShow(window: BrowserWindow): void {
 // fenêtre depuis le haut) la traite comme une fenêtre agrandie. Sous Windows,
 // maximize() affiche directement la fenêtre agrandie, sans passer par sa
 // taille normale ; sous macOS, elle reste cachée jusqu'à show().
-export function showWindow(window: BrowserWindow): void {
+// isInactive : sans lui donner le clavier (une fenêtre agrandie le prend quand même).
+export function showWindow(window: BrowserWindow, isInactive = false): void {
   if (maximizeOnShow.delete(window)) {
     window.maximize()
     // Sous Windows, la fenêtre sans cadre annonce son agrandissement
@@ -105,7 +106,9 @@ export function showWindow(window: BrowserWindow): void {
       if (finalWidth !== width || finalHeight !== height) window.emit('resize')
     })
   }
-  if (!window.isVisible()) window.show()
+  if (window.isVisible()) return
+  if (isInactive) window.showInactive()
+  else window.show()
 }
 
 // À appeler une seule fois au démarrage : les canaux sont communs à toutes les fenêtres.

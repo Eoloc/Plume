@@ -265,6 +265,12 @@ export interface DevToolsLayout {
   dock: Exclude<DevToolsDock, 'window'>
 }
 
+// Fenêtre de la vignette d'un onglet glissé hors de Plume (PLU-137,
+// src/main/tab-ghost.ts) : la largeur d'un onglet de la barre, et la place de
+// son ombre tout autour (src/renderer/styles/tab-ghost.css).
+export const TAB_GHOST_WIDTH = 272
+export const TAB_GHOST_HEIGHT = 96
+
 // Popup d'une extension (src/main/extensions.ts) : elle s'ouvre au coin de la
 // page le plus proche de l'adresse, là où s'ouvre le menu des extensions,
 // au même écart des bords de la page (--adblock-panel-gap).

@@ -1,7 +1,7 @@
 // Chargement des pages de l'interface (src/renderer) : la fenêtre, la barre,
 // la palette, la recherche dans la page, la bulle du zoom, celle des applications, la note rapide et son coin de papier, les demandes d'autorisation, la
 // liste des comptes sous un champ de connexion, le voile de l'aperçu d'un
-// lien, le ciel de l'accueil du matin, les pages d'erreur posées sur une page et les panneaux (paramètres, historique, favoris, téléchargements,
+// lien, la vignette d'un onglet glissé hors de Plume, le ciel de l'accueil du matin, les pages d'erreur posées sur une page et les panneaux (paramètres, historique, favoris, téléchargements,
 // bloqueur de publicités, menu des extensions, dossier de la grille, cercle de couleurs).
 
 import { join } from 'node:path'
@@ -22,6 +22,7 @@ export type InterfacePage =
   | 'app-panel.html'
   | 'page-motion.html'
   | 'page-drop.html'
+  | 'tab-ghost.html'
   | 'day-opening.html'
   | 'error.html'
   | 'settings.html'

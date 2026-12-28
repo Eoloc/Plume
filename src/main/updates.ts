@@ -32,6 +32,7 @@ import {
   type UpdateStatus
 } from '../shared/updates'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
+import { prepareQuit } from './session-store'
 import { getSettings } from './settings'
 import { readSettings, writeSettings } from './settings-file'
 import { classifyUpdateError, updateErrorDetail } from './update-errors'
@@ -205,8 +206,10 @@ export function checkForUpdates(): void {
 export function installUpdate(): void {
   if (method !== 'install') return
   if (status.type === 'ready') {
-    // Les fenêtres se ferment (la session est enregistrée), l'installeur
-    // remplace Plume sans rien demander, puis le relance.
+    // La session est enregistrée avec toutes ses fenêtres avant qu'elles ne se
+    // ferment (sous macOS, c'est avant before-quit), l'installeur remplace
+    // Plume sans rien demander, puis le relance.
+    prepareQuit()
     writeFileSync(join(app.getPath('userData'), UPDATE_RESTART_FILE), '')
     autoUpdater.quitAndInstall(true, true)
     return

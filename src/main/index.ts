@@ -25,7 +25,15 @@ import { attachFindBar, registerFindBar } from './find-bar'
 import { interfacePreferences, loadInterfacePage } from './interface-page'
 import { registerInterface, sendToInterfaces } from './ipc-guard'
 import { attachPalette, getPalette, registerPalette } from './palette'
-import { loadSession, pinnedTabsOnly, watchSession } from './session-store'
+import { pinnedWindow, type SavedWindow } from './session-format'
+import {
+  isQuitting,
+  loadSession,
+  saveSoon,
+  setWaitingWindows,
+  takeWaitingWindow,
+  watchSession
+} from './session-store'
 import { getSettings, setupSettings } from './settings'
 import { registerHaptics } from './haptics'
 import { setupHistory } from './history'
@@ -44,6 +52,9 @@ import { attachPageMotion, registerPageMotion } from './page-motion'
 import { attachPreview, registerPreview } from './preview'
 import { markPrivateWindow } from './private-window'
 import { attachQuickNotes, getQuickNotes, releaseQuickNote, setupQuickNote } from './quick-note'
+import { destroyTabGhost, registerTabGhost } from './tab-ghost'
+import { registerTabTear } from './tab-tear'
+import { handOverTabs, setupTabWindows, type TornWindowRequest } from './tab-windows'
 import { attachTabs, getTabManager, registerTabs, windowName } from './tabs'
 import { consumeMolt, consumeUpdateRestart, setupUpdates } from './updates'
 import { setupUserVerification } from './user-verification'
@@ -69,6 +80,7 @@ import {
 import { MIN_WINDOW_SIZE, type WindowPlacement } from './window-bounds'
 import { watchWindowMaterial, windowMaterialOptions } from './window-material'
 import { cascadeWindowPlacement, savedWindowPlacement, watchWindowPlacement } from './window-state'
+import { addNormalWindow, lastNormalWindow } from './windows'
 import { setupZoom } from './zoom'
 import { attachZoomBubble, registerZoomBubble } from './zoom-bubble'
 
@@ -126,8 +138,6 @@ function watchDevToolsKey(webContents: Electron.WebContents): void {
   })
 }
 
-// Fenêtre normale ouverte (celle qui enregistre la session), null sans elle.
-let mainWindow: BrowserWindow | null = null
 // Faux pendant le démarrage, qui ouvre lui-même la première fenêtre. Ensuite,
 // Plume relancé alors qu'il tourne déjà ramène la fenêtre normale au premier
 // plan, ou l'ouvre s'il ne reste que des fenêtres privées.
@@ -144,12 +154,14 @@ let isMolting = false
 const openWindows = new Set<Electron.BrowserWindow>()
 
 // Emplacement d'une nouvelle fenêtre : décalée par rapport à la fenêtre au
-// premier plan (ou à la principale, ou à la dernière ouverte) s'il y en a une,
+// premier plan (ou à la dernière normale utilisée, ou à la dernière ouverte) s'il y en a une,
 // sinon celui enregistré à la dernière fermeture.
 function newWindowPlacement(): WindowPlacement {
   const focused = BrowserWindow.getFocusedWindow()
   const reference =
-    (focused && openWindows.has(focused) ? focused : null) ?? mainWindow ?? [...openWindows].at(-1)
+    (focused && openWindows.has(focused) ? focused : null) ??
+    lastNormalWindow() ??
+    [...openWindows].at(-1)
   return reference ? cascadeWindowPlacement(reference) : savedWindowPlacement()
 }
 
@@ -168,16 +180,34 @@ function announceMolt(window: BrowserWindow): void {
   else announce()
 }
 
-// Crée une fenêtre de Plume. Une fenêtre privée (Ctrl+Maj+N) reçoit sa propre
-// session, en mémoire seulement, vidée à sa fermeture ; elle ne rouvre ni
-// n'enregistre aucun onglet.
-function createWindow(isPrivate = false): BrowserWindow {
+// Ce qu'une nouvelle fenêtre contient à son ouverture :
+// - private : rien. Une fenêtre privée (Ctrl+Maj+N) reçoit sa propre session,
+//   en mémoire seulement, vidée à sa fermeture ; elle ne rouvre ni
+//   n'enregistre aucun onglet ;
+// - session : une fenêtre de la dernière session (saved ; null sans session).
+//   front : elle s'ouvre derrière celle-ci, sans lui prendre le clavier ;
+// - torn : un onglet venu d'une autre fenêtre (PLU-137), qui arrive juste avant
+//   qu'elle ne s'affiche.
+type WindowContent =
+  | { type: 'private' }
+  | { type: 'session'; saved: SavedWindow | null; front: BrowserWindow | null }
+  | { type: 'torn'; request: TornWindowRequest }
+
+// Taille et position d'une fenêtre à sa création.
+function placementFor(content: WindowContent): WindowPlacement {
+  if (content.type === 'torn') return { bounds: content.request.bounds, isMaximized: false }
+  const state = content.type === 'session' ? (content.saved?.placement ?? null) : null
+  return state ? savedWindowPlacement(state) : newWindowPlacement()
+}
+
+function createWindow(content: WindowContent): BrowserWindow {
+  const isPrivate = content.type === 'private'
   const privateSession = isPrivate ? createPrivateSession() : null
   // Taille et position de la dernière fermeture (ou décalées par rapport à la
   // fenêtre déjà ouverte) : la fenêtre est créée directement à sa place, sans
   // passer par le centre de l'écran. Rouverte agrandie, elle est créée à ses
   // bornes normales et agrandie à son affichage.
-  const placement = newWindowPlacement()
+  const placement = placementFor(content)
   const window = new BrowserWindow({
     title: windowName(isPrivate),
     ...placement.bounds,
@@ -208,8 +238,11 @@ function createWindow(isPrivate = false): BrowserWindow {
   openWindows.add(window)
   window.on('closed', () => {
     openWindows.delete(window)
-    // Sa petite fenêtre, cachée, garderait Plume ouvert (PLU-133).
-    if (openWindows.size === 0) releaseQuickNote()
+    // Leurs petites fenêtres, cachées, garderaient Plume ouvert (PLU-133, PLU-137).
+    if (openWindows.size === 0) {
+      releaseQuickNote()
+      destroyTabGhost()
+    }
   })
   // Chaque interface (une dizaine de vues) et le gestionnaire d'onglets
   // suivent la fermeture de la fenêtre : plus que la limite d'avertissement
@@ -228,7 +261,8 @@ function createWindow(isPrivate = false): BrowserWindow {
       watchDevToolsShortcuts(window, webContents)
       return
     }
-    watchShortcuts(window, webContents)
+    // Venue d'une autre fenêtre, la page garde ses raccourcis (PLU-137).
+    if (kind !== 'arrival') watchShortcuts(window, webContents)
     // Le coin en bas à droite de la page, d'où sort la note rapide (PLU-133).
     getQuickNotes(window)?.watchCorner(webContents)
     if (kind === 'page') {
@@ -308,43 +342,68 @@ function createWindow(isPrivate = false): BrowserWindow {
   const panels = attachPanels(window, pageDrop.webContents)
   for (const webContents of panels.webContents) watchShortcuts(window, webContents)
 
-  // On rouvre les onglets de chaque espace de la dernière session (si le
-  // réglage le permet ; sinon, seulement les épinglés) sur l'espace affiché
+  // On rouvre les onglets de chaque espace de la fenêtre sur l'espace affiché
   // la dernière fois, puis on enregistre chaque changement. Une fenêtre
   // privée part toujours vide et n'enregistre rien.
+  const isBehind = content.type === 'session' && content.front !== null
   const launch = {
     isFirstWindow: !isStarted,
     hasLaunchUrls: pendingUrls.length > 0,
     isUpdateRestart
   }
-  if (!isPrivate) {
-    const saved = loadSession()
-    const restoreAll = getSettings().restoreSession || isUpdateRestart
-    isUpdateRestart = false
-    const session = saved && (restoreAll ? saved : pinnedTabsOnly(saved))
-    if (session) tabs.restore(session)
+  // Fenêtre normale : elle compte, et s'enregistre, dès qu'elle a ses onglets.
+  const register = (): void => {
+    addNormalWindow(window, isBehind)
+    watchWindowPlacement(window, saveSoon)
+    watchSession(window, tabs, (heir) => {
+      handOverTabs(window, tabs, heir)
+    })
+  }
+  if (content.type === 'session') {
+    if (content.saved) tabs.restore(content.saved)
     // Liens cliqués ailleurs : un nouvel onglet chacun, dans l'espace
     // affiché, en plus des onglets restaurés.
-    for (const url of pendingUrls.splice(0)) {
-      tabs.create({ url, activate: true, openerId: null })
+    if (!isBehind) {
+      for (const url of pendingUrls.splice(0)) {
+        tabs.create({ url, activate: true, openerId: null })
+      }
     }
-    watchSession(window, tabs)
-    watchWindowPlacement(window)
-    mainWindow = window
-    window.on('closed', () => {
-      if (mainWindow === window) mainWindow = null
-    })
+    register()
+  } else if (content.type === 'torn' && content.request.spaceId !== null) {
+    tabs.switchSpace(content.request.spaceId)
   }
   updateWindowBackground(window)
   // Sans onglet à rouvrir (ou si l'onglet actif est vide), la palette attend
-  // la première adresse ; pas si Plume Mail se rouvre affiché.
-  if (!tabs.isShowingPage()) palette.open('search')
+  // la première adresse ; pas si Plume Mail se rouvre affiché, ni dans une
+  // fenêtre qui s'ouvre derrière une autre ou pour un onglet.
+  if (!tabs.isShowingPage() && content.type !== 'torn' && !isBehind) palette.open('search')
 
   // On n'affiche la fenêtre qu'une fois le cadre et la barre dessinés, la barre
   // dans sa disposition enregistrée : ni écran blanc, ni barre qui change de place.
   // Rouverte agrandie, elle s'affiche directement agrandie.
   void Promise.all([once(window, 'ready-to-show'), bar.whenReady()]).then(() => {
+    if (content.type === 'torn') {
+      const { fill, onSettled } = content.request
+      // L'onglet arrive dans une fenêtre déjà dessinée : elle s'affiche avec lui.
+      const isFilled = !window.isDestroyed() && !isQuitting() && fill(tabs)
+      if (isFilled) {
+        register()
+        showWindow(window)
+        window.focus()
+        tabs.focusActive()
+      } else if (!window.isDestroyed()) window.destroy()
+      onSettled()
+      return
+    }
     if (window.isDestroyed()) return
+    if (content.type === 'session' && content.front) {
+      showBehind(window, content.front)
+      window.once('focus', () => {
+        tabs.focusActive()
+      })
+      openWaitingWindow(content.front)
+      return
+    }
     showWindow(window)
     // Le ciel ne retarde jamais l'affichage : prêt, il commence ; sinon, il a
     // 200 ms pour arriver.
@@ -353,6 +412,15 @@ function createWindow(isPrivate = false): BrowserWindow {
     // Le clavier va à la page de l'onglet actif, ou à la palette si elle est ouverte.
     tabs.focusActive()
     palette.refocus()
+    // Les autres fenêtres de la session, une à une, une fois celle-ci à l'écran
+    // et l'accueil du matin terminé : le démarrage n'attend qu'une fenêtre.
+    if (content.type !== 'session') return
+    const openOthers = (): void => {
+      openWaitingWindow(window)
+    }
+    const sky = getDayOpening(window)
+    if (sky) sky.onEnd(openOthers)
+    else openOthers()
   })
 
   if (!app.isPackaged) {
@@ -383,6 +451,37 @@ function createWindow(isPrivate = false): BrowserWindow {
   return window
 }
 
+// Affiche une fenêtre derrière celle où l'on est, qui garde le clavier.
+// Agrandir une fenêtre la met au premier plan : l'autre y revient ensuite.
+function showBehind(window: BrowserWindow, front: BrowserWindow): void {
+  const hadFocus = !front.isDestroyed() && front.isFocused()
+  showWindow(window, true)
+  if (front.isDestroyed() || !front.isVisible() || front.isMinimized()) return
+  front.moveTop()
+  if (hadFocus) front.focus()
+}
+
+// Rouvre la prochaine fenêtre de la session, derrière celle-ci.
+function openWaitingWindow(front: BrowserWindow): void {
+  if (isQuitting()) return
+  const saved = takeWaitingWindow()
+  if (saved) createWindow({ type: 'session', saved, front })
+}
+
+// Ouvre Plume sur la dernière session : la fenêtre utilisée en dernier, puis
+// les autres derrière elle (openWaitingWindow). Si le réglage ne le permet pas,
+// seulement les onglets épinglés, dans une seule fenêtre.
+function openSession(): BrowserWindow {
+  const session = loadSession()
+  const restoreAll = getSettings().restoreSession || isUpdateRestart
+  const [saved = null, ...others] =
+    session === null ? [] : restoreAll ? session.windows : [pinnedWindow(session)]
+  setWaitingWindows(others.filter((window) => window !== null))
+  const window = createWindow({ type: 'session', saved, front: null })
+  isUpdateRestart = false
+  return window
+}
+
 // Filet de sécurité pour toutes les pages, y compris celles créées par les
 // bibliothèques d'extensions : aucune ne peut embarquer de balise <webview>
 // (désactivée par défaut, et dépréciée), qui pourrait recevoir ses propres
@@ -394,18 +493,18 @@ app.on('web-contents-created', (_event, webContents) => {
 })
 
 // Liens cliqués ailleurs (PLU-75) : chacun dans un nouvel onglet actif de la
-// fenêtre normale, dans l'espace affiché, fenêtre restaurée et au premier
+// dernière fenêtre normale utilisée, dans l'espace affiché, fenêtre restaurée et au premier
 // plan. Sans fenêtre normale (seulement des privées, ou aucune sous macOS),
 // une nouvelle s'ouvre et les reçoit après sa session ; pendant le démarrage,
 // ils attendent la première fenêtre. Sans lien, la fenêtre revient seulement
 // au premier plan.
 function openExternalUrls(urls: readonly string[]): void {
-  if (!isStarted || !mainWindow) {
+  const window = lastNormalWindow()
+  if (!isStarted || !window) {
     pendingUrls.push(...urls)
-    if (isStarted) createWindow()
+    if (isStarted) openSession()
     return
   }
-  const window = mainWindow
   const tabs = getTabManager(window)
   if (tabs && urls.length > 0) {
     // Un lien pendant l'accueil du matin : la page d'abord.
@@ -474,27 +573,34 @@ void app.whenReady().then(async () => {
   registerPageMotion()
   registerPageDrop()
   registerDayOpening()
-  setupQuickNote(() => mainWindow)
+  registerTabGhost()
+  registerTabTear()
+  setupTabWindows((request) => {
+    createWindow({ type: 'torn', request })
+  })
+  setupQuickNote(lastNormalWindow)
   registerCommands(() => {
-    createWindow(true)
+    createWindow({ type: 'private' })
   })
   // Menus de macOS : leurs entrées agissent sur la fenêtre au premier plan,
   // ou en rouvrent une s'il n'y en a plus.
   setupAppMenu(() => {
     const focused = BrowserWindow.getFocusedWindow()
-    return (focused && openWindows.has(focused) ? focused : null) ?? mainWindow ?? createWindow()
+    return (
+      (focused && openWindows.has(focused) ? focused : null) ?? lastNormalWindow() ?? openSession()
+    )
   })
   // Les extensions installées se chargent avant la première fenêtre : ses
   // pages les reçoivent dès leur ouverture.
   await prepareExtensionSessions()
-  createWindow()
+  openSession()
   isStarted = true
 
   // macOS (sans effet sous Windows) : un clic sur l'icône du Dock, quand
   // aucune fenêtre n'est ouverte, en rouvre une avec les onglets de la
   // session, enregistrée à la fermeture de la précédente.
   app.on('activate', () => {
-    if (openWindows.size === 0) createWindow()
+    if (openWindows.size === 0) openSession()
   })
 })
 

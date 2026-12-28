@@ -37,6 +37,7 @@ import { createFeather } from './feather'
 import { hapticCue } from './haptics'
 import type { Joys } from './joys'
 import { mediaUsage } from './navigation'
+import { createOutsideDropTarget } from './outside-drop-target'
 import { createPageDropTarget } from './page-drop-target'
 import { createSpaceDropTarget } from './space-drop-target'
 import type { VolumeBubble } from './volume-bubble'
@@ -534,6 +535,17 @@ export function setupTabBar(
       commands.run('tab.sendToSpace', { id, spaceId, go: true, split: withSplit })
     }
   })
+  // Glissé hors de la fenêtre, il part dans une autre (PLU-137) : le main le
+  // montre sous la souris et s'occupe du dépôt. Son onglet attend estompé.
+  const outsideTarget = createOutsideDropTarget({
+    dropped: (id) => {
+      sentAway = id
+    },
+    changed: () => {
+      pinnedDrag.refresh()
+      listDrag.refresh()
+    }
+  })
   const pinnedDrag = setupTabDrag(
     pinnedZone,
     {
@@ -547,7 +559,8 @@ export function setupTabBar(
     [listTarget, favorites],
     pinnedTarget,
     pageTarget,
-    spaceTarget
+    spaceTarget,
+    outsideTarget
   )
   const listDrag = setupTabDrag(
     list,
@@ -562,7 +575,8 @@ export function setupTabBar(
     [pinnedTarget, favorites],
     listTarget,
     pageTarget,
-    spaceTarget
+    spaceTarget,
+    outsideTarget
   )
 
   // Position à l'écran de chaque élément qui peut bouger (onglets, cadres

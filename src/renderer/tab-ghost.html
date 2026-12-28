@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Même politique de sécurité que la barre : seuls les scripts et styles de
+         l'application ; images web permises pour l'icône du site de l'onglet glissé. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; img-src 'self' data: https: http:"
+    />
+    <title>Onglet glissé</title>
+    <link rel="stylesheet" href="./styles/tokens.css" />
+    <link rel="stylesheet" href="./styles/tab-ghost.css" />
+  </head>
+  <body>
+    <!-- Page transparente dans sa propre petite fenêtre, qui suit la souris : l'onglet
+         glissé hors de Plume, ou les deux d'une vue partagée. -->
+    <div class="torn-tab" id="torn-tab" aria-hidden="true"></div>
+    <template id="torn-tab-item">
+      <span class="torn-tab__item">
+        <span class="torn-tab__icon">
+          <img class="torn-tab__favicon" alt="" draggable="false" />
+        </span>
+        <span class="torn-tab__title"></span>
+      </span>
+    </template>
+    <script type="module" src="./tab-ghost.ts"></script>
+  </body>
+</html>

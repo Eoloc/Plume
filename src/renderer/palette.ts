@@ -378,7 +378,9 @@ function setupPalette(): void {
     tidyNotice: null,
     sentNotice: null,
     cacheNotice: null,
-    keptNotice: null
+    keptNotice: null,
+    canTearOff: false,
+    hasOtherWindow: false
   }
   let frameState: FrameState | null = null
   let settingsState: Settings | null = null

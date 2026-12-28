@@ -79,6 +79,10 @@ export interface CommandArgs extends Record<SpaceColorCommand | ProfileColorComm
   // Affiche un onglet de la fenêtre, dans son espace (« Y aller » de la
   // notice d'un onglet envoyé).
   'tab.reveal': TabId
+  // Onglet à passer dans une nouvelle fenêtre, ou dans l'autre fenêtre normale
+  // (PLU-137) ; par défaut, l'onglet actif. Il quitte sa vue partagée.
+  'tab.moveToNewWindow': TabId | undefined
+  'tab.moveToOtherWindow': TabId | undefined
   // Onglet dont couper ou rétablir le son ; par défaut, l'onglet actif.
   'tab.toggleMute': TabId | undefined
   // Coupe le son des autres onglets qui en jouent ; par défaut, de tous sauf l'onglet actif.
@@ -895,6 +899,19 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
     keywords: ['espace', 'onglet', 'afficher', 'tab'],
     shortcuts: [],
     hiddenInPalette: true
+  },
+  // Le glisser hors de Plume, sans la souris (PLU-137).
+  'tab.moveToNewWindow': {
+    label: 'Déplacer l’onglet dans une nouvelle fenêtre',
+    names: ['nouvelle fenêtre'],
+    keywords: ['fenêtre', 'détacher', 'sortir', 'séparer', 'écran', 'window', 'tab'],
+    shortcuts: []
+  },
+  'tab.moveToOtherWindow': {
+    label: 'Déplacer l’onglet dans l’autre fenêtre',
+    names: ['autre fenêtre'],
+    keywords: ['fenêtre', 'rejoindre', 'remettre', 'réunir', 'écran', 'window', 'tab'],
+    shortcuts: []
   },
   // Comme dans Firefox : Ctrl+M. Sous macOS, Cmd+M réduit la fenêtre : pas de
   // raccourci, la commande reste dans la palette, le menu de l'onglet et la barre.
