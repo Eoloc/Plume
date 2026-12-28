@@ -16,7 +16,7 @@
 
 import type { MailThread } from '../../shared/mail'
 import { isMailCategory } from '../../shared/mail-categories.ts'
-import type { StoredThread } from './gmail'
+import type { StoredThread } from './thread-cache'
 
 export const CACHE_VERSION = 3
 

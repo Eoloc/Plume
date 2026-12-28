@@ -7,8 +7,9 @@
 // les en-têtes de réponse Message-ID, In-Reply-To et References, de quoi
 // regrouper les fils en conversations), au plus quelques-uns à
 // la fois pour rester sous les quotas de Google. Le résultat est gardé en
-// mémoire tant que le fil ne change pas (son historyId) : une liste rechargée
-// ne redemande que les fils qui ont bougé.
+// mémoire (src/main/mail/thread-cache.ts) tant que le fil ne change pas (son
+// historyId) : une liste rechargée ne redemande que les fils qui ont bougé. Une
+// longue liste arrive par petits groupes, et s'abandonne (PLU-140, loadInGroups).
 //
 // Un fil ouvert est lu en entier (threads.get en format full) : pour chaque
 // message, ses en-têtes, sa partie text/plain, sa partie text/html et la
@@ -70,12 +71,13 @@ import {
 } from '../../shared/mail-folders'
 import type { AddedMessage, IncomingMessage } from '../../shared/mail-live'
 import { isUnverifiedSender } from '../../shared/mail-safety'
-import { logMailError } from './mail-log'
+import { logBudgetWait, logMailError } from './mail-log'
 import { uploadBody } from './mime'
 import {
   MailFailure,
   UNREAD_PAGE_SIZE,
   type FoundMessage,
+  type ListOptions,
   type MailProvider,
   type PartSource,
   type ProviderFolder,
@@ -86,13 +88,23 @@ import {
   type UnreadInbox
 } from './provider'
 import {
+  MAX_BACKGROUND_CONCURRENT,
   QuotaLimiter,
+  RequestAborted,
   sendWithRetries,
   unitCost,
   type GmailMethod,
   type GoogleResponse,
   type MailPriority
 } from './quota'
+import {
+  cachedThread,
+  forgetCachedAccount,
+  forgetThread,
+  readMark,
+  rememberThread,
+  type CachedThread
+} from './thread-cache'
 
 const API_URL = 'https://gmail.googleapis.com/gmail/v1/users/me'
 const UPLOAD_URL = 'https://gmail.googleapis.com/upload/gmail/v1/users/me'
@@ -103,8 +115,8 @@ const UPLOAD_THRESHOLD_BYTES = 3 * 1024 * 1024
 const METADATA_CONCURRENCY = 5
 // Appels labels.get menés en même temps (non lus de chaque dossier, PLU-89).
 const LABEL_CONCURRENCY = 5
-// Fils gardés en mémoire, tous comptes confondus.
-const MAX_CACHED_THREADS = 2000
+// Fils lus entre deux envois d'une liste qui se remplit (PLU-140).
+const PROGRESS_GROUP = 5
 // Historique lu à chaque regard sur les changements (PLU-68) : entrées par
 // page, et pages au plus.
 const HISTORY_PAGE_SIZE = 100
@@ -170,22 +182,8 @@ export interface GmailThread {
   messages?: GmailMessage[]
 }
 
-// Un fil déjà lu : le résumé de chacun de ses morceaux (le fil lui-même en
-// premier) et les identifiants Gmail de leurs messages, par morceau.
-export interface CachedThread {
-  historyId: string
-  pieces: MailThread[]
-  members: Map<string, string[]>
-}
-
-// Fils déjà lus, par compte et fil, avec l'historyId du fil.
-const threadCache = new Map<string, CachedThread>()
-// Prévenus quand les fils gardés d'un compte changent (enregistrement sur le disque).
-const cacheListeners: ((accountId: MailAccountId) => void)[] = []
 // Limiteur de chaque compte ('' : un compte en cours de connexion).
 const limiters = new Map<MailAccountId, QuotaLimiter>()
-
-const cacheKey = (accountId: MailAccountId, threadId: string): string => `${accountId}:${threadId}`
 
 export function limiterOf(accountId: MailAccountId): QuotaLimiter {
   let limiter = limiters.get(accountId)
@@ -196,110 +194,10 @@ export function limiterOf(accountId: MailAccountId): QuotaLimiter {
   return limiter
 }
 
-// Le fil passe en dernier (le plus récemment utilisé) ; le plus ancien laisse
-// sa place au-delà de MAX_CACHED_THREADS.
-function touchThread(key: string, entry: CachedThread): void {
-  threadCache.delete(key)
-  threadCache.set(key, entry)
-  if (threadCache.size > MAX_CACHED_THREADS) {
-    const oldest = threadCache.keys().next().value
-    if (oldest !== undefined) threadCache.delete(oldest)
-  }
-}
-
-function notifyCache(accountId: MailAccountId): void {
-  for (const listener of cacheListeners) listener(accountId)
-}
-
-export function rememberThread(
-  accountId: MailAccountId,
-  threadId: string,
-  entry: CachedThread
-): void {
-  touchThread(cacheKey(accountId, threadId), entry)
-  notifyCache(accountId)
-}
-
-export function forgetThread(accountId: MailAccountId, threadId: string): void {
-  if (threadCache.delete(cacheKey(accountId, threadId))) notifyCache(accountId)
-}
-
-// Fil gardé d'un compte (il passe en dernier) ; undefined s'il ne l'est pas.
-export function cachedThread(accountId: MailAccountId, threadId: string): CachedThread | undefined {
-  const key = cacheKey(accountId, threadId)
-  const entry = threadCache.get(key)
-  if (entry) touchThread(key, entry)
-  return entry
-}
-
-// Fil gardé qui contient ce message ; null s'il n'y en a pas.
-export function cachedThreadOf(accountId: MailAccountId, messageId: string): string | null {
-  const prefix = `${accountId}:`
-  for (const [key, { members }] of threadCache) {
-    if (!key.startsWith(prefix)) continue
-    for (const ids of members.values()) {
-      if (ids.includes(messageId)) return key.slice(prefix.length)
-    }
-  }
-  return null
-}
-
-// Oublie les fils d'un compte retiré.
+// Oublie le cache et le limiteur d'un compte retiré.
 export function forgetGmailAccount(accountId: MailAccountId): void {
-  for (const key of [...threadCache.keys()]) {
-    if (key.startsWith(`${accountId}:`)) threadCache.delete(key)
-  }
+  forgetCachedAccount(accountId)
   limiters.delete(accountId)
-}
-
-// Appelée quand les fils gardés d'un compte changent.
-export function onGmailCacheChange(listener: (accountId: MailAccountId) => void): void {
-  cacheListeners.push(listener)
-}
-
-// Fil gardé, tel qu'il est enregistré sur le disque (src/main/mail/cache-store.ts).
-export interface StoredThread {
-  id: string
-  historyId: string
-  pieces: MailThread[]
-  members: [string, string[]][]
-}
-
-// Fils gardés d'un compte, du plus récemment utilisé au plus ancien, au plus max.
-export function exportGmailCache(accountId: MailAccountId, max: number): StoredThread[] {
-  const prefix = `${accountId}:`
-  return [...threadCache]
-    .filter(([key]) => key.startsWith(prefix))
-    .reverse()
-    .slice(0, max)
-    .map(([key, entry]) => ({
-      id: key.slice(prefix.length),
-      historyId: entry.historyId,
-      pieces: entry.pieces,
-      members: [...entry.members]
-    }))
-}
-
-// Remet en mémoire les fils enregistrés d'un compte (au démarrage), sans
-// remplacer un fil déjà relu depuis.
-export function restoreGmailCache(
-  accountId: MailAccountId,
-  threads: readonly StoredThread[]
-): void {
-  for (const { id, historyId, pieces, members } of [...threads].reverse()) {
-    const key = cacheKey(accountId, id)
-    if (threadCache.has(key)) continue
-    touchThread(key, { historyId, pieces, members: new Map(members) })
-  }
-}
-
-// Résumés des fils gardés d'un compte (tous leurs morceaux), pour afficher
-// la liste sans relire Gmail.
-export function cachedGmailThreads(accountId: MailAccountId): MailThread[] {
-  const prefix = `${accountId}:`
-  return [...threadCache]
-    .filter(([key]) => key.startsWith(prefix))
-    .flatMap(([, { pieces }]) => pieces)
 }
 
 export function header(part: GmailPart | undefined, name: string): string {
@@ -331,6 +229,34 @@ export async function mapLimit<T, R>(
   }
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
   return results
+}
+
+// Lit les fils d'une page de la liste, au plus limit à la fois, dans l'ordre :
+// known donne ceux déjà gardés et à jour, load lit les autres. onProgress reçoit
+// les fils déjà connus, puis ce qui est lu, par petits groupes ; signal arrête
+// la lecture (RequestAborted) : les fils pas encore demandés ne le sont plus
+// (PLU-140).
+export async function loadInGroups<T>(
+  items: readonly T[],
+  limit: number,
+  known: (item: T) => CachedThread | undefined,
+  load: (item: T) => Promise<CachedThread>,
+  { signal, onProgress }: ListOptions = {}
+): Promise<CachedThread[]> {
+  const entries = items.map(known)
+  const missing = items.flatMap((item, index) => (entries[index] ? [] : [{ item, index }]))
+  const report = (): void => {
+    onProgress?.(entries.flatMap((entry) => entry?.pieces ?? []))
+  }
+  if (missing.length > 0 && missing.length < items.length) report()
+  let read = 0
+  await mapLimit(missing, limit, async ({ item, index }) => {
+    if (signal?.aborted) throw new RequestAborted()
+    entries[index] = await load(item)
+    read += 1
+    if (read % PROGRESS_GROUP === 0 && read < missing.length && !signal?.aborted) report()
+  })
+  return entries.filter((entry) => entry !== undefined)
 }
 
 // Texte d'une partie du message, dans son jeu de caractères.
@@ -569,12 +495,16 @@ export function createGmail(
   priority: MailPriority = 'user'
 ): MailProvider {
   const limiter = limiterOf(accountId)
+  // En arrière-plan, pas plus de fils à la fois que le limiteur n'en laisse
+  // passer : aucun n'attend dans la file quand la lecture est abandonnée.
+  const concurrency = priority === 'background' ? MAX_BACKGROUND_CONCURRENT : METADATA_CONCURRENCY
   // Appel à l'API (method : son nom, pour son coût et le journal), à son tour
   // dans le budget du compte, refait seul si Google freine ou a une panne
   // passagère. Un jeton refusé (401) est renouvelé une fois. null : la
   // ressource n'existe pas (404). isFull : format=full, qui coûte plus.
   // upload : envoi par le point d'accès /upload (message lourd), en
-  // multipart/related : les métadonnées en JSON, puis le message.
+  // multipart/related : les métadonnées en JSON, puis le message. signal :
+  // abandonne l'appel s'il n'est pas encore parti (RequestAborted).
   const call = async <T>(
     method: GmailMethod,
     path: string,
@@ -583,6 +513,7 @@ export function createGmail(
       body?: string
       upload?: { metadata: unknown; raw: Buffer }
       isFull?: boolean
+      signal?: AbortSignal | undefined
     } = {},
     retried = false
   ): Promise<T | null> => {
@@ -614,9 +545,14 @@ export function createGmail(
         limiter,
         log: (entry) => {
           logMailError(accountId, entry)
-        }
+        },
+        logWait: (entry) => {
+          logBudgetWait(accountId, entry)
+        },
+        signal: init.signal
       })
     } catch (error) {
+      if (error instanceof RequestAborted) throw error
       throw new MailFailure('offline', String(error))
     }
     const { response, error } = sent
@@ -638,42 +574,40 @@ export function createGmail(
   // Un fil relu en format metadata et gardé en mémoire ; null s'il n'existe plus.
   const fetchThread = async (
     id: string,
-    historyId: string | null
+    historyId: string | null,
+    signal?: AbortSignal
   ): Promise<CachedThread | null> => {
+    const since = readMark()
     const fields = LIST_HEADERS.map((name) => `metadataHeaders=${name}`).join('&')
     const path = `threads/${encodeURIComponent(id)}?format=metadata&${fields}`
-    const thread = await call<GmailThread>('threads.get', path)
+    const thread = await call<GmailThread>('threads.get', path, { signal })
     if (!thread) {
       forgetThread(accountId, id)
       return null
     }
     const entry = cacheEntry(accountId, email, thread, historyId ?? thread.historyId ?? '')
-    rememberThread(accountId, id, entry)
-    return entry
+    return rememberThread(accountId, id, entry, since)
   }
 
   // Morceaux d'un fil, lus en format metadata, ou gardés s'il n'a pas changé
   // (historyId ; null : celui du cache convient, quel qu'il soit).
-  const loadThread = async (id: string, historyId: string | null): Promise<CachedThread> => {
-    const key = cacheKey(accountId, id)
-    const cached = threadCache.get(key)
-    if (cached && (historyId === null || cached.historyId === historyId)) {
-      touchThread(key, cached)
-      return cached
-    }
-    const entry = await fetchThread(id, historyId)
+  const loadThread = async (
+    id: string,
+    historyId: string | null,
+    signal?: AbortSignal
+  ): Promise<CachedThread> => {
+    const cached = cachedThread(accountId, id)
+    if (cached && (historyId === null || cached.historyId === historyId)) return cached
+    const entry = await fetchThread(id, historyId, signal)
     if (!entry) throw new MailFailure('unknown', `introuvable : fil ${id}`)
     return entry
   }
 
   // Identifiants (et historyId) des fils d'une page de la liste.
-  const listThreadIds = async ({
-    labelIds,
-    category,
-    search,
-    pageToken,
-    pageSize
-  }: ThreadQuery): Promise<{
+  const listThreadIds = async (
+    { labelIds, category, search, pageToken, pageSize }: ThreadQuery,
+    signal?: AbortSignal
+  ): Promise<{
     threads: { id: string; historyId: string }[]
     nextPageToken: string | null
   }> => {
@@ -690,7 +624,7 @@ export function createGmail(
       await call<{
         threads?: { id: string; historyId: string }[]
         nextPageToken?: string
-      }>('threads.list', path),
+      }>('threads.list', path, { signal }),
       path
     )
     return { threads: page.threads ?? [], nextPageToken: page.nextPageToken ?? null }
@@ -744,10 +678,17 @@ export function createGmail(
       return { email: profile.emailAddress ?? '', historyId: profile.historyId ?? '' }
     },
 
-    listThreads: async (query) => {
-      const page = await listThreadIds(query)
-      const entries = await mapLimit(page.threads, METADATA_CONCURRENCY, (item) =>
-        loadThread(item.id, item.historyId)
+    listThreads: async (query, options = {}) => {
+      const page = await listThreadIds(query, options.signal)
+      const entries = await loadInGroups(
+        page.threads,
+        concurrency,
+        ({ id, historyId }) => {
+          const cached = cachedThread(accountId, id)
+          return cached?.historyId === historyId ? cached : undefined
+        },
+        ({ id, historyId }) => loadThread(id, historyId, options.signal),
+        options
       )
       const result: ThreadPage = {
         threads: entries.flatMap(({ pieces }) => pieces),
@@ -761,7 +702,7 @@ export function createGmail(
       const threads: MailThread[] = []
       const missing: { id: string; historyId: string }[] = []
       for (const item of page.threads) {
-        const cached = threadCache.get(cacheKey(accountId, item.id))
+        const cached = cachedThread(accountId, item.id)
         if (cached?.historyId === item.historyId) threads.push(...cached.pieces)
         else missing.push(item)
       }
@@ -769,7 +710,7 @@ export function createGmail(
     },
 
     refreshThreads: async (ids) => {
-      const entries = await mapLimit(ids, METADATA_CONCURRENCY, async (id) => {
+      const entries = await mapLimit(ids, concurrency, async (id) => {
         const entry = await fetchThread(id, null)
         return [id, entry ? entry.pieces : null] as const
       })
@@ -779,9 +720,10 @@ export function createGmail(
     readThread: async (id) => {
       const threadId = threadOfPiece(id)
       const path = `threads/${encodeURIComponent(threadId)}?format=full`
+      const since = readMark()
       const thread = required(await call<GmailThread>('threads.get', path, { isFull: true }), path)
       const entry = cacheEntry(accountId, email, thread, thread.historyId ?? '')
-      rememberThread(accountId, threadId, entry)
+      rememberThread(accountId, threadId, entry, since)
       const pieces = piecesOf(thread, email)
       const piece = pieces.find((item) => item.id === id)
       if (!piece) throw new MailFailure('unknown', `morceau introuvable : ${id}`)
@@ -1053,7 +995,7 @@ export function createGmail(
         for (const item of threads) {
           if (seen.has(item.id)) continue
           seen.add(item.id)
-          const cached = threadCache.get(cacheKey(accountId, item.id))
+          const cached = cachedThread(accountId, item.id)
           if (cached?.historyId === item.historyId) result.threads.push(...cached.pieces)
           else result.missing.push({ ...item, category })
         }

@@ -5,7 +5,7 @@
 // Plume Mail parle la langue de Gmail : chaque message de Graph lui est
 // présenté comme un message de Gmail (src/main/mail/outlook-format.ts), et le
 // résumé des fils, leur découpage en transferts (PLU-67) et le cache
-// (PLU-70) restent ceux de src/main/mail/gmail.ts. Correspondances :
+// (PLU-70) restent ceux de src/main/mail/gmail.ts et thread-cache.ts. Correspondances :
 // - fil : la conversation (conversationId), lue en entier d'un seul appel ;
 // - boîtes : dossiers Boîte de réception, Éléments envoyés, Éléments
 //   supprimés ; « Tous les messages » : tous les dossiers, sans les
@@ -48,26 +48,22 @@ import { emailAddress, normalizeSubject } from '../../shared/mail-list'
 import type { AddedMessage, IncomingMessage } from '../../shared/mail-live'
 import { isUnverifiedByMicrosoft } from '../../shared/mail-safety'
 import {
-  cachedThread,
-  cachedThreadOf,
   cacheEntry,
-  forgetThread,
   header,
   headerValues,
   limiterOf,
+  loadInGroups,
   mapLimit,
   piecesOf,
-  rememberThread,
   shownMessages,
   summarize,
   withCategory,
   type AccessToken,
-  type CachedThread,
   type GmailMessage
 } from './gmail'
 import { categoryOfLabels, type SenderKnowledge } from '../../shared/mail-categories'
 import { chosenCategory } from './category-choices'
-import { logMailError } from './mail-log'
+import { logBudgetWait, logMailError } from './mail-log'
 import { encodeHeaderText } from './mime'
 import {
   asGmailMessage,
@@ -103,6 +99,14 @@ import {
   type GraphMethod,
   type MailPriority
 } from './quota'
+import {
+  cachedThread,
+  cachedThreadOf,
+  forgetThread,
+  readMark,
+  rememberThread,
+  type CachedThread
+} from './thread-cache'
 
 const API_ROOT = 'https://graph.microsoft.com/'
 const API_URL = 'https://graph.microsoft.com/v1.0/me'
@@ -331,6 +335,9 @@ export function createOutlook(
         limiter,
         log: (entry) => {
           logMailError(accountId, entry)
+        },
+        logWait: (entry) => {
+          logBudgetWait(accountId, entry)
         }
       })
     } catch (error) {
@@ -491,6 +498,7 @@ export function createOutlook(
   // Une conversation relue pour la liste et gardée en mémoire ; null si elle
   // n'existe plus.
   const fetchThread = async (id: string): Promise<CachedThread | null> => {
+    const since = readMark()
     const [known, knowledge, messages] = await Promise.all([
       folders(),
       senderKnowledge(),
@@ -505,8 +513,7 @@ export function createOutlook(
       messages: messages.map((message) => asClassifiedMessage(message, known, knowledge))
     }
     const entry = cacheEntry(accountId, email, thread, historyOf(messages, knowledge))
-    rememberThread(accountId, id, entry)
-    return entry
+    return rememberThread(accountId, id, entry, since)
   }
 
   // Une conversation gardée, si elle est à jour pour ces messages de la liste
@@ -884,7 +891,7 @@ export function createOutlook(
       return { email: me.mail ?? me.userPrincipalName ?? '', historyId: JSON.stringify(history) }
     },
 
-    listThreads: async (listQuery) => {
+    listThreads: async (listQuery, options = {}) => {
       const { category } = listQuery
       const [page, known, knowledge] = await Promise.all([
         listConversations(listQuery),
@@ -899,10 +906,15 @@ export function createOutlook(
         const { labelIds } = asClassifiedMessage(last, known, knowledge)
         return categoryOfLabels(labelIds ?? []) === category
       }
-      const entries = await mapLimit(
+      const entries = await loadInGroups(
         page.conversations.filter(({ listed }) => isWanted(listed)),
         CONVERSATION_CONCURRENCY,
-        ({ id, listed }) => loadThread(id, listed)
+        ({ id, listed }) => {
+          const cached = cachedThread(accountId, id)
+          return cached && isCurrent(cached, listed, knowledge) ? cached : undefined
+        },
+        ({ id, listed }) => loadThread(id, listed),
+        options
       )
       const result: ThreadPage = {
         threads: entries.flatMap(({ pieces }) => pieces),
@@ -933,6 +945,7 @@ export function createOutlook(
 
     readThread: async (id) => {
       const threadId = threadOfPiece(id)
+      const since = readMark()
       // Le corps tel qu'il est (HTML le plus souvent), et sa version texte.
       const [known, knowledge, graphMessages, texts] = await Promise.all([
         folders(),
@@ -950,7 +963,7 @@ export function createOutlook(
         messages: graphMessages.map((message) => asClassifiedMessage(message, known, knowledge))
       }
       const entry = cacheEntry(accountId, email, thread, historyOf(graphMessages, knowledge))
-      rememberThread(accountId, threadId, entry)
+      rememberThread(accountId, threadId, entry, since)
       const pieces = piecesOf(thread, email)
       const piece = pieces.find((item) => item.id === id)
       if (!piece) throw new MailFailure('unknown', `morceau introuvable : ${id}`)

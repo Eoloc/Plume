@@ -81,12 +81,9 @@ import { readImapIndex, saveImapIndex } from './cache-store'
 import { chosenCategory } from './category-choices'
 import {
   cacheEntry,
-  cachedThread,
-  forgetThread,
   header,
   headerValues,
   piecesOf,
-  rememberThread,
   shownMessages,
   summarize,
   type GmailThread
@@ -131,6 +128,7 @@ import {
   type ThreadPage,
   type UnreadInbox
 } from './provider'
+import { cachedThread, forgetThread, rememberThread } from './thread-cache'
 
 // Messages indexés d'un dossier au départ, puis à chaque page de plus.
 const INDEX_BATCH = 200

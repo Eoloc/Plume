@@ -1,5 +1,5 @@
 // Cache de Plume Mail sur le disque (PLU-70) : les résumés des fils de chaque
-// compte (src/main/mail/gmail.ts, avec leur historyId) et les boîtes dont la
+// compte (src/main/mail/thread-cache.ts, avec leur historyId) et les boîtes dont la
 // première page a déjà été lue. Au démarrage, la liste de ces boîtes
 // s'affiche tout de suite depuis ce cache, puis Gmail ne relit que les fils
 // qui ont changé.
@@ -27,7 +27,7 @@ import { join } from 'node:path'
 import { isMailFolder, type MailAccountId, type MailFolder } from '../../shared/mail'
 import { canEncrypt, decryptSecret, encryptSecret } from '../password-vault'
 import { CACHE_VERSION, parseCacheFile } from './cache-format'
-import { exportGmailCache, onGmailCacheChange, restoreGmailCache } from './gmail'
+import { exportCache, onCacheChange, restoreCache } from './thread-cache'
 
 const CACHE_DIR = 'mail-cache'
 const MAX_SAVED_THREADS = 1000
@@ -57,7 +57,7 @@ async function readCache(accountId: MailAccountId): Promise<void> {
     const data: unknown = JSON.parse(await decryptSecret(await readFile(path)))
     const file = parseCacheFile(data, accountId)
     if (!file) return
-    restoreGmailCache(accountId, file.threads)
+    restoreCache(accountId, file.threads)
     const known = listedFolders.get(accountId) ?? new Set<MailFolder>()
     for (const folder of file.folders) {
       // Avant PLU-136, une seule « boîte de réception » : Principale s'affiche
@@ -87,7 +87,7 @@ async function save(accountId: MailAccountId): Promise<void> {
   const data = {
     version: CACHE_VERSION,
     folders: [...(listedFolders.get(accountId) ?? [])],
-    threads: exportGmailCache(accountId, MAX_SAVED_THREADS)
+    threads: exportCache(accountId, MAX_SAVED_THREADS)
   }
   const encrypted = await encryptSecret(JSON.stringify(data))
   if (removed.has(accountId)) return
@@ -186,5 +186,5 @@ export async function forgetMailCache(accountId: MailAccountId): Promise<void> {
 // enregistre chaque changement des fils gardés.
 export function setupMailCache(accountIds: readonly MailAccountId[]): void {
   for (const id of accountIds) void mailCacheReady(id)
-  onGmailCacheChange(scheduleSave)
+  onCacheChange(scheduleSave)
 }
