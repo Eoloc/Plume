@@ -56,7 +56,7 @@ import { destroyTabGhost, registerTabGhost } from './tab-ghost'
 import { registerTabTear } from './tab-tear'
 import { handOverTabs, setupTabWindows, type TornWindowRequest } from './tab-windows'
 import { attachTabs, getTabManager, registerTabs, windowName } from './tabs'
-import { consumeMolt, consumeUpdateRestart, setupUpdates } from './updates'
+import { consumeMolt, consumeUpdateRestart, installUpdateOnStart, setupUpdates } from './updates'
 import { setupUserVerification } from './user-verification'
 import { IPC_CHANNELS } from '../shared/ipc'
 import { extractLaunchUrls, parseLaunchUrl } from '../shared/launch-urls'
@@ -528,10 +528,19 @@ app.on('second-instance', (_event, argv) => {
 void app.whenReady().then(async () => {
   // Une autre instance tourne déjà : celle-ci se ferme sans rien ouvrir.
   if (!isFirstInstance) return
+  setupSettings()
+  // Une mise à jour attendait ce démarrage (PLU-139) : l'installeur remplace
+  // Plume, puis le rouvre avec le lien qui l'avait lancé. exit, et non quit :
+  // rien n'est encore ouvert, et l'installeur attend que Plume soit fermé.
+  const update = await installUpdateOnStart(() => pendingUrls)
+  if (update.isInstalling) {
+    app.exit(0)
+    return
+  }
+  pendingUrls.unshift(...update.urls)
   // Widevine (vidéos protégées) s'installe ou se vérifie en parallèle du
   // démarrage, sans le retarder : lancé le plus tôt possible.
   setupWidevine()
-  setupSettings()
   isUpdateRestart = consumeUpdateRestart()
   isMolting = consumeMolt(isUpdateRestart)
   setupAbout()

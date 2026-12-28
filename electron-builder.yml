@@ -61,7 +61,8 @@ nsis:
   artifactName: Plume-Setup-${version}.${ext}
   # Plume parmi les navigateurs de Windows (PLU-75) : build/installer.nsh
   # inscrit Plume dans le registre (HKCU) à l'installation et l'en retire à
-  # la désinstallation.
+  # la désinstallation. Il reprend aussi une installation coupée par l'arrêt du
+  # PC (PLU-139).
   include: build/installer.nsh
 
 # Mises à jour automatiques (src/main/updates.ts) : les versions sont publiées

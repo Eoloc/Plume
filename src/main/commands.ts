@@ -215,13 +215,7 @@ import { setTheme, toggleTheme } from './theme'
 import { chooseAppsFolder } from './apps-folder'
 import { openNewNote, openNote } from './notes'
 import { openNewTask } from './tasks'
-import {
-  applyUpdateSetting,
-  checkForUpdates,
-  getUpdateState,
-  installUpdate,
-  latestReleaseUrl
-} from './updates'
+import { checkForUpdates, getUpdateState, installUpdate, latestReleaseUrl } from './updates'
 import { toggleUserVerification } from './user-verification'
 import { clearProfileSession, clearSiteCache } from './web-session'
 import { setSiteZoom } from './zoom'
@@ -1869,7 +1863,6 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isNothing,
     run: () => {
       updateSettings({ autoInstallUpdates: !getSettings().autoInstallUpdates })
-      applyUpdateSetting()
     }
   },
   // Le thème est commun à toutes les fenêtres.

@@ -5,9 +5,12 @@
 //
 // - Windows et AppImage de Linux (méthode « install ») : electron-updater
 //   télécharge la mise à jour en arrière-plan ; une fois prête, la barre
-//   propose « Redémarrer ». Sans clic, elle s'installe à la fermeture de
-//   Plume. Réglage « seulement prévenir » : la barre annonce la version, rien
-//   n'est téléchargé avant un clic.
+//   propose « Redémarrer ». Sans clic, elle s'installe au démarrage suivant de
+//   Plume, avant d'ouvrir la fenêtre ; jamais à sa fermeture (PLU-139,
+//   update-pending.ts). Réglage « seulement prévenir » : la barre annonce la
+//   version, rien n'est téléchargé avant un clic.
+// - PC éteint pendant l'installation : l'installeur reprend tout seul à
+//   l'ouverture de session suivante (build/installer.nsh).
 // - Un clic cherche d'abord s'il y a plus récent (PLU-138). L'enchaînement
 //   (vérifier, télécharger, redémarrer) est dans update-flow.ts, testé sans
 //   Electron ; ce fichier le branche sur electron-updater, GitHub et l'app.
@@ -21,9 +24,10 @@
 // restauration de session est désactivée (consumeUpdateRestart).
 
 import { app, BrowserWindow, ipcMain, net } from 'electron'
-import { autoUpdater } from 'electron-updater'
+import { autoUpdater, type UpdateDownloadedEvent } from 'electron-updater'
+import { spawn } from 'node:child_process'
 import { existsSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { IPC_CHANNELS } from '../shared/ipc'
 import {
   compareVersions,
@@ -37,6 +41,16 @@ import { prepareQuit } from './session-store'
 import { getSettings } from './settings'
 import { readSettings, writeSettings } from './settings-file'
 import { createUpdateFlow, type UpdateFlow } from './update-flow'
+import {
+  installPendingUpdate,
+  isInstallerIntact,
+  isInstallerRunning,
+  notePendingUpdate,
+  parsePendingUpdate,
+  replaceAppImage,
+  type PendingUpdate,
+  type PendingUpdateResult
+} from './update-pending'
 
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000
 // Première vérification peu après le démarrage : elle ne ralentit pas
@@ -47,6 +61,8 @@ const LATEST_RELEASE_URL = `https://api.github.com/repos/${UPDATE_REPOSITORY}/re
 // Fichier laissé juste avant le redémarrage d'une mise à jour, dans le
 // dossier de données de Plume.
 const UPDATE_RESTART_FILE = 'update-restart'
+// Mise à jour téléchargée, à installer au démarrage suivant (PLU-139).
+const PENDING_FILE = 'update-pending.json'
 // Version du dernier lancement de Plume (la mue, PLU-124).
 const VERSION_FILE = 'version.json'
 // Hors version installée : aucune mise à jour.
@@ -59,20 +75,81 @@ const DISABLED_STATE: UpdateState = {
 
 let flow: UpdateFlow | null = null
 // Vrai si un clic a demandé la mise à jour (réglage « seulement prévenir ») :
-// elle s'installe alors aussi à la fermeture.
+// elle s'installe alors aussi au démarrage suivant.
 let isRequested = false
-// Un installeur téléchargé est-il sur le disque ? Télécharger une version plus
-// récente efface le précédent dès le départ (downloadUpdate).
-let hasInstaller = false
 
-// Installation à la fermeture de Plume d'une mise à jour téléchargée : pas
-// avec le réglage « seulement prévenir », sauf si on l'a demandée d'un clic.
-// Jamais pendant un téléchargement : l'installeur que garde electron-updater
-// n'existe plus, et l'AppImage effacerait Plume avant de s'en apercevoir.
-export function applyUpdateSetting(): void {
-  if (flow?.state().method !== 'install') return
-  autoUpdater.autoInstallOnAppQuit =
-    hasInstaller && (getSettings().autoInstallUpdates || isRequested)
+function readPending(): PendingUpdate | null {
+  return parsePendingUpdate(readSettings(PENDING_FILE))
+}
+
+function writePending(pending: PendingUpdate | null): void {
+  if (pending !== null) writeSettings(PENDING_FILE, pending)
+  else rmSync(join(app.getPath('userData'), PENDING_FILE), { force: true })
+}
+
+// Retient l'installeur téléchargé, pour l'installer au démarrage suivant sans
+// attendre le réseau.
+function rememberDownload({ version, files, downloadedFile }: UpdateDownloadedEvent): void {
+  const name = basename(downloadedFile)
+  const sha512 = files.find(({ url }) => basename(url) === name)?.sha512
+  if (sha512 === undefined) return
+  writePending(
+    notePendingUpdate(readPending(), { version, file: downloadedFile, sha512, isRequested })
+  )
+}
+
+// Lance l'installeur au démarrage. Sans /S : sa petite fenêtre « Installation »
+// fait patienter, et demande à Windows de retarder l'arrêt du PC.
+function launchInstaller(file: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const installer = spawn(file, ['--updated', '--force-run'], {
+      cwd: dirname(file),
+      detached: true,
+      stdio: 'ignore'
+    })
+    installer.once('error', (error) => {
+      console.error('Plume : impossible d’installer la mise à jour au démarrage', error)
+      resolve(false)
+    })
+    installer.once('spawn', () => {
+      installer.unref()
+      resolve(true)
+    })
+  })
+}
+
+// AppImage : remplacée sur place, puis relancée une fois ce Plume fermé.
+function launchAppImage(file: string, appImage: string): boolean {
+  try {
+    replaceAppImage(file, appImage)
+    app.relaunch({ execPath: appImage, args: [] })
+    return true
+  } catch (error) {
+    console.error('Plume : impossible d’installer la mise à jour au démarrage', error)
+    return false
+  }
+}
+
+// Installe la mise à jour téléchargée avant la dernière fermeture, s'il y en a
+// une. À appeler au démarrage, après les réglages et avant tout le reste.
+export async function installUpdateOnStart(
+  launchUrls: () => readonly string[]
+): Promise<PendingUpdateResult> {
+  if (systemMethod() !== 'install') return { isInstalling: false, urls: [] }
+  const appImage = process.env['APPIMAGE']
+  return installPendingUpdate({
+    version: app.getVersion(),
+    autoInstall: getSettings().autoInstallUpdates,
+    read: readPending,
+    write: writePending,
+    isIntact: isInstallerIntact,
+    isInstallerRunning,
+    launch: (file) =>
+      process.platform === 'linux' && appImage !== undefined
+        ? Promise.resolve(launchAppImage(file, appImage))
+        : launchInstaller(file),
+    launchUrls
+  })
 }
 
 function systemMethod(): UpdateMethod {
@@ -96,13 +173,9 @@ async function findLatestUpdate(): Promise<string | null> {
 // téléchargement échoue.
 async function downloadUpdate(): Promise<string> {
   const downloaded: { version: string | null } = { version: null }
-  hasInstaller = false
-  applyUpdateSetting()
-  const onDownloaded = (event: { version: string }): void => {
+  const onDownloaded = (event: UpdateDownloadedEvent): void => {
     downloaded.version = event.version
-    // Avant qu'electron-updater ne décide de l'installation à la fermeture.
-    hasInstaller = true
-    applyUpdateSetting()
+    rememberDownload(event)
   }
   autoUpdater.once('update-downloaded', onDownloaded)
   try {
@@ -129,6 +202,10 @@ function restartOnUpdate(): boolean {
     // Plume sans rien demander, puis le relance.
     prepareQuit()
     writeFileSync(restartFile, '')
+    // Essai noté : Plume relancé pendant l'installation s'efface devant elle, et
+    // un échec n'est pas retenté au démarrage.
+    const pending = readPending()
+    if (pending) writePending({ ...pending, attemptedAt: Date.now() })
     autoUpdater.quitAndInstall(true, true)
   } catch (error) {
     failure = error
@@ -137,8 +214,7 @@ function restartOnUpdate(): boolean {
   if (failure === null) return true
   console.error('Plume : impossible d’installer la mise à jour', failure)
   rmSync(restartFile, { force: true })
-  hasInstaller = false
-  applyUpdateSetting()
+  writePending(null)
   return false
 }
 
@@ -146,7 +222,8 @@ function setupAutoUpdater(): void {
   // Le téléchargement est lancé par Plume, selon le réglage (update-flow.ts).
   autoUpdater.autoDownload = false
   autoUpdater.logger = null
-  applyUpdateSetting()
+  // Fermer Plume le ferme, c'est tout (PLU-139).
+  autoUpdater.autoInstallOnAppQuit = false
   // Sans abonné, une erreur émise ferait planter le main. Les échecs arrivent
   // aussi par les promesses, traitées par update-flow.ts.
   autoUpdater.on('error', () => undefined)
@@ -192,7 +269,6 @@ export function checkForUpdates(): void {
 export function installUpdate(): void {
   if (flow?.state().method !== 'install') return
   isRequested = true
-  applyUpdateSetting()
   flow.install()
 }
 
