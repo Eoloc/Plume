@@ -98,8 +98,17 @@
 // jamais lue se remplit par petits groupes, chaque compte à son rythme. Changer
 // de boîte abandonne la lecture de la précédente (Listing.abort). Une boîte
 // affichée, les autres se préparent en arrière-plan (prepareBoxes). Le cache
-// reste juste : une action y est appliquée aussitôt (applyLocally), et un fil
+// reste juste : une action y est appliquée aussitôt (startLocally), et un fil
 // que le service ne met plus dans la boîte en sort (dropUnlisted).
+//
+// Mails gardés sur le PC (PLU-141, Gmail) : le contenu des mails lus reste dans la
+// base du compte (src/main/mail/mail-store.ts), avec le point de l'historique où elle
+// est à jour. Une boîte qu'elle connaît vient d'elle (adoptKeptBox), et seuls les
+// changements sont demandés (src/main/mail/mail-sync.ts). Une conversation gardée
+// s'affiche tout de suite (keptConversation) ; derrière, un regard sur l'historique
+// (verifyConversation) relit ce qui a bougé et l'envoie à la page
+// (recheckConversation). Les premiers mails de Principale sont lus d'avance
+// (readAhead).
 //
 // Désabonnement (PLU-79) : le main garde les en-têtes List-Unsubscribe,
 // List-Unsubscribe-Post et List-Id de chaque message ouvert et dit à la page
@@ -2710,6 +2719,10 @@ function prefetchUnread(account: MailAccount, inbox: UnreadInbox): void {
 // Conversations non lues des quatre boîtes d'un compte (PLU-136), relues
 // seulement s'il a changé ; null si elles n'ont jamais pu être lues.
 async function accountUnread(account: MailAccount): Promise<MailUnreadCounts | null> {
+  // Au démarrage, les changements d'abord : ils disent s'il faut les relire.
+  if (isFollowed(account) && !lookedAt.has(account.id)) {
+    await checkAccount(account).catch(() => undefined)
+  }
   await mailCacheReady(account.id)
   if (staleUnread.has(account.id) || !unreadInboxes.has(account.id)) {
     staleUnread.delete(account.id)

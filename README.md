@@ -1335,12 +1335,39 @@ archivés.
   pour le moment ». Pour dépenser moins : les compteurs de non-lus des quatre boîtes ne relisent aucun fil (une
   recherche par boîte, refaite seulement si l'historique de Gmail a bougé, complétée par les fils
   déjà connus ; ceux de Principale sont lus peu à peu en arrière-plan), un regard qui trouve du nouveau ne relit que les fils changés,
-  et les résumés des fils sont gardés sur le disque, chiffrés (`safeStorage`), dans
-  `%APPDATA%\Plume\mail-cache\<compte>.cache` : au démarrage, la boîte de réception s'affiche
-  tout de suite, puis Gmail ne relit que ce qui a changé. Ce cache est effacé quand on retire le
-  compte.
+  et un mail déjà ouvert ne se relit plus : rouvert, il coûte un regard sur l'historique
+  (2 unités) au lieu de 120 (« Mails gardés sur le PC »).
+- **Mails gardés sur le PC** (PLU-141, comptes Gmail) : un mail déjà ouvert se rouvre tout de
+  suite, même après un redémarrage ou sans réseau, et Plume ne demande plus à Gmail que ce qui a
+  changé depuis la dernière fois.
+  - **Affiché, puis vérifié.** Le contenu d'un message reçu ne change jamais : il est gardé tel
+    que Gmail l'a donné, avant tout nettoyage. Ses libellés et les messages ajoutés ou supprimés
+    suivent l'historique (`history.list`). La copie s'affiche d'abord ; si le fil a bougé, la
+    conversation se met à jour sans sauter, et un mail supprimé ailleurs le dit. Une réponse
+    arrivée se lit seule (60 unités), sans relire le fil.
+  - **Au démarrage**, Plume reprend au point de l'historique enregistré avec les fils, dans la
+    même transaction : une coupure ne laisse jamais l'un sans l'autre. Point expiré (404, une
+    semaine environ) : les listes sont relues, et chaque fil gardé est vérifié avant de
+    resservir, par pages de 500 versions (10 unités) ; les contenus restent. Plus de 30 fils
+    changés d'un coup : eux seuls sont à vérifier.
+  - **Lus d'avance** : les 25 premiers mails de Principale, non lus d'abord, par lots de 10 au
+    plus, au plafond de l'arrière-plan. Jamais de pièce jointe ni d'image distante ; les images
+    intégrées (8 Mo au plus chacune) sont gardées.
+  - **Limites** par compte : 500 Mo et 10 000 conversations ; les moins récemment ouvertes
+    s'effacent d'abord, par petits lots. Moins de 5 Go libres sur le disque : plus rien ne
+    s'ajoute. Paramètres > Mail montre la place utilisée ; « Vider le cache » (aussi dans la
+    palette, « Plume Mail : vider le cache ») efface tout, et retirer un compte efface le sien.
+  - **Stockage** : `%APPDATA%\Plume\mail-cache\<compte>.sqlite`, une base SQLite par compte
+    (`node:sqlite`). Résumés, contenus et images sont chiffrés (AES-256-GCM) avec une clé
+    protégée par `safeStorage` ; seuls restent lisibles des identifiants, des dates, des noms de
+    boîtes et des tailles. Sans chiffrement du système, rien n'est enregistré. L'ancien fichier
+    `<compte>.cache` est repris puis effacé.
+  - **Outlook et IMAP** : leurs résumés sont dans la même base, mais pas le contenu des mails ;
+    leurs boîtes se vérifient à chaque démarrage, comme avant.
+  - Code : `src/main/mail/mail-store.ts` (la base), `cache-store.ts` (fichiers et limites),
+    `thread-cache.ts` (mémoire et confiance), `mail-sync.ts` (suivre l'historique).
 - **Changer de boîte sans attendre** (PLU-140) : une boîte déjà lue s'affiche tout de suite
-  depuis le cache, à chaque clic ; Gmail est relu derrière et la liste se corrige sans se vider.
+  depuis le cache, à chaque clic ; Plume regarde derrière ce qui a changé et la liste se corrige sans se vider.
   Une boîte jamais lue se remplit au fur et à mesure (fils déjà connus d'abord, puis par groupes
   de 5), et un compte lent ne retient pas les autres. Changer de boîte abandonne la lecture de la
   précédente : ses fils pas encore demandés ne partent plus. Une fois Principale affichée, les
