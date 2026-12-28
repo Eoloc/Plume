@@ -60,8 +60,9 @@ function failureLabel(reason: UpdateFailure): string {
 }
 
 // État de la mise à jour de Plume en une phrase, sous son numéro de version.
-function updateStatusLabel({ method, status }: UpdateState): string {
+function updateStatusLabel({ method, status, isVerifying }: UpdateState): string {
   if (method === 'none') return 'Mises à jour désactivées hors version installée.'
+  if (isVerifying) return 'Je regarde s’il y a une version encore plus récente…'
   switch (status.type) {
     case 'idle':
       return 'Mises à jour pas encore vérifiées.'
@@ -210,7 +211,7 @@ export function setupAboutSettings(panel: HTMLElement): AboutSettings {
       state.method === 'none' ||
       state.status.type === 'checking' ||
       state.status.type === 'downloading' ||
-      state.status.type === 'ready'
+      state.isVerifying
   }
 
   about.onStateChange(render)

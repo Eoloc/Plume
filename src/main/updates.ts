@@ -8,6 +8,9 @@
 //   propose « Redémarrer ». Sans clic, elle s'installe à la fermeture de
 //   Plume. Réglage « seulement prévenir » : la barre annonce la version, rien
 //   n'est téléchargé avant un clic.
+// - Un clic cherche d'abord s'il y a plus récent (PLU-138). L'enchaînement
+//   (vérifier, télécharger, redémarrer) est dans update-flow.ts, testé sans
+//   Electron ; ce fichier le branche sur electron-updater, GitHub et l'app.
 // - macOS et paquet .deb (méthode « link ») : la mise à jour automatique
 //   exige une application signée par Apple (macOS) ou les droits
 //   d'administrateur (.deb). Plume prévient seulement, avec un lien vers la
@@ -25,17 +28,15 @@ import { IPC_CHANNELS } from '../shared/ipc'
 import {
   compareVersions,
   isMolting,
-  releaseUrl,
   UPDATE_REPOSITORY,
   type UpdateMethod,
-  type UpdateState,
-  type UpdateStatus
+  type UpdateState
 } from '../shared/updates'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { prepareQuit } from './session-store'
 import { getSettings } from './settings'
 import { readSettings, writeSettings } from './settings-file'
-import { classifyUpdateError, updateErrorDetail } from './update-errors'
+import { createUpdateFlow, type UpdateFlow } from './update-flow'
 
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000
 // Première vérification peu après le démarrage : elle ne ralentit pas
@@ -48,53 +49,30 @@ const LATEST_RELEASE_URL = `https://api.github.com/repos/${UPDATE_REPOSITORY}/re
 const UPDATE_RESTART_FILE = 'update-restart'
 // Version du dernier lancement de Plume (la mue, PLU-124).
 const VERSION_FILE = 'version.json'
+// Hors version installée : aucune mise à jour.
+const DISABLED_STATE: UpdateState = {
+  method: 'none',
+  status: { type: 'idle' },
+  checkedAt: null,
+  isVerifying: false
+}
 
-let method: UpdateMethod = 'none'
-let status: UpdateStatus = { type: 'idle' }
-let checkedAt: number | null = null
-// Vrai pendant une vérification (ou le téléchargement qui la suit).
-let isBusy = false
-// Vrai si le téléchargement a été demandé d'un clic (réglage « seulement
-// prévenir ») : la mise à jour s'installe alors aussi à la fermeture.
+let flow: UpdateFlow | null = null
+// Vrai si un clic a demandé la mise à jour (réglage « seulement prévenir ») :
+// elle s'installe alors aussi à la fermeture.
 let isRequested = false
-
-function updateState(): UpdateState {
-  return { method, status, checkedAt }
-}
-
-function setStatus(next: UpdateStatus): void {
-  status = next
-  const state = updateState()
-  for (const window of BrowserWindow.getAllWindows()) {
-    sendToInterfaces(window, IPC_CHANNELS.updatesStateChanged, state)
-  }
-}
-
-// Échec d'une vérification ou d'un téléchargement, classé pour l'afficher en
-// une phrase (update-errors.ts). Aucune version publiée n'est pas un échec :
-// la vérification a abouti. Une version déjà annoncée reste affichée.
-function fail(error: unknown): void {
-  const kind = classifyUpdateError(error, net.isOnline())
-  if (kind === 'noRelease') {
-    checkedAt = Date.now()
-  } else {
-    console.error('Plume : impossible de vérifier ou de télécharger la mise à jour', error)
-  }
-  if (status.type !== 'available') {
-    setStatus(
-      kind === 'noRelease'
-        ? { type: 'noRelease' }
-        : { type: 'failed', reason: kind, detail: updateErrorDetail(error) }
-    )
-  }
-  isBusy = false
-}
+// Un installeur téléchargé est-il sur le disque ? Télécharger une version plus
+// récente efface le précédent dès le départ (downloadUpdate).
+let hasInstaller = false
 
 // Installation à la fermeture de Plume d'une mise à jour téléchargée : pas
 // avec le réglage « seulement prévenir », sauf si on l'a demandée d'un clic.
+// Jamais pendant un téléchargement : l'installeur que garde electron-updater
+// n'existe plus, et l'AppImage effacerait Plume avant de s'en apercevoir.
 export function applyUpdateSetting(): void {
-  if (method !== 'install') return
-  autoUpdater.autoInstallOnAppQuit = getSettings().autoInstallUpdates || isRequested
+  if (flow?.state().method !== 'install') return
+  autoUpdater.autoInstallOnAppQuit =
+    hasInstaller && (getSettings().autoInstallUpdates || isRequested)
 }
 
 function systemMethod(): UpdateMethod {
@@ -106,121 +84,122 @@ function systemMethod(): UpdateMethod {
 }
 
 // Méthode « install » : tout passe par electron-updater, qui lit latest.yml
-// dans la dernière release.
-function setupAutoUpdater(): void {
-  // Le téléchargement est lancé par Plume, selon le réglage (ci-dessous et
-  // installUpdate).
-  autoUpdater.autoDownload = false
-  autoUpdater.logger = null
-  applyUpdateSetting()
-
-  // Sans abonné, une erreur émise ferait planter le main.
-  autoUpdater.on('error', fail)
-  autoUpdater.on('update-available', ({ version }) => {
-    checkedAt = Date.now()
-    if (getSettings().autoInstallUpdates) {
-      setStatus({ type: 'downloading', version, progress: null, background: true })
-      void download()
-    } else {
-      setStatus({ type: 'available', version, url: releaseUrl(version) })
-      isBusy = false
-    }
-  })
-  autoUpdater.on('update-not-available', () => {
-    checkedAt = Date.now()
-    setStatus({ type: 'upToDate' })
-    isBusy = false
-  })
-  autoUpdater.on('download-progress', ({ percent }) => {
-    if (status.type !== 'downloading') return
-    setStatus({ ...status, progress: Math.min(Math.max(percent / 100, 0), 1) })
-  })
-  autoUpdater.on('update-downloaded', ({ version }) => {
-    setStatus({ type: 'ready', version })
-    isBusy = false
-  })
+// dans la dernière release. Null : rien de plus récent que la version
+// installée.
+async function findLatestUpdate(): Promise<string | null> {
+  const result = await autoUpdater.checkForUpdates()
+  return result?.isUpdateAvailable ? result.updateInfo.version : null
 }
 
-async function download(): Promise<void> {
+// Télécharge la dernière version trouvée. electron-updater vide d'abord son
+// dossier : la version déjà prête n'est plus installable, même si le
+// téléchargement échoue.
+async function downloadUpdate(): Promise<string> {
+  const downloaded: { version: string | null } = { version: null }
+  hasInstaller = false
+  applyUpdateSetting()
+  const onDownloaded = (event: { version: string }): void => {
+    downloaded.version = event.version
+    // Avant qu'electron-updater ne décide de l'installation à la fermeture.
+    hasInstaller = true
+    applyUpdateSetting()
+  }
+  autoUpdater.once('update-downloaded', onDownloaded)
   try {
     await autoUpdater.downloadUpdate()
-  } catch (error) {
-    fail(error)
+  } finally {
+    autoUpdater.off('update-downloaded', onDownloaded)
   }
+  if (downloaded.version === null) throw new Error('Mise à jour téléchargée sans version')
+  return downloaded.version
 }
 
-// Méthode « link » : la dernière release publiée, lue sur l'API de GitHub.
-// Les cookies ne sont pas envoyés.
-async function checkLatestRelease(): Promise<void> {
+// Installe la mise à jour prête et redémarre. Faux si l'installeur n'a pas pu
+// être lancé : electron-updater le dit par une erreur émise aussitôt.
+function restartOnUpdate(): boolean {
+  const restartFile = join(app.getPath('userData'), UPDATE_RESTART_FILE)
+  let failure: unknown = null
+  const onError = (error: unknown): void => {
+    failure = error
+  }
+  autoUpdater.on('error', onError)
   try {
-    const response = await net.fetch(LATEST_RELEASE_URL, {
-      credentials: 'omit',
-      headers: { Accept: 'application/vnd.github+json' },
-      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS)
-    })
-    // statusCode : lu par classifyUpdateError (404 : aucune release publiée).
-    if (!response.ok) {
-      throw Object.assign(new Error(`${LATEST_RELEASE_URL} : ${String(response.status)}`), {
-        statusCode: response.status
-      })
-    }
-    const release: unknown = await response.json()
-    const tag =
-      typeof release === 'object' && release !== null && 'tag_name' in release
-        ? release.tag_name
-        : null
-    if (typeof tag !== 'string' || !/^v\d+\.\d+\.\d+$/.test(tag)) {
-      throw new Error(`Version de la release illisible : ${String(tag)}`)
-    }
-    checkedAt = Date.now()
-    const version = tag.slice(1)
-    if (compareVersions(version, app.getVersion()) > 0) {
-      setStatus({ type: 'available', version, url: releaseUrl(version) })
-    } else {
-      setStatus({ type: 'upToDate' })
-    }
-    isBusy = false
-  } catch (error) {
-    fail(error)
-  }
-}
-
-// Lance une vérification, sauf si une est déjà en cours ou qu'une mise à jour
-// est prête ou en téléchargement.
-export function checkForUpdates(): void {
-  if (method === 'none' || isBusy) return
-  if (status.type === 'ready' || status.type === 'downloading') return
-  isBusy = true
-  // Une version déjà annoncée reste affichée pendant la vérification.
-  if (status.type !== 'available') setStatus({ type: 'checking' })
-  if (method === 'link') {
-    void checkLatestRelease()
-    return
-  }
-  autoUpdater.checkForUpdates().catch(fail)
-}
-
-// Action de l'indicateur de la barre : redémarre sur la mise à jour prête, ou
-// télécharge celle qui n'a été qu'annoncée. Méthode « link » : rien à faire
-// ici, la commande ouvre la release dans un onglet.
-export function installUpdate(): void {
-  if (method !== 'install') return
-  if (status.type === 'ready') {
     // La session est enregistrée avec toutes ses fenêtres avant qu'elles ne se
     // ferment (sous macOS, c'est avant before-quit), l'installeur remplace
     // Plume sans rien demander, puis le relance.
     prepareQuit()
-    writeFileSync(join(app.getPath('userData'), UPDATE_RESTART_FILE), '')
+    writeFileSync(restartFile, '')
     autoUpdater.quitAndInstall(true, true)
-    return
+  } catch (error) {
+    failure = error
   }
-  if (status.type === 'available' && !isBusy) {
-    isBusy = true
-    isRequested = true
-    applyUpdateSetting()
-    setStatus({ type: 'downloading', version: status.version, progress: null, background: false })
-    void download()
+  autoUpdater.off('error', onError)
+  if (failure === null) return true
+  console.error('Plume : impossible d’installer la mise à jour', failure)
+  rmSync(restartFile, { force: true })
+  hasInstaller = false
+  applyUpdateSetting()
+  return false
+}
+
+function setupAutoUpdater(): void {
+  // Le téléchargement est lancé par Plume, selon le réglage (update-flow.ts).
+  autoUpdater.autoDownload = false
+  autoUpdater.logger = null
+  applyUpdateSetting()
+  // Sans abonné, une erreur émise ferait planter le main. Les échecs arrivent
+  // aussi par les promesses, traitées par update-flow.ts.
+  autoUpdater.on('error', () => undefined)
+  autoUpdater.on('download-progress', ({ percent }) => {
+    flow?.setProgress(percent / 100)
+  })
+}
+
+// Méthode « link » : la dernière release publiée, lue sur l'API de GitHub.
+// Les cookies ne sont pas envoyés. Null : rien de plus récent.
+async function findLatestRelease(): Promise<string | null> {
+  const response = await net.fetch(LATEST_RELEASE_URL, {
+    credentials: 'omit',
+    headers: { Accept: 'application/vnd.github+json' },
+    signal: AbortSignal.timeout(CHECK_TIMEOUT_MS)
+  })
+  // statusCode : lu par classifyUpdateError (404 : aucune release publiée).
+  if (!response.ok) {
+    throw Object.assign(new Error(`${LATEST_RELEASE_URL} : ${String(response.status)}`), {
+      statusCode: response.status
+    })
   }
+  const release: unknown = await response.json()
+  const tag =
+    typeof release === 'object' && release !== null && 'tag_name' in release
+      ? release.tag_name
+      : null
+  if (typeof tag !== 'string' || !/^v\d+\.\d+\.\d+$/.test(tag)) {
+    throw new Error(`Version de la release illisible : ${String(tag)}`)
+  }
+  const version = tag.slice(1)
+  return compareVersions(version, app.getVersion()) > 0 ? version : null
+}
+
+// Vérification en arrière-plan ou demandée par « Rechercher les mises à jour »,
+// sauf si une vérification ou un téléchargement est en cours.
+export function checkForUpdates(): void {
+  flow?.check()
+}
+
+// Clic sur la mise à jour annoncée ou prête : cherche s'il y a plus récent,
+// puis télécharge ou redémarre. Méthode « link » : latestReleaseUrl.
+export function installUpdate(): void {
+  if (flow?.state().method !== 'install') return
+  isRequested = true
+  applyUpdateSetting()
+  flow.install()
+}
+
+// Méthode « link » : page de la dernière version, vérifiée au moment du clic.
+// Null : rien à ouvrir, ou un premier clic est déjà en cours.
+export async function latestReleaseUrl(): Promise<string | null> {
+  return flow === null ? null : flow.latestUrl()
 }
 
 // Plume redémarre-t-il après une mise à jour ? Le fichier n'est lu qu'une
@@ -244,17 +223,29 @@ export function consumeMolt(isUpdateRestart: boolean): boolean {
 }
 
 export function getUpdateState(): UpdateState {
-  return updateState()
+  return flow?.state() ?? DISABLED_STATE
 }
 
 // À appeler une seule fois au démarrage, après les réglages.
 export function setupUpdates(): void {
-  method = systemMethod()
+  const method = systemMethod()
   ipcMain.handle(IPC_CHANNELS.updatesGetState, (event) => {
     if (!windowFromEvent(event)) throw new Error('Émetteur IPC non autorisé')
-    return updateState()
+    return getUpdateState()
   })
   if (method === 'none') return
+  flow = createUpdateFlow(method, {
+    autoInstall: () => getSettings().autoInstallUpdates,
+    findLatest: method === 'install' ? findLatestUpdate : findLatestRelease,
+    download: downloadUpdate,
+    restart: restartOnUpdate,
+    isOnline: () => net.isOnline(),
+    onChange: (state) => {
+      for (const window of BrowserWindow.getAllWindows()) {
+        sendToInterfaces(window, IPC_CHANNELS.updatesStateChanged, state)
+      }
+    }
+  })
   if (method === 'install') setupAutoUpdater()
   setTimeout(checkForUpdates, FIRST_CHECK_DELAY_MS)
   setInterval(checkForUpdates, CHECK_INTERVAL_MS)

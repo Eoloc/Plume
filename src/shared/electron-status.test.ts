@@ -28,7 +28,7 @@ function update(
   status: UpdateStatus = { type: 'upToDate' },
   method: UpdateState['method'] = 'install'
 ): UpdateState {
-  return { method, status, checkedAt: null }
+  return { method, status, checkedAt: null, isVerifying: false }
 }
 
 function statusFor(
