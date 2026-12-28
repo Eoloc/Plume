@@ -21,6 +21,7 @@ import {
   type MailAccount,
   type MailAccountsState
 } from '../shared/mail'
+import { formatBytes } from '../shared/downloads'
 import { isSpaceColorId, SPACE_COLOR_IDS, SPACE_COLORS } from '../shared/space-colors'
 import { createNamedSwatch, renderColorFamilies } from './color-grid'
 import { commandTitle } from './commands'
@@ -132,6 +133,7 @@ export function setupMailSettings(panel: HTMLElement): MailSettings {
   const section = panel.querySelector<HTMLElement>('[data-mail-section]')
   const summary = panel.querySelector<HTMLElement>('[data-mail-summary]')
   const list = panel.querySelector<HTMLElement>('[data-mail-accounts]')
+  const cacheSize = panel.querySelector<HTMLElement>('[data-mail-cache-size]')
   const clientStatus = panel.querySelector<HTMLElement>('[data-mail-client-status]')
   const clientId = panel.querySelector<HTMLInputElement>('[data-mail-client-id]')
   const clientSecret = panel.querySelector<HTMLInputElement>('[data-mail-client-secret]')
@@ -143,6 +145,7 @@ export function setupMailSettings(panel: HTMLElement): MailSettings {
     !section ||
     !summary ||
     !list ||
+    !cacheSize ||
     !clientStatus ||
     !clientId ||
     !clientSecret ||
@@ -165,6 +168,13 @@ export function setupMailSettings(panel: HTMLElement): MailSettings {
   // Comptes dont les couleurs, ou la signature, sont dépliées.
   const openColors = new Set<string>()
   const openSignatures = new Set<string>()
+
+  // Place des mails gardés sur le PC (PLU-141), relue à l'ouverture et après un vidage.
+  const updateCacheSize = async (): Promise<void> => {
+    const { bytes, conversations } = await mailAccounts.getCacheSize()
+    const count = conversations.toLocaleString('fr-FR')
+    cacheSize.textContent = `${formatBytes(bytes)}, ${count} conversation${conversations > 1 ? 's' : ''}. `
+  }
 
   const render = (): void => {
     const count = state.accounts.length
@@ -303,12 +313,14 @@ export function setupMailSettings(panel: HTMLElement): MailSettings {
   const onChange = (next: MailAccountsState): void => {
     state = next
     render()
+    void updateCacheSize()
   }
   mailAccounts.onStateChange(onChange)
   void mailAccounts.getState().then(onChange)
 
   return {
     open: (showSection) => {
+      void updateCacheSize()
       if (!showSection || section.hidden) return
       section.scrollIntoView({ block: 'start' })
       // Le seul champ encore vide, s'il n'y en a qu'un.

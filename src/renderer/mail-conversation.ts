@@ -72,6 +72,7 @@ import {
   type MailAccount,
   type MailAccountId,
   type MailConversation,
+  type MailConversationChange,
   type MailForwardLine,
   type MailMessage,
   type MailOriginCard,
@@ -370,6 +371,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
   const hidden = new Map<string, { message: MailMessage; note: Note }>()
   // Numéro de la dernière relecture d'un fil déjà ouvert (sync).
   let syncId = 0
+  let pendingChange: MailConversationChange | null = null
   // Mouvement (PLU-85) : bulle du vrai mail affiché (d'où il sort, où il
   // retourne), sa sortie en cours, calque de l'ancienne conversation pendant
   // le fondu croisé, et fondus d'apparition de la nouvelle.
@@ -1535,6 +1537,7 @@ export function setupConversation(host: ConversationHost): ConversationView {
     forgetHidden()
     thread = next
     conversation = null
+    pendingChange = null
     byPeople = options.byPeople ?? host.byPeople()
     hasOlder = false
     isLoadingOlder = false
@@ -1583,6 +1586,8 @@ export function setupConversation(host: ConversationHost): ConversationView {
       // factrice, apparaissent aussi en fondu, plutôt que d'un coup.
       if (isSwitching || wasWaiting) fadeIn(messagesBox)
       if (next.unread) host.onRead(next)
+      if (pendingChange) applyChange(pendingChange)
+      pendingChange = null
     })
   }
 
@@ -1616,49 +1621,83 @@ export function setupConversation(host: ConversationHost): ConversationView {
       keepOlder: byPeople
     }
     void plumeMail.conversation(ref).then((result) => {
-      if (id !== readId || currentSync !== syncId || !result.ok || !conversation) return
-      const known = new Set(conversation.messages.map((message) => message.id))
-      // Les réponses envoyées d'ici que Gmail renvoie maintenant : leur
-      // bulle provisoire laisse la place à la vraie.
-      const ownAdded = result.value.messages.filter(
-        (message) => message.isOwn && !known.has(message.id)
-      )
-      const replaced: Outbound[] = []
-      locals = locals.filter((local) => {
-        const entry = outbox.get(local.id)
-        if (replaced.length === ownAdded.length || entry?.state !== 'sent') return true
-        outbox.delete(local.id)
-        replaced.push(entry)
-        return false
-      })
-      conversation = result.value
-      // Un message dont la ligne « placé dans la corbeille » est affichée
-      // garde sa ligne, même si Gmail le renvoie encore.
-      conversation.messages = conversation.messages.filter(({ id }) => !hidden.has(id))
-      hasOlder = result.value.hasOlder
-      adoptThreadIds(result.value)
-      const shownId = viewed?.message.id
-      if (
-        shownId !== undefined &&
-        !result.value.messages.some((message) => message.id === shownId)
-      ) {
-        closeViewer(false)
-      }
-      refreshActions()
-      renderHeader(fresh, result.value.messages.length)
-      layout(true, false)
-      // La vraie bulle prend la place de la bulle provisoire sans
-      // réapparaître ; « Envoyé », s'il est encore affiché, passe dessous.
-      replaced.forEach(({ item }, index) => {
-        const real = articles.get(ownAdded[index]?.id ?? '')
-        if (!real) return
-        real.classList.remove('is-new')
-        const line = item.querySelector('.mail-send-status:not(.is-done)')
-        if (line) real.append(line)
-      })
+      if (id !== readId || currentSync !== syncId || !result.ok) return
+      adopt(fresh, result.value)
       if (fresh.unread) host.onRead(fresh)
     })
   }
+
+  // La conversation ouverte prend sa nouvelle version, sans sauter : ses bulles
+  // restent, les nouvelles s'ajoutent.
+  function adopt(current: MailThread, next: MailConversation): void {
+    if (!conversation) return
+    const known = new Set(conversation.messages.map((message) => message.id))
+    // Les réponses envoyées d'ici que Gmail renvoie maintenant : leur
+    // bulle provisoire laisse la place à la vraie.
+    const ownAdded = next.messages.filter((message) => message.isOwn && !known.has(message.id))
+    const replaced: Outbound[] = []
+    locals = locals.filter((local) => {
+      const entry = outbox.get(local.id)
+      if (replaced.length === ownAdded.length || entry?.state !== 'sent') return true
+      outbox.delete(local.id)
+      replaced.push(entry)
+      return false
+    })
+    conversation = next
+    // Un message dont la ligne « placé dans la corbeille » est affichée
+    // garde sa ligne, même si Gmail le renvoie encore.
+    conversation.messages = conversation.messages.filter(({ id }) => !hidden.has(id))
+    hasOlder = next.hasOlder
+    adoptThreadIds(next)
+    const shownId = viewed?.message.id
+    if (shownId !== undefined && !next.messages.some((message) => message.id === shownId)) {
+      closeViewer(false)
+    }
+    refreshActions()
+    renderHeader(current, next.messages.length)
+    layout(true, false)
+    // La vraie bulle prend la place de la bulle provisoire sans
+    // réapparaître ; « Envoyé », s'il est encore affiché, passe dessous.
+    replaced.forEach(({ item }, index) => {
+      const real = articles.get(ownAdded[index]?.id ?? '')
+      if (!real) return
+      real.classList.remove('is-new')
+      const line = item.querySelector('.mail-send-status:not(.is-done)')
+      if (line) real.append(line)
+    })
+  }
+
+  // La conversation affichée depuis le PC a changé chez le service (PLU-141). Arrivé
+  // avant ses bulles, le changement les attend (pendingChange).
+  function applyChange(change: MailConversationChange): void {
+    const current = thread
+    if (
+      current?.accountId !== change.accountId ||
+      !change.threadIds.some((id) => current.threadIds.includes(id))
+    ) {
+      return
+    }
+    if (!conversation) {
+      pendingChange = change
+      return
+    }
+    // Une relecture demandée avant ne la remplace pas.
+    syncId++
+    if (change.conversation) {
+      adopt(current, change.conversation)
+      return
+    }
+    closeViewer(false)
+    forgetHidden()
+    conversation = null
+    hasOlder = false
+    articles.clear()
+    // Une réponse commencée reste, le temps de copier son texte.
+    if (composer.isBlank()) replyBox.hidden = true
+    refreshActions()
+    messagesBox.replaceChildren(statusLine('Cette conversation a été supprimée ailleurs.'))
+  }
+  plumeMail.onConversationChange(applyChange)
 
   function close(restoreFocus: boolean): void {
     const closed = thread

@@ -1,7 +1,7 @@
-// Cache de Plume Mail sur le disque (PLU-70) : le contenu d'un fichier, relu
-// et vérifié, en fonctions pures (sans Electron), testées par npm test
-// (src/main/mail/cache-format.test.ts). L'écriture et le chiffrement sont dans
-// src/main/mail/cache-store.ts.
+// Ancien cache de Plume Mail (PLU-70), un fichier par compte, remplacé par une base
+// (PLU-141, src/main/mail/mail-store.ts) : son contenu, relu et vérifié pour y être
+// repris une fois, en fonctions pures (sans Electron), testées par npm test
+// (src/main/mail/cache-format.test.ts).
 //
 // Versions :
 // - 1 : les résumés des fils (MailThread) sans leurs dossiers ;
@@ -16,7 +16,7 @@
 
 import type { MailThread } from '../../shared/mail'
 import { isMailCategory } from '../../shared/mail-categories.ts'
-import type { StoredThread } from './thread-cache'
+import type { StoredThread } from './mail-store'
 
 export const CACHE_VERSION = 3
 
@@ -80,7 +80,10 @@ function parseThread(value: unknown, accountId: string, version: number): Stored
     // Version plus ancienne : le fil sera relu (il lui manque sa boîte).
     historyId: version === CACHE_VERSION ? historyId : '',
     pieces: parsed,
-    members
+    members,
+    // Les libellés de ses messages n'y étaient pas : ils viendront avec leur contenu.
+    messages: [],
+    isChecked: false
   }
 }
 

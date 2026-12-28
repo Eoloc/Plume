@@ -14,7 +14,9 @@
 // Un fil ouvert est lu en entier (threads.get en format full) : pour chaque
 // message, ses en-têtes, sa partie text/plain, sa partie text/html et la
 // liste de ses pièces (pièces jointes, images intégrées), dont le contenu
-// n'est lu qu'à la demande (messages.attachments.get).
+// n'est lu qu'à la demande (messages.attachments.get). Le contenu d'un message reçu
+// ne change jamais : il est gardé sur le PC, tel que Gmail l'a donné (sans les
+// pièces jointes), et n'est plus redemandé (PLU-141, readThread).
 //
 // Les brouillons d'un fil (libellé DRAFT) n'apparaissent ni dans la liste ni
 // dans la conversation. Un message de plus de quelques Mo (pièces jointes)
@@ -24,9 +26,9 @@
 // (src/main/mail/quota.ts), avec la priorité de qui l'a demandé, et est refait
 // seul si Google freine ou a une panne passagère ; chaque erreur de Google
 // est notée dans le journal (src/main/mail/mail-log.ts). Les résumés des fils
-// gardés en mémoire sont aussi enregistrés sur le disque, chiffrés
-// (src/main/mail/cache-store.ts) : au démarrage, la liste s'affiche sans
-// relire Gmail.
+// gardés en mémoire et le contenu des mails lus sont aussi enregistrés sur le
+// disque, chiffrés (src/main/mail/cache-store.ts) : au démarrage, la liste
+// s'affiche sans relire Gmail.
 //
 // Transferts (PLU-67) : un fil Gmail est découpé en morceaux (splitThread,
 // src/shared/mail-forward.ts), le fil lui-même et un morceau par transfert à
@@ -74,9 +76,11 @@ import { isUnverifiedSender } from '../../shared/mail-safety'
 import { logBudgetWait, logMailError } from './mail-log'
 import { uploadBody } from './mime'
 import {
+  goneFailure,
   MailFailure,
   UNREAD_PAGE_SIZE,
   type FoundMessage,
+  type KeptContent,
   type ListOptions,
   type MailProvider,
   type PartSource,
@@ -99,9 +103,14 @@ import {
 } from './quota'
 import {
   cachedThread,
+  cachedThreadOf,
+  confirmThreads,
   forgetCachedAccount,
   forgetThread,
+  keepContents,
+  keptContents,
   readMark,
+  relabelMessages,
   rememberThread,
   type CachedThread
 } from './thread-cache'
@@ -123,6 +132,8 @@ const HISTORY_PAGE_SIZE = 100
 const HISTORY_PAGES = 3
 // Changements suivis dans l'historique : de quoi savoir quels fils relire.
 const HISTORY_TYPES = ['messageAdded', 'messageDeleted', 'labelAdded', 'labelRemoved']
+// Fils par page pour lire toutes leurs versions (le plus que Gmail donne, PLU-141).
+const VERSIONS_PAGE_SIZE = 500
 // En-têtes lus en format metadata pour la liste.
 const LIST_HEADERS = [
   'From',
@@ -193,6 +204,10 @@ export function limiterOf(accountId: MailAccountId): QuotaLimiter {
   }
   return limiter
 }
+
+// Lectures en cours du contenu d'un fil, par « compte:priorité:fil » : une seconde
+// demande attend la première.
+const threadReads = new Map<string, Promise<GmailThread>>()
 
 // Oublie le cache et le limiteur d'un compte retiré.
 export function forgetGmailAccount(accountId: MailAccountId): void {
@@ -318,6 +333,52 @@ function collectParts(
   return sources
 }
 
+// Partie d'un message par sa place ; null si elle n'y est pas.
+function partById(part: GmailPart | undefined, partId: string): GmailPart | null {
+  if (!part) return null
+  if (part.partId === partId) return part
+  for (const child of part.parts ?? []) {
+    const found = partById(child, partId)
+    if (found) return found
+  }
+  return null
+}
+
+const partText = (part: GmailPart | null): string =>
+  part ? decodeText(part, Buffer.from(part.body?.data ?? '', 'base64url')) : ''
+
+// Le contenu d'un message tel qu'il se garde (PLU-141) : sans ses libellés (gardés
+// avec le fil, ils changent) ni le contenu de ses pièces jointes, relues à la demande
+// (attachmentId vide : à retrouver par partId). Son texte et ses images intégrées
+// restent.
+export function keptContent(message: GmailMessage): GmailMessage {
+  const { id, threadId, snippet, internalDate, payload } = message
+  const texts = [findPart(payload, 'text/plain'), findPart(payload, 'text/html')]
+  const heavy = new Set(
+    collectParts(id, payload, partText(texts[1] ?? null))
+      .filter(({ part, data }) => data !== null && !part.isInline)
+      .map(({ part }) => part.partId)
+  )
+  const strip = (part: GmailPart): GmailPart => {
+    const { body, parts } = part
+    const isStripped = part.partId !== undefined && heavy.has(part.partId)
+    return {
+      ...part,
+      ...(isStripped
+        ? { body: { size: body?.size ?? 0, attachmentId: body?.attachmentId ?? '' } }
+        : {}),
+      ...(parts ? { parts: parts.map(strip) } : {})
+    }
+  }
+  return {
+    id,
+    threadId,
+    ...(snippet === undefined ? {} : { snippet }),
+    ...(internalDate === undefined ? {} : { internalDate }),
+    ...(payload ? { payload: strip(payload) } : {})
+  }
+}
+
 const hasLabel = (message: GmailMessage, label: string): boolean =>
   message.labelIds?.includes(label) ?? false
 
@@ -377,10 +438,14 @@ export function cacheEntry(
   historyId: string
 ): CachedThread {
   const pieces = piecesOf(thread, email)
+  const shown = new Set(pieces.flatMap(({ messages }) => messages))
   return {
     historyId,
     pieces: pieces.map(({ id, messages }) => summarize(accountId, email, id, messages)),
-    members: new Map(pieces.map(({ id, messages }) => [id, messages.map((message) => message.id)]))
+    members: new Map(pieces.map(({ id, messages }) => [id, messages.map((message) => message.id)])),
+    messages: (thread.messages ?? [])
+      .filter((message) => shown.has(message))
+      .map(({ id, labelIds }) => ({ id, labelIds: labelIds ?? [] }))
   }
 }
 
@@ -590,17 +655,206 @@ export function createGmail(
   }
 
   // Morceaux d'un fil, lus en format metadata, ou gardés s'il n'a pas changé
-  // (historyId ; null : celui du cache convient, quel qu'il soit).
+  // (historyId ; null : celui du cache convient, s'il est vérifié).
   const loadThread = async (
     id: string,
     historyId: string | null,
     signal?: AbortSignal
   ): Promise<CachedThread> => {
     const cached = cachedThread(accountId, id)
-    if (cached && (historyId === null || cached.historyId === historyId)) return cached
+    if (cached && (historyId === null ? cached.isChecked : cached.historyId === historyId)) {
+      return cached
+    }
     const entry = await fetchThread(id, historyId, signal)
-    if (!entry) throw new MailFailure('unknown', `introuvable : fil ${id}`)
+    if (!entry) throw goneFailure(id)
     return entry
+  }
+
+  // ----- Contenu des mails (PLU-141) -----
+
+  // Garde le contenu de messages lus en format full. Un texte long arrive à part,
+  // comme une pièce jointe : il est lu maintenant, pour ne plus l'être.
+  const keepMessages = async (messages: readonly GmailMessage[]): Promise<GmailMessage[]> => {
+    const completed = await Promise.all(
+      messages.map(async (message) => {
+        for (const mimeType of ['text/plain', 'text/html']) {
+          const part = findPart(message.payload, mimeType)
+          const attachmentId = part?.body?.attachmentId
+          if (!part || part.body?.data !== undefined || attachmentId === undefined) continue
+          const path = `messages/${encodeURIComponent(message.id)}/attachments/${encodeURIComponent(attachmentId)}`
+          const attachment = await call<{ data?: string }>('messages.attachments.get', path)
+          part.body = { ...part.body, data: attachment?.data ?? '' }
+        }
+        return message
+      })
+    )
+    const contents = completed.map(keptContent)
+    keepContents(accountId, new Map(contents.map((content) => [content.id, content])))
+    return contents.map((content, index) => ({
+      ...content,
+      labelIds: completed[index]?.labelIds ?? []
+    }))
+  }
+
+  // Le fil d'une entrée du cache, avec le contenu gardé de ses messages, et ceux dont
+  // le contenu manque.
+  const keptMessages = (
+    threadId: string,
+    entry: CachedThread
+  ): { messages: GmailMessage[]; missing: string[] } => {
+    const contents = keptContents(accountId, threadId)
+    const messages: GmailMessage[] = []
+    const missing: string[] = []
+    for (const { id, labelIds } of entry.messages) {
+      const content = contents.get(id) as GmailMessage | undefined
+      if (content) messages.push({ ...content, labelIds })
+      else missing.push(id)
+    }
+    return { messages, missing }
+  }
+
+  // Les messages d'un fil, avec leur contenu : ceux gardés sur le PC s'il y en a, et
+  // les nouveaux lus chez Gmail. Un fil dont on a presque tout ne coûte ainsi qu'une
+  // vérification (threads.get, format metadata) et son nouveau message.
+  const readMessages = async (threadId: string): Promise<GmailThread> => {
+    let entry = cachedThread(accountId, threadId)
+    if (entry && keptMessages(threadId, entry).messages.length > 0) {
+      if (!entry.isChecked) {
+        const fresh = await fetchThread(threadId, null)
+        if (!fresh) throw goneFailure(threadId)
+        entry = cachedThread(accountId, threadId) ?? entry
+      }
+      const { messages, missing } = keptMessages(threadId, entry)
+      const [missingId, ...others] = missing
+      if (missingId === undefined) return { id: threadId, messages }
+      if (others.length === 0) {
+        const path = `messages/${encodeURIComponent(missingId)}?format=full`
+        const message = await call<GmailMessage>('messages.get', path, { isFull: true })
+        if (message) {
+          const added = await keepMessages([message])
+          const order = entry.messages.map(({ id }) => id)
+          return {
+            id: threadId,
+            messages: [...messages, ...added].sort(
+              (a, b) => order.indexOf(a.id) - order.indexOf(b.id)
+            )
+          }
+        }
+      }
+    }
+    const since = readMark()
+    const path = `threads/${encodeURIComponent(threadId)}?format=full`
+    const thread = await call<GmailThread>('threads.get', path, { isFull: true })
+    if (!thread) {
+      forgetThread(accountId, threadId)
+      throw goneFailure(threadId)
+    }
+    rememberThread(
+      accountId,
+      threadId,
+      cacheEntry(accountId, email, thread, thread.historyId ?? ''),
+      since
+    )
+    return { id: threadId, messages: await keepMessages(thread.messages ?? []) }
+  }
+
+  // Un morceau de fil pour la page, à partir des messages de tout le fil ; null s'il
+  // n'y est plus.
+  const contentOf = (thread: GmailThread, id: string): ThreadContent | null => {
+    const pieces = piecesOf(thread, email)
+    const piece = pieces.find((item) => item.id === id)
+    if (!piece) return null
+    const pieceOf = new Map(
+      pieces.flatMap((item) => item.messages.map((message) => [message.id, item.id] as const))
+    )
+    const own = email.toLowerCase()
+    const sources: PartSource[] = []
+    const replyHeaders = new Map<string, ReplyHeaders>()
+    // Les messages de tous les morceaux : ceux des autres morceaux servent
+    // aux liens entre un transfert et son original. La page ne reçoit que
+    // les pièces des messages du morceau demandé.
+    const all = pieces
+      .flatMap(({ messages }) => shownMessages(messages))
+      .map((message): MailMessage => {
+        const { payload } = message
+        replyHeaders.set(message.id, {
+          messageId: header(payload, 'Message-ID').trim(),
+          inReplyTo: header(payload, 'In-Reply-To').trim(),
+          references: header(payload, 'References').trim(),
+          listUnsubscribe: header(payload, 'List-Unsubscribe').trim(),
+          listUnsubscribePost: header(payload, 'List-Unsubscribe-Post').trim(),
+          listId: header(payload, 'List-Id').trim(),
+          isSpam: hasLabel(message, 'SPAM')
+        })
+        const html = partText(findPart(payload, 'text/html'))
+        const parts = collectParts(message.id, payload, html)
+        if (pieceOf.get(message.id) === id) sources.push(...parts)
+        const from = header(payload, 'From')
+        const isOwn = hasLabel(message, 'SENT') || emailAddress(from) === own
+        return {
+          id: message.id,
+          threadId: thread.id,
+          from,
+          to: header(payload, 'To'),
+          cc: header(payload, 'Cc'),
+          replyTo: header(payload, 'Reply-To'),
+          date: Number(message.internalDate ?? 0),
+          subject: header(payload, 'Subject').trim(),
+          isOwn,
+          text: partText(findPart(payload, 'text/plain')),
+          html,
+          parts: parts.map(({ part }) => part),
+          isNewsletter: header(payload, 'List-Unsubscribe') !== '',
+          // Calculé par src/main/mail/index.ts (PLU-79).
+          unsubscribe: null,
+          // Calculé avec les autres fils de la conversation (src/main/mail/index.ts).
+          isReply: false,
+          // Verdict de Google à la réception (PLU-66) : le premier en-tête
+          // Authentication-Results, écrit par mx.google.com.
+          isUnverified:
+            !isOwn && isUnverifiedSender(headerValues(payload, 'Authentication-Results'))
+        }
+      })
+    const messages = all.filter((message) => pieceOf.get(message.id) === id)
+    return {
+      conversation: {
+        accountId,
+        threadIds: [id],
+        subject: messages[0]?.subject ?? '',
+        messages,
+        hasOlder: false,
+        forwards: [],
+        origin: null
+      },
+      // Le format full porte tous les en-têtes : le résumé du morceau en vient.
+      summary: summarize(accountId, email, id, piece.messages),
+      unread: piece.messages.some((message) => hasLabel(message, 'UNREAD')),
+      sources,
+      replyHeaders,
+      pieces: pieces.map((item) => summarize(accountId, email, item.id, item.messages)),
+      others: all.filter((message) => pieceOf.get(message.id) !== id),
+      pieceOf
+    }
+  }
+
+  const keptThread = (id: string): KeptContent | null => {
+    const threadId = threadOfPiece(id)
+    const entry = cachedThread(accountId, threadId)
+    if (!entry) return null
+    const { messages, missing } = keptMessages(threadId, entry)
+    const content = messages.length > 0 ? contentOf({ id: threadId, messages }, id) : null
+    return content && { content, isComplete: missing.length === 0 }
+  }
+
+  // Des libellés viennent de changer chez Gmail : les copies de ces messages suivent.
+  const relabel = (
+    messageIds: readonly string[],
+    add: readonly string[],
+    remove: readonly string[]
+  ): void => {
+    for (const threadId of new Set(messageIds.map((id) => cachedThreadOf(accountId, id)))) {
+      if (threadId !== null) relabelMessages(accountId, threadId, messageIds, add, remove)
+    }
   }
 
   // Identifiants (et historyId) des fils d'une page de la liste.
@@ -679,7 +933,9 @@ export function createGmail(
     },
 
     listThreads: async (query, options = {}) => {
+      const since = readMark()
       const page = await listThreadIds(query, options.signal)
+      confirmThreads(accountId, page.threads, since)
       const entries = await loadInGroups(
         page.threads,
         concurrency,
@@ -719,103 +975,39 @@ export function createGmail(
 
     readThread: async (id) => {
       const threadId = threadOfPiece(id)
-      const path = `threads/${encodeURIComponent(threadId)}?format=full`
-      const since = readMark()
-      const thread = required(await call<GmailThread>('threads.get', path, { isFull: true }), path)
-      const entry = cacheEntry(accountId, email, thread, thread.historyId ?? '')
-      rememberThread(accountId, threadId, entry, since)
-      const pieces = piecesOf(thread, email)
-      const piece = pieces.find((item) => item.id === id)
-      if (!piece) throw new MailFailure('unknown', `morceau introuvable : ${id}`)
-      const pieceOf = new Map(
-        pieces.flatMap((item) => item.messages.map((message) => [message.id, item.id] as const))
-      )
-      const own = email.toLowerCase()
-      const sources: PartSource[] = []
-      const replyHeaders = new Map<string, ReplyHeaders>()
-      // Texte d'une partie : déjà dans le message, ou à lire comme une pièce jointe.
-      const text = async (messageId: string, part: GmailPart | null): Promise<string> => {
-        if (!part) return ''
-        const { data, attachmentId } = part.body ?? {}
-        if (data !== undefined) return decodeText(part, Buffer.from(data, 'base64url'))
-        if (attachmentId === undefined) return ''
-        const attachmentPath = `messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`
-        const attachment = await call<{ data?: string }>('messages.attachments.get', attachmentPath)
-        return decodeText(part, Buffer.from(attachment?.data ?? '', 'base64url'))
+      const key = `${accountId}:${priority}:${threadId}`
+      let read = threadReads.get(key)
+      if (!read) {
+        read = readMessages(threadId).finally(() => {
+          threadReads.delete(key)
+        })
+        threadReads.set(key, read)
       }
-      // Les messages de tous les morceaux : ceux des autres morceaux servent
-      // aux liens entre un transfert et son original. La page ne reçoit que
-      // les pièces des messages du morceau demandé.
-      const all = await Promise.all(
-        pieces
-          .flatMap(({ messages }) => shownMessages(messages))
-          .map(async (message): Promise<MailMessage> => {
-            const { payload } = message
-            const isShown = pieceOf.get(message.id) === id
-            replyHeaders.set(message.id, {
-              messageId: header(payload, 'Message-ID').trim(),
-              inReplyTo: header(payload, 'In-Reply-To').trim(),
-              references: header(payload, 'References').trim(),
-              listUnsubscribe: header(payload, 'List-Unsubscribe').trim(),
-              listUnsubscribePost: header(payload, 'List-Unsubscribe-Post').trim(),
-              listId: header(payload, 'List-Id').trim(),
-              isSpam: message.labelIds?.includes('SPAM') ?? false
-            })
-            const [plain, html] = await Promise.all([
-              text(message.id, findPart(payload, 'text/plain')),
-              text(message.id, findPart(payload, 'text/html'))
-            ])
-            const parts = collectParts(message.id, payload, html)
-            if (isShown) sources.push(...parts)
-            const from = header(payload, 'From')
-            const isOwn =
-              (message.labelIds?.includes('SENT') ?? false) || emailAddress(from) === own
-            return {
-              id: message.id,
-              threadId: thread.id,
-              from,
-              to: header(payload, 'To'),
-              cc: header(payload, 'Cc'),
-              replyTo: header(payload, 'Reply-To'),
-              date: Number(message.internalDate ?? 0),
-              subject: header(payload, 'Subject').trim(),
-              isOwn,
-              text: plain,
-              html,
-              parts: parts.map(({ part }) => part),
-              isNewsletter: header(payload, 'List-Unsubscribe') !== '',
-              // Calculé par src/main/mail/index.ts (PLU-79).
-              unsubscribe: null,
-              // Calculé avec les autres fils de la conversation (src/main/mail/index.ts).
-              isReply: false,
-              // Verdict de Google à la réception (PLU-66) : le premier en-tête
-              // Authentication-Results, écrit par mx.google.com.
-              isUnverified:
-                !isOwn && isUnverifiedSender(headerValues(payload, 'Authentication-Results'))
-            }
-          })
-      )
-      const messages = all.filter((message) => pieceOf.get(message.id) === id)
-      const content: ThreadContent = {
-        conversation: {
-          accountId,
-          threadIds: [id],
-          subject: messages[0]?.subject ?? '',
-          messages,
-          hasOlder: false,
-          forwards: [],
-          origin: null
-        },
-        // Le format full porte tous les en-têtes : le résumé du morceau en vient.
-        summary: summarize(accountId, email, id, piece.messages),
-        unread: piece.messages.some(({ labelIds }) => labelIds?.includes('UNREAD') ?? false),
-        sources,
-        replyHeaders,
-        pieces: entry.pieces,
-        others: all.filter((message) => pieceOf.get(message.id) !== id),
-        pieceOf
-      }
+      const content = contentOf(await read, id)
+      if (!content) throw new MailFailure('unknown', `morceau introuvable : ${id}`)
       return content
+    },
+
+    kept: {
+      keptThread,
+
+      threadVersions: async (pageToken) => {
+        const params = new URLSearchParams({
+          maxResults: String(VERSIONS_PAGE_SIZE),
+          includeSpamTrash: 'true',
+          fields: 'threads(id,historyId),nextPageToken'
+        })
+        if (pageToken !== null) params.set('pageToken', pageToken)
+        const path = `threads?${params.toString()}`
+        const page = required(
+          await call<{
+            threads?: { id: string; historyId: string }[]
+            nextPageToken?: string
+          }>('threads.list', path),
+          path
+        )
+        return { threads: page.threads ?? [], nextPageToken: page.nextPageToken ?? null }
+      }
     },
 
     pieceMessages: async (id) => {
@@ -853,13 +1045,33 @@ export function createGmail(
       return found.filter((message) => message !== null)
     },
 
-    readAttachment: async ({ messageId, attachmentId }) => {
-      const path = `messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`
-      const attachment = required(
-        await call<{ data?: string }>('messages.attachments.get', path),
-        path
-      )
-      return Buffer.from(attachment.data ?? '', 'base64url')
+    // L'identifiant d'une pièce peut changer d'une lecture à l'autre : refusé, on
+    // relit le message pour la retrouver à la même place.
+    readAttachment: async ({ messageId, partId, attachmentId }) => {
+      const messagePath = `messages/${encodeURIComponent(messageId)}`
+      const read = async (id: string): Promise<string | null> => {
+        const path = `${messagePath}/attachments/${encodeURIComponent(id)}`
+        const attachment = await call<{ data?: string }>('messages.attachments.get', path)
+        return attachment && (attachment.data ?? '')
+      }
+      let data: string | null = null
+      if (attachmentId !== '') {
+        try {
+          data = await read(attachmentId)
+        } catch (error) {
+          if (!(error instanceof MailFailure) || error.kind !== 'unknown') throw error
+        }
+      }
+      if (data === null) {
+        const path = `${messagePath}?format=full`
+        const message = required(
+          await call<GmailMessage>('messages.get', path, { isFull: true }),
+          path
+        )
+        const body = partById(message.payload, partId)?.body
+        data = body?.data ?? (body?.attachmentId ? await read(body.attachmentId) : null)
+      }
+      return Buffer.from(required(data, messagePath), 'base64url')
     },
 
     senderName: async () => (await ownSendAs())?.displayName?.trim() ?? '',
@@ -927,18 +1139,21 @@ export function createGmail(
         method: 'POST',
         body: JSON.stringify({ addLabelIds: add, removeLabelIds: remove })
       })
+      relabelMessages(accountId, threadId, null, add, remove)
     },
 
     trash: async (threadId) => {
       await call('threads.trash', `threads/${encodeURIComponent(threadId)}/trash`, {
         method: 'POST'
       })
+      relabelMessages(accountId, threadId, null, ['TRASH'], ['INBOX'])
     },
 
     untrash: async (threadId) => {
       await call('threads.untrash', `threads/${encodeURIComponent(threadId)}/untrash`, {
         method: 'POST'
       })
+      relabelMessages(accountId, threadId, null, [], ['TRASH'])
     },
 
     modifyMessageLabels: async (messageId, add, remove) => {
@@ -946,6 +1161,7 @@ export function createGmail(
         method: 'POST',
         body: JSON.stringify({ addLabelIds: add, removeLabelIds: remove })
       })
+      relabel([messageId], add, remove)
     },
 
     modifyMessagesLabels: async (messageIds, add, remove) => {
@@ -953,18 +1169,21 @@ export function createGmail(
         method: 'POST',
         body: JSON.stringify({ ids: messageIds, addLabelIds: add, removeLabelIds: remove })
       })
+      relabel(messageIds, add, remove)
     },
 
     trashMessage: async (messageId) => {
       await call('messages.trash', `messages/${encodeURIComponent(messageId)}/trash`, {
         method: 'POST'
       })
+      relabel([messageId], ['TRASH'], ['INBOX'])
     },
 
     untrashMessage: async (messageId) => {
       await call('messages.untrash', `messages/${encodeURIComponent(messageId)}/untrash`, {
         method: 'POST'
       })
+      relabel([messageId], [], ['TRASH'])
     },
 
     // Une page d'identifiants par boîte (quatre threads.list) : labels.get sur
@@ -1139,17 +1358,17 @@ export function createGmail(
         method: 'POST',
         body: JSON.stringify({ addLabelIds: add, removeLabelIds: remove })
       })
+      relabelMessages(accountId, threadId, null, add, remove)
     },
 
     moveMessages: async (messageIds, target) => {
+      const add = target === 'inbox' ? ['INBOX'] : target === 'archive' ? [] : [target]
+      const remove = target === 'inbox' ? [] : ['INBOX']
       await call('messages.batchModify', 'messages/batchModify', {
         method: 'POST',
-        body: JSON.stringify({
-          ids: messageIds,
-          addLabelIds: target === 'inbox' ? ['INBOX'] : target === 'archive' ? [] : [target],
-          removeLabelIds: target === 'inbox' ? [] : ['INBOX']
-        })
+        body: JSON.stringify({ ids: messageIds, addLabelIds: add, removeLabelIds: remove })
       })
+      relabel(messageIds, add, remove)
     }
   }
 }

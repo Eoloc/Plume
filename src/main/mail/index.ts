@@ -98,8 +98,17 @@
 // jamais lue se remplit par petits groupes, chaque compte à son rythme. Changer
 // de boîte abandonne la lecture de la précédente (Listing.abort). Une boîte
 // affichée, les autres se préparent en arrière-plan (prepareBoxes). Le cache
-// reste juste : une action y est appliquée aussitôt (applyLocally), et un fil
+// reste juste : une action y est appliquée aussitôt (startLocally), et un fil
 // que le service ne met plus dans la boîte en sort (dropUnlisted).
+//
+// Mails gardés sur le PC (PLU-141, Gmail) : le contenu des mails lus reste dans la
+// base du compte (src/main/mail/mail-store.ts), avec le point de l'historique où elle
+// est à jour. Une boîte qu'elle connaît vient d'elle (adoptKeptBox), et seuls les
+// changements sont demandés (src/main/mail/mail-sync.ts). Une conversation gardée
+// s'affiche tout de suite (keptConversation) ; derrière, un regard sur l'historique
+// (verifyConversation) relit ce qui a bougé et l'envoie à la page
+// (recheckConversation). Les premiers mails de Principale sont lus d'avance
+// (readAhead).
 //
 // Désabonnement (PLU-79) : le main garde les en-têtes List-Unsubscribe,
 // List-Unsubscribe-Post et List-Id de chaque message ouvert et dit à la page
@@ -172,6 +181,7 @@ import {
   type MailComposePrefill,
   type MailConnection,
   type MailConversation,
+  type MailConversationChange,
   type MailConversationRef,
   type MailDraftRef,
   type MailErrorKind,
@@ -184,6 +194,7 @@ import {
   type MailMessageActionRequest,
   type MailMessageRef,
   type MailOriginCard,
+  type MailPart,
   type MailOutgoing,
   type MailPageAction,
   type MailPageCommand,
@@ -300,10 +311,11 @@ import {
   testImapAccount
 } from './imap'
 import {
+  canKeepMails,
+  clearMailCache,
   forgetMailCache,
-  isFolderListed,
   mailCacheReady,
-  markFolderListed,
+  mailCacheSize,
   setupMailCache
 } from './cache-store'
 import { chooseCategory, chosenCategory, forgetCategoryChoices } from './category-choices'
@@ -319,11 +331,13 @@ import {
   type OAuthServer
 } from './oauth'
 import { logMailEvent } from './mail-log'
+import { ensureHistoryPoint, forgetHistory, syncChanges, verifyThreads } from './mail-sync'
 import { createOutlook, forgetOutlookAccount } from './outlook'
 import { setMailtoHandler } from './mailto'
 import { buildMime, replyReferences, type MimeAttachment } from './mime'
 import {
   failureKind,
+  isGone,
   MailFailure,
   UNREAD_PAGE_SIZE,
   type ListOptions,
@@ -340,11 +354,23 @@ import {
   beginChange,
   cachedFolder,
   cachedPieces,
+  cachedThread,
   changeCachedThreads,
   changedSince,
   endChange,
-  forgetThread,
+  hasKeptContents,
+  isBoxListed,
+  keepImage,
+  keepLinks,
+  keptBox,
+  keptImage,
+  keptLinks,
+  markBoxRead,
+  markOpened,
+  oldestListed,
   readMark,
+  setAsideThread,
+  uncoverBoxes,
   unlistedThreads,
   withPending,
   type LocalChange
@@ -406,6 +432,21 @@ const MAX_RECHECKED_THREADS = 10
 // Au-delà, une image n'est pas envoyée à la page (image intégrée laissée vide,
 // pièce jointe sans miniature).
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
+// Mails lus d'avance (PLU-141) : parmi les premiers de Principale, les non lus
+// d'abord, par petits lots, un moment après le dernier regard sur le compte.
+const READ_AHEAD_THREADS = PAGE_SIZE
+const READ_AHEAD_BATCH = 10
+const READ_AHEAD_DELAY_MS = 5 * 1000
+// Images intégrées gardées, au plus, pour chaque conversation.
+const MAX_KEPT_IMAGES = 20
+// Liens d'une conversation (fils liés, original d'un transfert) cherchés de nouveau
+// après ce délai.
+const LINKS_FRESH_MS = 24 * 60 * 60 * 1000
+// Type d'une image, tel qu'on peut l'écrire dans une adresse data:.
+const IMAGE_TYPE = /^image\/[a-z0-9.+-]+$/
+// Suite d'une boîte affichée depuis le PC : le service n'en a pas donné de page, elle
+// se lit depuis le début.
+const FROM_START = ''
 
 // Libellés Gmail de chaque boîte ; un dossier (PLU-89) : le sien. Les quatre de
 // la boîte de réception (PLU-136) se distinguent ensuite par leur catégorie.
@@ -457,8 +498,6 @@ const ACTION_CONCURRENCY = 5
 
 const accessTokens = new Map<MailAccountId, { token: string; expiresAt: number }>()
 const pendingTokens = new Map<MailAccountId, Promise<string>>()
-// Dernier point de l'historique lu pour chaque compte.
-const historyIds = new Map<MailAccountId, string>()
 
 let connection: MailConnection = { isPending: false, error: null, service: 'gmail' }
 // Connexion en cours : la page de Google, et l'onglet où elle s'affiche.
@@ -468,7 +507,8 @@ let authorization: {
   page: Electron.WebContents | null
 } | null = null
 
-// Fils d'un compte chargés pour une page.
+// Fils d'un compte chargés pour une page. isChecking : la boîte vient du PC, et l'on
+// regarde ce qui a changé depuis (PLU-141).
 interface AccountListing {
   accountId: MailAccountId
   threads: MailThread[]
@@ -482,6 +522,7 @@ interface AccountListing {
   source: 'new' | 'cached' | 'read'
   // Lecture en cours chez le service.
   reading: Promise<void> | null
+  isChecking: boolean
 }
 
 // Liste affichée par une page de Plume Mail, et le regroupement de sa
@@ -520,14 +561,14 @@ const openCounts = new WeakMap<Electron.WebContents, number>()
 const openParts = new WeakMap<Electron.WebContents, Map<string, PartSource>>()
 // Fil ouvert par chaque page, avec les en-têtes de ses messages et le
 // morceau de fil de chacun (PLU-67) : on ne répond qu'à un message de ce fil.
-const openThreads = new WeakMap<
-  Electron.WebContents,
-  {
-    conversation: MailConversation
-    replyHeaders: Map<string, ReplyHeaders>
-    pieceOf: Map<string, string>
-  }
->()
+// requested : les fils demandés par la page (sans ceux trouvés par recherche).
+interface OpenConversation {
+  requested: readonly string[]
+  conversation: MailConversation
+  replyHeaders: Map<string, ReplyHeaders>
+  pieceOf: Map<string, string>
+}
+const openThreads = new WeakMap<Electron.WebContents, OpenConversation>()
 // Pages dont un retour (Alt+←) rouvre la conversation précédente (PLU-67).
 const canGoBack = new WeakSet<Electron.WebContents>()
 // Pages qui affichent encore leur fil ouvert (openThreads) : un nouveau mail
@@ -695,7 +736,7 @@ function toMailList(listing: Listing): MailList {
   listing.grouping = getSettings().mailGrouping
   const isFirstRead = (item: AccountListing): boolean =>
     item.reading !== null && item.source !== 'read'
-  const reading = accounts.filter(isFirstRead)
+  const reading = accounts.filter((item) => isFirstRead(item) || item.isChecking)
   return {
     listing: listing.id,
     version: ++listVersion,
@@ -813,9 +854,9 @@ async function loadAccount(
   await reading
 }
 
-// Un compte sans point de l'historique le lit d'abord : un changement arrivé
-// pendant la lecture sera vu au prochain regard. Ensuite, seul ce regard
-// (readChanges) le fait avancer, pour ne manquer aucun nouveau mail.
+// Un compte sans point de l'historique le lit d'abord (ensureHistoryPoint).
+// Ensuite, seul un regard sur ses changements (readChanges) le fait avancer, pour
+// n'en manquer aucun.
 async function readAccount(
   { query, abort: { signal } }: Listing,
   item: AccountListing,
@@ -830,7 +871,7 @@ async function readAccount(
   }
   try {
     const provider = providerFor(account, 'list')
-    const historyId = historyIds.has(account.id) ? '' : (await provider.getProfile()).historyId
+    await ensureHistoryPoint(provider, account.id)
     const wanted = Math.max(1, item.pages)
     const since = readMark()
     const showFound = (found: MailThread[]): void => {
@@ -858,16 +899,56 @@ async function readAccount(
     item.pages = Math.min(MAX_PAGE_SIZE / PAGE_SIZE, wanted * read.pages)
     item.error = null
     item.source = 'read'
-    if (historyId !== '' && !historyIds.has(account.id)) historyIds.set(account.id, historyId)
     if (folder === null) return
     // Le cache contient désormais les fils les plus récents de cette boîte.
-    markFolderListed(account.id, folder)
+    markListed(account, folder, read.threads, read.nextPageToken === null, since)
     if (!isMailCategory(folder)) return
     boxReadsOf(account.id).done.add(folder)
     void prepareBoxes(account, signal)
+    scheduleReadAhead(account.id)
   } catch (error) {
     if (!isLeft()) item.error = failureKind(error)
   }
+}
+
+// Les mails d'un compte gardés sur le PC se suivent d'un démarrage à l'autre
+// (MailProvider.kept) : ses boîtes n'ont plus à être relues.
+const isFollowed = (account: MailAccount): boolean => providerFor(account).kept !== undefined
+
+// Une boîte vient d'être lue chez le service (isComplete : en entier).
+function markListed(
+  account: MailAccount,
+  folder: TrackedFolder,
+  listed: readonly MailThread[],
+  isComplete: boolean,
+  since: number
+): void {
+  const coveredFrom = isFollowed(account) ? oldestListed(listed, isComplete) : null
+  markBoxRead(account.id, folder, coveredFrom, since)
+}
+
+// Tous les morceaux gardés des fils de cette liste.
+const wholeThreads = (accountId: MailAccountId, threads: readonly MailThread[]): MailThread[] =>
+  [...new Set(threads.map(({ id }) => threadOfPiece(id)))].flatMap(
+    (id) => cachedThread(accountId, id)?.pieces ?? []
+  )
+
+// Remplit une liste depuis le PC, si le cache y connaît tous les fils de la boîte
+// (keptBox) : le service n'a plus qu'à dire ce qui a changé. pages : ce qu'il faut en
+// montrer. Faux : la boîte est à lire chez lui.
+function adoptKeptBox(query: MailListQuery, item: AccountListing, pages: number): boolean {
+  const account = getMailAccount(item.accountId)
+  const folder = trackedFolder(query)
+  if (!account || account.needsReconnect || folder === null) return false
+  const kept = keptBox(account.id, folder, PAGE_SIZE * pages)
+  if (!kept) return false
+  rememberInbox(account.id, wholeThreads(account.id, kept.threads))
+  item.threads = kept.threads
+  item.nextPageToken = kept.isWhole ? null : FROM_START
+  item.pages = pages
+  item.error = null
+  item.source = 'read'
+  return true
 }
 
 // Sort du cache les fils qu'il croyait dans une boîte et que le service, qui
@@ -884,7 +965,7 @@ function dropUnlisted(
 ): void {
   const gone = unlistedThreads(account.id, folder, listed, isComplete, since)
   if (gone.length === 0) return
-  for (const { id } of gone) forgetThread(account.id, id)
+  for (const { id } of gone) setAsideThread(account.id, id)
   forgetInbox(account.id, new Set(gone.map(({ id }) => id)))
   // Sans historyId (cache d'une version plus ancienne, PLU-136), le fil n'avait
   // jamais été vérifié : inutile de le relire.
@@ -953,6 +1034,12 @@ async function prepareBoxes(account: MailAccount, signal: AbortSignal): Promise<
     const provider = providerFor(account, 'background')
     for (const folder of MAIL_CATEGORIES) {
       if (reads.done.has(folder)) continue
+      const kept = keptBox(account.id, folder, reads.size)
+      if (kept) {
+        rememberInbox(account.id, wholeThreads(account.id, kept.threads))
+        reads.done.add(folder)
+        continue
+      }
       const query = { accountId: account.id, folder, unreadOnly: false, search: '' }
       const since = readMark()
       const page = await provider.listThreads(threadQuery(query, null, reads.size), { signal })
@@ -961,7 +1048,9 @@ async function prepareBoxes(account: MailAccount, signal: AbortSignal): Promise<
       rememberInbox(account.id, page.threads)
       const isComplete = page.nextPageToken === null
       dropUnlisted(account, folder, page.threads, isComplete, since)
-      if (isComplete) markFolderListed(account.id, folder)
+      if (isComplete || isFollowed(account)) {
+        markListed(account, folder, page.threads, isComplete, since)
+      }
       reads.done.add(folder)
     }
   } catch {
@@ -980,13 +1069,14 @@ function showFromCache(query: MailListQuery, item: AccountListing): void {
   const folder = trackedFolder(query)
   if (!account || account.needsReconnect || folder === null) return
   item.threads = cachedFolder(account.id, folder, PAGE_SIZE)
-  if (item.threads.length > 0 && isFolderListed(account.id, folder)) item.source = 'cached'
+  if (item.threads.length > 0 && isBoxListed(account.id, folder, PAGE_SIZE)) item.source = 'cached'
 }
 
 // Nouvelle liste d'une page. Elle répond dès qu'il y a quelque chose à montrer
 // (le cache, ou les premiers fils trouvés), et la suite est envoyée à la page au
-// fur et à mesure : un compte lent ne retient pas les autres (PLU-140). La lecture
-// de la liste précédente est abandonnée.
+// fur et à mesure : un compte lent ne retient pas les autres (PLU-140). Une boîte que
+// le cache suit s'affiche telle qu'il la connaît, puis on regarde seulement ce qui a
+// changé (PLU-141). La lecture de la liste précédente est abandonnée.
 async function listFor(page: Electron.WebContents, query: MailListQuery): Promise<MailList> {
   listings.get(page)?.abort.abort()
   const listing: Listing = {
@@ -999,7 +1089,8 @@ async function listFor(page: Electron.WebContents, query: MailListQuery): Promis
       pages: 0,
       error: null,
       source: 'new',
-      reading: null
+      reading: null,
+      isChecking: false
     })),
     grouping: getSettings().mailGrouping,
     abort: new AbortController(),
@@ -1009,7 +1100,8 @@ async function listFor(page: Electron.WebContents, query: MailListQuery): Promis
   await Promise.all(
     listing.accounts.map(async (item) => {
       await mailCacheReady(item.accountId)
-      showFromCache(query, item)
+      item.isChecking = adoptKeptBox(query, item, 1)
+      if (!item.isChecking) showFromCache(query, item)
     })
   )
   await new Promise<void>((resolve) => {
@@ -1018,7 +1110,14 @@ async function listFor(page: Electron.WebContents, query: MailListQuery): Promis
       else if (listing.accounts.some((item) => rowsOf(query, item).length > 0)) resolve()
     }
     const reads = listing.accounts.map(async (item) => {
-      await loadAccount(listing, item, update)
+      const account = getMailAccount(item.accountId)
+      if (item.isChecking && account) {
+        await checkAccounts([account], page)
+        item.isChecking = false
+        if (isMailCategory(query.folder)) void prepareBoxes(account, listing.abort.signal)
+      } else {
+        await loadAccount(listing, item, update)
+      }
       update()
     })
     update()
@@ -1049,6 +1148,13 @@ async function moreFor(page: Electron.WebContents): Promise<MailList> {
       const account = getMailAccount(item.accountId)
       if (item.reading) await item.reading
       if (!account || item.nextPageToken === null || item.error !== null) return
+      // La boîte vient du PC : la suite aussi, tant qu'il la connaît.
+      if (item.nextPageToken === FROM_START) {
+        if (adoptKeptBox(listing.query, item, item.pages + 1)) return
+        item.pages += 1
+        await loadAccount(listing, item)
+        return
+      }
       try {
         const provider = providerFor(account, 'list')
         const token = item.nextPageToken
@@ -1164,35 +1270,38 @@ function watchedAccounts(): MailAccount[] {
   return getMailAccounts().filter(({ needsReconnect }) => !needsReconnect)
 }
 
-// Changements d'un compte depuis son dernier point de l'historique. Sans
-// point (premier regard, aucune liste encore lue), le point actuel devient le
-// départ ; s'il est trop ancien, la liste est relue (rechargement complet).
-// Dans les deux cas, rien n'est signalé : seul ce qui arrive ensuite compte.
-// Les fils changés sont relus un par un (PLU-70), s'il n'y en a pas trop.
+// Comptes déjà regardés depuis le démarrage.
+const lookedAt = new Set<MailAccountId>()
+// Moment où un compte a envoyé un message, ou a cessé d'être suivi : les liens de ses
+// conversations cherchés avant (transferts, fils liés) sont à revoir.
+const linksChangedAt = new Map<MailAccountId, number>()
+
+// Applique au cache les changements d'un compte depuis le dernier regard, même s'il
+// date d'avant le démarrage (PLU-141, src/main/mail/mail-sync.ts). Les fils changés sont
+// relus un par un, s'il n'y en a pas trop ; sinon, ou si le point est trop ancien, la
+// liste est relue, et les mails gardés vérifiés. Rien n'est signalé au premier regard :
+// seul ce qui arrive pendant que Plume est ouvert compte.
 async function readChanges(account: MailAccount): Promise<AccountCheck> {
+  await mailCacheReady(account.id)
   const provider = providerFor(account, 'background')
-  const historyId = historyIds.get(account.id)
-  const changes = historyId === undefined ? null : await provider.changesSince(historyId)
-  if (changes === null || 'tooOld' in changes) {
-    const profile = await provider.getProfile()
-    if (profile.historyId !== '') historyIds.set(account.id, profile.historyId)
-    inboxThreads.delete(account.id)
-    staleUnread.add(account.id)
-    if (changes !== null) recheckBoxes(account.id)
-    return { changed: changes !== null, threads: null, mails: [] }
+  const { changed, threads, added, isReset } = await syncChanges(
+    provider,
+    account.id,
+    MAX_REFRESHED_THREADS
+  )
+  const isFirst = !lookedAt.has(account.id)
+  lookedAt.add(account.id)
+  if (isReset) recheckBoxes(account.id)
+  // Au démarrage aussi : la vérification d'avant a pu être coupée.
+  if (isReset || isFirst) void verifyThreads(provider, account.id).catch(() => undefined)
+  if (isReset || added.some(({ labelIds }) => labelIds.includes('SENT'))) {
+    linksChangedAt.set(account.id, Date.now())
   }
-  historyIds.set(account.id, changes.historyId)
-  if (!changes.changed) return { changed: false, threads: new Map(), mails: [] }
-  const ids = changes.threadIds
-  const threads =
-    ids !== null && ids.length <= MAX_REFRESHED_THREADS
-      ? await provider.refreshThreads(ids).catch(() => null)
-      : null
+  scheduleReadAhead(account.id)
   // Les non lus du compte ne sont relus qu'après un changement (PLU-136).
-  staleUnread.add(account.id)
+  if (changed || threads === null) staleUnread.add(account.id)
   if (threads === null) {
     inboxThreads.delete(account.id)
-    recheckBoxes(account.id)
   } else {
     forgetInbox(account.id, new Set(threads.keys()))
     rememberInbox(
@@ -1200,7 +1309,8 @@ async function readChanges(account: MailAccount): Promise<AccountCheck> {
       [...threads.values()].flatMap((pieces) => pieces ?? [])
     )
   }
-  const candidates = receivedMessages(changes.added).slice(-MAX_NEW_MAILS)
+  if (isFirst) return { changed, threads, mails: [] }
+  const candidates = receivedMessages(added).slice(-MAX_NEW_MAILS)
   const read = await Promise.all(
     candidates.map(({ id }) => provider.incomingMessage(id).catch(() => null))
   )
@@ -1209,7 +1319,7 @@ async function readChanges(account: MailAccount): Promise<AccountCheck> {
     read.filter((message) => message !== null),
     account.email
   ).map((message) => ({ ...message, accountId: account.id, account: name }))
-  return { changed: true, threads, mails }
+  return { changed, threads, mails }
 }
 
 // Un regard sur un compte, un seul à la fois : un second appel attend celui
@@ -1258,9 +1368,13 @@ async function applyChecks(
       if (!result.changed && item.error === null) return false
       const { query } = listing
       const folder = trackedFolder(query)
-      if (item.error === null && result.threads !== null && folder !== null) {
-        item.threads = applyThreadChanges(item.threads, result.threads, folder, isFullyRead(item))
-        return true
+      if (result.threads !== null && folder !== null) {
+        if (item.error === null) {
+          item.threads = applyThreadChanges(item.threads, result.threads, folder, isFullyRead(item))
+          return true
+        }
+        // Le réseau est revenu, et le cache a tout suivi.
+        if (adoptKeptBox(query, item, Math.max(1, item.pages))) return true
       }
       await loadAccount(listing, item)
       return true
@@ -1304,12 +1418,25 @@ async function checkAccounts(
       return false
     })
   )
+  for (const page of pages) {
+    const open = openThreads.get(page)
+    const result = results.get(open?.conversation.accountId ?? '')
+    if (open && typeof result === 'object' && touches(result, open)) void recheckConversation(page)
+  }
   // La pastille de la barre suit (PLU-69) : elle est relue après un
   // changement, ou si elle ne l'a encore jamais été.
   if (anyChanged || unread === null) void refreshUnread()
   signalNewMail(checks.flatMap(({ mails }) => mails))
   if ([...results.values()].includes('offline')) watchNetwork()
   return changedPages.some(Boolean)
+}
+
+// Vrai si un regard a trouvé un changement dans la conversation ouverte d'une page.
+function touches(
+  { changed, threads }: AccountCheck,
+  { conversation: { threadIds } }: OpenConversation
+): boolean {
+  return changed && (threads === null || threadIds.some((id) => threads.has(threadOfPiece(id))))
 }
 
 // Signale les nouveaux mails d'un regard, chacun une fois : un seul son (le
@@ -1460,10 +1587,11 @@ const isSearchableMessageId = (id: string): boolean => /^[^\s"(){}<>]+@[^\s"(){}
 // contient, par exemple un fil hors de la liste chargée (recherche,
 // « Envoyés »). Il est cherché dans le compte (rfc822msgid:), au plus
 // MAX_ORIGIN_SEARCHES fois, en remontant une chaîne de changements d'objet.
-// Une recherche qui échoue arrête là, sans erreur.
+// Une recherche qui échoue arrête là, sans erreur (onFailure est prévenu).
 async function originThreads(
   provider: MailProvider,
-  summaries: readonly MailThread[]
+  summaries: readonly MailThread[],
+  onFailure: () => void
 ): Promise<MailThread[]> {
   const found: MailThread[] = []
   const searched = new Set<string>()
@@ -1486,6 +1614,7 @@ async function originThreads(
       const ids = new Set(all.map(({ id }) => id))
       found.push(...page.threads.filter(({ id }) => !ids.has(id)))
     } catch {
+      onFailure()
       break
     }
   }
@@ -1500,7 +1629,8 @@ async function originThreads(
 // trouvés, ceux qui vont avec elle ou non (parmi eux, ses transferts, PLU-67).
 async function linkedThreads(
   provider: MailProvider,
-  contents: readonly ThreadContent[]
+  contents: readonly ThreadContent[],
+  onFailure: () => void
 ): Promise<{ ids: string[]; candidates: MailThread[] }> {
   const summaries = contents.map(({ summary }) => summary)
   const [first] = summaries
@@ -1512,7 +1642,7 @@ async function linkedThreads(
   }
   const known = new Set(summaries.map(({ id }) => id))
   const [origins, sameSubject] = await Promise.all([
-    originThreads(provider, summaries),
+    originThreads(provider, summaries, onFailure),
     subject === ''
       ? []
       : provider
@@ -1525,7 +1655,10 @@ async function linkedThreads(
           })
           .then(
             ({ threads }) => threads,
-            () => []
+            () => {
+              onFailure()
+              return []
+            }
           )
   ])
   const candidates = [...new Map([...origins, ...sameSubject].map((t) => [t.id, t])).values()]
@@ -1540,17 +1673,30 @@ async function linkedThreads(
 }
 
 // Lit des fils en entier ; ceux qui n'ont pas pu l'être (supprimés
-// entre-temps…) sont laissés de côté. Erreur si aucun n'a pu être lu.
+// entre-temps…) sont laissés de côté. Erreur si aucun n'a pu être lu ; isStrict : dès
+// que l'un d'eux échoue sans être supprimé. withCopies : ceux que le PC a en entier
+// viennent de lui, même pas encore vérifiés (PLU-141).
 async function readThreads(
   provider: MailProvider,
-  threadIds: readonly string[]
+  threadIds: readonly string[],
+  { isStrict = false, withCopies = false } = {}
 ): Promise<ThreadContent[]> {
-  const results = await Promise.allSettled(threadIds.map((id) => provider.readThread(id)))
+  const results = await Promise.allSettled(
+    threadIds.map(async (id) => {
+      const copy = withCopies ? provider.kept?.keptThread(id) : null
+      return copy?.isComplete ? copy.content : await provider.readThread(id)
+    })
+  )
   const contents = results.flatMap((result) =>
     result.status === 'fulfilled' ? [result.value] : []
   )
-  const failure = results.find((result) => result.status === 'rejected')
-  if (contents.length === 0 && failure) throw failure.reason
+  const failures = results.flatMap((result): unknown[] =>
+    result.status === 'rejected' ? [result.reason] : []
+  )
+  const failure = failures.find((reason) => !isGone(reason)) ?? failures[0]
+  if (failures.length > 0 && (contents.length === 0 || (isStrict && !isGone(failure)))) {
+    throw failure
+  }
   return contents
 }
 
@@ -1636,12 +1782,13 @@ function excerptOf(message: MailMessage): string {
 // le compte : rfc822msgid:), puis par son bloc « Message transféré » (même
 // expéditeur, même objet, même date à quelques minutes près). Introuvable
 // (transféré par quelqu'un d'autre), la carte reste, sans lien. Une
-// recherche qui échoue n'empêche pas d'ouvrir la conversation.
+// recherche qui échoue n'empêche pas d'ouvrir la conversation (onFailure est prévenu).
 async function originCard(
   provider: MailProvider,
   contents: readonly ThreadContent[],
   messages: readonly MailMessage[],
-  replyHeaders: ReadonlyMap<string, ReplyHeaders>
+  replyHeaders: ReadonlyMap<string, ReplyHeaders>,
+  onFailure: () => void
 ): Promise<MailOriginCard | null> {
   const [first] = messages
   if (!first) return null
@@ -1710,6 +1857,7 @@ async function originCard(
     }
   } catch {
     // Hors ligne… : la carte, sans lien.
+    onFailure()
   }
   return card(null, null)
 }
@@ -1750,6 +1898,7 @@ function withUnsubscribe(
 function showConversation(
   page: Electron.WebContents,
   account: MailAccount,
+  requested: readonly string[],
   contents: readonly ThreadContent[],
   hasOlder: boolean,
   candidates: readonly MailThread[] = [],
@@ -1782,7 +1931,7 @@ function showConversation(
     )
   )
   const pieceOf = new Map(contents.flatMap((content) => [...content.pieceOf]))
-  openThreads.set(page, { conversation, replyHeaders, pieceOf })
+  openThreads.set(page, { requested, conversation, replyHeaders, pieceOf })
   shownConversations.add(page)
   return conversation
 }
@@ -1816,11 +1965,237 @@ function markRead(
   markThreadsRead(page, account, provider, unread)
 }
 
+// ----- Conversation gardée sur le PC (PLU-141) -----
+
+// Ce qu'une conversation a trouvé ailleurs que dans les fils demandés, gardé avec
+// chacun d'eux : les fils liés (ids), les transferts de ses messages (candidates) et
+// son original (origin). of : les fils demandés ; at : le moment de la recherche.
+interface ConversationLinks {
+  of: string[]
+  ids: string[]
+  candidates: MailThread[]
+  origin: MailOriginCard | null
+  at: number
+}
+
+// Conversation lue : ses fils, et ce qui les accompagne.
+interface LoadedConversation {
+  contents: ThreadContent[]
+  candidates: MailThread[]
+  origin: MailOriginCard | null
+}
+
+// Liens gardés d'un fil, par morceau (un fil découpé a plusieurs conversations).
+const linksOf = (accountId: MailAccountId, id: string): Record<string, ConversationLinks> =>
+  (keptLinks(accountId, threadOfPiece(id)) ?? {}) as Record<string, ConversationLinks>
+
+// Liens de ces fils ; null si l'un d'eux ne faisait pas partie de la recherche.
+function linksFor(
+  accountId: MailAccountId,
+  threadIds: readonly string[]
+): ConversationLinks | null {
+  for (const id of threadIds) {
+    const links = linksOf(accountId, id)[id]
+    const known = new Set([...(links?.of ?? []), ...(links?.ids ?? [])])
+    if (links && threadIds.every((other) => known.has(other))) return links
+  }
+  return null
+}
+
+const areLinksFresh = (accountId: MailAccountId, links: ConversationLinks | null): boolean =>
+  links !== null &&
+  Date.now() - links.at < LINKS_FRESH_MS &&
+  links.at > (linksChangedAt.get(accountId) ?? 0)
+
+// Conversation telle que le PC la garde, sans rien demander au service ; null s'il n'en
+// a rien. isComplete : tous les messages des fils demandés y sont.
+function keptConversation(
+  account: MailAccount,
+  provider: MailProvider,
+  threadIds: readonly string[]
+): (LoadedConversation & { isComplete: boolean }) | null {
+  const { kept } = provider
+  if (!kept) return null
+  const copies = threadIds.map((id) => kept.keptThread(id))
+  const contents = copies.flatMap((copy) => (copy ? [copy.content] : []))
+  if (contents.length === 0) return null
+  const links = linksFor(account.id, threadIds)
+  const linked = (links?.ids ?? [])
+    .filter((id) => !threadIds.includes(id))
+    .flatMap((id) => kept.keptThread(id)?.content ?? [])
+  return {
+    contents: [...contents, ...linked],
+    candidates: links?.candidates ?? [],
+    origin: links?.origin ?? null,
+    isComplete: copies.every((copy) => copy?.isComplete === true)
+  }
+}
+
+// Lit une conversation : ses fils (readThreads), les fils liés trouvés par en-têtes de
+// réponse ou par objet, et la carte de son original. Ces recherches ne sont refaites
+// que si elles ont pu changer ; si l'une échoue, ce qu'on avait trouvé avant reste.
+async function loadConversation(
+  account: MailAccount,
+  provider: MailProvider,
+  threadIds: readonly string[],
+  isStrict: boolean
+): Promise<LoadedConversation> {
+  const requested = await readThreads(provider, threadIds, { isStrict })
+  const previous = provider.kept ? linksFor(account.id, threadIds) : null
+  const readLinked = (ids: readonly string[]): Promise<ThreadContent[]> =>
+    ids.length === 0
+      ? Promise.resolve([])
+      : readThreads(provider, ids, { isStrict }).catch((error: unknown) => {
+          if (isStrict && !isGone(error)) throw error
+          return []
+        })
+  if (previous && areLinksFresh(account.id, previous)) {
+    const ids = previous.ids.filter((id) => !threadIds.includes(id))
+    const { candidates, origin } = previous
+    return { contents: [...requested, ...(await readLinked(ids))], candidates, origin }
+  }
+  const at = Date.now()
+  const searches = { isFailed: false }
+  const onFailure = (): void => {
+    searches.isFailed = true
+  }
+  const linked = await linkedThreads(provider, requested, onFailure)
+  const contents = [...requested, ...(await readLinked(linked.ids))]
+  const { messages, replyHeaders } = mergedMessages(contents)
+  const origin = await originCard(provider, contents, messages, replyHeaders, onFailure)
+  if (searches.isFailed && previous) {
+    const known = new Set(contents.map(({ summary }) => summary.id))
+    const missing = await readLinked(previous.ids.filter((id) => !known.has(id)))
+    return {
+      contents: [...contents, ...missing],
+      candidates: [...linked.candidates, ...previous.candidates],
+      origin: previous.origin ?? origin
+    }
+  }
+  if (!searches.isFailed && provider.kept) {
+    const links: ConversationLinks = {
+      of: [...threadIds],
+      ids: linked.ids,
+      candidates: linked.candidates.filter(({ isForward }) => isForward),
+      origin,
+      at
+    }
+    for (const id of threadIds) {
+      keepLinks(account.id, threadOfPiece(id), { ...linksOf(account.id, id), [id]: links })
+    }
+  }
+  return { contents, candidates: linked.candidates, origin }
+}
+
+// Ce qui se voit d'une conversation : deux versions qui le partagent sont les mêmes.
+// Le contenu d'un message reçu ne change pas, son identifiant suffit.
+const conversationKey = (conversation: MailConversation): string =>
+  JSON.stringify([
+    [...conversation.threadIds].sort(),
+    conversation.messages.map(({ id, isReply, unsubscribe }) => [id, isReply, unsubscribe]),
+    conversation.hasOlder,
+    conversation.forwards.map(({ messageId, target }) => [messageId, target.id]),
+    conversation.origin && [conversation.origin.forwardId, conversation.origin.link?.messageId]
+  ])
+
+// Relit la conversation ouverte d'une page, chez le service pour ce qui a changé, et la
+// lui envoie si elle n'est plus la même ; null : elle a été supprimée. Une lecture qui
+// échoue ne change rien à ce qui est affiché.
+async function recheckConversation(page: Electron.WebContents): Promise<void> {
+  const open = openThreads.get(page)
+  if (!open || !shownConversations.has(page)) return
+  const { accountId } = open.conversation
+  const account = getMailAccount(accountId)
+  if (!account) return
+  const count = openCounts.get(page)
+  const isCurrent = (): boolean =>
+    !page.isDestroyed() &&
+    openCounts.get(page) === count &&
+    openThreads.get(page) === open &&
+    shownConversations.has(page)
+  const send = (conversation: MailConversation | null): void => {
+    const { threadIds } = open.conversation
+    const change: MailConversationChange = { accountId, threadIds, conversation }
+    page.send(IPC_CHANNELS.mailConversationChanged, change)
+  }
+  const provider = providerFor(account)
+  const people = openPeople.get(page)
+  try {
+    let contents: ThreadContent[]
+    let next: MailConversation
+    if (people) {
+      contents = await readThreads(provider, [...people.contents.keys()], { isStrict: true })
+      if (!isCurrent()) return
+      people.contents = new Map(contents.map((content) => [content.summary.id, content]))
+      next = showPeople(page, account, people)
+    } else {
+      const loaded = await loadConversation(account, provider, open.requested, true)
+      if (!isCurrent()) return
+      contents = loaded.contents
+      const { candidates, origin } = loaded
+      next = showConversation(page, account, open.requested, contents, false, candidates, origin)
+    }
+    markRead(page, account, provider, contents)
+    if (conversationKey(next) !== conversationKey(open.conversation)) send(next)
+  } catch (error) {
+    if (isGone(error) && isCurrent()) send(null)
+  }
+}
+
+// La conversation affichée vient du PC : on regarde derrière si elle a changé (le
+// regard relit celle qu'il trouve changée, checkAccounts), puis on relit ce qu'il ne
+// suffit pas à vérifier.
+async function verifyConversation(
+  page: Electron.WebContents,
+  account: MailAccount,
+  threadIds: readonly string[],
+  isCurrent: () => boolean
+): Promise<void> {
+  await checkAccounts([account], null)
+  if (!isCurrent()) return
+  const isUnsure = threadIds.some((id) => !cachedThread(account.id, threadOfPiece(id))?.isChecked)
+  const hasLinks =
+    openPeople.has(page) || areLinksFresh(account.id, linksFor(account.id, threadIds))
+  if (isUnsure || !hasLinks) await recheckConversation(page)
+}
+
+// Garde en arrière-plan les images intégrées de ces fils, pour les revoir hors ligne.
+async function keepInlineImages(
+  account: MailAccount,
+  contents: readonly ThreadContent[]
+): Promise<void> {
+  if (!isFollowed(account) || !(await canKeepMails())) return
+  const images = contents
+    .flatMap(({ sources }) => sources)
+    .filter(
+      ({ messageId, part, data }) =>
+        data === null && isKeptImage(part) && !keptImage(account.id, messageId, part.partId)
+    )
+    .slice(0, MAX_KEPT_IMAGES)
+  for (const source of images) await readPart(account.id, source, 'background')
+}
+
+// Conversation remise à la page : elle compte comme ouverte, et ses non lus sont lus.
+function openLoaded(
+  page: Electron.WebContents,
+  account: MailAccount,
+  provider: MailProvider,
+  requested: readonly string[],
+  { contents, candidates, origin }: LoadedConversation
+): MailResult<MailConversation> {
+  markRead(page, account, provider, contents)
+  for (const { summary } of contents) markOpened(account.id, threadOfPiece(summary.id))
+  void keepInlineImages(account, contents).catch(() => undefined)
+  const value = showConversation(page, account, requested, contents, false, candidates, origin)
+  return { ok: true, value }
+}
+
 // Conversation ouverte par une page : les messages de tous ses fils (et des
 // fils liés trouvés par en-têtes de réponse ou par objet), par date et sans
 // doublon, les transferts de ses messages et, si elle commence par un
 // transfert, la carte de son original. S'il restait du non lu, ses fils sont
-// marqués comme lus.
+// marqués comme lus. Déjà gardée sur le PC, elle s'affiche tout de suite, et se
+// vérifie derrière (PLU-141).
 async function conversationFor(
   page: Electron.WebContents,
   ref: MailConversationRef
@@ -1833,24 +2208,75 @@ async function conversationFor(
   if (!account) return { ok: false, error: 'unknown' }
   const provider = providerFor(account)
   openPeople.delete(page)
+  await mailCacheReady(account.id)
+  if (!isCurrent()) return { ok: false, error: 'unknown' }
+  const kept = keptConversation(account, provider, ref.threadIds)
+  if (kept?.isComplete) {
+    void verifyConversation(page, account, ref.threadIds, isCurrent).catch(() => undefined)
+    return openLoaded(page, account, provider, ref.threadIds, kept)
+  }
   try {
-    const requested = await readThreads(provider, ref.threadIds)
-    const linked = await linkedThreads(provider, requested)
-    const contents = [
-      ...requested,
-      ...(linked.ids.length === 0 ? [] : await readThreads(provider, linked.ids).catch(() => []))
-    ]
-    const { messages, replyHeaders } = mergedMessages(contents)
-    const origin = await originCard(provider, contents, messages, replyHeaders)
+    const loaded = await loadConversation(account, provider, ref.threadIds, false)
     if (!isCurrent()) return { ok: false, error: 'unknown' }
-    markRead(page, account, provider, contents)
-    return {
-      ok: true,
-      value: showConversation(page, account, contents, false, linked.candidates, origin)
-    }
+    return openLoaded(page, account, provider, ref.threadIds, loaded)
   } catch (error) {
+    // Hors ligne : ce que le PC en a, même s'il manque un message.
+    if (kept && isCurrent() && !isGone(error)) {
+      return openLoaded(page, account, provider, ref.threadIds, kept)
+    }
     return { ok: false, error: failureKind(error) }
   }
+}
+
+// ----- Mails lus d'avance (PLU-141) -----
+
+// Comptes en attente de lecture, ou en cours ; fils qui n'ont pas pu l'être.
+const readAheadTimers = new Map<MailAccountId, ReturnType<typeof setTimeout>>()
+const readingAhead = new Set<MailAccountId>()
+const unreadable = new Set<string>()
+
+function scheduleReadAhead(accountId: MailAccountId): void {
+  if (readAheadTimers.has(accountId) || readingAhead.has(accountId)) return
+  readAheadTimers.set(
+    accountId,
+    setTimeout(() => {
+      readAheadTimers.delete(accountId)
+      void readAhead(accountId)
+    }, READ_AHEAD_DELAY_MS)
+  )
+}
+
+// Lit d'avance les mails qui ont le plus de chances d'être ouverts, un petit lot à la
+// fois, en dernier dans la file du compte : ils s'ouvriront sans attendre. Ni pièce
+// jointe, ni image distante.
+async function readAhead(accountId: MailAccountId): Promise<void> {
+  const account = getMailAccount(accountId)
+  if (!account || account.needsReconnect || !isFollowed(account) || !net.isOnline()) return
+  if (readingAhead.has(accountId) || !(await canKeepMails())) return
+  const listed = cachedFolder(accountId, 'primary', READ_AHEAD_THREADS)
+  const ids = [...listed.filter(({ unread }) => unread), ...listed.filter(({ unread }) => !unread)]
+    .map(({ id }) => id)
+    .filter((id) => !unreadable.has(`${accountId}/${id}`))
+  const missing = ids.filter((id) => !hasKeptContents(accountId, threadOfPiece(id)))
+  if (missing.length === 0) return
+  readingAhead.add(accountId)
+  const provider = providerFor(account, 'background')
+  try {
+    for (const id of missing.slice(0, READ_AHEAD_BATCH)) {
+      try {
+        await keepInlineImages(account, [await provider.readThread(id)])
+        // Lu, mais pas gardé (trop vieux, disque plein) : inutile d'y revenir.
+        if (!hasKeptContents(accountId, threadOfPiece(id))) unreadable.add(`${accountId}/${id}`)
+      } catch (error) {
+        // Hors ligne, ou Gmail freine : plus tard.
+        if (failureKind(error) !== 'unknown') return
+        unreadable.add(`${accountId}/${id}`)
+      }
+    }
+  } finally {
+    readingAhead.delete(accountId)
+  }
+  if (missing.length > READ_AHEAD_BATCH) scheduleReadAhead(accountId)
 }
 
 const hasOlder = (people: PeopleConversation): boolean =>
@@ -1860,18 +2286,20 @@ const hasOlder = (people: PeopleConversation): boolean =>
 // personne », du plus récent au plus ancien : les fils connus pas encore lus,
 // puis, quand il n'y en a plus, la page suivante de la recherche Gmail des
 // mêmes personnes (seuls ses fils de même clé comptent). Erreur si rien n'a
-// pu être lu alors qu'il restait des fils.
+// pu être lu alors qu'il restait des fils. Ceux que le PC garde viennent de lui
+// (PLU-141).
 async function readOlder(
   provider: MailProvider,
   people: PeopleConversation
 ): Promise<ThreadContent[]> {
+  const options = { withCopies: true }
   const read: ThreadContent[] = []
   let count = 0
   let searches = 0
   while (count < PEOPLE_PAGE_MESSAGES) {
     if (people.pending.length > 0) {
       const batch = people.pending.splice(0, PEOPLE_READ_BATCH)
-      const contents = await readThreads(provider, batch).catch((error: unknown) => {
+      const contents = await readThreads(provider, batch, options).catch((error: unknown) => {
         if (read.length === 0) throw error
         return []
       })
@@ -1915,6 +2343,7 @@ async function peopleConversationFor(
   const provider = providerFor(account)
   const previous = ref.keepOlder ? openPeople.get(page) : undefined
   if (!ref.keepOlder) openPeople.delete(page)
+  await mailCacheReady(account.id)
   try {
     // Les fils de la ligne, lus du plus récent au plus ancien (sans recherche).
     const row: PeopleConversation = {
@@ -1965,11 +2394,25 @@ async function peopleConversationFor(
         unread.map(({ id }) => id)
       )
     }
-    const contents = [...people.contents.values()]
-    return { ok: true, value: showConversation(page, account, contents, hasOlder(people)) }
+    for (const { summary } of fresh) markOpened(account.id, threadOfPiece(summary.id))
+    void keepInlineImages(account, fresh).catch(() => undefined)
+    if (!ref.keepOlder && isFollowed(account)) {
+      const ids = fresh.map(({ summary }) => summary.id)
+      void verifyConversation(page, account, ids, isCurrent).catch(() => undefined)
+    }
+    return { ok: true, value: showPeople(page, account, people) }
   } catch (error) {
     return { ok: false, error: failureKind(error) }
   }
+}
+
+const showPeople = (
+  page: Electron.WebContents,
+  account: MailAccount,
+  people: PeopleConversation
+): MailConversation => {
+  const contents = [...people.contents.values()]
+  return showConversation(page, account, [...people.contents.keys()], contents, hasOlder(people))
 }
 
 // « Messages plus anciens » de la conversation « Par personne » ouverte :
@@ -1986,8 +2429,7 @@ async function olderMessagesFor(page: Electron.WebContents): Promise<MailResult<
       return { ok: false, error: 'unknown' }
     }
     markRead(page, account, provider, older)
-    const contents = [...people.contents.values()]
-    return { ok: true, value: showConversation(page, account, contents, hasOlder(people)) }
+    return { ok: true, value: showPeople(page, account, people) }
   } catch (error) {
     return { ok: false, error: failureKind(error) }
   }
@@ -1998,14 +2440,26 @@ function partFor(page: Electron.WebContents, ref: MailPartRef): PartSource | nul
   return openParts.get(page)?.get(partKey(ref.accountId, ref.messageId, ref.partId)) ?? null
 }
 
-async function readPart(accountId: MailAccountId, source: PartSource): Promise<Buffer> {
-  if (source.data !== null) return Buffer.from(source.data, 'base64url')
+// Image intégrée d'un mail, gardée avec lui (PLU-141) ; jamais une pièce jointe.
+const isKeptImage = ({ mimeType, isInline, size }: MailPart): boolean =>
+  isInline && IMAGE_TYPE.test(mimeType) && size <= MAX_IMAGE_BYTES
+
+async function readPart(
+  accountId: MailAccountId,
+  { messageId, part, attachmentId, data }: PartSource,
+  priority: MailPriority = 'user'
+): Promise<Buffer> {
+  if (data !== null) return Buffer.from(data, 'base64url')
   const account = getMailAccount(accountId)
-  if (!account || source.attachmentId === null) throw new MailFailure('unknown')
-  return providerFor(account).readAttachment({
-    messageId: source.messageId,
-    attachmentId: source.attachmentId
-  })
+  if (!account || attachmentId === null) throw new MailFailure('unknown')
+  const { partId } = part
+  const isKept = isKeptImage(part)
+  const kept = isKept ? keptImage(accountId, messageId, partId) : null
+  if (kept) return kept
+  const provider = providerFor(account, priority)
+  const bytes = await provider.readAttachment({ messageId, partId, attachmentId })
+  if (isKept) keepImage(accountId, messageId, partId, bytes)
+  return bytes
 }
 
 // Image d'un message en adresse data: (image intégrée, miniature d'une pièce
@@ -2013,7 +2467,7 @@ async function readPart(accountId: MailAccountId, source: PartSource): Promise<B
 async function imageFor(page: Electron.WebContents, ref: MailPartRef): Promise<string | null> {
   const source = partFor(page, ref)
   const mimeType = source?.part.mimeType ?? ''
-  if (!source || !/^image\/[a-z0-9.+-]+$/.test(mimeType)) return null
+  if (!source || !IMAGE_TYPE.test(mimeType)) return null
   if (source.part.size > MAX_IMAGE_BYTES) return null
   try {
     const bytes = await readPart(ref.accountId, source)
@@ -2265,6 +2719,10 @@ function prefetchUnread(account: MailAccount, inbox: UnreadInbox): void {
 // Conversations non lues des quatre boîtes d'un compte (PLU-136), relues
 // seulement s'il a changé ; null si elles n'ont jamais pu être lues.
 async function accountUnread(account: MailAccount): Promise<MailUnreadCounts | null> {
+  // Au démarrage, les changements d'abord : ils disent s'il faut les relire.
+  if (isFollowed(account) && !lookedAt.has(account.id)) {
+    await checkAccount(account).catch(() => undefined)
+  }
   await mailCacheReady(account.id)
   if (staleUnread.has(account.id) || !unreadInboxes.has(account.id)) {
     staleUnread.delete(account.id)
@@ -3288,6 +3746,33 @@ export async function importGmailSignature(
   })
 }
 
+// Oublie ce que Plume suivait d'un compte (retiré, ou dont le cache est vidé).
+function forgetFollowing(id: MailAccountId): void {
+  forgetHistory(id)
+  lookedAt.delete(id)
+  linksChangedAt.delete(id)
+  inboxThreads.delete(id)
+  unreadInboxes.delete(id)
+  boxReads.delete(id)
+}
+
+// « Vider le cache » (PLU-141) : efface du PC tous les mails gardés. Rien ne change
+// chez les services ; les pages ouvertes relisent leur liste.
+export async function clearMailStorage(): Promise<void> {
+  const ids = getMailAccounts().map(({ id }) => id)
+  await clearMailCache(ids, () => {
+    for (const id of ids) {
+      forgetFollowing(id)
+      forgetImapAccount(id)
+    }
+    unreadable.clear()
+  })
+  for (const window of BrowserWindow.getAllWindows()) {
+    sendToAppPages('mail', IPC_CHANNELS.mailRefreshRequest, null, window)
+  }
+  scheduleUnreadRefresh()
+}
+
 // Retire un compte après confirmation : son jeton est révoqué chez Google
 // (l'accès disparaît de myaccount.google.com/permissions), puis effacé.
 // Microsoft n'a pas de révocation pour une application de bureau : le jeton
@@ -3318,7 +3803,7 @@ export async function removeMailAccountWithConfirm(
   if (response !== 1) return
   const token = await removeMailAccount(id)
   accessTokens.delete(id)
-  historyIds.delete(id)
+  forgetFollowing(id)
   watches.delete(id)
   senderNames.delete(id)
   knownSenders.delete(id)
@@ -3326,16 +3811,13 @@ export async function removeMailAccountWithConfirm(
   forgetOutlookAccount(id)
   forgetImapAccount(id)
   folderReads.delete(id)
-  // Les résumés de ses fils enregistrés sur le disque (PLU-70), et l'index
-  // d'un compte IMAP.
+  // Ses mails gardés sur le PC (PLU-70, PLU-141), et l'index d'un compte IMAP.
   void forgetMailCache(id)
+  unreadable.clear()
   // Ses désabonnements retenus (PLU-79).
   forgetUnsubscribes(id)
-  // Ses expéditeurs rangés à la main, et ses non lus (PLU-136).
+  // Ses expéditeurs rangés à la main (PLU-136).
   forgetCategoryChoices(id)
-  inboxThreads.delete(id)
-  unreadInboxes.delete(id)
-  boxReads.delete(id)
   if (isImap) return
   if (isOutlook) {
     if (window.isDestroyed()) return
@@ -3394,8 +3876,10 @@ export function setMailGrouping(grouping: MailGrouping): void {
   void refreshUnread()
 }
 
-// « Plume Mail : actualiser » : les pages de Plume Mail de la fenêtre rechargent leur liste.
+// « Plume Mail : actualiser » : les pages de Plume Mail de la fenêtre rechargent leur
+// liste, relue chez le service même si le cache la connaît.
 export function requestMailRefresh(window: Electron.BrowserWindow): void {
+  for (const { id } of getMailAccounts()) uncoverBoxes(id)
   sendToAppPages('mail', IPC_CHANNELS.mailRefreshRequest, null, window)
 }
 
@@ -3456,6 +3940,11 @@ export function setupMail(): void {
   ipcMain.handle(IPC_CHANNELS.mailAccountsGetState, (event) => {
     if (!windowFromEvent(event)) throw new Error('Émetteur IPC non autorisé')
     return getMailAccountsState()
+  })
+  // Place des mails gardés sur le PC (PLU-141).
+  ipcMain.handle(IPC_CHANNELS.mailCacheSize, (event) => {
+    if (!windowFromEvent(event)) throw new Error('Émetteur IPC non autorisé')
+    return mailCacheSize(getMailAccounts().map(({ id }) => id))
   })
   // Barre : le dernier nombre de non lus connu, sans rien demander à Gmail.
   ipcMain.handle(IPC_CHANNELS.mailUnreadGet, (event) => {

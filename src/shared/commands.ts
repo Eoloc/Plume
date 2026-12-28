@@ -700,6 +700,8 @@ export interface CommandArgs extends Record<SpaceColorCommand | ProfileColorComm
   // Ouvre le journal de Plume Mail (erreurs de Google et nouveaux essais,
   // PLU-70) dans l'éditeur de texte du système.
   'mail.openLog': undefined
+  // Efface les mails gardés sur le PC (PLU-141) ; rien ne change chez les services.
+  'mail.clearCache': undefined
   // ID client et code secret du client OAuth (Google Cloud), enregistrés chiffrés.
   'mail.setClient': { clientId: string; clientSecret: string }
   // ID d'application de Microsoft Entra (Outlook, PLU-49), enregistré chiffré.
@@ -2912,6 +2914,11 @@ export const COMMANDS: Readonly<Record<CommandId, CommandInfo>> = {
   'mail.openLog': {
     label: 'Ouvrir le journal de Plume Mail',
     keywords: ['mail', 'gmail', 'journal', 'log', 'erreurs', 'quota', 'diagnostic'],
+    shortcuts: []
+  },
+  'mail.clearCache': {
+    label: 'Plume Mail : vider le cache',
+    keywords: ['mail', 'gmail', 'cache', 'effacer', 'disque', 'place', 'hors ligne'],
     shortcuts: []
   },
   'mail.setClient': {

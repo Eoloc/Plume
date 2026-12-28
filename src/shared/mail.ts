@@ -124,7 +124,9 @@ export type MailErrorKind =
   | 'unknown'
 
 export const MAIL_ERROR_MESSAGES: Readonly<Record<MailErrorKind, string>> = {
-  offline: 'Pas de réseau pour l’instant : Plume Mail se remet à jour dès qu’il revient.',
+  offline:
+    'Pas de réseau : voici ce que Plume garde sur ce PC, peut-être pas à jour. ' +
+    'Plume Mail vérifie dès qu’il revient.',
   reconnect: 'La connexion de ce compte a expiré ou a été retirée : reconnecte-le.',
   adminPolicy:
     'L’administrateur du domaine bloque Plume Mail. Il doit autoriser l’ID client de ' +
@@ -864,6 +866,21 @@ export type MailPageAction =
   | { type: 'openBox'; box: MailCategory }
   | { type: 'openThread'; accountId: MailAccountId; threadId: string }
 
+// Nouvelle version de la conversation ouverte (threadIds : ses fils jusque-là) ; null :
+// elle a été supprimée ailleurs (PLU-141).
+export interface MailConversationChange {
+  accountId: MailAccountId
+  threadIds: string[]
+  conversation: MailConversation | null
+}
+
+// Mails gardés sur le PC (PLU-141), tous comptes réunis : octets sur le disque, et
+// nombre de conversations.
+export interface MailCacheSize {
+  bytes: number
+  conversations: number
+}
+
 // Page de Plume Mail, exposée par son preload (src/preload/mail.ts) sous
 // window.plumeMail. C'est tout ce que la page peut demander au main.
 export interface MailApi {
@@ -931,6 +948,8 @@ export interface MailApi {
   // Changements trouvés par le main chez Gmail (PLU-68), même page cachée :
   // la nouvelle liste, ou null si seul le nombre de non lus est à relire.
   onListChange: (listener: (list: MailList | null) => void) => () => void
+  // La conversation ouverte, affichée depuis le PC, a changé chez le service (PLU-141).
+  onConversationChange: (listener: (change: MailConversationChange) => void) => () => void
   // Commande de la palette (archiver, répondre, nouveau message…) ou lien mailto:.
   onAction: (listener: (action: MailPageAction) => void) => () => void
   // Archiver, supprimer, lu / non lu, suivre : des fils d'un coup.
