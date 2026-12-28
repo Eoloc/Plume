@@ -166,6 +166,7 @@ import {
 import type { MailCategory } from '../shared/mail-categories'
 import { openMailLog } from './mail/mail-log'
 import { getPageErrors, reloadPage } from './page-errors'
+import { windowOf } from './page-window'
 import { getPalette, type Palette } from './palette'
 import { getPanels, type Panels } from './panels'
 import {
@@ -208,6 +209,7 @@ import {
   updateProfile,
   updateSpace
 } from './spaces'
+import { moveToNewWindow, moveToOtherWindow } from './tab-windows'
 import { getTabManager, type TabManager } from './tabs'
 import { setTheme, toggleTheme } from './theme'
 import { chooseAppsFolder } from './apps-folder'
@@ -888,6 +890,25 @@ function sendToSpaceItems(
   return [{ label: COMMANDS['tab.sendToSpace'].label, submenu: [...own, ...separator, ...others] }]
 }
 
+// Entrées du menu d'un onglet pour en changer la fenêtre (PLU-137) : dans une
+// nouvelle, sauf s'il est seul dans la sienne ; dans l'autre, s'il y en a une.
+function moveToWindowItems(
+  { tabs, runFromMenu }: CommandContext,
+  id: TabId
+): Electron.MenuItemConstructorOptions[] {
+  const { canTearOff, hasOtherWindow } = tabs.getState()
+  const commandIds = [
+    ...(canTearOff ? (['tab.moveToNewWindow'] as const) : []),
+    ...(hasOtherWindow ? (['tab.moveToOtherWindow'] as const) : [])
+  ]
+  return commandIds.map((commandId) => ({
+    label: COMMANDS[commandId].label,
+    click: () => {
+      runFromMenu(commandId, id)
+    }
+  }))
+}
+
 // Ouvre une nouvelle fenêtre privée : fournie au démarrage par
 // src/main/index.ts, qui crée les fenêtres (registerCommands).
 let openPrivateWindow: () => void = () => undefined
@@ -1013,6 +1034,7 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
         ...split,
         entry('tab.togglePin'),
         ...sendToSpaceItems(context, id),
+        ...moveToWindowItems(context, id),
         ...audio,
         { type: 'separator' },
         entry('tab.close')
@@ -1053,6 +1075,21 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     run: ({ tabs, preview }, id) => {
       preview.close()
       tabs.reveal(id)
+    }
+  },
+  // Glissé hors de la barre, l'onglet prend le même chemin (src/main/tab-tear.ts).
+  'tab.moveToNewWindow': {
+    isValidArg: optional(isTabId),
+    run: ({ window, tabs }, id) => {
+      const target = id ?? tabs.getActiveTab()?.id
+      if (target !== undefined) void moveToNewWindow(window, target, false)
+    }
+  },
+  'tab.moveToOtherWindow': {
+    isValidArg: optional(isTabId),
+    run: ({ window, tabs }, id) => {
+      const target = id ?? tabs.getActiveTab()?.id
+      if (target !== undefined) void moveToOtherWindow(window, target, false)
     }
   },
   'tab.toggleMute': {
@@ -3349,11 +3386,14 @@ export function runCommand<Id extends CommandId>(
 // L'action est lancée juste après l'événement : Ctrl+W ferme ainsi la page dont
 // il provient sans la détruire en plein traitement. Si la palette est ouverte,
 // elle garde ensuite le clavier : Ctrl+Tab change d'onglet sans la fermer.
+// Une page a pu changer de fenêtre depuis (PLU-137) : ses raccourcis agissent
+// dans celle où elle est.
 export function watchShortcuts(
-  window: Electron.BrowserWindow,
+  home: Electron.BrowserWindow,
   webContents: Electron.WebContents
 ): void {
   webContents.on('before-input-event', (event, input) => {
+    const window = windowOf(webContents, home)
     // On choisit un raccourci dans les Paramètres (PLU-133) : il leur arrive.
     if (isRecordingShortcut(webContents)) return
     // Accueil du matin (PLU-123) : n'importe quelle touche le termine, et fait
@@ -3403,10 +3443,11 @@ const DEVTOOLS_ACTIONS: Partial<Record<CommandId, 'toggle' | DevToolsPanel>> = {
 // ceux qu'ils gardent pour eux. Dans une fenêtre à part, seuls les leurs
 // agissent ; les autres restent aux outils.
 export function watchDevToolsShortcuts(
-  window: Electron.BrowserWindow,
+  home: Electron.BrowserWindow,
   webContents: Electron.WebContents
 ): void {
   webContents.on('before-input-event', (event, input) => {
+    const window = windowOf(webContents, home)
     const id = matchShortcut(input)
     if (!id || DEVTOOLS_OWN_COMMANDS.has(id)) return
     const tabs = getTabManager(window)
@@ -3429,10 +3470,11 @@ export function watchDevToolsShortcuts(
 // Ctrl+molette sur une page : Chromium ne zoome pas tout seul, il le signale
 // (zoom-changed) et la commande de zoom fait le reste, comme au clavier.
 export function watchZoomWheel(
-  window: Electron.BrowserWindow,
+  home: Electron.BrowserWindow,
   webContents: Electron.WebContents
 ): void {
   webContents.on('zoom-changed', (_event, direction) => {
+    const window = windowOf(webContents, home)
     if (window.isDestroyed()) return
     runCommand(window, direction === 'in' ? 'zoom.in' : 'zoom.out', undefined)
   })

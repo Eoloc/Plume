@@ -43,12 +43,12 @@ export default defineConfig({
       // des adresses data:, que la politique de sécurité des pages refuse.
       assetsInlineLimit: (filePath) => (filePath.endsWith('.svg') ? false : undefined),
       rolldownOptions: {
-        // Vingt-trois pages : le cadre de la fenêtre, la barre, la palette de
+        // Vingt-quatre pages : le cadre de la fenêtre, la barre, la palette de
         // commandes, la recherche dans la page, la bulle du zoom, celle des applications,
         // la note rapide et son coin de papier, les demandes d'autorisation,
         // la liste des comptes d'un site, le voile de l'aperçu d'un lien, le
         // voile de dépôt d'un onglet glissé sur la page, la page d'erreur
-        // posée sur une page qui ne s'affiche pas, les paramètres,
+        // posée sur une page qui ne s'affiche pas, la vignette d'un onglet glissé hors de Plume, les paramètres,
         // l'historique, les favoris, les téléchargements, le panneau du
         // bloqueur de publicités, le menu des extensions, le contenu d'un
         // dossier de la grille (barre horizontale), le cercle de couleurs et le ciel de l'accueil
@@ -69,6 +69,7 @@ export default defineConfig({
           'app-panel': resolve(__dirname, 'src/renderer/app-panel.html'),
           'page-motion': resolve(__dirname, 'src/renderer/page-motion.html'),
           'page-drop': resolve(__dirname, 'src/renderer/page-drop.html'),
+          'tab-ghost': resolve(__dirname, 'src/renderer/tab-ghost.html'),
           'day-opening': resolve(__dirname, 'src/renderer/day-opening.html'),
           error: resolve(__dirname, 'src/renderer/error.html'),
           settings: resolve(__dirname, 'src/renderer/settings.html'),

@@ -106,6 +106,15 @@
 // dans la session de celui-ci, avec son historique, comme pour un espace
 // déplacé. La barre annonce l'envoi quelques secondes (« Y aller »).
 //
+// D'une fenêtre à l'autre (PLU-137, src/main/tab-windows.ts) : un onglet peut
+// passer dans une autre fenêtre normale. C'est le même objet Tab et la même
+// WebContentsView, retirée de l'une et posée dans l'autre : rien ne se
+// recharge. Ce qui est abonné à la page a été branché par la fenêtre où elle
+// est née, et ne l'est jamais une seconde fois : chaque abonnement demande
+// donc, au moment d'agir, le gestionnaire de la fenêtre où la page se trouve
+// (ownerOf). Dans watch(), createPage() et openDevTools(), `this` ne sert
+// jamais dans un écouteur de la page.
+//
 // Pages d'erreur (src/main/page-errors.ts) : une page qui ne se charge pas,
 // qui plante ou ne répond plus affiche la page d'erreur de Plume, posée sur
 // elle dans sa propre vue. Tant qu'elle la couvre, la page est masquée ;
@@ -198,8 +207,9 @@ import {
   toggleWindowDevTools,
   type DevToolsPanel
 } from './devtools'
-import { selectExtensionTab, trackExtensionTab } from './extensions'
+import { moveExtensionTab, selectExtensionTab, trackExtensionTab } from './extensions'
 import { getPageErrors, hasPageError, watchPageErrors } from './page-errors'
+import { setPageWindow, windowOf } from './page-window'
 import { faviconOf, type PageFavicon } from './favicons'
 import { FullScreen } from './full-screen'
 import { recordFavicon, recordTitle, recordVisit } from './history'
@@ -219,7 +229,7 @@ import { mailPreferences, watchMailView } from './mail/session'
 import { isPopup, watchPopups } from './popup-window'
 import { getPrivateSession } from './private-window'
 import { getSettings } from './settings'
-import type { SavedHistory, SavedSession, SavedTabs } from './session-store'
+import type { SavedHistory, SavedTabs, SavedWindowTabs } from './session-format'
 import {
   getProfile,
   getProfiles,
@@ -231,6 +241,7 @@ import {
   spaceSession
 } from './spaces'
 import { hasShortDelays, usageNow } from './usage-clock'
+import { otherNormalWindow } from './windows'
 import { profileSession, sessionProfileKey } from './web-session'
 import { siteZoom } from './zoom'
 
@@ -414,13 +425,23 @@ interface CreateTabOptions {
   bookmarkUrl?: string
 }
 
+// Onglet qui va changer de fenêtre (PLU-137).
+export interface MovedTab {
+  id: TabId
+  title: string
+  favicon: string | null
+  page: Electron.WebContents
+  noteId: NoteId | null
+}
+
 // Appelée pour l'interface de la fenêtre (frame), pour chaque nouvelle page
 // (celle d'une application : app), pour chaque page d'erreur posée sur une page
 // (interface), puis pour les outils de développement de chaque page à leur
-// ouverture : de quoi y brancher les raccourcis clavier.
+// ouverture : de quoi y brancher les raccourcis clavier. arrival : une page
+// venue d'une autre fenêtre (PLU-137), déjà branchée là où elle est née.
 type WebContentsListener = (
   webContents: Electron.WebContents,
-  kind: 'frame' | 'page' | 'app' | 'interface' | 'devtools'
+  kind: 'frame' | 'page' | 'app' | 'interface' | 'devtools' | 'arrival'
 ) => void
 
 // Interface posée sur une page (la barre de recherche dans la page) qui peut
@@ -504,7 +525,7 @@ export class TabManager {
     this.window = window
     this.onWebContents = (webContents, kind) => {
       onWebContents(webContents, kind)
-      this.watchPointer(webContents)
+      if (kind !== 'arrival') this.watchPointer(webContents)
     }
     this.fullScreen = new FullScreen(window, () => {
       for (const listener of this.fullScreenListeners) listener()
@@ -563,6 +584,11 @@ export class TabManager {
       }
       for (const view of this.appViews.values()) view.webContents.close()
     })
+  }
+
+  // Gestionnaire de la fenêtre où cette page se trouve en ce moment (PLU-137).
+  private ownerOf(webContents: Electron.WebContents): TabManager {
+    return getTabManager(windowOf(webContents, this.window)) ?? this
   }
 
   // Ce qui suit agit sur les onglets de l'espace affiché, sauf mention contraire.
@@ -673,14 +699,15 @@ export class TabManager {
     webContents.on('before-mouse-event', (_event, mouse) => {
       if (mouse.type === 'mouseDown') isPressed = true
       if (mouse.type === 'mouseUp' || mouse.type === 'mouseEnter') isPressed = false
-      if (!this.isEdgeToEdge || isPressed || mouse.type !== 'mouseMove') return
-      if (this.window.isDestroyed()) return
-      const view = this.window.contentView.children.find(
+      const owner = this.ownerOf(webContents)
+      if (!owner.isEdgeToEdge || isPressed || mouse.type !== 'mouseMove') return
+      if (owner.window.isDestroyed()) return
+      const view = owner.window.contentView.children.find(
         (child) => child instanceof WebContentsView && child.webContents === webContents
       )
       if (!view) return
       const { x, y } = view.getBounds()
-      for (const listener of this.pointerListeners) listener({ x: x + mouse.x, y: y + mouse.y })
+      for (const listener of owner.pointerListeners) listener({ x: x + mouse.x, y: y + mouse.y })
     })
   }
 
@@ -723,7 +750,10 @@ export class TabManager {
       tidyNotice: this.tidyNotice(),
       sentNotice: this.sentNotice?.notice ?? null,
       cacheNotice: this.cacheNotice?.site ?? null,
-      keptNotice: this.keptNotice?.notice ?? null
+      keptNotice: this.keptNotice?.notice ?? null,
+      // Le seul onglet d'une fenêtre n'a pas à en changer pour être seul.
+      canTearOff: !this.isPrivate && this.countTabs() > 1,
+      hasOtherWindow: !this.isPrivate && otherNormalWindow(this.window) !== null
     }
   }
 
@@ -786,7 +816,7 @@ export class TabManager {
   // démarrage, l'espace affiché et Plume Mail s'il l'est. Les onglets
   // affichés (ou sur lesquels Plume Mail reviendra) le sont encore à
   // l'instant de l'enregistrement.
-  getSession(): SavedSession {
+  getSession(): SavedWindowTabs {
     const shown = this.selectedTabs()
     const usage = usageNow()
     const now = Date.now()
@@ -825,8 +855,7 @@ export class TabManager {
         profileId,
         spaceId
       })),
-      shownApp: this.shownApp,
-      usageClock: usage
+      shownApp: this.shownApp
     }
   }
 
@@ -836,7 +865,7 @@ export class TabManager {
   // chargent la leur qu'une fois affichés : le démarrage reste rapide, quel
   // que soit le nombre d'onglets. Les onglets en veille le restent ; aucun
   // n'est mis en veille ni rangé à cause du temps passé Plume fermé (PLU-93).
-  restore(session: SavedSession): void {
+  restore(session: SavedWindowTabs): void {
     if (this.isPrivate) return
     for (const saved of session.spaces) {
       const space = getSpace(saved.spaceId)
@@ -983,15 +1012,21 @@ export class TabManager {
     })
     view.setVisible(false)
     const { webContents } = view
+    setPageWindow(webContents, this.window)
     this.onWebContents(webContents, 'page')
     this.watchErrors(view, false)
-    this.fullScreen.watch(webContents)
+    FullScreen.watch(webContents, () => this.ownerOf(webContents).fullScreen)
     // Un lien « nouvel onglet » d'une fenêtre surgissante ouvre un onglet,
     // à côté de celui de la page qui l'a fait naître.
-    watchPopups(this.window, webContents, (url) => {
-      const opener = this.allTabs().find((tab) => tab.view.webContents === webContents)
-      this.create({ url, activate: true, openerId: opener?.id ?? null })
-    })
+    watchPopups(
+      () => windowOf(webContents, this.window),
+      webContents,
+      (url) => {
+        const owner = this.ownerOf(webContents)
+        const opener = owner.allTabs().find((tab) => tab.view.webContents === webContents)
+        owner.create({ url, activate: true, openerId: opener?.id ?? null })
+      }
+    )
     // Nouvelle page : elle prend le zoom mémorisé pour son site.
     webContents.on('did-navigate', () => {
       applyZoom(webContents)
@@ -1003,8 +1038,9 @@ export class TabManager {
   // Suit les échecs de la page d'une vue (src/main/page-errors.ts) ; ses
   // pages d'erreur reçoivent les raccourcis clavier, comme la page.
   private watchErrors(view: WebContentsView, isApp: boolean): void {
+    const page = view.webContents
     watchPageErrors(this.window, view, isApp, (webContents) => {
-      this.onWebContents(webContents, 'interface')
+      this.ownerOf(page).onWebContents(webContents, 'interface')
     })
   }
 
@@ -1930,6 +1966,170 @@ export class TabManager {
     return true
   }
 
+  // ----- D'une fenêtre à l'autre (PLU-137, src/main/tab-windows.ts) -----
+
+  // Onglets qui partiraient avec celui-ci : lui seul, ou les deux de sa vue
+  // partagée (withSplit). Vide si la fenêtre ne l'a pas.
+  tabsMovedWith(id: TabId, withSplit: boolean): MovedTab[] {
+    const group = this.groupOfTab(id)
+    if (!group) return []
+    const split = withSplit && group.splits.find(({ tabIds }) => tabIds.includes(id))
+    const tabs = group.tabs.filter((tab) => (split ? split.tabIds.includes(tab.id) : tab.id === id))
+    return tabs.map((tab) => {
+      const { title, favicon } = getTabState(tab)
+      return {
+        id: tab.id,
+        title,
+        favicon,
+        page: tab.view.webContents,
+        noteId: tab.sideNote?.id ?? null
+      }
+    })
+  }
+
+  // Vrai si une vidéo (ou autre) de cette page est en plein écran.
+  isFullScreenPage(page: Electron.WebContents): boolean {
+    return this.fullScreen.has(page)
+  }
+
+  // Nombre d'onglets de la fenêtre, tous espaces compris.
+  countTabs(): number {
+    return this.allTabs().length
+  }
+
+  // Espace d'un onglet, null s'il n'est pas dans la fenêtre.
+  spaceOfTab(id: TabId): SpaceId | null {
+    return this.groupOfTab(id)?.spaceId ?? null
+  }
+
+  // L'interface reçoit l'état même si rien n'a changé : un onglet lâché qui
+  // reste où il est y reprend sa place.
+  resendState(): void {
+    this.scheduleNotify()
+  }
+
+  // Passe un onglet, sa page telle quelle, dans une autre fenêtre normale : en
+  // tête de ses onglets non épinglés (en dernier des épinglés s'il l'est) et
+  // affiché, dans l'espace qu'elle montre s'il est du même profil, sinon dans
+  // le dernier espace affiché de ce profil. Ici, l'onglet voisin prend sa
+  // place, comme à sa fermeture. Renvoie faux si rien n'a bougé.
+  moveToWindow(id: TabId, target: TabManager, withSplit: boolean): boolean {
+    const from = this.groupOfTab(id)
+    const to = from && target.groupReceiving(from)
+    const shownBefore = target.shownTabs()
+    if (!from || !to || !this.transferTo(target, from, to, id, withSplit, true)) return false
+    target.showGroup(to, shownBefore)
+    // Une application affichée là-bas se range.
+    target.hideApp()
+    return true
+  }
+
+  // Espace où arrivent les onglets de `from`, venus d'une autre fenêtre : une
+  // page ne change pas de session, il est donc toujours du même profil.
+  private groupReceiving(from: SpaceTabs): SpaceTabs | null {
+    if (this.isPrivate || from.spaceId === null) return null
+    const isSameProfile = (group: SpaceTabs): boolean =>
+      group.spaceId !== null && sessionKey(group.session) === sessionKey(from.session)
+    if (isSameProfile(this.current)) return this.current
+    const profileId = getSpace(from.spaceId)?.profileId
+    const space = profileId === undefined ? null : this.shownSpaceOf(profileId)
+    const group = space && this.groupFor(space)
+    return group && isSameProfile(group) ? group : null
+  }
+
+  // Les pages quittent cette fenêtre, masquées, et sont posées dans l'autre ;
+  // c'est à l'appelant de les y afficher.
+  private transferTo(
+    target: TabManager,
+    from: SpaceTabs,
+    to: SpaceTabs,
+    id: TabId,
+    withSplit: boolean,
+    follow: boolean
+  ): boolean {
+    if (target === this || this.isPrivate || target.isPrivate) return false
+    this.finishPageMotion()
+    target.finishPageMotion()
+    const shownBefore = this.shownTabs()
+    const activeBefore = from.activeTabId
+    const moved = transferTabs(from, to, id, {
+      withSplit,
+      follow,
+      isPinned,
+      openerId: (tab) => tab.openerId
+    })
+    if (!moved) return false
+    // Les pages parties se cachent, celle qui les remplace s'affiche.
+    if (from === this.current && this.shownApp === null) this.show(shownBefore)
+    if (moved.some((tab) => tab.id === this.sentNotice?.notice.tabId)) this.clearSentNotice()
+    for (const tab of moved) this.handPage(tab, target)
+    target.joinSplits(to)
+    if (from === this.current && from.activeTabId !== activeBefore) this.focusActive()
+    this.updateWindowTitle()
+    this.scheduleNotify()
+    target.scheduleNotify()
+    return true
+  }
+
+  // Retire la page d'un onglet de cette fenêtre et la pose dans l'autre, sous
+  // ses autres vues : c'est la même WebContentsView, rien ne se recharge.
+  private handPage(tab: Tab, target: TabManager): void {
+    const { view } = tab
+    const page = view.webContents
+    this.fullScreen.forget(page)
+    // Une page qui n'était pas affichée a pu le rester à l'insu de show() (fin
+    // d'une animation) : elle arrive toujours masquée.
+    view.setVisible(false)
+    getPageErrors(page)?.moveTo(target.window)
+    this.window.contentView.removeChildView(view)
+
+    setPageWindow(page, target.window)
+    view.setBorderRadius(target.pageRadius)
+    view.setBounds(target.pageBounds)
+    target.window.contentView.addChildView(view, 0)
+    if (tab.devtools) {
+      setPageWindow(tab.devtools.webContents, target.window)
+      tab.devtools.moveTo(target.window)
+    }
+    moveExtensionTab(page, this.window, target.window)
+    // Sa piste suit dans le mini-lecteur de l'autre fenêtre, sans y être « en
+    // grand » d'office : le choix fait ici ne vaut que pour cette fenêtre.
+    target.mediaQueue.push(
+      ...this.mediaQueue
+        .filter((entry) => entry.tabId === tab.id)
+        .map((entry) => ({ ...entry, chosenAt: null }))
+    )
+    this.mediaQueue = this.mediaQueue.filter((entry) => entry.tabId !== tab.id)
+    target.onWebContents(page, 'arrival')
+  }
+
+  // La fenêtre se ferme alors qu'une autre reste ouverte : rien n'est perdu.
+  // Ses onglets épinglés y passent tels quels ; les autres, et ceux déjà
+  // fermés ici, rejoignent les onglets fermés du même espace, où Ctrl+Maj+T les
+  // rouvre en commençant par le premier.
+  handOver(heir: TabManager): void {
+    if (this.isPrivate || heir === this) return
+    for (const group of [...this.groups]) {
+      const space = group.spaceId === null ? null : getSpace(group.spaceId)
+      if (!space) continue
+      const to = heir.groupFor(space)
+      const wasEmpty = to.activeTabId === null
+      for (;;) {
+        const pinned = group.tabs.find(isPinned)
+        if (!pinned || !this.transferTo(heir, group, to, pinned.id, true, false)) break
+      }
+      // Pas de limite ici : elle ferait perdre des onglets.
+      to.closedTabs.push(
+        ...group.closedTabs,
+        ...group.tabs.flatMap((tab, index) => closedTabOf(tab, index) ?? []).reverse()
+      )
+      // L'espace affiché là-bas était vide : un onglet épinglé venu d'ici s'y affiche.
+      if (wasEmpty && to === heir.current && heir.shownApp === null) heir.show([])
+    }
+    heir.updateWindowTitle()
+    heir.scheduleNotify()
+  }
+
   // Affiche un onglet de la fenêtre, au besoin dans son espace (« Y aller »
   // de la notice d'un onglet envoyé, PLU-106). Plume Mail, s'il est
   // affiché, se range.
@@ -2261,18 +2461,20 @@ export class TabManager {
     page.once('destroyed', () => {
       page.off('will-prevent-unload', onRefuse)
       tab.isFallingAsleep = false
+      const owner = this.ownerOf(page)
+      const current = owner.groupOfTab(tab.id)
       // Onglet fermé, espace supprimé ou fenêtre fermée entre-temps : rien à remplacer.
-      if (this.window.isDestroyed() || tab.view !== old || !this.groupOfTab(tab.id)) return
-      this.replacePage(tab, group, history, isMuted)
-      this.window.contentView.removeChildView(old)
-      if (this.shownTabs().includes(tab)) {
+      if (owner.window.isDestroyed() || tab.view !== old || !current) return
+      owner.replacePage(tab, current, history, isMuted)
+      owner.window.contentView.removeChildView(old)
+      if (owner.shownTabs().includes(tab)) {
         // Affiché pendant qu'il se déchargeait : sa page se recharge aussitôt.
-        this.show([])
-        if (tab.id === this.activeTabId) this.focusActive()
+        owner.show([])
+        if (tab.id === owner.activeTabId) owner.focusActive()
       } else {
         tab.asleepAt = usageNow()
       }
-      this.scheduleNotify()
+      owner.scheduleNotify()
     })
     page.close({ waitForBeforeUnload: true })
   }
@@ -2709,15 +2911,17 @@ export class TabManager {
       if (tab.devtools !== devtools) return
       tab.devtools = null
       // La page reprend toute la place de son onglet.
-      this.updateTabLayout(tab)
+      this.ownerOf(page).updateTabLayout(tab)
     })
     tab.devtools = devtools
+    setPageWindow(devtools.webContents, this.window)
     this.onWebContents(devtools.webContents, 'devtools')
     // Un clic dans les outils de l'autre page d'une vue partagée fait de son
     // onglet l'onglet actif, comme un clic dans la page.
     devtools.webContents.on('before-mouse-event', (_event, mouse) => {
-      if (mouse.type !== 'mouseDown' || tab.id === this.activeTabId) return
-      if (this.shownTabs().includes(tab)) this.select(tab.id, false)
+      const owner = this.ownerOf(page)
+      if (mouse.type !== 'mouseDown' || tab.id === owner.activeTabId) return
+      if (owner.shownTabs().includes(tab)) owner.select(tab.id, false)
     })
     beforeLayout?.(page)
     this.updateTabLayout(tab)
@@ -2793,27 +2997,32 @@ export class TabManager {
     tab.view.webContents.navigationHistory.restore(history).catch(() => undefined)
   }
 
-  // Suit les événements de la page qui modifient l'état de l'onglet.
+  // Suit les événements de la page qui modifient l'état de l'onglet, dans la
+  // fenêtre où elle est à ce moment-là (owner).
   private watch(tab: Tab): void {
     const { webContents } = tab.view
+    const owner = (): TabManager => this.ownerOf(webContents)
     // Page d'erreur de l'onglet : elle masque sa page tant qu'elle la couvre.
     getPageErrors(webContents)?.setHost({
       onChange: () => {
-        if (this.shownTabs().includes(tab)) tab.view.setVisible(isPageVisible(tab))
-        if (tab.id === this.activeTabId) this.updateWindowTitle()
-        this.scheduleNotify()
+        const tabs = owner()
+        if (tabs.shownTabs().includes(tab)) tab.view.setVisible(isPageVisible(tab))
+        if (tab.id === tabs.activeTabId) tabs.updateWindowTitle()
+        tabs.scheduleNotify()
       },
       onActivate: () => {
-        if (tab.id !== this.activeTabId && this.shownTabs().includes(tab))
-          this.select(tab.id, false)
+        const tabs = owner()
+        if (tab.id !== tabs.activeTabId && tabs.shownTabs().includes(tab))
+          tabs.select(tab.id, false)
       },
       leave: 'tab.close',
-      radius: () => this.pageRadius
+      radius: () => owner().pageRadius
     })
     if (!this.isPrivate) trackExtensionTab(this.window, webContents)
     const onChange = (): void => {
-      if (tab.id === this.activeTabId) this.updateWindowTitle()
-      this.scheduleNotify()
+      const tabs = owner()
+      if (tab.id === tabs.activeTabId) tabs.updateWindowTitle()
+      tabs.scheduleNotify()
     }
     webContents.on('did-start-loading', onChange)
 
@@ -2828,9 +3037,10 @@ export class TabManager {
       lastGestureAt = Date.now()
       // Le lien cliqué : l'aperçu qu'il ouvre sortira de là.
       const { x, y } = tab.view.getBounds()
-      this.lastPointer = { point: { x: x + mouse.x, y: y + mouse.y }, at: lastGestureAt }
-      if (tab.id === this.activeTabId) return
-      if (this.shownTabs().includes(tab)) this.select(tab.id, false)
+      const tabs = owner()
+      tabs.lastPointer = { point: { x: x + mouse.x, y: y + mouse.y }, at: lastGestureAt }
+      if (tab.id === tabs.activeTabId) return
+      if (tabs.shownTabs().includes(tab)) tabs.select(tab.id, false)
     })
     webContents.on('before-input-event', (_event, input) => {
       if (input.type === 'keyDown' && (input.key === 'Enter' || input.key === ' ')) {
@@ -2849,13 +3059,14 @@ export class TabManager {
     // le haut-parleur, et le mini-lecteur la piste (PLU-90), qu'il suit
     // aussi d'après le script de la page. Une nouvelle page quitte le lecteur.
     webContents.on('audio-state-changed', () => {
-      this.scheduleNotify()
+      owner().scheduleNotify()
     })
     watchPageMedia(webContents, () => {
-      this.scheduleNotify()
+      owner().scheduleNotify()
     })
     webContents.on('did-navigate', () => {
-      this.mediaQueue = this.mediaQueue.filter((entry) => entry.tabId !== tab.id)
+      const tabs = owner()
+      tabs.mediaQueue = tabs.mediaQueue.filter((entry) => entry.tabId !== tab.id)
     })
     // Nouvelle page : son icône a déjà été mise à jour (faviconOf() a posé
     // son écouteur avant celui-ci).
@@ -2872,11 +3083,11 @@ export class TabManager {
     // autre site part dans un aperçu.
     webContents.on('will-navigate', (event) => {
       // Lien mailto: : un nouveau message dans Plume Mail, s'il a un compte.
-      if (isMailtoUrl(event.url) && openMailto(this.window, event.url)) {
+      if (isMailtoUrl(event.url) && openMailto(owner().window, event.url)) {
         event.preventDefault()
         return
       }
-      const open = this.previewOpener
+      const open = owner().previewOpener
       if (!open || event.isSameDocument || !isWebUrl(event.url)) return
       if (!opensPreviewFromPin(event.url)) return
       event.preventDefault()
@@ -2893,16 +3104,17 @@ export class TabManager {
     webContents.setWindowOpenHandler((details) => {
       const { url, disposition } = details
       if (!isWebUrl(url)) {
-        if (isMailtoUrl(url)) openMailto(this.window, url)
+        if (isMailtoUrl(url)) openMailto(owner().window, url)
         return { action: 'deny' }
       }
       if (isPopup(details)) return { action: 'allow' }
       const isShiftClick = disposition === 'new-window'
       const isPinnedLink = disposition === 'foreground-tab' && opensPreviewFromPin(url)
-      if (this.previewOpener && (isShiftClick || isPinnedLink)) {
-        this.previewOpener(url)
+      const tabs = owner()
+      if (tabs.previewOpener && (isShiftClick || isPinnedLink)) {
+        tabs.previewOpener(url)
       } else {
-        this.create({ url, activate: disposition !== 'background-tab', openerId: tab.id })
+        tabs.create({ url, activate: disposition !== 'background-tab', openerId: tab.id })
       }
       return { action: 'deny' }
     })
@@ -2928,17 +3140,9 @@ export class TabManager {
   // privée, rien n'est gardé.
   private rememberClosed(group: SpaceTabs, tab: Tab, index: number): void {
     if (this.isPrivate) return
-    const history = getHistory(tab)
-    if (!history) return
-    group.closedTabs.push({
-      id: tab.id,
-      index,
-      history,
-      favicon: tab.favicon.image,
-      volume: tab.volume,
-      bookmarkUrl: tab.bookmarkUrl,
-      sideNote: tab.sideNote
-    })
+    const closed = closedTabOf(tab, index)
+    if (!closed) return
+    group.closedTabs.push(closed)
     if (group.closedTabs.length > MAX_CLOSED_TABS) group.closedTabs.shift()
   }
 
@@ -3407,6 +3611,23 @@ function alignPin(tab: Tab, pinned: boolean): boolean {
 // Adresse de la page affichée par un historique enregistré, vide s'il n'y en a pas.
 function currentUrl(history: SavedHistory | null): string {
   return history?.entries[history.index]?.url ?? ''
+}
+
+// Onglet fermé, de quoi le rouvrir à cette place parmi les onglets non
+// épinglés ; null pour un onglet vide.
+function closedTabOf(tab: Tab, index: number): ClosedTab | null {
+  const history = getHistory(tab)
+  return (
+    history && {
+      id: tab.id,
+      index,
+      history,
+      favicon: tab.favicon.image,
+      volume: tab.volume,
+      bookmarkUrl: tab.bookmarkUrl,
+      sideNote: tab.sideNote
+    }
+  )
 }
 
 function getClosedTabState(closed: ClosedTab): ClosedTabState {

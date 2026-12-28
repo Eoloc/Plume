@@ -19,6 +19,7 @@ import { isPassage, MAX_PASSAGE_LENGTH } from '../shared/quick-note'
 import { SEARCH_ENGINES } from '../shared/settings'
 import { runCommand } from './commands'
 import { extensionMenuItems } from './extensions'
+import { windowOf } from './page-window'
 import { isPrivateWindow } from './private-window'
 import { getSettings } from './settings'
 
@@ -240,9 +241,11 @@ function buildMenu(
   return joinGroups([spelling, link, image, edit, text, navigation, print, extensions, developer])
 }
 
-// Branche le menu du clic droit sur une page web de la fenêtre.
-export function watchContextMenu(window: Electron.BrowserWindow, page: Electron.WebContents): void {
+// Branche le menu du clic droit sur une page web, ouvert dans la fenêtre où
+// elle est à ce moment-là (PLU-137).
+export function watchContextMenu(home: Electron.BrowserWindow, page: Electron.WebContents): void {
   page.on('context-menu', (_event, params) => {
+    const window = windowOf(page, home)
     // Le menu apparaît sous le pointeur, par-dessus la page et la barre.
     const options: Electron.PopupOptions = { window }
     // Champ de saisie sous macOS : rattaché au cadre cliqué, le menu reçoit les

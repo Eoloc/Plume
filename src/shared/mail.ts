@@ -5,7 +5,6 @@
 // La page ne reçoit que des données (comptes, fils, messages) : les jetons
 // Google et les identifiants du client OAuth ne quittent jamais le main.
 
-import { isWebUrl } from './address'
 import { MAX_CONVERSATION_THREADS } from './mail-list'
 import type { MailGrouping, MailRemoteImages } from './settings'
 import {
@@ -23,7 +22,7 @@ import {
   type MailCategory
 } from './mail-categories'
 import type { MailProviderId } from './mail-providers'
-import { APP_TITLES, appOfUrl } from './apps'
+import { APP_TITLES } from './apps'
 import {
   isMailFolderId,
   isMailFolderName,
@@ -48,17 +47,8 @@ export const MAIL_FAVICON =
       'stroke-linecap="round" stroke-linejoin="round"/></svg>'
   )
 
-// Vrai pour l'adresse de Plume Mail (plume://mail, src/shared/apps.ts).
-export function isMailUrl(address: string): boolean {
-  return appOfUrl(address) === 'mail'
-}
-
-// Adresse qu'un onglet peut afficher, enregistrer avec la session et
-// épingler : une page web, ou Plume Mail.
-export function isTabUrl(address: string): boolean {
-  return isWebUrl(address) || isMailUrl(address)
-}
-
+// Adresses qu'un onglet peut afficher : src/shared/tab-url.ts
+export * from './tab-url'
 // Comptes, services et réglages des serveurs IMAP : src/shared/mail-accounts.ts
 // (sans dépendance, pour les tests), repris ici.
 export * from './mail-accounts'

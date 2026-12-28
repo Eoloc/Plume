@@ -45,17 +45,26 @@ export class FullScreen {
     return this.pages.has(page)
   }
 
-  // À appeler une fois pour chaque page web de la fenêtre.
-  watch(page: Electron.WebContents): void {
+  // La page quitte la fenêtre (PLU-137), sortie d'abord de son plein écran.
+  forget(page: Electron.WebContents): void {
+    if (this.opener === page) this.opener = null
+    if (this.pages.delete(page)) this.onChange()
+  }
+
+  private enter(page: Electron.WebContents): void {
+    this.pages.add(page)
+    if (this.hasJustEntered || !this.window.isFullScreen()) this.opener = page
+    this.onChange()
+  }
+
+  // À appeler une fois pour chaque page web, à sa création. current : le plein
+  // écran de la fenêtre où elle est en ce moment.
+  static watch(page: Electron.WebContents, current: () => FullScreen): void {
     const leave = (): void => {
-      if (!this.pages.delete(page)) return
-      if (this.opener === page) this.opener = null
-      this.onChange()
+      current().forget(page)
     }
     page.on('enter-html-full-screen', () => {
-      this.pages.add(page)
-      if (this.hasJustEntered || !this.window.isFullScreen()) this.opener = page
-      this.onChange()
+      current().enter(page)
     })
     page.on('leave-html-full-screen', leave)
     // Nouvelle page ou plantage : plus rien n'y est en plein écran.
@@ -64,13 +73,11 @@ export class FullScreen {
     page.once('destroyed', () => {
       // Onglet fermé pendant sa vidéo : Electron laisserait la fenêtre en
       // plein écran. Elle en sort, sauf si elle y était avant la vidéo (F11).
-      const wasOpener = this.opener === page
+      const { opener, window } = current()
       leave()
-      if (!wasOpener) return
+      if (opener !== page) return
       setImmediate(() => {
-        if (!this.window.isDestroyed() && this.window.isFullScreen()) {
-          this.window.setFullScreen(false)
-        }
+        if (!window.isDestroyed() && window.isFullScreen()) window.setFullScreen(false)
       })
     })
   }

@@ -183,6 +183,11 @@ export class FindBar {
     if (hadKeyboard) this.tabs.focusActive()
   }
 
+  // La page part dans une autre fenêtre (PLU-137) : sa recherche s'arrête ici.
+  forget(page: Electron.WebContents): void {
+    this.end(page, 'clearSelection')
+  }
+
   // La barre est effacée : on masque sa vue, sauf si elle a été rouverte entre-temps.
   hidden(openId: number): void {
     if (this.shownPage === null && openId === this.openId) this.view.setVisible(false)

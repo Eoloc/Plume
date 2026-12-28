@@ -199,6 +199,9 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'tab.moveToSpace': 'document-arrow-right',
   'tab.sendToSpace': 'document-arrow-right',
   'tab.reveal': 'open',
+  // Une fenêtre qui s'en va, et deux fenêtres.
+  'tab.moveToNewWindow': 'open',
+  'tab.moveToOtherWindow': 'square-multiple',
   // Haut-parleur, barré pour couper le son des autres onglets.
   'tab.toggleMute': 'speaker-2',
   'tab.muteOthers': 'speaker-mute',
@@ -668,6 +671,11 @@ function isAvailable(
     // quel que soit son profil, hors navigation privée.
     case 'tab.moveToSpace':
       return frame?.isPrivate === false && active !== undefined && frame.spaces.length > 1
+    // Changer l'onglet de fenêtre (PLU-137).
+    case 'tab.moveToNewWindow':
+      return active !== undefined && state.canTearOff
+    case 'tab.moveToOtherWindow':
+      return active !== undefined && state.hasOtherWindow
     // Changer de profil ou en supprimer un : il en faut au moins deux.
     case 'profile.list':
     case 'profile.delete':

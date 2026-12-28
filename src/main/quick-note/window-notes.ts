@@ -193,6 +193,17 @@ export class QuickNotes {
     if (slot) this.#undock(slot, null)
   }
 
+  // L'onglet de cette note part dans une autre fenêtre (PLU-137) : sa carte se
+  // libère sans s'envoler. La note, enregistrée, se rouvre là-bas à côté de lui.
+  release(id: NoteId): void {
+    if (this.#opening?.id === id) {
+      this.#opening.stop()
+      this.#opening = null
+    }
+    const slot = this.#slotOf(id)
+    if (slot) this.#destroy(slot)
+  }
+
   // Ferme ce qui recouvre la page. Faux sans dossier où garder les notes :
   // Notes propose alors d'en choisir un.
   #prepare(): boolean {

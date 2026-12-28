@@ -89,7 +89,8 @@ export class PageErrors {
   error: PageError | null = null
   // La page ne répond plus (et n'a pas d'erreur) : le bandeau s'affiche.
   isUnresponsive = false
-  private readonly window: BrowserWindow
+  // Fenêtre où est la page : elle peut en changer (moveTo).
+  private window: BrowserWindow
   private readonly view: WebContentsView
   private readonly isMail: boolean
   private readonly onInterface: (webContents: Electron.WebContents) => void
@@ -152,6 +153,15 @@ export class PageErrors {
       this.overlay.setBorderRadius(host.radius())
       this.send()
     }
+  }
+
+  // La page, masquée, passe dans une autre fenêtre (PLU-137) : ce qui est posé
+  // sur elle est retiré de l'ancienne, et recréé dans la nouvelle à son affichage.
+  moveTo(window: BrowserWindow): void {
+    this.isShown = false
+    this.stopNetworkCheck()
+    this.removeOverlay()
+    this.window = window
   }
 
   // Nouvel emplacement de la page dans la fenêtre.

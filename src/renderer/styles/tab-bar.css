@@ -568,6 +568,12 @@
   visibility: hidden;
 }
 
+/* Hors de la fenêtre (PLU-137) : une petite fenêtre, sous la souris, le montre. */
+.tab.tab-ghost--outside,
+.tab-group.tab-ghost--outside {
+  visibility: hidden;
+}
+
 /* Vers l'autre zone de la barre latérale : un onglet de toute sa largeur. */
 .tab.tab-ghost--pinned,
 .tab.tab-ghost--tab {

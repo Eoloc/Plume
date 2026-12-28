@@ -159,6 +159,13 @@ export const IPC_CHANNELS = {
   pageDropHover: 'page-drop:hover',
   pageDropRequest: 'page-drop:request',
   pageDropHidden: 'page-drop:hidden',
+  // Onglet glissé hors de sa fenêtre (PLU-137), et la vignette qui le montre.
+  tabTearBegin: 'tab-tear:begin',
+  tabTearOutside: 'tab-tear:outside',
+  tabTearDrop: 'tab-tear:drop',
+  tabTearEnd: 'tab-tear:end',
+  tabGhostRequest: 'tab-ghost:request',
+  tabGhostHidden: 'tab-ghost:hidden',
   // Accueil du matin (PLU-123) : le ciel de la première ouverture du jour.
   dayOpeningGetScene: 'day-opening:get-scene',
   dayOpeningReady: 'day-opening:ready',
@@ -412,6 +419,11 @@ export interface TabsState {
   // Note rapide tout juste arrivée dans le bouton Apps (PLU-133), qui rebondit :
   // la barre l'annonce quelques secondes, avec « Ouvrir » ; null le reste du temps.
   keptNotice: KeptNotice | null
+  // La fenêtre a un autre onglet (tous espaces compris) : l'un d'eux peut
+  // partir dans une nouvelle fenêtre (PLU-137). Jamais en navigation privée.
+  canTearOff: boolean
+  // Une autre fenêtre normale est ouverte, où déplacer un onglet.
+  hasOtherWindow: boolean
 }
 
 // Note rapide gardée : la note à ouvrir (commande notes.show).
@@ -1092,6 +1104,38 @@ export interface PageDropApi {
   hidden: (showId: number) => void
 }
 
+// Glisser un onglet hors de sa fenêtre (PLU-137), exposé par le preload. La
+// barre ne sait pas où est la souris une fois dehors : le main la suit, et dit
+// seulement si l'onglet est sorti. Seule la barre est écoutée.
+export interface TabTearApi {
+  // Un onglet (withSplit : le cadre d'une vue partagée, ses deux onglets)
+  // commence à être glissé.
+  begin: (id: TabId, withSplit: boolean) => void
+  // Il sort de la fenêtre, ou y revient ; renvoie de quoi annuler l'abonnement.
+  onOutside: (listener: (isOutside: boolean) => void) => () => void
+  // Lâché dehors : le main ouvre une fenêtre, ou le passe dans celle qu'il survole.
+  drop: () => void
+  // Glissement terminé, ou abandonné.
+  end: () => void
+}
+
+// Ce que montre la vignette : l'onglet glissé, ou les deux d'une vue partagée.
+export interface TabGhostTab {
+  title: string
+  favicon: string | null
+}
+
+// Demande du main à la vignette ; showId : numéro de l'affichage, qu'elle
+// rappelle une fois effacée.
+export type TabGhostRequest =
+  { type: 'show'; showId: number; tabs: TabGhostTab[] } | { type: 'hide'; showId: number }
+
+// Vignette d'un onglet glissé hors de Plume, exposée par le preload.
+export interface TabGhostApi {
+  onRequest: (listener: (request: TabGhostRequest) => void) => () => void
+  hidden: (showId: number) => void
+}
+
 // Demande du main à la page d'erreur posée sur une page (PLU-74) : afficher
 // l'erreur de la page à sa place, ou le bandeau d'une page qui ne répond
 // plus, posé en haut de la page.
@@ -1223,6 +1267,8 @@ export interface PlumeApi {
   appPanel: AppPanelApi
   pageMotion: PageMotionApi
   pageDrop: PageDropApi
+  tabTear: TabTearApi
+  tabGhost: TabGhostApi
   dayOpening: DayOpeningApi
   errorPage: ErrorPageApi
   browserImport: BrowserImportApi

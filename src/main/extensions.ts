@@ -97,6 +97,7 @@ import { isPrivateWindow } from './private-window'
 import { getSettings } from './settings'
 import { readSettings, writeSettings } from './settings-file'
 import { getTabManager } from './tabs'
+import { lastNormalWindow } from './windows'
 
 const EXTENSIONS_FILE = 'extensions.json'
 // Version du format du fichier, enregistrée dans le fichier lui-même.
@@ -160,7 +161,16 @@ interface LibraryInternals {
   api: { browserAction: BrowserActionInternals }
   // Répond aux appels des extensions ; Plume y remplace la liaison avec les
   // applications de bureau.
-  ctx: { router: NativeRouter }
+  ctx: { router: NativeRouter; store: ExtensionTabStore }
+}
+
+// Fenêtre de chaque onglet, et onglet actif de chaque fenêtre, d'après la
+// bibliothèque. Elle ne prévoit pas qu'un onglet change de fenêtre (PLU-137) :
+// l'enlever puis le remettre annoncerait sa fermeture aux extensions.
+interface ExtensionTabStore {
+  tabToWindow: WeakMap<Electron.WebContents, Electron.BrowserWindow>
+  windowToActiveTab: WeakMap<Electron.BrowserWindow, Electron.WebContents>
+  addWindow: (window: Electron.BrowserWindow) => void
 }
 
 // Extension installée sur le disque.
@@ -271,7 +281,7 @@ function windowOfPage(page: Electron.WebContents): Electron.BrowserWindow | null
 }
 
 // Fenêtre où ouvrir un onglet demandé par une extension : la fenêtre
-// demandée, sinon celle qui a le focus, sinon la première fenêtre normale.
+// demandée, sinon celle qui a le focus, sinon la dernière fenêtre normale utilisée.
 function windowForTab(windowId: unknown): Electron.BrowserWindow | null {
   const isNormal = (
     window: Electron.BrowserWindow | null | undefined
@@ -281,7 +291,7 @@ function windowForTab(windowId: unknown): Electron.BrowserWindow | null {
   if (isNormal(requested)) return requested
   const focused = BrowserWindow.getFocusedWindow()
   if (isNormal(focused)) return focused
-  return BrowserWindow.getAllWindows().find(isNormal) ?? null
+  return lastNormalWindow()
 }
 
 // chrome.tabs.create : un onglet dans un espace du profil de l'extension.
@@ -467,6 +477,23 @@ export function trackExtensionTab(
   } finally {
     isSyncing = false
   }
+}
+
+// La page d'un onglet passe dans une autre fenêtre (PLU-137) : chrome.tabs la
+// donne désormais dans celle-ci, sans fermeture ni ouverture.
+export function moveExtensionTab(
+  page: Electron.WebContents,
+  from: Electron.BrowserWindow,
+  to: Electron.BrowserWindow
+): void {
+  const profile = sessionProfiles.get(page.session)
+  if (!profile) return
+  const { store } = (profile.library as unknown as LibraryInternals).ctx
+  store.addWindow(to)
+  store.tabToWindow.set(page, to)
+  if (store.windowToActiveTab.get(from) === page) store.windowToActiveTab.delete(from)
+  // La bibliothèque relit alors l'état de l'onglet et prévient les extensions.
+  page.emit('tab-updated')
 }
 
 // La fenêtre affiche un autre onglet (chrome.tabs.onActivated) : ses boutons
