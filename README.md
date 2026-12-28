@@ -131,10 +131,10 @@ Sur Mac :
 ## Navigateur par défaut
 
 Plume peut ouvrir les liens cliqués dans les autres applications (un mail dans Outlook, Teams,
-un PDF, un raccourci) : chacun arrive dans un **nouvel onglet** de la fenêtre normale, dans
-l'espace affiché, fenêtre ramenée au premier plan, que Plume soit déjà ouvert ou non (lancé par
-le lien, Plume restaure d'abord sa session puis ajoute l'onglet). Sans fenêtre normale (seulement
-des fenêtres privées), une nouvelle s'ouvre.
+un PDF, un raccourci) : chacun arrive dans un **nouvel onglet** de la dernière fenêtre normale
+utilisée, dans l'espace affiché, fenêtre ramenée au premier plan, que Plume soit déjà ouvert ou non
+(lancé par le lien, Plume restaure d'abord sa session puis ajoute l'onglet). Sans fenêtre normale
+(seulement des fenêtres privées), une nouvelle s'ouvre.
 
 - **Le choisir** : Paramètres (Ctrl+,) > Général > « Navigateur par défaut » > **Définir par
   défaut**, ou la commande « Définir Plume comme navigateur par défaut » de la palette. Rien
@@ -326,6 +326,37 @@ Apps** (PLU-132) :
 
 Dans une barre latérale étroite, les boutons de l'en-tête rétrécissent un peu plutôt que de
 déborder.
+
+### Plusieurs fenêtres
+
+Un onglet glissé hors de Plume s'ouvre dans une nouvelle fenêtre (PLU-137), sans que sa page se
+recharge : une vidéo continue, un formulaire reste rempli, l'historique, le zoom, le volume et la
+note posée à côté suivent.
+
+- **Sortir un onglet** : le glisser hors de la fenêtre (16 px au-delà du bord), même sur un autre
+  écran. Une petite copie suit la souris ; lâchée, la fenêtre s'ouvre dessous, de la taille de celle
+  d'où il vient. Échap annule. Une vue partagée saisie par son cadre part entière, un épinglé reste
+  épinglé. S'il est seul dans sa fenêtre, c'est elle qui se déplace.
+- **Le remettre** : le lâcher sur une autre fenêtre de Plume, qui passe devant et dont la page
+  s'allume. Il y arrive en premier, dans l'espace affiché ou, si elle montre un autre profil, dans un
+  espace du sien. Une fenêtre qui n'a plus d'onglet se ferme.
+- **Sans la souris** : « Déplacer l'onglet dans une nouvelle fenêtre » et « Déplacer l'onglet dans
+  l'autre fenêtre », dans la palette et au clic droit sur l'onglet.
+- **Ce qui est commun** : espaces, profils, favoris et réglages. Chaque fenêtre a ses onglets.
+- **Fermer une fenêtre** quand une autre reste ouverte : ses onglets rejoignent les onglets fermés
+  de l'autre (Ctrl+Maj+T les rouvre), ses épinglés passent dans l'autre.
+- **Quitter Plume**, ou le redémarrer pour une mise à jour, garde toutes les fenêtres et leur place.
+  Au lancement, la dernière utilisée s'ouvre d'abord, les autres derrière elle. Sans « Restaurer la
+  session », seuls les épinglés reviennent, dans une seule fenêtre. « Fermer toutes les fenêtres »
+  dans la barre des tâches de Windows les garde aussi.
+- **Fenêtre privée** : ses onglets n'en sortent pas.
+
+Technique : la page est une `WebContentsView`, retirée d'une fenêtre (`removeChildView`) et posée
+dans l'autre (`addChildView`) par `src/main/tabs.ts` ; ce qui l'écoute demande sa fenêtre du moment
+(`src/main/page-window.ts`). Pendant le glissement, le main lit la place de la souris à chaque image
+(`src/main/tab-tear.ts`) et la copie est une fenêtre transparente que la souris traverse
+(`src/main/tab-ghost.ts`). `session.json` (version 3) contient une liste de fenêtres ; les versions
+1 et 2 sont toujours lues (`src/main/session-format.ts`).
 
 ### Recharger une page (Ctrl+R, Ctrl+Maj+R)
 

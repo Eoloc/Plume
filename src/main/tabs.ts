@@ -2059,6 +2059,8 @@ export class TabManager {
       openerId: (tab) => tab.openerId
     })
     if (!moved) return false
+    // Une vue partagée garde actif celui de ses deux onglets qui l'était.
+    if (follow && moved.some((tab) => tab.id === activeBefore)) to.activeTabId = activeBefore
     // Les pages parties se cachent, celle qui les remplace s'affiche.
     if (from === this.current && this.shownApp === null) this.show(shownBefore)
     if (moved.some((tab) => tab.id === this.sentNotice?.notice.tabId)) this.clearSentNotice()

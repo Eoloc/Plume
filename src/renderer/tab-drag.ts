@@ -667,7 +667,9 @@ export function setupTabDrag(
     drag = prepare(item, group, isHalf, event.pointerId, { x: event.clientX, y: event.clientY })
   })
 
-  list.addEventListener('pointermove', (event) => {
+  // Écouté dans toute la barre : d'un geste vif, la souris a déjà quitté la
+  // liste, ou la fenêtre, au premier mouvement (PLU-137).
+  window.addEventListener('pointermove', (event) => {
     if (drag?.pointerId !== event.pointerId) return
     // Bouton relâché sans que l'interface le voie (hors de la fenêtre…) : rien à déplacer.
     if ((event.buttons & 1) === 0) {
@@ -688,7 +690,7 @@ export function setupTabDrag(
 
   // Relâché sans avoir glissé : c'est un clic, l'onglet s'affiche. Pour une
   // vue partagée saisie par son cadre, l'onglet que celui-ci désigne.
-  list.addEventListener('pointerup', (event) => {
+  window.addEventListener('pointerup', (event) => {
     if (drag?.pointerId !== event.pointerId) return
     const { item, isStarted } = drag
     // L'onglet est déposé là où le bouton est relâché, même si la souris a
