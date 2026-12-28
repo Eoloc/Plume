@@ -46,8 +46,13 @@
 // la nouvelle liste quand quelque chose a changé, même onglet caché : la
 // liste, la conversation ouverte et le titre suivent. Hors ligne, la page le
 // dit ; le main reprend seul au retour du réseau, sans réessayer en boucle.
-// Un clic sur la notification d'un nouveau mail ouvre sa conversation. Tout
-// texte venu d'un message est inséré comme du texte (textContent), jamais
+// Un clic sur la notification d'un nouveau mail ouvre sa conversation.
+//
+// Sans attendre (PLU-140) : une boîte déjà lue s'affiche tout de suite depuis le
+// cache du main, une boîte jamais lue se remplit au fur et à mesure ; la suite
+// arrive par le même chemin que les nouveaux mails (MailList.reading, version).
+//
+// Tout texte venu d'un message est inséré comme du texte (textContent), jamais
 // comme du HTML. Le titre de l'onglet compte les conversations non lues de
 // Principale (« Mail (3) »), la seule boîte qui prévient (PLU-136).
 //
@@ -107,6 +112,9 @@ import { showToast } from './mail-toast'
 
 // Attente après la dernière frappe dans la recherche.
 const SEARCH_DELAY_MS = 400
+// Une boîte déjà lue répond en quelques millisecondes : les lignes de la
+// précédente restent d'ici là, au lieu d'un instant de liste vide (PLU-140).
+const CLEAR_DELAY_MS = 80
 // Distance du bas de la liste à partir de laquelle les fils suivants se chargent.
 const LOAD_MORE_MARGIN_PX = 600
 // Avertissement d'un lien trompeur : le temps de le lire et de choisir.
@@ -214,13 +222,27 @@ let state: MailState = {
 // regroupée (regroup).
 let listGrouping: MailGrouping = 'subject'
 let query: MailListQuery = { accountId: null, folder: 'primary', unreadOnly: false, search: '' }
-let list: MailList = { threads: [], hasMore: false, errors: [] }
+let list: MailList = {
+  listing: 0,
+  version: 0,
+  reading: null,
+  threads: [],
+  hasMore: false,
+  errors: []
+}
+// Liste envoyée par le main pendant un chargement, ou avant la réponse à sa
+// demande : prise à la fin si elle est plus récente (newest).
+let waitingList: MailList | null = null
 // Conversations non lues des quatre boîtes de chaque compte (PLU-136).
 let unreadCounts: MailUnreadCounts[] = []
 // La dernière suite chargée n'a rien ajouté : la boîte est clairsemée, et ses
 // mails plus anciens ne sont cherchés qu'à la demande (PLU-136).
 let isSparse = false
 let isLoading = false
+// Les lignes de la boîte précédente restent un instant (CLEAR_DELAY_MS), quoi
+// qu'il se passe d'autre dans la page (dossiers, nombres) : minuterie en cours,
+// une seule même après des clics rapides, ou 0.
+let holdTimer = 0
 let isLoadingMore = false
 // Numéro de la dernière demande : une réponse plus ancienne, arrivée en
 // retard (on a changé de boîte entre-temps), est ignorée.
@@ -693,6 +715,7 @@ function renderSelection(): void {
 // Garde le clavier sur la même ligne après un nouveau rendu, ou sur celle qui
 // prend sa place si elle a quitté la liste.
 function renderThreads(): void {
+  if (holdTimer !== 0) return
   const before = rows()
   const active = document.activeElement
   const focusedIndex = before.findIndex((row) => row === active)
@@ -725,7 +748,9 @@ function renderThreads(): void {
     !query.unreadOnly &&
     query.search === ''
   if (empty.hidden === isEmptyInbox) empty.hidden = !isEmptyInbox
-  if (isLoading || isEmptyInbox) status.textContent = ''
+  // Tant que le service n'a pas répondu, on ne sait pas encore s'il n'y a rien.
+  const isUnsure = list.reading !== null && threads.length === 0
+  if (isLoading || isEmptyInbox || isUnsure) status.textContent = ''
   else if (isSparse && list.hasMore && !isLoadingMore) {
     const older = document.createElement('button')
     older.type = 'button'
@@ -803,9 +828,23 @@ function fillIfNeeded(): void {
   if (scrollTop + clientHeight >= scrollHeight - LOAD_MORE_MARGIN_PX) void loadMore()
 }
 
+// La plus récente de la réponse du main et de la liste qu'il a envoyée pendant ce
+// temps pour la même demande.
+function newest(answer: MailList): MailList {
+  const waiting = waitingList
+  if (waiting === null) return answer
+  // Une demande plus récente que cette réponse la reprendra.
+  if (waiting.listing > answer.listing) return answer
+  waitingList = null
+  return waiting.listing === answer.listing && waiting.version > answer.version ? waiting : answer
+}
+
 function applyList(next: MailList): void {
   list = next
   render()
+  // La boîte se remplit encore : la petite plume, sous les mails déjà là.
+  if (next.reading === 'fill') moreLoader.start()
+  else if (!isLoadingMore) void moreLoader.finish()
   // Le fil ouvert suit : ses nouveaux messages s'ajoutent à la conversation.
   conversation.sync(next.threads)
   requestAnimationFrame(fillIfNeeded)
@@ -834,37 +873,45 @@ async function load(): Promise<void> {
   // Rien à montrer en attendant (première ouverture, autre boîte) : la plume
   // factrice va chercher les mails, si ça dure.
   if (visibleThreads().length === 0) listLoader.start()
-  renderThreads()
+  window.clearTimeout(holdTimer)
+  holdTimer = window.setTimeout(() => {
+    holdTimer = 0
+    renderThreads()
+  }, CLEAR_DELAY_MS)
   // Les dossiers (PLU-89) suivent, sans retarder la liste.
   void folders.load(false)
-  const next = await plumeMail.list(query)
+  const answer = await plumeMail.list(query)
   if (id !== requestId) return
+  window.clearTimeout(holdTimer)
+  holdTimer = 0
   // Plume visible : la liste attend qu'elle ait fait au moins un tour, puis
   // arrive pendant qu'elle s'efface.
   const wasWaiting = await listLoader.finish()
   if (id !== requestId) return
   isLoading = false
   threadsList.scrollTop = 0
-  applyList(next)
+  applyList(newest(answer))
   if (wasWaiting) for (const row of rows()) row.classList.add('is-entering')
-  void updateUnread()
+  // Une boîte qui se remplit d'abord : ses fils lus serviront au compteur.
+  if (list.reading !== 'fill') void updateUnread()
   openPending()
 }
 
 async function loadMore(): Promise<void> {
-  if (!list.hasMore || isLoading || isLoadingMore) return
+  if (!list.hasMore || list.reading !== null || isLoading || isLoadingMore) return
   const id = requestId
   const shown = visibleThreads().length
   isLoadingMore = true
   moreLoader.start()
   renderThreads()
-  const next = await plumeMail.more()
+  const answer = await plumeMail.more()
   // Une autre liste a pris la place (load, regroup) : elle a déjà effacé la
   // plume et remis isLoadingMore à false.
   if (id !== requestId) return
   await moreLoader.finish()
   isLoadingMore = false
   if (id !== requestId) return
+  const next = newest(answer)
   isSparse = next.threads.length <= shown
   applyList(next)
 }
@@ -872,18 +919,32 @@ async function loadMore(): Promise<void> {
 async function refresh(): Promise<void> {
   if (state.accounts.length === 0 || isLoading || isLoadingMore) return
   const id = requestId
-  const next = await plumeMail.refresh()
-  if (id !== requestId || next === null) return
-  applyList(next)
+  const answer = await plumeMail.refresh()
+  if (id !== requestId || answer === null) return
+  const next = newest(answer)
+  if (next.version > list.version) applyList(next)
   void updateUnread()
 }
 
 // Changements trouvés par le main (PLU-68), même onglet caché : la nouvelle
-// liste (null : seul le nombre de non lus a pu changer). Un chargement en
-// cours l'emporte : il lit déjà la liste du main.
+// liste (null : seul le nombre de non lus a pu changer) ; ou suite de la liste
+// affichée, qui se remplit ou que le service vient de vérifier (PLU-140). Pendant
+// un chargement, ou si elle répond à une demande dont la réponse n'est pas encore
+// là, elle attend (newest).
 plumeMail.onListChange((next) => {
-  if (state.accounts.length === 0 || isLoading || isLoadingMore) return
-  if (next) applyList(next)
+  if (state.accounts.length === 0) return
+  if (next && (isLoading || isLoadingMore || next.listing > list.listing)) {
+    if (waitingList === null || next.version > waitingList.version) waitingList = next
+    return
+  }
+  if (isLoading || isLoadingMore) return
+  if (next) {
+    // Une boîte quittée depuis, ou une version déjà dépassée.
+    if (next.listing !== list.listing || next.version <= list.version) return
+    applyList(next)
+    if (pendingMail) openPending()
+    if (next.reading === 'fill') return
+  }
   void updateUnread()
 })
 // « Plume Mail : actualiser » (palette) : la liste et les dossiers.
@@ -919,12 +980,13 @@ async function regroup(): Promise<void> {
   selectionAnchor = null
   // Les lignes se rangent autrement : les lignes fines s'en vont.
   listNotes.clear()
-  const next = await plumeMail.refresh()
+  const answer = await plumeMail.refresh()
   if (id !== requestId) return
-  if (next === null) {
+  if (answer === null) {
     void load()
     return
   }
+  const next = newest(answer)
   const same = open ? next.threads.find((row) => sameRow(row, open)) : undefined
   if (open && !same) conversation.close(false)
   applyList(next)
@@ -1633,6 +1695,8 @@ function openNewMail(mail: { accountId: MailAccountId; threadId: string }): void
 
 function openPending(): void {
   const row = pendingMail ? rowOfMail(pendingMail) : undefined
+  // Le service n'a pas encore répondu : ce mail arrive peut-être (PLU-140).
+  if (!row && list.reading !== null) return
   pendingMail = null
   if (!row) return
   openThread(row)

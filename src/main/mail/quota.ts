@@ -5,10 +5,14 @@
 //
 // Google accorde à chaque utilisateur 6 000 unités par minute
 // (https://developers.google.com/workspace/gmail/api/reference/quota) ; chaque
-// appel en coûte quelques-unes (UNIT_COSTS). Plume s'en tient à 4 000 par
+// appel en coûte quelques-unes (UNIT_COSTS). Plume s'en tient à 5 500 par
 // minute et par compte (MINUTE_BUDGET) : une requête qui dépasserait le budget
 // attend son tour, et les demandes d'Alexandre passent avant la liste, puis
-// l'arrière-plan (compteur de non-lus, surveillance, préchargement).
+// l'arrière-plan (compteur de non-lus, surveillance, préchargement), qui
+// s'arrête dès 4 000 unités dépensées en tout (BACKGROUND_BUDGET, PLU-140) : il
+// en reste toujours pour la liste. Une requête retenue plus de 2 s par le budget
+// est notée au journal. Une demande devenue inutile (on a changé de boîte)
+// quitte la file sans partir (signal).
 //
 // Quand Google freine (429, ou 403 rateLimitExceeded) ou a une panne
 // passagère (500, 502, 503, 504), l'appel est refait seul, après 1, 2, 4, 8
@@ -17,7 +21,7 @@
 //
 // Outlook (PLU-49) passe par les mêmes limiteur et nouveaux essais. Microsoft
 // Graph accorde 10 000 requêtes par 10 minutes et par boîte : chaque appel y
-// coûte GRAPH_COST unités, soit au plus 1 000 appels par minute.
+// coûte GRAPH_COST unités, soit un peu plus de 900 appels par minute au plus.
 
 import type { MailErrorKind } from '../../shared/mail'
 
@@ -72,7 +76,7 @@ export type MailMethod = GmailMethod | GraphMethod
 // Opérations d'un compte IMAP (PLU-73), notées dans le journal seulement.
 export type ImapMethod = `imap.${string}` | `smtp.${string}`
 
-const GRAPH_COST = 4
+const GRAPH_COST = 6
 
 const isGraphMethod = (method: MailMethod): method is GraphMethod => method.startsWith('graph.')
 
@@ -233,13 +237,32 @@ export type MailPriority = 'user' | 'list' | 'background'
 
 const PRIORITY_RANK: Readonly<Record<MailPriority, number>> = { user: 0, list: 1, background: 2 }
 
-// Unités par minute glissante et par compte, sous les 6 000 de Google.
-export const MINUTE_BUDGET = 4000
+// Unités par minute glissante et par compte, sous les 6 000 de Google ; et le
+// total au-delà duquel l'arrière-plan attend, pour en laisser à la liste (PLU-140).
+export const MINUTE_BUDGET = 5500
+export const BACKGROUND_BUDGET = 4000
 export const BUDGET_WINDOW_MS = 60 * 1000
 // Requêtes menées en même temps par compte, dont au plus
 // MAX_BACKGROUND_CONCURRENT pour l'arrière-plan.
 export const MAX_CONCURRENT = 5
 export const MAX_BACKGROUND_CONCURRENT = 3
+// Une attente due au budget est notée au journal à partir de cette durée.
+export const BUDGET_WAIT_LOG_MS = 2000
+
+// Demande abandonnée avant de partir (signal).
+export class RequestAborted extends Error {
+  constructor() {
+    super('demande abandonnée')
+  }
+}
+
+export interface AcquireOptions {
+  // Abandonnée : la requête quitte la file, et acquire échoue (RequestAborted).
+  signal?: AbortSignal | undefined
+  // Durée pendant laquelle le budget a retenu la requête, quand elle part ou
+  // qu'elle est abandonnée ; pas appelée si elle n'a pas attendu.
+  onBudgetWait?: ((ms: number) => void) | undefined
+}
 
 // Horloge du limiteur (remplacée dans les tests).
 export interface LimiterClock {
@@ -262,6 +285,9 @@ interface Waiter {
   cost: number
   priority: MailPriority
   order: number
+  // Heure à laquelle le budget l'a retenue ; null : il ne l'a pas fait attendre.
+  heldAt: number | null
+  onBudgetWait: ((ms: number) => void) | undefined
   start: (release: () => void) => void
 }
 
@@ -269,10 +295,12 @@ interface Waiter {
 // coût et sa priorité, et rend sa place une fois finie (release). Les
 // requêtes passent par priorité, puis dans l'ordre d'arrivée ; une requête
 // qui dépasserait le budget de la minute attend, et celles de moindre
-// priorité attendent derrière elle.
+// priorité attendent derrière elle. L'arrière-plan a un plafond plus bas : la
+// liste passe encore quand il attend.
 export class QuotaLimiter {
   private readonly clock: LimiterClock
   private readonly budget: number
+  private readonly backgroundBudget: number
   // Unités dépensées, avec leur heure, sur la dernière minute.
   private spends: { at: number; cost: number }[] = []
   private waiters: Waiter[] = []
@@ -281,15 +309,46 @@ export class QuotaLimiter {
   private nextOrder = 0
   private cancelTimer: (() => void) | null = null
 
-  constructor(clock: LimiterClock = systemClock, budget = MINUTE_BUDGET) {
+  constructor(
+    clock: LimiterClock = systemClock,
+    budget = MINUTE_BUDGET,
+    backgroundBudget = Math.min(budget, BACKGROUND_BUDGET)
+  ) {
     this.clock = clock
     this.budget = budget
+    this.backgroundBudget = backgroundBudget
   }
 
   // Attend son tour ; la fonction renvoyée rend la place (une seule fois).
-  acquire(cost: number, priority: MailPriority): Promise<() => void> {
-    return new Promise((resolve) => {
-      this.waiters.push({ cost, priority, order: this.nextOrder++, start: resolve })
+  acquire(
+    cost: number,
+    priority: MailPriority,
+    { signal, onBudgetWait }: AcquireOptions = {}
+  ): Promise<() => void> {
+    return new Promise((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(new RequestAborted())
+        return
+      }
+      const waiter: Waiter = {
+        cost,
+        priority,
+        order: this.nextOrder++,
+        heldAt: null,
+        onBudgetWait,
+        start: (release) => {
+          signal?.removeEventListener('abort', leave)
+          resolve(release)
+        }
+      }
+      const leave = (): void => {
+        this.waiters = this.waiters.filter((other) => other !== waiter)
+        this.reportWait(waiter)
+        reject(new RequestAborted())
+        this.pump()
+      }
+      signal?.addEventListener('abort', leave, { once: true })
+      this.waiters.push(waiter)
       this.pump()
     })
   }
@@ -310,8 +369,16 @@ export class QuotaLimiter {
     this.spends = this.spends.filter(({ at }) => at > since)
   }
 
-  // Lance les requêtes qui peuvent partir, la plus prioritaire d'abord.
+  private reportWait({ heldAt, onBudgetWait }: Waiter): void {
+    if (heldAt !== null) onBudgetWait?.(this.clock.now() - heldAt)
+  }
+
+  // Lance les requêtes qui peuvent partir, la plus prioritaire d'abord. Le
+  // minuteur est recalculé à chaque fois : celle qui attend n'est peut-être plus
+  // la même.
   private pump(): void {
+    this.cancelTimer?.()
+    this.cancelTimer = null
     this.waiters.sort(
       (a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || a.order - b.order
     )
@@ -322,18 +389,20 @@ export class QuotaLimiter {
       )
       const waiter = this.waiters[index]
       if (!waiter) return
+      const isBackground = waiter.priority === 'background'
+      const budget = isBackground ? this.backgroundBudget : this.budget
       const spent = this.spent()
       // Une requête plus chère que tout le budget passe seule, minute vide.
-      if (spent > 0 && spent + waiter.cost > this.budget) {
-        this.waitForBudget(waiter.cost)
+      if (spent > 0 && spent + waiter.cost > budget) {
+        this.waitForBudget(waiter.cost, budget)
         return
       }
       this.waiters.splice(index, 1)
       this.spends.push({ at: this.clock.now(), cost: waiter.cost })
       this.running += 1
-      const isBackground = waiter.priority === 'background'
       if (isBackground) this.runningBackground += 1
       let isReleased = false
+      this.reportWait(waiter)
       waiter.start(() => {
         if (isReleased) return
         isReleased = true
@@ -344,16 +413,17 @@ export class QuotaLimiter {
     }
   }
 
-  // Rappelle pump quand assez d'unités seront sorties de la minute.
-  private waitForBudget(cost: number): void {
-    if (this.cancelTimer !== null) return
+  // Rappelle pump quand assez d'unités seront sorties de la minute pour une
+  // requête de ce coût. Toutes celles de la file attendent derrière elle.
+  private waitForBudget(cost: number, budget: number): void {
     const now = this.clock.now()
+    for (const waiter of this.waiters) waiter.heldAt ??= now
     let left = this.spent()
     let wait = 0
     for (const { at, cost: spentCost } of this.spends) {
       left -= spentCost
       wait = at + BUDGET_WINDOW_MS - now
-      if (left + cost <= this.budget) break
+      if (left + cost <= budget) break
     }
     this.cancelTimer = this.clock.setTimer(
       () => {
@@ -388,12 +458,24 @@ export interface MailLogEntry {
   spent: number
 }
 
+// Une requête retenue par le budget (PLU-140).
+export interface BudgetWaitEntry {
+  method: MailMethod
+  priority: MailPriority
+  waitedMs: number
+  cost: number
+  spent: number
+}
+
 export interface RetryOptions {
   method: MailMethod
   cost: number
   priority: MailPriority
   limiter: QuotaLimiter
   log: (entry: MailLogEntry) => void
+  // Appelée si le budget a retenu la requête au moins BUDGET_WAIT_LOG_MS.
+  logWait?: (entry: BudgetWaitEntry) => void
+  signal?: AbortSignal | undefined
   sleep?: (ms: number) => Promise<void>
   random?: () => number
   now?: () => number
@@ -408,17 +490,22 @@ const sleepFor = (ms: number): Promise<void> =>
 // freine ou a une panne passagère, au plus MAX_RETRIES fois (jamais pour un
 // appel qui ne doit pas être refait). Renvoie la dernière réponse et, si elle
 // est en erreur, son classement (son corps a alors été lu). Chaque erreur est
-// notée au journal (log). Une erreur du réseau (send rejette) remonte telle quelle.
+// notée au journal (log). Une erreur du réseau (send rejette) remonte telle quelle,
+// comme l'abandon de la demande (signal, RequestAborted).
 export async function sendWithRetries(
   send: () => Promise<GoogleResponse>,
   options: RetryOptions
 ): Promise<{ response: GoogleResponse; error: GoogleError | null }> {
-  const { method, cost, priority, limiter, log } = options
+  const { method, cost, priority, limiter, log, logWait, signal } = options
   const sleep = options.sleep ?? sleepFor
   const random = options.random ?? Math.random
   const now = options.now ?? Date.now
+  const onBudgetWait = (waitedMs: number): void => {
+    if (waitedMs < BUDGET_WAIT_LOG_MS) return
+    logWait?.({ method, priority, waitedMs, cost, spent: limiter.spent() })
+  }
   for (let attempt = 1; ; attempt++) {
-    const release = await limiter.acquire(cost, priority)
+    const release = await limiter.acquire(cost, priority, { signal, onBudgetWait })
     let response: GoogleResponse
     let body: string
     try {
@@ -459,18 +546,41 @@ export function logTime(at: Date): string {
   )
 }
 
+const seconds = (ms: number): string => `${(ms / 1000).toFixed(1).replace('.', ',')} s`
+
+const accountLabel = (account: string): string => account.replace(/\s+/g, ' ').trim() || '?'
+
+const PRIORITY_LABELS: Readonly<Record<MailPriority, string>> = {
+  user: 'demande',
+  list: 'liste',
+  background: 'arrière-plan'
+}
+
+// Ligne d'une attente due au budget, elle aussi sans adresse ni objet :
+//   2026-12-28 10:15:02  Perso  threads.get  attente du budget  liste  12,3 s  40 unités  5480 unités/min
+export function waitLogLine(at: Date, account: string, entry: BudgetWaitEntry): string {
+  return [
+    logTime(at),
+    accountLabel(account),
+    entry.method,
+    'attente du budget',
+    PRIORITY_LABELS[entry.priority],
+    seconds(entry.waitedMs),
+    `${String(entry.cost)} unités`,
+    `${String(entry.spent)} unités/min`
+  ].join('  ')
+}
+
 // Ligne du journal, sans jeton, adresse, objet ni contenu de mail :
 //   2026-12-08 10:15:02  Perso  threads.get  429 rateLimitExceeded  essai 1  nouvel essai dans 1,1 s  1240 unités/min
 
 export function logLine(at: Date, account: string, entry: MailLogEntry): string {
   const time = logTime(at)
   const retry =
-    entry.delayMs === null
-      ? 'pas de nouvel essai'
-      : `nouvel essai dans ${(entry.delayMs / 1000).toFixed(1).replace('.', ',')} s`
+    entry.delayMs === null ? 'pas de nouvel essai' : `nouvel essai dans ${seconds(entry.delayMs)}`
   return [
     time,
-    account.replace(/\s+/g, ' ').trim() || '?',
+    accountLabel(account),
     entry.method,
     `${String(entry.status)} ${entry.reason || '-'}`,
     `essai ${String(entry.attempt)}`,

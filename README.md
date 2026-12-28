@@ -1322,10 +1322,12 @@ archivés.
   `mail-accounts:unread-changed`). Masquable : voir « La barre ».
 - **Quotas de Gmail** (PLU-70) : Google accorde 6 000 unités par minute et par compte, et chaque
   appel en coûte (`threads.get` 40, ou 120 pour un fil ouvert ; `threads.list` 10 ;
-  `history.list` 2…). Plume s'en tient à 4 000 par minute et par compte
-  (`src/main/mail/quota.ts`) : au-delà, une requête attend son tour, celles d'Alexandre
-  (conversation, envoi, rangement, recherche) avant la liste, la liste avant l'arrière-plan
-  (surveillance, compteur de non-lus), au plus 5 à la fois dont 3 en arrière-plan. Quand Google
+  `history.list` 2…). Plume s'en tient à 5 500 par minute et par compte, dont l'arrière-plan
+  (surveillance, compteur de non-lus, boîtes préparées) ne dépasse jamais 4 000 : il reste de la
+  place pour ouvrir trois ou quatre boîtes à la suite (`src/main/mail/quota.ts`, PLU-140).
+  Au-delà, une requête attend son tour, celles d'Alexandre (conversation, envoi, rangement,
+  recherche) avant la liste, la liste avant l'arrière-plan, au plus 5 à la fois dont 3 en
+  arrière-plan. Quand Google
   freine (429, 403 `rateLimitExceeded`) ou a une panne passagère (500 à 504), l'appel est refait
   seul après 1, 2, 4, 8 puis 16 s (ou le délai de `Retry-After`), sans rien afficher ; jamais un
   envoi : le bouton « Réessayer » reste le chemin. Si cela dure, la page le dit : « Le serveur
@@ -1337,10 +1339,20 @@ archivés.
   `%APPDATA%\Plume\mail-cache\<compte>.cache` : au démarrage, la boîte de réception s'affiche
   tout de suite, puis Gmail ne relit que ce qui a changé. Ce cache est effacé quand on retire le
   compte.
+- **Changer de boîte sans attendre** (PLU-140) : une boîte déjà lue s'affiche tout de suite
+  depuis le cache, à chaque clic ; Gmail est relu derrière et la liste se corrige sans se vider.
+  Une boîte jamais lue se remplit au fur et à mesure (fils déjà connus d'abord, puis par groupes
+  de 5), et un compte lent ne retient pas les autres. Changer de boîte abandonne la lecture de la
+  précédente : ses fils pas encore demandés ne partent plus. Une fois Principale affichée, les
+  10 premiers fils des trois autres boîtes se préparent en arrière-plan (410 unités par boîte au
+  plus ; Gmail et Outlook, pas les comptes IMAP). Un fil archivé, supprimé ou déplacé dans Plume
+  change aussi dans le cache (`src/main/mail/thread-cache.ts`), et revient si le serveur refuse ou
+  avec « Annuler » ; un fil rangé ailleurs, même Plume fermé, disparaît dès la première réponse.
 - **Journal** : chaque erreur de Google et chaque nouvel essai sont notés dans
   `%APPDATA%\Plume\plume-mail.log` (`Plume-dev` en développement ; 1 Mo au plus, l'ancien devient
   `plume-mail.1.log`) : heure, nom court du compte, appel, code et raison, numéro d'essai, délai,
-  unités dépensées dans la minute ; chaque désabonnement aussi (PLU-79 : méthode et issue,
+  unités dépensées dans la minute ; chaque requête retenue plus de 2 s par le budget (appel,
+  priorité, durée, unités, PLU-140) ; chaque désabonnement aussi (PLU-79 : méthode et issue,
   « désabonnement un clic envoyé (200) »). Jamais de jeton, d'adresse, d'objet ni de contenu de mail.
   « Ouvrir le journal de Plume Mail » (Paramètres > Mail, palette) l'ouvre.
 

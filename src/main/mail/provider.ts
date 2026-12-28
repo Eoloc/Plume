@@ -49,6 +49,14 @@ export interface ThreadQuery {
   pageSize: number
 }
 
+// Lecture d'une liste qui peut durer (PLU-140) : signal l'abandonne (on a changé
+// de boîte), onProgress reçoit les fils déjà trouvés pendant que les autres
+// arrivent, à chaque fois tous ensemble. Un service qui répond d'un coup les ignore.
+export interface ListOptions {
+  signal?: AbortSignal
+  onProgress?: (threads: MailThread[]) => void
+}
+
 // Pièce jointe d'un message, désignée par le service.
 export interface AttachmentRef {
   messageId: string
@@ -153,7 +161,7 @@ export interface ProviderFolder {
 export interface MailProvider {
   // Adresse du compte et point actuel de son historique.
   getProfile: () => Promise<{ email: string; historyId: string }>
-  listThreads: (query: ThreadQuery) => Promise<ThreadPage>
+  listThreads: (query: ThreadQuery, options?: ListOptions) => Promise<ThreadPage>
   // Une page de la liste sans relire ses fils : seulement ceux déjà gardés
   // en mémoire (PLU-70).
   cachedThreads: (query: ThreadQuery) => Promise<CachedPage>

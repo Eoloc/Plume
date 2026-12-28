@@ -20,9 +20,12 @@ import {
   MAX_RETRIES,
   parseErrorBody,
   QuotaLimiter,
+  RequestAborted,
   retryDelay,
   sendWithRetries,
   unitCost,
+  waitLogLine,
+  type BudgetWaitEntry,
   type GoogleResponse,
   type LimiterClock,
   type MailLogEntry
@@ -279,6 +282,119 @@ describe('QuotaLimiter', () => {
     releases[0]?.()
     await settle()
     assert.equal(started, 6)
+  })
+})
+
+describe('QuotaLimiter : deux plafonds (PLU-140)', () => {
+  const ask = async (
+    limiter: QuotaLimiter,
+    priority: 'user' | 'list' | 'background',
+    count: number
+  ): Promise<() => number> => {
+    let started = 0
+    for (let index = 0; index < count; index++) {
+      void limiter.acquire(40, priority).then((release) => {
+        started += 1
+        release()
+      })
+    }
+    await settle()
+    return () => started
+  }
+
+  test('l’arrière-plan s’arrête à 4 000, la liste passe encore, jamais plus de 5 500', async () => {
+    const { clock, advance } = fakeClock()
+    const limiter = new QuotaLimiter(clock)
+    const background = await ask(limiter, 'background', 120)
+    assert.equal(background(), 100)
+    assert.equal(limiter.spent(), 4000)
+    const list = await ask(limiter, 'list', 40)
+    assert.equal(list(), 37)
+    assert.equal(limiter.spent(), 5480)
+    advance(61_000)
+    await settle()
+    // La liste d'abord, puis le reste de l'arrière-plan.
+    assert.equal(list(), 40)
+    assert.equal(background(), 120)
+  })
+
+  test('une liste arrivée pendant l’attente du fond a son propre minuteur', async () => {
+    const { clock, advance } = fakeClock()
+    const limiter = new QuotaLimiter(clock, 200, 100)
+    ;(await limiter.acquire(40, 'list'))()
+    advance(30_000)
+    ;(await limiter.acquire(60, 'background'))()
+    // Le fond attend la sortie des deux dépenses : 60 s après la seconde.
+    const background = await ask(limiter, 'background', 1)
+    ;(await limiter.acquire(100, 'list'))()
+    const list = await ask(limiter, 'list', 1)
+    assert.equal(list(), 0)
+    advance(30_002)
+    await settle()
+    assert.equal(list(), 1)
+    assert.equal(background(), 0)
+  })
+
+  test('une demande abandonnée quitte la file, et laisse passer la suivante', async () => {
+    const { clock, advance } = fakeClock()
+    const limiter = new QuotaLimiter(clock, 100)
+    ;(await limiter.acquire(80, 'list'))()
+    const left = new AbortController()
+    const waits: number[] = []
+    const abandoned = limiter.acquire(90, 'list', {
+      signal: left.signal,
+      onBudgetWait: (ms) => waits.push(ms)
+    })
+    const next = limiter.acquire(20, 'list')
+    advance(5000)
+    left.abort()
+    await assert.rejects(abandoned, RequestAborted)
+    ;(await next)()
+    assert.equal(limiter.waiting(), 0)
+    assert.equal(limiter.spent(), 100)
+    assert.deepEqual(waits, [5000])
+    await assert.rejects(limiter.acquire(1, 'list', { signal: left.signal }), RequestAborted)
+  })
+
+  test('une requête retenue plus de 2 s est notée, une plus courte non', async () => {
+    const { clock, advance } = fakeClock()
+    const limiter = new QuotaLimiter(clock, 100)
+    const waits: BudgetWaitEntry[] = []
+    const send = (): Promise<unknown> =>
+      sendWithRetries(() => Promise.resolve(new Response('{}')), {
+        method: 'threads.get',
+        cost: 80,
+        priority: 'list',
+        limiter,
+        log: () => undefined,
+        logWait: (entry) => waits.push(entry)
+      })
+    await send()
+    assert.deepEqual(waits, [])
+    advance(59_000)
+    const short = send()
+    advance(1001)
+    await short
+    assert.deepEqual(waits, [])
+    const long = send()
+    advance(60_001)
+    await long
+    assert.deepEqual(waits, [
+      { method: 'threads.get', priority: 'list', waitedMs: 60_001, cost: 80, spent: 80 }
+    ])
+  })
+
+  test('ligne du journal d’une attente', () => {
+    assert.equal(
+      waitLogLine(new Date(2026, 11, 28, 10, 15, 2), 'Perso', {
+        method: 'threads.get',
+        priority: 'list',
+        waitedMs: 12_340,
+        cost: 40,
+        spent: 5480
+      }),
+      '2026-12-28 10:15:02  Perso  threads.get  attente du budget  liste  12,3 s  40 unités  5480 unités/min'
+    )
   })
 })
 

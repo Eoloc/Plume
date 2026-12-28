@@ -90,9 +90,16 @@
 // compteur de non-lus ne relit aucun fil : il réunit ceux déjà gardés en
 // mémoire, les autres comptent chacun pour une conversation et sont lus peu à
 // peu en arrière-plan. Un regard qui trouve du nouveau ne relit que les fils
-// changés (history.list), pas toute la liste. Au démarrage, la liste
-// s'affiche depuis le cache enregistré (src/main/mail/cache-store.ts), puis
-// Gmail ne relit que les fils qui ont changé.
+// changés (history.list), pas toute la liste.
+//
+// Sans attendre (PLU-140) : une boîte déjà lue s'affiche à chaque clic depuis le
+// cache (src/main/mail/thread-cache.ts, enregistré par cache-store.ts), puis le
+// service est relu derrière et la liste corrigée envoyée à la page. Une boîte
+// jamais lue se remplit par petits groupes, chaque compte à son rythme. Changer
+// de boîte abandonne la lecture de la précédente (Listing.abort). Une boîte
+// affichée, les autres se préparent en arrière-plan (prepareBoxes). Le cache
+// reste juste : une action y est appliquée aussitôt (applyLocally), et un fil
+// que le service ne met plus dans la boîte en sort (dropUnlisted).
 //
 // Désabonnement (PLU-79) : le main garde les en-têtes List-Unsubscribe,
 // List-Unsubscribe-Post et List-Id de chaque message ouvert et dit à la page
@@ -136,6 +143,7 @@ import {
   isMailAccountId,
   isMailAddress,
   isMailCategory,
+  MAIL_CATEGORIES,
   isMailImapConnectRequest,
   isMailOAuthService,
   isMailConversationRef,
@@ -186,7 +194,6 @@ import {
   type MailThread,
   type MailThreadAction,
   type MailThreadActionRequest,
-  type MailThreadRef,
   type MailUnreadCounts,
   type MailUnsubscribeResult,
   type MailUserFolder,
@@ -242,7 +249,8 @@ import {
   notificationText,
   receivedMessages,
   trackedFolder,
-  type NewMail
+  type NewMail,
+  type TrackedFolder
 } from '../../shared/mail-live'
 import { hasRiskyEntry, isZipAttachment, zipEntryNames } from '../../shared/mail-safety'
 import { lineText, newText, textLines, textToHtml } from '../../shared/mail-text'
@@ -299,7 +307,7 @@ import {
   setupMailCache
 } from './cache-store'
 import { chooseCategory, chosenCategory, forgetCategoryChoices } from './category-choices'
-import { cachedGmailThreads, createGmail, forgetGmailAccount } from './gmail'
+import { createGmail, forgetGmailAccount } from './gmail'
 import {
   AuthorizationCancelled,
   googleServer,
@@ -318,6 +326,7 @@ import {
   failureKind,
   MailFailure,
   UNREAD_PAGE_SIZE,
+  type ListOptions,
   type MailProvider,
   type PartSource,
   type ReplyHeaders,
@@ -327,6 +336,19 @@ import {
 } from './provider'
 import type { MailPriority } from './quota'
 import { downloadMailAttachment, openMailLink, openMailTab } from './session'
+import {
+  beginChange,
+  cachedFolder,
+  cachedPieces,
+  changeCachedThreads,
+  changedSince,
+  endChange,
+  forgetThread,
+  readMark,
+  unlistedThreads,
+  withPending,
+  type LocalChange
+} from './thread-cache'
 import {
   forgetUnsubscribes,
   postOneClick,
@@ -375,6 +397,12 @@ const MAX_EMPTY_PAGES = 4
 // Au-delà de ce nombre de fils changés depuis le dernier regard, la liste est
 // relue page par page plutôt que fil par fil.
 const MAX_REFRESHED_THREADS = 30
+// Fils lus en arrière-plan pour préparer chacune des boîtes pas encore ouvertes
+// (PLU-140) : dix, soit 410 unités de Gmail.
+const PREPARED_THREADS = 10
+// Fils relus, au plus, quand une boîte ne contient plus ce que le cache y
+// croyait ; les autres sont seulement oubliés.
+const MAX_RECHECKED_THREADS = 10
 // Au-delà, une image n'est pas envoyée à la page (image intégrée laissée vide,
 // pièce jointe sans miniature).
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
@@ -412,9 +440,6 @@ const threadQuery = (
   pageSize
 })
 
-// Clé d'une boîte, pour la retenir (« primary », « dossier:Label_3 »).
-const boxKey = (box: MailBox): string => (typeof box === 'string' ? box : `dossier:${box.id}`)
-
 // Libellés ajoutés et retirés par chaque action sur un fil (la corbeille a
 // ses propres appels : threads.trash et threads.untrash).
 const THREAD_LABELS: Readonly<
@@ -451,16 +476,25 @@ interface AccountListing {
   // Nombre de pages chargées (défilement) : une liste rechargée en relit autant.
   pages: number
   error: MailErrorKind | null
-  // Affichée depuis le cache, en attendant que Gmail la relise (PLU-70).
-  fromCache: boolean
+  // D'où viennent ses fils (PLU-140) : « new », la boîte n'a encore jamais été
+  // lue en entier ; « cached », du cache, en attendant le service ; « read », du
+  // service.
+  source: 'new' | 'cached' | 'read'
+  // Lecture en cours chez le service.
+  reading: Promise<void> | null
 }
 
 // Liste affichée par une page de Plume Mail, et le regroupement de sa
-// dernière version envoyée.
+// dernière version envoyée. id : son numéro ; abort : arrête ses lectures quand
+// une autre la remplace ; isAnswered : la page a reçu sa première version, les
+// suivantes lui sont envoyées (PLU-140).
 interface Listing {
+  id: number
   query: MailListQuery
   accounts: AccountListing[]
   grouping: MailGrouping
+  abort: AbortController
+  isAnswered: boolean
 }
 
 // Conversation « Par personne » ouverte par une page : ses fils lus (par
@@ -476,6 +510,8 @@ interface PeopleConversation {
 }
 
 const listings = new WeakMap<Electron.WebContents, Listing>()
+let listingCount = 0
+let listVersion = 0
 const openPeople = new WeakMap<Electron.WebContents, PeopleConversation>()
 // Numéro de la dernière conversation ouverte par chaque page : une lecture
 // dépassée par une autre ouverture ne remplace pas ce que la page affiche.
@@ -636,14 +672,15 @@ function forgetInbox(accountId: MailAccountId, threadIds: ReadonlySet<string>): 
   }
 }
 
-const inboxOf = (accountId: MailAccountId): MailThread[] => [
-  ...(inboxThreads.get(accountId)?.values() ?? [])
-]
+const inboxOf = (accountId: MailAccountId): MailThread[] =>
+  withPending([...(inboxThreads.get(accountId)?.values() ?? [])])
 
 // Lignes d'un compte dans la liste. Par personne, chacune des quatre boîtes
 // (PLU-136) réunit ses propres fils : une même personne peut y avoir une ligne.
-function rowsOf(query: MailListQuery, { accountId, threads }: AccountListing): MailThread[] {
+// Les actions en cours comptent déjà (PLU-140).
+function rowsOf(query: MailListQuery, { accountId, threads: known }: AccountListing): MailThread[] {
   const { folder, search } = query
+  const threads = withPending(known)
   if (isMailCategory(folder) && search === '' && getSettings().mailGrouping !== 'people') {
     return categoryConversations(threads, inboxOf(accountId), folder)
   }
@@ -656,19 +693,43 @@ function rowsOf(query: MailListQuery, { accountId, threads }: AccountListing): M
 function toMailList(listing: Listing): MailList {
   const { query, accounts } = listing
   listing.grouping = getSettings().mailGrouping
+  const isFirstRead = (item: AccountListing): boolean =>
+    item.reading !== null && item.source !== 'read'
+  const reading = accounts.filter(isFirstRead)
   return {
+    listing: listing.id,
+    version: ++listVersion,
+    reading:
+      reading.length === 0
+        ? null
+        : reading.some(({ source }) => source === 'new')
+          ? 'fill'
+          : 'refresh',
     threads: mergeThreads(
       accounts.map((item) => ({
         threads: rowsOf(query, item),
-        hasMore: item.nextPageToken !== null,
+        // Une page entière venue du cache a sûrement une suite : la liste
+        // s'arrête au même endroit que quand le service aura répondu.
+        hasMore:
+          item.nextPageToken !== null ||
+          (item.source === 'cached' && item.threads.length >= PAGE_SIZE),
         ...(item.threads.length > 0 && {
           oldest: Math.min(...item.threads.map(({ date }) => date))
         })
       }))
     ),
-    hasMore: accounts.some(({ nextPageToken, error }) => nextPageToken !== null && error === null),
+    // Tant qu'un service n'a pas répondu, la liste n'est pas finie.
+    hasMore: accounts.some(
+      (item) => item.error === null && (item.nextPageToken !== null || isFirstRead(item))
+    ),
     errors: accounts.flatMap(({ accountId, error }) => (error ? [{ accountId, error }] : []))
   }
+}
+
+// Envoie à la page la dernière version de sa liste, si elle l'affiche encore.
+function sendList(page: Electron.WebContents, listing: Listing): void {
+  if (listings.get(page) !== listing || page.isDestroyed()) return
+  page.send(IPC_CHANNELS.mailListChanged, toMailList(listing))
 }
 
 // Comptes concernés par une demande : un compte, ou tous ; un dossier
@@ -681,23 +742,36 @@ function queryAccounts(query: MailListQuery): MailAccount[] {
 
 // Lit la page suivante d'un compte (token null : la première), et encore la
 // suivante tant qu'aucune ligne ne s'ajoute à la liste (PLU-136). Les pages lues
-// rejoignent threads ; renvoie de quoi lire la suite, et leur nombre.
+// rejoignent threads ; renvoie de quoi lire la suite, et leur nombre. onProgress
+// reçoit tout ce qui est trouvé, au fur et à mesure (PLU-140).
 async function readPages(
   provider: MailProvider,
   query: MailListQuery,
   item: AccountListing,
   token: string | null,
-  pageSize: number
+  pageSize: number,
+  { signal, onProgress }: ListOptions
 ): Promise<{ threads: MailThread[]; nextPageToken: string | null; pages: number }> {
   let threads = token === null ? [] : item.threads
   const rows = token === null ? 0 : rowsOf(query, item).length
   let nextPageToken = token
   let pages = 0
   do {
-    const page = await provider.listThreads(threadQuery(query, nextPageToken, pageSize))
-    rememberInbox(item.accountId, page.threads)
-    const known = new Set(threads.map(({ id }) => id))
-    threads = [...threads, ...page.threads.filter(({ id }) => !known.has(id))]
+    const before = threads
+    const known = new Set(before.map(({ id }) => id))
+    const add = (found: readonly MailThread[]): MailThread[] => {
+      rememberInbox(item.accountId, found)
+      return [...before, ...found.filter(({ id }) => !known.has(id))]
+    }
+    const page = await provider.listThreads(threadQuery(query, nextPageToken, pageSize), {
+      ...(signal && { signal }),
+      ...(onProgress && {
+        onProgress: (found: MailThread[]) => {
+          onProgress(add(found))
+        }
+      })
+    })
+    threads = add(page.threads)
     nextPageToken = page.nextPageToken
     pages += 1
   } while (
@@ -708,82 +782,215 @@ async function readPages(
   return { threads, nextPageToken, pages }
 }
 
+// Ajoute à des fils lus par une liste ceux qui ont changé pendant sa lecture
+// (nouveau mail, « Annuler ») : elle ne les connaissait pas encore (PLU-140).
+function withRecent(
+  query: MailListQuery,
+  accountId: MailAccountId,
+  { threads, nextPageToken }: { threads: MailThread[]; nextPageToken: string | null },
+  since: number
+): MailThread[] {
+  const folder = trackedFolder(query)
+  if (folder === null) return threads
+  return applyThreadChanges(threads, changedSince(accountId, since), folder, nextPageToken === null)
+}
+
 // Lit les fils d'un compte depuis le début : la première page, ou autant de
-// fils que la liste en avait déjà chargé. Un compte sans point de
-// l'historique le lit d'abord : un changement arrivé pendant la lecture sera
-// vu au prochain regard. Ensuite, seul ce regard (readChanges) le fait
-// avancer, pour ne manquer aucun nouveau mail.
-async function loadAccount(query: MailListQuery, listing: AccountListing): Promise<void> {
-  const account = getMailAccount(listing.accountId)
-  if (!account) return
+// fils que la liste en avait déjà chargé. onProgress : prévenu à chaque groupe
+// de fils trouvé, pour une boîte jamais lue (PLU-140). Ne rejette jamais :
+// l'erreur est notée dans item. Une seule lecture à la fois par compte et par
+// liste.
+async function loadAccount(
+  listing: Listing,
+  item: AccountListing,
+  onProgress: (() => void) | null = null
+): Promise<void> {
+  while (item.reading) await item.reading
+  const reading = readAccount(listing, item, onProgress).finally(() => {
+    item.reading = null
+  })
+  item.reading = reading
+  await reading
+}
+
+// Un compte sans point de l'historique le lit d'abord : un changement arrivé
+// pendant la lecture sera vu au prochain regard. Ensuite, seul ce regard
+// (readChanges) le fait avancer, pour ne manquer aucun nouveau mail.
+async function readAccount(
+  { query, abort: { signal } }: Listing,
+  item: AccountListing,
+  onProgress: (() => void) | null
+): Promise<void> {
+  const account = getMailAccount(item.accountId)
+  const isLeft = (): boolean => signal.aborted
+  if (!account || isLeft()) return
   if (account.needsReconnect) {
-    listing.error = 'reconnect'
+    item.error = 'reconnect'
     return
   }
   try {
     const provider = providerFor(account, 'list')
     const historyId = historyIds.has(account.id) ? '' : (await provider.getProfile()).historyId
-    const wanted = Math.max(1, listing.pages)
+    const wanted = Math.max(1, item.pages)
+    const since = readMark()
+    const showFound = (found: MailThread[]): void => {
+      if (isLeft()) return
+      // Ceux déjà affichés (du cache) restent en attendant la fin.
+      const ids = new Set(found.map(({ id }) => threadOfPiece(id)))
+      item.threads = [...found, ...item.threads.filter(({ id }) => !ids.has(threadOfPiece(id)))]
+      onProgress?.()
+    }
     const read = await readPages(
       provider,
       query,
-      listing,
+      item,
       null,
-      Math.min(MAX_PAGE_SIZE, PAGE_SIZE * wanted)
+      Math.min(MAX_PAGE_SIZE, PAGE_SIZE * wanted),
+      { signal, ...(onProgress && item.source === 'new' && { onProgress: showFound }) }
     )
-    listing.threads = read.threads
-    listing.nextPageToken = read.nextPageToken
-    listing.pages = Math.min(MAX_PAGE_SIZE / PAGE_SIZE, wanted * read.pages)
-    listing.error = null
-    listing.fromCache = false
-    if (historyId !== '' && !historyIds.has(account.id)) historyIds.set(account.id, historyId)
-    // Le cache contient désormais les fils les plus récents de cette boîte.
+    if (isLeft()) return
     const folder = trackedFolder(query)
-    if (folder !== null) markFolderListed(account.id, folder)
+    if (folder !== null) {
+      dropUnlisted(account, folder, read.threads, read.nextPageToken === null, since)
+    }
+    item.threads = withRecent(query, account.id, read, since)
+    item.nextPageToken = read.nextPageToken
+    item.pages = Math.min(MAX_PAGE_SIZE / PAGE_SIZE, wanted * read.pages)
+    item.error = null
+    item.source = 'read'
+    if (historyId !== '' && !historyIds.has(account.id)) historyIds.set(account.id, historyId)
+    if (folder === null) return
+    // Le cache contient désormais les fils les plus récents de cette boîte.
+    markFolderListed(account.id, folder)
+    if (!isMailCategory(folder)) return
+    boxReadsOf(account.id).done.add(folder)
+    void prepareBoxes(account, signal)
   } catch (error) {
-    listing.error = failureKind(error)
+    if (!isLeft()) item.error = failureKind(error)
   }
 }
 
-// Boîtes (« compte/boîte ») déjà affichées depuis le cache : seulement à la
-// première ouverture depuis le démarrage, ensuite la liste est lue chez Gmail.
-const shownFromCache = new Set<string>()
+// Sort du cache les fils qu'il croyait dans une boîte et que le service, qui
+// vient de la lire, n'y met plus (PLU-140) : archivés, supprimés ou classés
+// ailleurs, peut-être pendant que Plume était fermé. Les plus récents sont relus
+// en arrière-plan : l'un d'eux peut y être encore (un mail tout juste arrivé que
+// la recherche de Gmail ne trouve pas encore), il reprend alors sa place.
+function dropUnlisted(
+  account: MailAccount,
+  folder: TrackedFolder,
+  listed: readonly MailThread[],
+  isComplete: boolean,
+  since: number
+): void {
+  const gone = unlistedThreads(account.id, folder, listed, isComplete, since)
+  if (gone.length === 0) return
+  for (const { id } of gone) forgetThread(account.id, id)
+  forgetInbox(account.id, new Set(gone.map(({ id }) => id)))
+  // Sans historyId (cache d'une version plus ancienne, PLU-136), le fil n'avait
+  // jamais été vérifié : inutile de le relire.
+  const ids = gone.filter(({ historyId }) => historyId !== '').map(({ id }) => id)
+  if (ids.length === 0) return
+  void providerFor(account, 'background')
+    .refreshThreads(ids.slice(0, MAX_RECHECKED_THREADS))
+    .then((read) => {
+      const pieces = [...read.values()].flatMap((threads) => threads ?? [])
+      rememberInbox(account.id, pieces)
+      if (!pieces.some((piece) => matchesFolder(piece, folder))) return
+      for (const page of mailPages()) {
+        const listing = listings.get(page)
+        const item = listing?.accounts.find(({ accountId }) => accountId === account.id)
+        if (!listing || !item || trackedFolder(listing.query) !== folder) continue
+        item.threads = applyThreadChanges(item.threads, read, folder, isFullyRead(item))
+        if (listing.isAnswered) sendList(page, listing)
+      }
+    })
+    .catch(() => undefined)
+}
 
-// Affiche la première page d'une boîte depuis le cache (PLU-70) : ses fils les
-// plus récents gardés en mémoire ou enregistrés, si cette boîte a déjà été
-// lue. Faux si ce n'est pas possible (recherche, autre boîte, cache vide).
-function showFromCache(query: MailListQuery, listing: AccountListing): boolean {
-  const key = `${listing.accountId}/${boxKey(query.folder)}`
-  const account = getMailAccount(listing.accountId)
-  if (!account || account.needsReconnect || shownFromCache.has(key)) return false
+const mailPages = (): Electron.WebContents[] =>
+  BrowserWindow.getAllWindows().flatMap((window) => appPagesOf('mail', window))
+
+// Vrai si le service a donné tous les fils de la boîte.
+const isFullyRead = ({ source, nextPageToken }: AccountListing): boolean =>
+  source === 'read' && nextPageToken === null
+
+// Boîtes d'un compte lues depuis le démarrage, ou depuis que ses changements
+// n'ont pas pu être suivis (done), et nombre de fils à lire dans les autres pour
+// les préparer.
+interface BoxReads {
+  done: Set<MailCategory>
+  size: number
+  isRunning: boolean
+}
+const boxReads = new Map<MailAccountId, BoxReads>()
+
+function boxReadsOf(accountId: MailAccountId): BoxReads {
+  let reads = boxReads.get(accountId)
+  if (!reads) {
+    reads = { done: new Set(), size: PREPARED_THREADS, isRunning: false }
+    boxReads.set(accountId, reads)
+  }
+  return reads
+}
+
+// Trop de changements pour les suivre un par un, ou historique expiré : ce que le
+// cache croit de chaque boîte est à vérifier, sur toute sa première page. La boîte
+// affichée est relue par applyChecks, les autres ensuite par prepareBoxes.
+function recheckBoxes(accountId: MailAccountId): void {
+  boxReads.set(accountId, { done: new Set(), size: PAGE_SIZE, isRunning: false })
+}
+
+// Prépare en arrière-plan celles des quatre boîtes pas encore lues (PLU-140),
+// l'une après l'autre : un clic les affiche ensuite tout de suite. signal : celui
+// de la liste affichée ; changer de boîte arrête la préparation, qui reprend une
+// fois la nouvelle affichée. IMAP n'en a pas besoin : ses boîtes viennent déjà de
+// son index local.
+async function prepareBoxes(account: MailAccount, signal: AbortSignal): Promise<void> {
+  const reads = boxReadsOf(account.id)
+  if (account.service === 'imap' || reads.isRunning) return
+  reads.isRunning = true
+  try {
+    const provider = providerFor(account, 'background')
+    for (const folder of MAIL_CATEGORIES) {
+      if (reads.done.has(folder)) continue
+      const query = { accountId: account.id, folder, unreadOnly: false, search: '' }
+      const since = readMark()
+      const page = await provider.listThreads(threadQuery(query, null, reads.size), { signal })
+      // Compte retiré ou à relire entre-temps.
+      if (signal.aborted || boxReads.get(account.id) !== reads) return
+      rememberInbox(account.id, page.threads)
+      const isComplete = page.nextPageToken === null
+      dropUnlisted(account, folder, page.threads, isComplete, since)
+      if (isComplete) markFolderListed(account.id, folder)
+      reads.done.add(folder)
+    }
+  } catch {
+    // Abandonnée, ou refusée par le service : elle reprendra à la prochaine liste.
+  } finally {
+    reads.isRunning = false
+  }
+}
+
+// Affiche la première page d'une boîte depuis le cache (PLU-70, PLU-140) : ses
+// fils les plus récents gardés en mémoire ou enregistrés. Une boîte jamais lue en
+// entier montre ceux que l'on connaît déjà, et se remplit ensuite. Rien pour une
+// recherche, « Non lus » ou une autre boîte.
+function showFromCache(query: MailListQuery, item: AccountListing): void {
+  const account = getMailAccount(item.accountId)
   const folder = trackedFolder(query)
-  if (folder === null || !isFolderListed(account.id, folder)) return false
-  const threads = cachedGmailThreads(account.id)
-    .filter((thread) => matchesFolder(thread, folder))
-    .sort((a, b) => b.date - a.date)
-    .slice(0, PAGE_SIZE)
-  if (threads.length === 0) return false
-  shownFromCache.add(key)
-  listing.threads = threads
-  listing.nextPageToken = null
-  listing.pages = 1
-  listing.error = null
-  listing.fromCache = true
-  return true
+  if (!account || account.needsReconnect || folder === null) return
+  item.threads = cachedFolder(account.id, folder, PAGE_SIZE)
+  if (item.threads.length > 0 && isFolderListed(account.id, folder)) item.source = 'cached'
 }
 
-// Relit chez Gmail les comptes affichés depuis le cache (seuls leurs fils
-// changés coûtent une lecture), puis envoie la liste à jour à la page.
-async function updateFromCache(page: Electron.WebContents, listing: Listing): Promise<void> {
-  const cached = listing.accounts.filter(({ fromCache }) => fromCache)
-  if (cached.length === 0) return
-  await Promise.all(cached.map((item) => loadAccount(listing.query, item)))
-  if (listings.get(page) !== listing || page.isDestroyed()) return
-  page.send(IPC_CHANNELS.mailListChanged, toMailList(listing))
-}
-
+// Nouvelle liste d'une page. Elle répond dès qu'il y a quelque chose à montrer
+// (le cache, ou les premiers fils trouvés), et la suite est envoyée à la page au
+// fur et à mesure : un compte lent ne retient pas les autres (PLU-140). La lecture
+// de la liste précédente est abandonnée.
 async function listFor(page: Electron.WebContents, query: MailListQuery): Promise<MailList> {
+  listings.get(page)?.abort.abort()
   const listing: Listing = {
+    id: ++listingCount,
     query,
     accounts: queryAccounts(query).map((account) => ({
       accountId: account.id,
@@ -791,38 +998,67 @@ async function listFor(page: Electron.WebContents, query: MailListQuery): Promis
       nextPageToken: null,
       pages: 0,
       error: null,
-      fromCache: false
+      source: 'new',
+      reading: null
     })),
-    grouping: getSettings().mailGrouping
+    grouping: getSettings().mailGrouping,
+    abort: new AbortController(),
+    isAnswered: false
   }
   listings.set(page, listing)
   await Promise.all(
-    listing.accounts.map(async (account) => {
-      await mailCacheReady(account.accountId)
-      if (!showFromCache(query, account)) await loadAccount(query, account)
+    listing.accounts.map(async (item) => {
+      await mailCacheReady(item.accountId)
+      showFromCache(query, item)
     })
   )
-  void updateFromCache(page, listing)
+  await new Promise<void>((resolve) => {
+    const update = (): void => {
+      if (listing.isAnswered) sendList(page, listing)
+      else if (listing.accounts.some((item) => rowsOf(query, item).length > 0)) resolve()
+    }
+    const reads = listing.accounts.map(async (item) => {
+      await loadAccount(listing, item, update)
+      update()
+    })
+    update()
+    void Promise.all(reads).then(() => {
+      resolve()
+    })
+  })
+  listing.isAnswered = true
   return toMailList(listing)
 }
 
 // Fils suivants : la page suivante de chaque compte qui en a encore.
 async function moreFor(page: Electron.WebContents): Promise<MailList> {
   const listing = listings.get(page)
-  if (!listing) return { threads: [], hasMore: false, errors: [] }
+  if (!listing) {
+    return {
+      listing: 0,
+      version: ++listVersion,
+      reading: null,
+      threads: [],
+      hasMore: false,
+      errors: []
+    }
+  }
+  const { signal } = listing.abort
   await Promise.all(
     listing.accounts.map(async (item) => {
       const account = getMailAccount(item.accountId)
+      if (item.reading) await item.reading
       if (!account || item.nextPageToken === null || item.error !== null) return
       try {
         const provider = providerFor(account, 'list')
         const token = item.nextPageToken
-        const next = await readPages(provider, listing.query, item, token, PAGE_SIZE)
-        item.threads = next.threads
+        const since = readMark()
+        const next = await readPages(provider, listing.query, item, token, PAGE_SIZE, { signal })
+        item.threads = withRecent(listing.query, account.id, next, since)
         item.nextPageToken = next.nextPageToken
         item.pages += next.pages
       } catch (error) {
-        item.error = failureKind(error)
+        if (!signal.aborted) item.error = failureKind(error)
       }
     })
   )
@@ -942,6 +1178,7 @@ async function readChanges(account: MailAccount): Promise<AccountCheck> {
     if (profile.historyId !== '') historyIds.set(account.id, profile.historyId)
     inboxThreads.delete(account.id)
     staleUnread.add(account.id)
+    if (changes !== null) recheckBoxes(account.id)
     return { changed: changes !== null, threads: null, mails: [] }
   }
   historyIds.set(account.id, changes.historyId)
@@ -953,8 +1190,10 @@ async function readChanges(account: MailAccount): Promise<AccountCheck> {
       : null
   // Les non lus du compte ne sont relus qu'après un changement (PLU-136).
   staleUnread.add(account.id)
-  if (threads === null) inboxThreads.delete(account.id)
-  else {
+  if (threads === null) {
+    inboxThreads.delete(account.id)
+    recheckBoxes(account.id)
+  } else {
     forgetInbox(account.id, new Set(threads.keys()))
     rememberInbox(
       account.id,
@@ -1020,15 +1259,10 @@ async function applyChecks(
       const { query } = listing
       const folder = trackedFolder(query)
       if (item.error === null && result.threads !== null && folder !== null) {
-        item.threads = applyThreadChanges(
-          item.threads,
-          result.threads,
-          folder,
-          item.nextPageToken === null && !item.fromCache
-        )
+        item.threads = applyThreadChanges(item.threads, result.threads, folder, isFullyRead(item))
         return true
       }
-      await loadAccount(query, item)
+      await loadAccount(listing, item)
       return true
     })
   )
@@ -1058,7 +1292,7 @@ async function checkAccounts(
   )
   const checks = [...results.values()].filter((result) => typeof result !== 'string')
   const anyChanged = checks.some(({ changed }) => changed)
-  const pages = BrowserWindow.getAllWindows().flatMap((window) => appPagesOf('mail', window))
+  const pages = mailPages()
   const changedPages = await Promise.all(
     pages.map(async (page) => {
       const listing = listings.get(page)
@@ -1562,11 +1796,10 @@ function markThreadsRead(
   threadIds: readonly string[]
 ): void {
   for (const threadId of threadIds) {
-    const threadRef = { accountId: account.id, threadId }
-    void track(account.id, modifyThread(provider, threadId, 'read')).then(
-      () => {
-        updateListing(page, [threadRef], 'read')
-      },
+    const local = startLocally(page, account.id, threadId, (thread) =>
+      applyThreadAction(thread, 'read')
+    )
+    void finishLocally(page, local, () => modifyThread(provider, threadId, 'read')).catch(
       () => undefined
     )
   }
@@ -2130,28 +2363,75 @@ function scheduleUnreadRefresh(): void {
 
 // ----- Ranger ses mails -----
 
-const sameThread = (thread: MailThread, ref: MailThreadRef): boolean =>
-  thread.id === ref.threadId && thread.accountId === ref.accountId
-
-// Applique une action faite chez Gmail aux fils gardés pour la page : les
-// fils suivants (défilement) et le prochain refresh en tiennent compte.
-function updateListing(
+// Actions faites dans Plume, appliquées aux fils gardés (PLU-140) : startLocally,
+// tout de suite à ce qui s'affiche ; finishLocally fait l'action chez le service
+// (work), puis l'inscrit dans le cache, les listes et la boîte de réception une
+// fois acceptée ; refusée, rien n'a changé, et l'erreur remonte. Changer de boîte
+// et revenir ne fait donc pas réapparaître un mail archivé, même avant la réponse
+// du service. change dit ce que devient chacun de ces fils.
+function startLocally(
   page: Electron.WebContents,
-  refs: readonly MailThreadRef[],
-  action: MailThreadAction
-): void {
-  changeThreads(page, (thread) =>
-    refs.some((ref) => sameThread(thread, ref)) ? applyThreadAction(thread, action) : thread
-  )
+  accountId: MailAccountId,
+  threadId: string,
+  change: (thread: MailThread) => MailThread
+): LocalChange {
+  const local = beginChange(accountId, [threadId], change)
+  bringBack(page, accountId, local.threadIds)
+  return local
 }
 
-// Change des fils gardés : ceux de la liste d'une page, et ceux vus dans la
-// boîte de réception (PLU-136).
-function changeThreads(
+async function finishLocally(
+  page: Electron.WebContents,
+  local: LocalChange,
+  work: () => Promise<void>
+): Promise<void> {
+  const { accountId, threadIds, change } = local
+  try {
+    await track(accountId, work())
+  } catch (error) {
+    endChange(local, false)
+    throw error
+  }
+  endChange(local, true)
+  const apply = (thread: MailThread): MailThread =>
+    thread.accountId === accountId && threadIds.has(thread.id) ? change(thread) : thread
+  for (const other of new Set([page, ...mailPages()])) changeListed(other, apply)
+  changeInbox(apply)
+}
+
+// Un fil remis dans la boîte affichée (« Annuler ») n'est plus dans la liste
+// gardée si elle a été relue entre-temps : il y revient, à sa date. Les fils plus
+// anciens que les siens viendront avec les pages suivantes.
+function bringBack(
+  page: Electron.WebContents,
+  accountId: MailAccountId,
+  threadIds: ReadonlySet<string>
+): void {
+  const listing = listings.get(page)
+  if (!listing || trackedFolder(listing.query) === null) return
+  for (const item of listing.accounts) {
+    if (item.accountId !== accountId) continue
+    const known = new Set(item.threads.map(({ id }) => id))
+    const oldest = isFullyRead(item) ? -Infinity : Math.min(...item.threads.map(({ date }) => date))
+    item.threads = [
+      ...item.threads,
+      ...cachedPieces(accountId, threadIds).filter(
+        ({ id, date }) => !known.has(id) && date >= oldest
+      )
+    ]
+  }
+}
+
+// Change des fils de la liste d'une page.
+function changeListed(
   page: Electron.WebContents,
   change: (thread: MailThread) => MailThread
 ): void {
   for (const item of listings.get(page)?.accounts ?? []) item.threads = item.threads.map(change)
+}
+
+// Change des fils vus dans la boîte de réception (PLU-136).
+function changeInbox(change: (thread: MailThread) => MailThread): void {
   for (const known of inboxThreads.values()) {
     for (const [id, thread] of known) known.set(id, change(thread))
   }
@@ -2196,14 +2476,20 @@ async function modifyThreadsFor(
   { action, threads }: MailThreadActionRequest
 ): Promise<MailResult<null>> {
   const errors: MailErrorKind[] = []
-  const queue = [...threads]
+  // Toutes sont appliquées d'emblée, même celles qui attendent leur tour.
+  const queue = threads.map(({ accountId, threadId }) => ({
+    threadId,
+    local: startLocally(page, accountId, threadId, (thread) => applyThreadAction(thread, action))
+  }))
   const worker = async (): Promise<void> => {
-    for (let ref = queue.shift(); ref; ref = queue.shift()) {
-      const account = getMailAccount(ref.accountId)
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      const { threadId, local } = next
       try {
-        if (!account) throw new MailFailure('unknown')
-        await track(account.id, modifyThread(providerFor(account), ref.threadId, action))
-        updateListing(page, [ref], action)
+        await finishLocally(page, local, async () => {
+          const account = getMailAccount(local.accountId)
+          if (!account) throw new MailFailure('unknown')
+          await modifyThread(providerFor(account), threadId, action)
+        })
       } catch (failure) {
         errors.push(failureKind(failure))
       }
@@ -2234,10 +2520,14 @@ async function modifyMessageFor(
     else if (action === 'untrash') {
       await track(account.id, provider.untrashMessage(message.messageId))
     } else {
-      await track(account.id, provider.modifyMessageLabels(message.messageId, ['UNREAD'], []))
       // Le morceau de fil du message (un transfert découpé, PLU-67).
       const threadId = opened?.pieceOf.get(target.id) ?? target.threadId
-      updateListing(page, [{ accountId: account.id, threadId }], 'unread')
+      const local = startLocally(page, account.id, threadId, (thread) =>
+        applyThreadAction(thread, 'unread')
+      )
+      await finishLocally(page, local, () =>
+        provider.modifyMessageLabels(message.messageId, ['UNREAD'], [])
+      )
     }
     return { ok: true, value: null }
   } catch (error) {
@@ -2352,15 +2642,15 @@ async function classifySenders(
     const pieces = new Map(
       [...read.values()].flatMap((threads) => threads ?? []).map((piece) => [piece.id, piece])
     )
-    const pages = BrowserWindow.getAllWindows().flatMap((window) => appPagesOf('mail', window))
-    for (const other of new Set([page, ...pages])) {
+    const change = (thread: MailThread): MailThread =>
+      thread.accountId === account.id ? (pieces.get(thread.id) ?? moved(thread)) : thread
+    // Le cache aussi (PLU-140), sinon ces fils reviendraient dans leur ancienne boîte.
+    changeCachedThreads(account.id, change)
+    changeInbox(change)
+    for (const other of new Set([page, ...mailPages()])) {
       const listing = listings.get(other)
-      changeThreads(other, (thread) =>
-        thread.accountId === account.id ? (pieces.get(thread.id) ?? moved(thread)) : thread
-      )
-      if (listing && !other.isDestroyed()) {
-        other.send(IPC_CHANNELS.mailListChanged, toMailList(listing))
-      }
+      changeListed(other, change)
+      if (listing) sendList(other, listing)
     }
     staleUnread.add(account.id)
     scheduleUnreadRefresh()
@@ -2386,7 +2676,10 @@ async function fileThreadsFor(
   }
   if (!('move' in request) && !provider.multipleFolders) return { ok: false, error: 'unknown' }
   const errors: MailErrorKind[] = []
-  const queue = [...request.threadIds]
+  const queue = request.threadIds.map((threadId) => ({
+    threadId,
+    local: startLocally(page, account.id, threadId, (thread) => applyFiling(thread, request))
+  }))
   const fileOne = async (threadId: string): Promise<void> => {
     const messages = await provider.pieceMessages(threadId)
     if (messages !== null && messages.length === 0) return
@@ -2400,14 +2693,10 @@ async function fileThreadsFor(
     return provider.modifyLabels(threadId, add, remove)
   }
   const worker = async (): Promise<void> => {
-    for (let threadId = queue.shift(); threadId; threadId = queue.shift()) {
+    for (let next = queue.shift(); next; next = queue.shift()) {
+      const { threadId, local } = next
       try {
-        await track(account.id, fileOne(threadId))
-        changeThreads(page, (thread) =>
-          sameThread(thread, { accountId: account.id, threadId })
-            ? applyFiling(thread, request)
-            : thread
-        )
+        await finishLocally(page, local, () => fileOne(threadId))
       } catch (failure) {
         errors.push(failureKind(failure))
       }
@@ -3046,6 +3335,7 @@ export async function removeMailAccountWithConfirm(
   forgetCategoryChoices(id)
   inboxThreads.delete(id)
   unreadInboxes.delete(id)
+  boxReads.delete(id)
   if (isImap) return
   if (isOutlook) {
     if (window.isDestroyed()) return

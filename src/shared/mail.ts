@@ -343,7 +343,16 @@ export interface MailUnreadCounts {
 // Liste affichée : les fils de tous les comptes demandés, du plus récent au
 // plus ancien. hasMore : d'autres fils restent à charger (défilement).
 // errors : comptes dont la liste n'a pas pu être lue.
+//
+// Une liste peut arriver avant la réponse des services (PLU-140) : reading vaut
+// « refresh » si elle vient du cache et qu'on la vérifie, « fill » si elle se
+// remplit encore, null une fois tout lu. listing désigne la demande de la page à
+// laquelle elle répond, et version augmente à chaque envoi : la page garde la
+// plus récente, dans quelque ordre qu'elles arrivent.
 export interface MailList {
+  listing: number
+  version: number
+  reading: 'refresh' | 'fill' | null
   threads: MailThread[]
   hasMore: boolean
   errors: { accountId: MailAccountId; error: MailErrorKind }[]
