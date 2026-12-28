@@ -150,6 +150,7 @@ import {
   updateMailAccount
 } from './mail/accounts'
 import {
+  clearMailStorage,
   connectMailAccount,
   forgetMailImageSenders,
   goBackInMail,
@@ -3258,6 +3259,15 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
     isValidArg: isNothing,
     run: () => {
       void openMailLog()
+    }
+  },
+  'mail.clearCache': {
+    isValidArg: isNothing,
+    run: ({ window }) => {
+      if (isPrivateWindow(window)) return
+      void clearMailStorage().catch((error: unknown) => {
+        console.error('Plume : impossible de vider le cache de Plume Mail', error)
+      })
     }
   },
   'mail.setClient': {

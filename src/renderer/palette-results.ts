@@ -550,6 +550,7 @@ const COMMAND_ICONS: Readonly<Record<CommandId, IconName>> = {
   'mail.settings': 'settings',
   // Journal de Plume Mail : un document.
   'mail.openLog': 'document',
+  'mail.clearCache': 'delete',
   'mail.setClient': 'settings',
   'mail.setOutlookClient': 'settings',
   // Nouveau message : un crayon ; ranger : archive, corbeille, annuler,

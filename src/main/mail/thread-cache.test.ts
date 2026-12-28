@@ -14,9 +14,9 @@ import {
   endChange,
   forgetCachedAccount,
   forgetThread,
+  importThreads,
   readMark,
   rememberThread,
-  restoreCache,
   unlistedThreads,
   withPending
 } from './thread-cache.ts'
@@ -60,7 +60,7 @@ const remember = (item: MailThread, since?: number): void => {
   rememberThread(
     ACCOUNT,
     item.id,
-    { historyId: `h-${item.id}`, pieces: [item], members: new Map() },
+    { historyId: `h-${item.id}`, pieces: [item], members: new Map(), messages: [] },
     since
   )
 }
@@ -147,14 +147,17 @@ describe('archivé ou supprimé ailleurs, Plume fermé', () => {
   // Au démarrage : le cache relu du disque, puis la réponse de Gmail.
   const restart = (threads: readonly MailThread[]): void => {
     forgetCachedAccount(ACCOUNT)
-    restoreCache(
+    importThreads(
       ACCOUNT,
       threads.map((item) => ({
         id: item.id,
         historyId: `h-${item.id}`,
         pieces: [item],
-        members: []
-      }))
+        members: [],
+        messages: [],
+        isChecked: false
+      })),
+      []
     )
   }
   const gone = (listed: readonly MailThread[], isComplete = false): string[] =>

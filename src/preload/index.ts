@@ -43,7 +43,7 @@ import type { ImportSource } from '../shared/browser-import'
 import type { Download } from '../shared/downloads'
 import type { ExtensionsState } from '../shared/extensions'
 import type { HistoryEntry, HistoryList } from '../shared/history'
-import type { MailAccountsState } from '../shared/mail'
+import type { MailAccountsState, MailCacheSize } from '../shared/mail'
 import type { PasswordId, PasswordsState } from '../shared/passwords'
 import type { SitePermissions } from '../shared/permissions'
 import type { QuickNoteRequest } from '../shared/quick-note'
@@ -440,6 +440,7 @@ const api: PlumeApi = {
     getState: () =>
       ipcRenderer.invoke(IPC_CHANNELS.mailAccountsGetState) as Promise<MailAccountsState>,
     onStateChange: (listener) => subscribe(IPC_CHANNELS.mailAccountsStateChanged, listener),
+    getCacheSize: () => ipcRenderer.invoke(IPC_CHANNELS.mailCacheSize) as Promise<MailCacheSize>,
     onNewMailSound: (listener) => subscribe(IPC_CHANNELS.mailNewMailSound, listener),
     getUnread: () => ipcRenderer.invoke(IPC_CHANNELS.mailUnreadGet) as Promise<number | null>,
     onUnreadChange: (listener) => subscribe(IPC_CHANNELS.mailUnreadChanged, listener)

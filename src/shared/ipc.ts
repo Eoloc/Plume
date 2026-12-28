@@ -14,7 +14,7 @@ import type { Download } from './downloads'
 import type { ExtensionsState } from './extensions'
 import type { HapticPattern } from './haptics'
 import type { HistoryEntry, HistoryList, HistoryListQuery } from './history'
-import type { MailAccountsState } from './mail'
+import type { MailAccountsState, MailCacheSize } from './mail'
 import type { MediaTrack } from './media'
 import type { NoteId } from './notes'
 import type { PageErrorView } from './page-errors'
@@ -201,6 +201,8 @@ export const IPC_CHANNELS = {
   // Comptes de Plume Mail, pour les interfaces (paramètres, palette).
   mailAccountsGetState: 'mail-accounts:get-state',
   mailAccountsStateChanged: 'mail-accounts:state-changed',
+  // Place des mails gardés sur le PC (PLU-141).
+  mailCacheSize: 'mail-accounts:cache-size',
   // Nouveau mail (PLU-68) : le cadre de la fenêtre joue le son.
   mailNewMailSound: 'mail-accounts:new-mail-sound',
   // Pastille du bouton Apps de la barre (PLU-69) : conversations non lues de
@@ -241,6 +243,8 @@ export const IPC_CHANNELS = {
   // La liste a changé chez Gmail (PLU-68) : la nouvelle liste, ou null si
   // seul le nombre de non lus est à relire (un compte hors de la liste).
   mailListChanged: 'mail:list-changed',
+  // La conversation ouverte a changé depuis sa copie gardée sur le PC (PLU-141).
+  mailConversationChanged: 'mail:conversation-changed',
   // Commande de la palette pour la page (archiver, répondre, nouveau message…).
   mailAction: 'mail:action',
   mailModifyThreads: 'mail:modify-threads',
@@ -1202,6 +1206,8 @@ export interface MailAccountsApi {
   getState: () => Promise<MailAccountsState>
   // Renvoie une fonction qui annule l'abonnement.
   onStateChange: (listener: (state: MailAccountsState) => void) => () => void
+  // Place des mails gardés sur le PC, tous comptes réunis (PLU-141).
+  getCacheSize: () => Promise<MailCacheSize>
   // Nouveau mail (PLU-68) : le cadre de la fenêtre joue le son.
   onNewMailSound: (listener: () => void) => () => void
   // Pastille du bouton Apps (PLU-69) : conversations non lues de la boîte de

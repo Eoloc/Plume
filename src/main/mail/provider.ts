@@ -20,12 +20,23 @@ export class MailFailure extends Error {
   // Raison donnée par le serveur, à montrer telle quelle (envoi refusé par un
   // serveur SMTP, PLU-73).
   reason = ''
+  // Vrai : ce qu'on demandait a été supprimé chez le service (PLU-141).
+  isGone = false
 
   constructor(kind: MailErrorKind, detail = '') {
     super(detail === '' ? kind : `${kind} : ${detail}`)
     this.kind = kind
   }
 }
+
+// Le fil n'existe plus chez le service.
+export function goneFailure(threadId: string): MailFailure {
+  const failure = new MailFailure('unknown', `supprimé : fil ${threadId}`)
+  failure.isGone = true
+  return failure
+}
+
+export const isGone = (error: unknown): boolean => error instanceof MailFailure && error.isGone
 
 export function failureKind(error: unknown): MailErrorKind {
   return error instanceof MailFailure ? error.kind : 'unknown'
@@ -57,9 +68,11 @@ export interface ListOptions {
   onProgress?: (threads: MailThread[]) => void
 }
 
-// Pièce jointe d'un message, désignée par le service.
+// Pièce jointe d'un message, désignée par le service. partId : sa place dans le
+// message, pour la retrouver si le service ne reconnaît plus attachmentId.
 export interface AttachmentRef {
   messageId: string
+  partId: string
   attachmentId: string
 }
 
@@ -104,6 +117,12 @@ export interface ThreadContent {
   pieces: MailThread[]
   others: MailMessage[]
   pieceOf: Map<string, string>
+}
+
+// Fil gardé sur le PC (PLU-141) ; isComplete : tous ses messages y sont.
+export interface KeptContent {
+  content: ThreadContent
+  isComplete: boolean
 }
 
 // Message trouvé par une recherche (findMessages) : ses en-têtes, son
@@ -170,7 +189,21 @@ export interface MailProvider {
   refreshThreads: (threadIds: readonly string[]) => Promise<Map<string, MailThread[] | null>>
   // Tous les messages d'un fil (ou d'un morceau de fil), avec leur texte,
   // leur HTML et leurs pièces.
+  // Celui dont le contenu est gardé sur le PC, vérifié depuis le dernier regard sur
+  // l'historique, en vient. Supprimé : goneFailure.
   readThread: (threadId: string) => Promise<ThreadContent>
+  // Contenu des mails gardé sur le PC (PLU-141), pour un service dont l'historique
+  // permet de le suivre d'un démarrage à l'autre (Gmail ; absent ailleurs) :
+  // - keptThread : le fil tel qu'il est gardé, sans rien demander au service ;
+  // - threadVersions : la version de chaque fil du compte, par grandes pages, pour
+  //   vérifier d'un coup ceux qui sont gardés.
+  kept?: {
+    keptThread: (threadId: string) => KeptContent | null
+    threadVersions: (pageToken: string | null) => Promise<{
+      threads: { id: string; historyId: string }[]
+      nextPageToken: string | null
+    }>
+  }
   // Messages d'un morceau de fil, pour le ranger seul ; null : le fil n'est
   // pas découpé, on range le fil entier.
   pieceMessages: (threadId: string) => Promise<string[] | null>

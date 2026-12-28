@@ -11,6 +11,7 @@ import type {
   MailAccountFolders,
   MailApi,
   MailConversation,
+  MailConversationChange,
   MailDiscovery,
   MailList,
   MailPageAction,
@@ -27,6 +28,7 @@ interface MainEvents {
   [IPC_CHANNELS.mailStateChanged]: MailState
   [IPC_CHANNELS.mailRefreshRequest]: null
   [IPC_CHANNELS.mailListChanged]: MailList | null
+  [IPC_CHANNELS.mailConversationChanged]: MailConversationChange
   [IPC_CHANNELS.mailAction]: MailPageAction
   [IPC_CHANNELS.mailLinkRequest]: string
   [IPC_CHANNELS.mailHoverLink]: string
@@ -107,6 +109,7 @@ const api: MailApi = {
   },
   onRefreshRequest: (listener) => subscribe(IPC_CHANNELS.mailRefreshRequest, listener),
   onListChange: (listener) => subscribe(IPC_CHANNELS.mailListChanged, listener),
+  onConversationChange: (listener) => subscribe(IPC_CHANNELS.mailConversationChanged, listener),
   onAction: (listener) => subscribe(IPC_CHANNELS.mailAction, listener),
   // Chaque demande est vérifiée par le main (forme, tailles, messages du fil ouvert).
   modifyThreads: (request) =>
