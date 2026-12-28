@@ -5,6 +5,8 @@
 // - une version annoncée (réglage « seulement prévenir », ou macOS) :
 //   « Plume 0.2.0 · Installer » (« Télécharger » sous macOS) ;
 // - son téléchargement demandé d'un clic, avec sa progression.
+// Un clic cherche d'abord s'il y a plus récent (PLU-138) : la ligne indique
+// « Vérification » si cela dure.
 // Le téléchargement automatique, lui, reste invisible. Un clic lance la
 // commande update.install. Les notes de la version à venir se lisent à part,
 // sans rien installer (PLU-127) : un petit bouton au survol et au clavier dans
@@ -53,7 +55,7 @@ export function setupUpdateIndicator(bar: HTMLElement): void {
     if (event.animationName === 'bar-indicator-leave') row.hidden = true
   })
 
-  const render = ({ method, status }: UpdateState): void => {
+  const render = ({ method, status, isVerifying }: UpdateState): void => {
     notes.hidden = method === 'link'
     const version = upcomingVersion(status)
     if (version !== null) {
@@ -63,13 +65,13 @@ export function setupUpdateIndicator(bar: HTMLElement): void {
     }
     switch (status.type) {
       case 'ready':
-        show('ready', 'Mise à jour prête', 'Redémarrer')
+        show('ready', 'Mise à jour prête', isVerifying ? 'Vérification' : 'Redémarrer')
         return
       case 'available':
         show(
           'available',
           `Plume ${status.version}`,
-          method === 'link' ? 'Télécharger' : 'Installer'
+          isVerifying ? 'Vérification' : method === 'link' ? 'Télécharger' : 'Installer'
         )
         return
       case 'downloading': {

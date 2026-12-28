@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { isMolting, releaseUrl, upcomingVersion, type UpdateStatus } from './updates.ts'
+import {
+  isMolting,
+  nextUpdateStep,
+  releaseUrl,
+  upcomingVersion,
+  type UpdateStatus
+} from './updates.ts'
 
 describe('la mue (PLU-124)', () => {
   test('une version plus récente que la dernière lancée est une mue', () => {
@@ -48,5 +54,35 @@ describe('version à venir (PLU-127)', () => {
       { type: 'failed', reason: 'offline', detail: '' }
     ]
     for (const status of statuses) assert.equal(upcomingVersion(status), null, status.type)
+  })
+})
+
+describe('suite d’une vérification (PLU-138)', () => {
+  const step = (
+    ready: string | null,
+    found: string | null,
+    isClicked: boolean,
+    autoInstall = true
+  ): string => {
+    const next = nextUpdateStep({ ready, found, isClicked, autoInstall })
+    return 'version' in next ? `${next.type} ${next.version}` : next.type
+  }
+
+  test('au clic : la plus récente, sinon celle qui est prête', () => {
+    assert.equal(step('0.5.0', '0.5.0', true), 'restart')
+    assert.equal(step('0.5.0', null, true), 'restart')
+    assert.equal(step('0.10.0', '0.9.0', true), 'restart')
+    assert.equal(step('0.5.0', '0.6.0', true), 'download 0.6.0')
+    assert.equal(step('0.5.0', '0.6.0', true, false), 'download 0.6.0')
+    assert.equal(step(null, '0.6.0', true, false), 'download 0.6.0')
+  })
+
+  test('sans clic : télécharge seulement ce qui est nouveau, selon le réglage', () => {
+    assert.equal(step(null, null, false), 'keep')
+    assert.equal(step('0.5.0', '0.5.0', false), 'keep')
+    assert.equal(step('0.5.0', '0.6.0', false), 'download 0.6.0')
+    assert.equal(step(null, '0.6.0', false), 'download 0.6.0')
+    assert.equal(step(null, '0.6.0', false, false), 'announce 0.6.0')
+    assert.equal(step('0.5.0', '0.6.0', false, false), 'keep')
   })
 })

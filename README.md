@@ -170,15 +170,20 @@ quatre heures, si une nouvelle version est publiée dans les
 - **Windows** : la mise à jour se télécharge en arrière-plan. Une fois prête, la barre affiche
   « Mise à jour prête · Redémarrer » sous les téléchargements ; un clic redémarre Plume sur la
   nouvelle version, avec ses onglets (même si « Restaurer la session » est désactivé). Sans clic,
-  elle s'installe à la fermeture de Plume. Paramètres > À propos > **Installer automatiquement**,
+  elle s'installe à la fermeture de Plume. **Toujours la dernière version** (PLU-138) : le clic
+  vérifie d'abord s'il y a plus récent (5 s au plus, sinon il installe la version prête) ; si oui,
+  la ligne montre son téléchargement, puis Plume redémarre tout seul dessus. Sans clic, une
+  version plus récente trouvée entre-temps remplace en arrière-plan celle qui est prête ; si ce
+  téléchargement échoue, il n'y a plus rien de prêt (electron-updater efface l'ancien installeur
+  en commençant) : la ligne revient à « Plume 0.2.0 · Installer ». Paramètres > À propos > **Installer automatiquement**,
   désactivé : Plume prévient seulement (« Plume 0.2.0 · Installer ») et ne télécharge rien avant
   un clic. **Voir ce qui change** avant d'installer (PLU-127) : le petit bouton étoilé, au survol
   de cette ligne ou au clavier dans la barre latérale, ou le clic droit dans les quatre positions,
   ouvre les notes de la version à venir sans rien installer. L'installeur n'étant pas signé, SmartScreen ne se manifeste qu'à la première
   installation, pas aux mises à jour.
 - **macOS** : sans signature Apple, la mise à jour automatique est impossible (Squirrel.Mac
-  l'exige). Plume prévient seulement : « Plume 0.2.0 · Télécharger » ouvre la release, d'où l'on
-  récupère le nouveau `.dmg` (et refait l'étape du premier lancement ci-dessus).
+  l'exige). Plume prévient seulement : « Plume 0.2.0 · Télécharger » ouvre la dernière release,
+  vérifiée au moment du clic, d'où l'on récupère le nouveau `.dmg` (et refait l'étape du premier lancement ci-dessus).
 - **Linux** (quand PLU-36 sera fait) : l'AppImage se mettra à jour comme sous Windows ; pour le
   `.deb`, Plume préviendra seulement, avec un lien vers la release.
 - **Rechercher les mises à jour** (palette, ou bouton dans Paramètres > À propos) vérifie tout de

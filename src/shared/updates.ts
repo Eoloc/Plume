@@ -68,6 +68,9 @@ export interface UpdateState {
   status: UpdateStatus
   // Heure de la dernière vérification réussie (Date.now()), null : aucune.
   checkedAt: number | null
+  // Un clic sur la mise à jour cherche s'il y a plus récent (PLU-138), depuis
+  // assez longtemps pour le dire.
+  isVerifying: boolean
 }
 
 // Version à venir : annoncée, en téléchargement ou prête à installer. null :
@@ -81,6 +84,43 @@ export function upcomingVersion(status: UpdateStatus): string | null {
     default:
       return null
   }
+}
+
+// Suite d'une vérification (PLU-138) :
+// - « restart » : installer la version prête et redémarrer ;
+// - « download » : télécharger cette version ;
+// - « announce » : la proposer, sans rien télécharger ;
+// - « keep » : rien de nouveau, la version prête (s'il y en a une) le reste.
+export type UpdateStep =
+  | { type: 'restart' }
+  | { type: 'download'; version: string }
+  | { type: 'announce'; version: string }
+  | { type: 'keep' }
+
+// Que faire de la version trouvée ? electron-updater la compare à la version
+// installée : il faut encore la comparer à celle qui est prête, sinon elle
+// serait annoncée à chaque vérification.
+export function nextUpdateStep({
+  ready,
+  found,
+  isClicked,
+  autoInstall
+}: {
+  // Version téléchargée, prête à installer.
+  ready: string | null
+  // Version publiée, plus récente que celle installée ; null : aucune.
+  found: string | null
+  // Vérification lancée d'un clic sur la mise à jour, pas en arrière-plan.
+  isClicked: boolean
+  // Réglage : faux, « seulement prévenir ».
+  autoInstall: boolean
+}): UpdateStep {
+  const isNewer = found !== null && (ready === null || compareVersions(found, ready) > 0)
+  if (!isNewer) return isClicked && ready !== null ? { type: 'restart' } : { type: 'keep' }
+  if (isClicked || autoInstall) return { type: 'download', version: found }
+  // « Seulement prévenir » : la version prête reste proposée, le clic prendra
+  // la plus récente.
+  return ready === null ? { type: 'announce', version: found } : { type: 'keep' }
 }
 
 // Compare deux versions « 1.2.3 » (un éventuel « v » devant et un suffixe

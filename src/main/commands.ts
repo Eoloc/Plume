@@ -215,7 +215,13 @@ import { setTheme, toggleTheme } from './theme'
 import { chooseAppsFolder } from './apps-folder'
 import { openNewNote, openNote } from './notes'
 import { openNewTask } from './tasks'
-import { applyUpdateSetting, checkForUpdates, getUpdateState, installUpdate } from './updates'
+import {
+  applyUpdateSetting,
+  checkForUpdates,
+  getUpdateState,
+  installUpdate,
+  latestReleaseUrl
+} from './updates'
 import { toggleUserVerification } from './user-verification'
 import { clearProfileSession, clearSiteCache } from './web-session'
 import { setSiteZoom } from './zoom'
@@ -1797,19 +1803,26 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       checkForUpdates()
     }
   },
-  // Méthode « link » (macOS, .deb) : la release s'ouvre dans un onglet. Release
-  // incomplète (sans latest.yml) : la page des releases, pour installer Plume
-  // à la main. Rien d'annoncé : on vérifie.
+  // Méthode « link » (macOS, .deb) : la dernière release s'ouvre dans un onglet,
+  // une fois vérifié qu'il n'y a pas plus récent (PLU-138). Release incomplète
+  // (sans latest.yml) : la page des releases, pour installer Plume à la main.
+  // Rien d'annoncé : on vérifie.
   'update.install': {
     isValidArg: isNothing,
-    run: ({ tabs, palette, panels }) => {
+    run: ({ window, tabs, palette, panels }) => {
       const { method, status } = getUpdateState()
-      const isIncomplete = status.type === 'failed' && status.reason === 'incomplete'
-      if ((method === 'link' && status.type === 'available') || isIncomplete) {
+      const open = (url: string): void => {
         palette.requestClose()
         panels.requestClose()
-        const url = status.type === 'available' ? status.url : RELEASES_URL
         tabs.create({ url, activate: true, openerId: null })
+      }
+      if (status.type === 'failed' && status.reason === 'incomplete') {
+        open(RELEASES_URL)
+      } else if (method === 'link' && status.type === 'available') {
+        void latestReleaseUrl().then((url) => {
+          // La fenêtre a pu être fermée pendant la vérification.
+          if (url !== null && !window.isDestroyed()) open(url)
+        })
       } else if (status.type === 'ready' || status.type === 'available') {
         installUpdate()
       } else {
