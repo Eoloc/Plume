@@ -9,8 +9,12 @@
 //   onglets et fenêtres (chrome.tabs, chrome.windows), bouton d'action et
 //   popup (chrome.action), menus du clic droit, notifications ;
 // - electron-chrome-web-store fait fonctionner le bouton « Ajouter » de
-//   chromewebstore.google.com, télécharge les extensions chez Google et les
-//   met à jour.
+//   chromewebstore.google.com.
+//
+// Plume télécharge et met à jour lui-même les extensions
+// (src/main/extension-store.ts, PLU-142), par le réseau de Chromium : la
+// bibliothèque passe par celui de Node, qui ignore les certificats et le proxy
+// du système.
 //
 // Plume dessine lui-même les boutons des extensions (src/renderer/navigation.ts
 // et le menu des extensions, extensions.html) : il lit pour cela l'état des
@@ -44,12 +48,7 @@
 
 import { BrowserWindow, dialog, ipcMain, nativeImage } from 'electron'
 import { ElectronChromeExtensions } from 'electron-chrome-extensions'
-import {
-  installChromeWebStore,
-  installExtension,
-  uninstallExtension,
-  updateExtensions
-} from 'electron-chrome-web-store'
+import { installChromeWebStore, uninstallExtension } from 'electron-chrome-web-store'
 import { rm } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { isWebUrl } from '../shared/address'
@@ -72,6 +71,7 @@ import { sessionKey } from '../shared/spaces'
 import { setAdblockReplacement } from './adblock'
 import {
   discardStagedExtension,
+  downloadFromStore,
   extensionIconUrl,
   installedExtensions,
   keepStagedExtension,
@@ -81,6 +81,7 @@ import {
   type ExtensionManifest
 } from './extension-files'
 import {
+  certificateHint,
   errorDetail,
   installErrorFailure,
   installFailureMessage,
@@ -91,6 +92,13 @@ import {
   type InstallSource
 } from './extension-install-errors'
 import { logExtensionInstall } from './extension-log'
+import {
+  downloadExtension,
+  findUpdates,
+  STORE_UPDATE_URL,
+  type ExtensionUpdate,
+  type Fetcher
+} from './extension-store'
 import { sendToInterfaces, windowFromEvent } from './ipc-guard'
 import { handleNativeMessaging, type NativeRouter } from './native-messaging'
 import { isPrivateWindow } from './private-window'
@@ -397,13 +405,25 @@ export function watchExtensions(webSession: Electron.Session, key: string): void
   handleStoreInstalls()
 }
 
+// Réseau de la session d'un profil : mêmes certificats et même proxy que ses
+// pages.
+function storeFetcher(profile: Profile): Fetcher {
+  return (url, init) => profile.webSession.fetch(url, init)
+}
+
 // Charge une extension, téléchargée depuis le store si elle n'est pas encore
-// sur le disque ; lève une erreur en cas d'échec.
+// sur le disque (ou si son manifeste y est abîmé) ; lève une erreur en cas
+// d'échec.
 async function loadOrInstall(profile: Profile, id: ExtensionId): Promise<void> {
-  const extension = await installExtension(id, {
-    session: profile.webSession,
-    extensionsPath: profile.path
-  })
+  const { extensions } = profile.webSession
+  let extension = extensions.getExtension(id)
+  if (!extension) {
+    let dir = (await installedExtensions(profile.key)).get(id)
+    if (dir === undefined || !(await readExtensionManifest(dir))) {
+      dir = await downloadFromStore(storeFetcher(profile), id, profile.path)
+    }
+    extension = await extensions.loadExtension(dir)
+  }
   // Comme la bibliothèque : le service worker d'une extension Manifest V3
   // démarre tout de suite (il reçoit onInstalled, onStartup…).
   const manifest = extension.manifest as Record<string, unknown>
@@ -1185,14 +1205,14 @@ async function installInProfile(
   try {
     let staged: Awaited<ReturnType<typeof stageExtension>>
     try {
-      staged = await stageExtension(id)
+      staged = await stageExtension(storeFetcher(profile), id)
     } catch (error) {
       const detail = errorDetail(error)
       logFailure(profile, id, name, source, installErrorFailure(detail), error)
       await dialog.showMessageBox(window, {
         type: 'error',
         message: 'L’extension ne s’est pas téléchargée',
-        detail: `Vérifie son adresse et ta connexion à Internet, puis réessaie.\n\nDétail : ${detail}`,
+        detail: `Vérifie son adresse et ta connexion à Internet, puis réessaie.${certificateHint(detail)}\n\nDétail : ${detail}`,
         noLink: true
       })
       return 'none'
@@ -1243,10 +1263,46 @@ async function installInProfile(
   }
 }
 
+// Extensions activées d'un profil qui viennent du store.
+function updatableExtensions(profile: Profile): Electron.Extension[] {
+  return profile.webSession.extensions.getAllExtensions().filter((extension) => {
+    const manifest = extension.manifest as Record<string, unknown>
+    return Boolean(manifest['key']) && manifest['update_url'] === STORE_UPDATE_URL
+  })
+}
+
+// Met à jour une extension : la nouvelle version est rangée à côté de
+// l'ancienne, chargée à sa place, puis l'ancienne est effacée. Un échec est noté
+// dans le journal, et les autres extensions continuent.
+async function updateExtension(profile: Profile, update: ExtensionUpdate): Promise<void> {
+  const { id, url } = update
+  const { extensions } = profile.webSession
+  if (installing.has(id)) return
+  installing.add(id)
+  try {
+    const dir = await downloadExtension(storeFetcher(profile), url, id, profile.path)
+    // Désactivée ou supprimée pendant le téléchargement : elle ne revient pas.
+    const old = extensions.getExtension(id)
+    if (!old) {
+      await rm(dir, { recursive: true, force: true })
+      return
+    }
+    extensions.removeExtension(id)
+    await loadOrInstall(profile, id)
+    if (old.path !== dir) await rm(old.path, { recursive: true, force: true })
+  } catch (error) {
+    console.error(`Plume : extension ${id} non mise à jour`, error)
+    const name = profile.installed.get(id)?.manifest.name ?? id
+    const failure = installErrorFailure(errorDetail(error))
+    logFailure(profile, id, name, 'mise à jour', failure, error)
+  } finally {
+    installing.delete(id)
+  }
+}
+
 // Cherche les mises à jour des extensions activées d'un profil ; renvoie le
-// nombre d'extensions mises à jour. Le journal note chaque mise à jour et
-// une vérification impossible (la bibliothèque n'écrit l'échec de la mise à
-// jour d'une seule extension que dans la console).
+// nombre d'extensions mises à jour. Le journal note chaque mise à jour, chaque
+// échec et une vérification impossible.
 async function updateProfile(profile: Profile): Promise<number> {
   const versions = (): Map<string, string> =>
     new Map(
@@ -1254,15 +1310,21 @@ async function updateProfile(profile: Profile): Promise<number> {
     )
   const before = versions()
   try {
-    await updateExtensions(profile.webSession)
+    const updates = await findUpdates(
+      storeFetcher(profile),
+      updatableExtensions(profile),
+      process.versions.chrome
+    )
+    for (const update of updates) await updateExtension(profile, update)
   } catch (error) {
     console.error('Plume : mise à jour des extensions impossible', error)
+    const detail = errorDetail(error)
     logAttempt(profile, {
       id: '-',
       name: '-',
       source: 'mise à jour',
       outcome: 'échec',
-      message: `Vérification des mises à jour impossible (${errorDetail(error)})`
+      message: `Vérification des mises à jour impossible.${certificateHint(detail)} (${detail})`
     })
   }
   await refresh(profile)

@@ -1,7 +1,7 @@
 // Fichiers des extensions installées (src/main/extensions.ts). Chaque profil a
 // son dossier dans celui des données de Plume (%APPDATA%\Plume\Extensions\
 // commun, profil-travail…), avec un dossier par extension et par version
-// (<identifiant>\<version>_0), tel que le prépare electron-chrome-web-store.
+// (<identifiant>\<version>_0), préparé par src/main/extension-crx.ts.
 //
 // Ce module lit les manifestes (nom traduit, icône, autorisations) et prépare
 // l'installation depuis la palette : le paquet est d'abord téléchargé dans un
@@ -11,13 +11,13 @@
 import { mkdir, readdir, readFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, nativeImage } from 'electron'
-import { downloadExtension } from 'electron-chrome-web-store'
 import {
   isContentBlocker,
   isExtensionId,
   permissionWarnings,
   type ExtensionId
 } from '../shared/extensions'
+import { compareVersions, downloadExtension, packageUrl, type Fetcher } from './extension-store'
 
 // Taille de l'icône envoyée aux interfaces (le double de son affichage, pour
 // les écrans à haute densité).
@@ -67,17 +67,6 @@ export async function profilesWithExtensions(): Promise<string[]> {
     if ((await installedExtensions(key)).size > 0) keys.push(key)
   }
   return keys
-}
-
-// Compare deux versions d'extension (« 4.9.86 »), nombre par nombre.
-function compareVersions(a: string, b: string): number {
-  const left = a.split('.').map(Number)
-  const right = b.split('.').map(Number)
-  for (let index = 0; index < Math.max(left.length, right.length); index++) {
-    const difference = (left[index] ?? 0) - (right[index] ?? 0)
-    if (difference !== 0) return difference
-  }
-  return 0
 }
 
 // Extensions installées dans un profil : le dossier de leur version la plus
@@ -192,6 +181,17 @@ export function extensionIconUrl(path: string | null): string | null {
   return image.resize({ width: ICON_SIZE, height: ICON_SIZE, quality: 'best' }).toDataURL()
 }
 
+// Télécharge la dernière version d'une extension du Chrome Web Store dans un
+// dossier, par le réseau de la session du profil ; renvoie le sien. Le paquet
+// est vérifié : il doit porter l'identifiant demandé.
+export function downloadFromStore(
+  fetcher: Fetcher,
+  id: ExtensionId,
+  extensionsDir: string
+): Promise<string> {
+  return downloadExtension(fetcher, packageUrl(id, process.versions.chrome), id, extensionsDir)
+}
+
 function stagingPath(): string {
   return join(extensionsRoot(), 'en-attente')
 }
@@ -204,11 +204,10 @@ export interface StagedExtension {
 }
 
 // Télécharge une extension du Chrome Web Store dans le dossier d'attente, et
-// lit son manifeste. Le paquet est vérifié par la bibliothèque : il doit
-// porter l'identifiant demandé.
-export async function stageExtension(id: ExtensionId): Promise<StagedExtension> {
+// lit son manifeste.
+export async function stageExtension(fetcher: Fetcher, id: ExtensionId): Promise<StagedExtension> {
   await rm(join(stagingPath(), id), { recursive: true, force: true })
-  const dir = await downloadExtension(id, stagingPath())
+  const dir = await downloadFromStore(fetcher, id, stagingPath())
   const manifest = await readExtensionManifest(dir)
   if (!manifest) {
     await discardStagedExtension(id)
