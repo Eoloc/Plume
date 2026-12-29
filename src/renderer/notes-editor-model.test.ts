@@ -15,6 +15,7 @@ import {
   NoteHistory,
   pasteText,
   plainTextOf,
+  replaceWord,
   splitBlock,
   toggleDone,
   toggleMark,
@@ -157,6 +158,23 @@ describe('copier et coller', () => {
     assert.equal(write(edit), 'voir [ici](https://exemple.fr/a)')
     const unsafe = pasteText(note('voir ici', span(0, 5, 0, 8)), 'javascript:alert(1)')
     assert.equal(write(unsafe), 'voir javascript:alert(1)')
+  })
+})
+
+describe('correction d’un mot', () => {
+  test('garde le gras, le lien et la ligne', () => {
+    const bold = replaceWord(note('un **mto** ici', span(0, 3, 0, 6)), 'mot')
+    assert.equal(write(bold), 'un **mot** ici')
+    assert.deepEqual(bold.range, caretAt(0, 6))
+    assert.equal(
+      write(replaceWord(note('- [ ] un *mto* [là bsa](https://a.fr)', span(0, 10, 0, 13)), 'bas')),
+      '- [ ] un *mto* [là bas](https://a.fr)'
+    )
+  })
+
+  test('ne prend pas la mise en forme d’à côté', () => {
+    assert.equal(write(replaceWord(note('**un** mto', span(0, 3, 0, 6)), 'mot')), '**un** mot')
+    assert.equal(write(replaceWord(note('**un**mto', span(0, 2, 0, 5)), 'mot')), '**un**mot')
   })
 })
 

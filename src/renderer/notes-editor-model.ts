@@ -161,6 +161,16 @@ export function insertText(edit: NoteEdit, text: string): NoteEdit {
   return insertRuns(edit, [{ ...plainRun(text), ...marks }])
 }
 
+// Mot remplacé par une correction : le nouveau garde sa mise en forme et son
+// lien.
+export function replaceWord(edit: NoteEdit, text: string): NoteEdit {
+  const { from, to } = edit.range
+  const block = edit.blocks[from.block]
+  const [run] =
+    block && from.block === to.block ? sliceRuns(runsOf(block), from.offset, to.offset) : []
+  return run ? insertRuns(edit, [{ ...run, text }]) : insertText(edit, text)
+}
+
 // Entrée : une ligne de plus. Sur une ligne de liste vide, elle rend sa mise
 // en forme ; après un titre ou une citation, on revient au texte.
 export function splitBlock(edit: NoteEdit): NoteEdit {

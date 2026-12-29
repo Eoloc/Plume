@@ -15,12 +15,14 @@ import type {
   NotesResult,
   NotesState
 } from '../shared/notes'
+import type { SpellingChange } from '../shared/spelling'
 
 // Donnée transportée par chaque message envoyé du main vers la page.
 interface MainEvents {
   [IPC_CHANNELS.notesStateChanged]: NotesState
   [IPC_CHANNELS.notesSaved]: NoteSaved
   [IPC_CHANNELS.notesRequest]: NotesRequest
+  [IPC_CHANNELS.spellingChanged]: SpellingChange
   [IPC_CHANNELS.windowStateChanged]: WindowState
 }
 
@@ -71,6 +73,12 @@ const api: NotesApi = {
     ipcRenderer.send(IPC_CHANNELS.notesOpenLink, url)
   },
   onRequest: (listener) => subscribe(IPC_CHANNELS.notesRequest, listener),
+  spelling: {
+    onChange: (listener) => subscribe(IPC_CHANNELS.spellingChanged, listener),
+    confirmFocus: () => {
+      ipcRenderer.send(IPC_CHANNELS.spellingConfirmFocus)
+    }
+  },
   windowControls: {
     getState: () => ipcRenderer.invoke(IPC_CHANNELS.windowGetState) as Promise<WindowState>,
     onStateChange: (listener) => subscribe(IPC_CHANNELS.windowStateChanged, listener)

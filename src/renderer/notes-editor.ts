@@ -13,6 +13,7 @@ import {
   type NoteBlock,
   type NoteDocument
 } from '../shared/notes-markdown'
+import type { SpellingApi } from '../shared/spelling'
 import {
   createBlock,
   hasForeignNodes,
@@ -40,6 +41,7 @@ import {
   NoteHistory,
   pasteText,
   plainTextOf,
+  replaceWord,
   runsOf,
   setKind,
   splitBlock,
@@ -51,7 +53,9 @@ import {
   type NotePoint,
   type NoteRange
 } from './notes-editor-model'
+import { LineLanguages } from './notes-line-languages'
 import { setupSlashMenu } from './notes-slash-menu'
+import { DICTIONARY_DELAY_MS, forgetChecked, recheck, setupFocus } from './notes-spelling'
 
 // Markdown copié depuis une note : collé dans une autre, il garde tout.
 const NOTE_CLIPBOARD = 'text/x-plume-note'
@@ -68,7 +72,10 @@ const DELETE_FORWARD = new Set([
   'deleteSoftLineForward',
   'deleteHardLineForward'
 ])
-const TYPED = new Set(['insertText', 'insertReplacementText'])
+
+// Le correcteur met un instant à changer de langue : relancé trop tôt, il
+// répondrait encore dans l'ancienne.
+const LANGUAGE_DELAY_MS = 300
 
 export interface NoteEditorOptions {
   root: HTMLElement
@@ -81,6 +88,7 @@ export interface NoteEditorOptions {
   // Haut du texte, en remontant : retour au titre.
   onLeaveTop: () => void
   openLink: (url: string) => void
+  spelling: SpellingApi
 }
 
 export interface NoteEditor {
@@ -93,7 +101,11 @@ export interface NoteEditor {
 }
 
 export function setupNoteEditor(options: NoteEditorOptions): NoteEditor {
-  const { root, frame, onChange, onType, onCheck, onLeaveTop, openLink } = options
+  const { root, frame, onChange, onType, onCheck, onLeaveTop, openLink, spelling } = options
+  const takeFocus = setupFocus(root, spelling)
+  const languages = new LineLanguages()
+  // Mots que le système ajoute à son dictionnaire en ce moment.
+  const accepting = new Set<string>()
   let note: NoteDocument = parseNote('')
   let blocks: readonly NoteBlock[] = editable(note.blocks)
   let history = new NoteHistory()
@@ -170,6 +182,22 @@ export function setupNoteEditor(options: NoteEditorOptions): NoteEditor {
     if (block) elements.get(block.id)?.root.scrollIntoView({ block: 'nearest' })
   }
 
+  // Une ligne d'une autre langue que celle du clavier n'est pas vérifiée, ni
+  // celle dont un mot est en train de rejoindre le dictionnaire.
+  const showLanguage = (block: NoteBlock, line: HTMLElement): void => {
+    if (block.kind === 'raw') return
+    const isSkipped =
+      languages.isOther(block.id) || [...accepting].some((word) => block.text.includes(word))
+    if (isSkipped === line.hasAttribute('spellcheck')) return
+    if (isSkipped) line.setAttribute('spellcheck', 'false')
+    else line.removeAttribute('spellcheck')
+  }
+
+  const showLanguages = (): void => {
+    for (const { block, root: line } of elements.values()) showLanguage(block, line)
+  }
+
+  // Toujours suivi de la remise en place du curseur, qui relance le correcteur.
   const render = (): void => {
     const kept = new Set(blocks.map(({ id }) => id))
     for (const [id, element] of elements) {
@@ -195,6 +223,7 @@ export function setupNoteEditor(options: NoteEditorOptions): NoteEditor {
         element.block = block
       }
       elements.set(block.id, element)
+      showLanguage(block, element.root)
       const there = root.childNodes[index]
       if (there !== element.root) root.insertBefore(element.root, there ?? null)
     })
@@ -203,6 +232,7 @@ export function setupNoteEditor(options: NoteEditorOptions): NoteEditor {
       'is-blank',
       blocks.length === 1 && blocks[0]?.kind === 'p' && blocks[0].text === ''
     )
+    forgetChecked()
   }
 
   const bodyOf = (): string => serializeNote({ ...note, blocks })
@@ -212,10 +242,26 @@ export function setupNoteEditor(options: NoteEditorOptions): NoteEditor {
     slash.update(readRange())
   }
 
-  // Applique un geste, et le garde pour « annuler ».
-  const apply = (from: NoteEdit, to: NoteEdit, isWind = true): void => {
+  // Lignes changées par un geste : écrites à l'instant, ou seulement déplacées.
+  const followLanguages = (from: NoteEdit, to: NoteEdit, isWritten: boolean): void => {
+    const same = new Set(from.blocks)
+    const known = new Set(from.blocks.map(({ id }) => id))
+    const source = from.blocks[from.range.from.block]
+    for (const block of to.blocks) {
+      if (same.has(block)) continue
+      if (isWritten) languages.write(block.id)
+      else if (source && !known.has(block.id) && block.text !== '') {
+        languages.follow(block.id, source.id)
+      }
+    }
+  }
+
+  // Applique un geste, et le garde pour « annuler ». isWritten : il apporte du
+  // texte.
+  const apply = (from: NoteEdit, to: NoteEdit, { isWind = true, isWritten = false } = {}): void => {
     if (to.blocks !== from.blocks) {
       history.record(from, null, performance.now())
+      followLanguages(from, to, isWritten)
       blocks = editable(to.blocks)
       render()
     }
@@ -269,7 +315,7 @@ export function setupNoteEditor(options: NoteEditorOptions): NoteEditor {
       // prochaine lettre : lui seul sait le faire.
       // eslint-disable-next-line @typescript-eslint/no-deprecated
       document.execCommand(name === 'isBold' ? 'bold' : 'italic')
-    } else apply(edit, toggleMark(edit, name), false)
+    } else apply(edit, toggleMark(edit, name), { isWind: false })
   }
 
   const toggle = (index: number): void => {
@@ -332,6 +378,7 @@ export function setupNoteEditor(options: NoteEditorOptions): NoteEditor {
     }
 
     history.record(start, block.id, performance.now())
+    languages.write(block.id)
     const updated = editBlock(block, { text })
     blocks = blocks.toSpliced(index, 1, updated)
     elements.set(block.id, { ...element, block: updated })
@@ -353,10 +400,13 @@ export function setupNoteEditor(options: NoteEditorOptions): NoteEditor {
       plainAt = { id: block.id, offset: offset - length }
       return
     }
+    const wasSkipped = element.root.hasAttribute('spellcheck')
+    showLanguage(updated, element.root)
     if (isAddress || hasForeignNodes(element.text)) {
       renderRuns(element.text, shown)
+      forgetChecked()
       placeRange(range)
-    }
+    } else if (wasSkipped && !element.root.hasAttribute('spellcheck')) recheck(root)
     if (blocks.length === 1 && text === '') render()
     onType()
     changed()
@@ -379,18 +429,25 @@ export function setupNoteEditor(options: NoteEditorOptions): NoteEditor {
     const { from, to } = range
     const block = blocks[from.block]
     const isInLine = from.block === to.block && block !== undefined && block.kind !== 'raw'
-    const take = (next: NoteEdit): void => {
+    const take = (next: NoteEdit, isWritten = false): void => {
       event.preventDefault()
-      apply(edit, next)
+      apply(edit, next, { isWritten })
     }
 
-    if (TYPED.has(event.inputType)) {
-      const text = event.data ?? event.dataTransfer?.getData('text/plain') ?? ''
+    // Une correction choisie au clic droit (PLU-144) : une étape à elle pour
+    // « annuler ».
+    if (event.inputType === 'insertReplacementText') {
+      plainAt = null
+      take(replaceWord(edit, event.data ?? event.dataTransfer?.getData('text/plain') ?? ''), true)
+      return
+    }
+    if (event.inputType === 'insertText') {
+      const text = event.data ?? ''
       const isPlain = isInLine && plainAt?.id === block.id && plainAt.offset === to.offset
       plainAt = null
-      if (isPlain) take(insertRuns(edit, [plainRun(text)]))
+      if (isPlain) take(insertRuns(edit, [plainRun(text)]), true)
       else if (isInLine && !isAfterWhole(block, to.offset)) before = edit
-      else take(insertText(edit, text))
+      else take(insertText(edit, text), true)
       return
     }
     if (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') {
@@ -513,7 +570,7 @@ export function setupNoteEditor(options: NoteEditorOptions): NoteEditor {
     const index = indexOf(target)
     if (blocks[index]?.kind !== 'raw' || isSelecting) return
     // Un clic choisit un bloc montré tel quel.
-    root.focus()
+    takeFocus()
     placeRange({ from: { block: index, offset: 0 }, to: { block: index, offset: 1 } })
   })
   // Sans quoi la case prendrait le curseur du texte.
@@ -558,7 +615,8 @@ export function setupNoteEditor(options: NoteEditorOptions): NoteEditor {
     const edit = current()
     const address = text.trim()
     const isLink = !isCollapsed(edit.range) && isNoteLink(address) && !/\s/.test(address)
-    apply(edit, isLink ? linkRange(edit, address) : pasteText(edit, text))
+    if (isLink) apply(edit, linkRange(edit, address))
+    else apply(edit, pasteText(edit, text), { isWritten: true })
   })
   // Un texte glissé depuis ailleurs se pose sous la souris ; celui de la note
   // ne se glisse pas.
@@ -571,8 +629,30 @@ export function setupNoteEditor(options: NoteEditorOptions): NoteEditor {
     const place = document.caretPositionFromPoint(event.clientX, event.clientY)
     if (!text || !place || !root.contains(place.offsetNode)) return
     const point = pointFrom(place.offsetNode, place.offset, false)
-    root.focus()
-    apply(current(), pasteText({ blocks, range: { from: point, to: point } }, text))
+    takeFocus()
+    const range = { from: point, to: point }
+    apply(current(), pasteText({ blocks, range }, text), { isWritten: true })
+  })
+
+  // ----- Le correcteur (PLU-144) -----
+
+  spelling.onChange((change) => {
+    if (change.type === 'language') {
+      const ids = blocks.map(({ id }) => id)
+      languages.change(change.previous, change.language, ids)
+      showLanguages()
+      setTimeout(recheck, LANGUAGE_DELAY_MS, root)
+      return
+    }
+    // Un mot de plus au dictionnaire : ses lignes ne sont plus vérifiées le temps
+    // que le système en tienne compte.
+    accepting.add(change.word)
+    showLanguages()
+    setTimeout(() => {
+      accepting.delete(change.word)
+      showLanguages()
+      recheck(root)
+    }, DICTIONARY_DELAY_MS)
   })
 
   // ----- Ouvrir -----
@@ -581,6 +661,7 @@ export function setupNoteEditor(options: NoteEditorOptions): NoteEditor {
     note = parseNote(body)
     blocks = editable(note.blocks)
     history = new NoteHistory()
+    languages.clear()
     before = null
     elements.clear()
     root.replaceChildren()
@@ -601,7 +682,7 @@ export function setupNoteEditor(options: NoteEditorOptions): NoteEditor {
       load('')
     },
     focus: (place) => {
-      root.focus()
+      takeFocus()
       const last = blocks.length - 1
       placeRange(place === 'start' ? caretAt(0, 0) : caretAt(last, lengthOf(blocks[last])))
     }

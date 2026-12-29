@@ -20,7 +20,7 @@ import {
   watchShortcuts,
   watchZoomWheel
 } from './commands'
-import { watchContextMenu } from './context-menu'
+import { watchContextMenu, watchNoteMenu } from './context-menu'
 import { attachFindBar, registerFindBar } from './find-bar'
 import { interfacePreferences, loadInterfacePage } from './interface-page'
 import { registerInterface, sendToInterfaces } from './ipc-guard'
@@ -62,6 +62,7 @@ import { IPC_CHANNELS } from '../shared/ipc'
 import { extractLaunchUrls, parseLaunchUrl } from '../shared/launch-urls'
 import { updateWindowBackground } from './space-color'
 import { setupSpaces } from './spaces'
+import { setupSpelling } from './spelling'
 import { setupTheme } from './theme'
 import { setupWidevine } from './widevine'
 import {
@@ -269,6 +270,8 @@ function createWindow(content: WindowContent): BrowserWindow {
       watchContextMenu(window, webContents)
       watchZoomWheel(window, webContents)
     }
+    // Notes a son petit menu, dans ses champs seulement (PLU-144).
+    if (kind === 'notes') watchNoteMenu(window, webContents)
   })
   // Fenêtre privée : une fois ses pages fermées (par le gestionnaire
   // d'onglets, abonné juste avant), sa session est vidée.
@@ -329,6 +332,7 @@ function createWindow(content: WindowContent): BrowserWindow {
     floor: appPanel.webContents,
     onCreate: (webContents) => {
       watchShortcuts(window, webContents)
+      watchNoteMenu(window, webContents)
       if (!app.isPackaged) watchDevToolsKey(webContents)
     }
   })
@@ -542,6 +546,8 @@ void app.whenReady().then(async () => {
   // démarrage, sans le retarder : lancé le plus tôt possible.
   setupWidevine()
   isUpdateRestart = consumeUpdateRestart()
+  // Avant toute autre session : chacune naît dans la langue du clavier.
+  setupSpelling()
   isMolting = consumeMolt(isUpdateRestart)
   setupAbout()
   setupUpdates()

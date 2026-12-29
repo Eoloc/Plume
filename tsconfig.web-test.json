@@ -43,6 +43,7 @@
     "src/renderer/joy-palette.ts",
     "src/renderer/notes-editor-dom.ts",
     "src/renderer/notes-editor-model.ts",
+    "src/renderer/notes-line-languages.ts",
     "src/renderer/notes-sky.ts",
     "src/renderer/palette-colors.ts",
     "src/renderer/palette-ranking.ts",

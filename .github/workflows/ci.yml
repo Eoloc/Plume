@@ -51,6 +51,11 @@ jobs:
         shell: bash
         run: test -s dist/win-unpacked/resources/plume_user_verification.node
 
+      # Sans lui, le correcteur ne suivrait plus le clavier (PLU-144).
+      - name: Module de la langue du clavier présent
+        shell: bash
+        run: test -s dist/win-unpacked/resources/plume_keyboard_language.node
+
       # Failles connues des dépendances, à partir du niveau « high ».
       - name: Audit des dépendances
         run: npm audit --audit-level=high

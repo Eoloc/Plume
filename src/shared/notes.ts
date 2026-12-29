@@ -4,6 +4,7 @@
 // chemin : le main seul lit et écrit les fichiers.
 
 import type { WindowState } from './ipc'
+import type { SpellingApi } from './spelling'
 
 export type NoteId = string
 // Dossier d'une note ; '' : aucun dossier.
@@ -114,6 +115,7 @@ export interface NotesApi {
   undo: (undoId: number) => Promise<boolean>
   openLink: (url: string) => void
   onRequest: (listener: (request: NotesRequest) => void) => () => void
+  spelling: SpellingApi
   // État de la fenêtre : le ciel ne bouge que si on le regarde.
   windowControls: {
     getState: () => Promise<WindowState>

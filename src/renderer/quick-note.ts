@@ -49,6 +49,7 @@ import { clamp, mix, Spring } from './day-opening-math'
 import { setupNoteEditor } from './notes-editor'
 import { puff } from './notes-motion'
 import { setupNoteSky } from './notes-sky'
+import { acceptTitleWord, leaveTitle, setupFocus } from './notes-spelling'
 import { followPageCorners } from './page-corners'
 import { passMouseAround } from './pass-mouse'
 import { createFold, type Fold } from './quick-note-fold'
@@ -110,6 +111,7 @@ let bodyText = ''
 
 const sky = setupNoteSky(find(HTMLCanvasElement, 'sky-canvas'), window.plume.windowControls)
 
+const focusTitle = setupFocus(titleField, quickNote.spelling)
 const editor = setupNoteEditor({
   root: bodyField,
   frame: page,
@@ -124,10 +126,12 @@ const editor = setupNoteEditor({
     sky.breeze(0.8)
     puff(air, check, 'var(--color-accent)', 7)
   },
-  onLeaveTop: () => {
-    titleField.focus()
-  },
-  openLink: quickNote.openLink
+  onLeaveTop: focusTitle,
+  openLink: quickNote.openLink,
+  spelling: quickNote.spelling
+})
+quickNote.spelling.onChange((change) => {
+  if (change.type === 'word') acceptTitleWord(titleField, change.word)
 })
 
 const written = (): { title: string; body: string } => ({
@@ -153,11 +157,13 @@ titleField.addEventListener('input', () => {
   onWritten()
 })
 titleField.addEventListener('keydown', (event) => {
-  if (event.isComposing) return
+  if (event.isComposing || document.activeElement !== titleField) return
   const isEnd = titleField.selectionStart === titleField.value.length
   if (event.key !== 'Enter' && !(event.key === 'ArrowDown' && isEnd)) return
   event.preventDefault()
-  editor.focus('start')
+  leaveTitle(titleField, () => {
+    editor.focus('start')
+  })
 })
 // Sous la dernière ligne, un clic continue la note.
 scroll.addEventListener('mousedown', (event) => {
@@ -697,7 +703,7 @@ function open(request: Extract<QuickNoteRequest, { type: 'open' }>): void {
   card.classList.add('is-open')
   if (request.text) showText(request.text)
   // Tapé très vite, on est peut-être déjà à la ligne suivante.
-  if (!page.contains(document.activeElement)) titleField.focus()
+  if (!bodyField.contains(document.activeElement)) focusTitle()
   if (request.passage !== '') addPassage(request.passage)
   sky.show(hourNow())
   // Déjà des lettres : tapées entre le raccourci et cette demande.
