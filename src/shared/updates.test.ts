@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import {
+  hasDiskImage,
   isMolting,
+  manualUpdate,
   nextUpdateStep,
   releaseUrl,
   upcomingVersion,
@@ -54,6 +56,38 @@ describe('version à venir (PLU-127)', () => {
       { type: 'failed', reason: 'offline', detail: '' }
     ]
     for (const status of statuses) assert.equal(upcomingVersion(status), null, status.type)
+  })
+})
+
+describe('mise à jour à installer soi-même (PLU-143)', () => {
+  const page = { type: 'page', url: 'https://github.com/Eoloc/Plume/releases/tag/v0.32.0' }
+
+  test('macOS : télécharge l’image disque de la version', () => {
+    assert.deepEqual(manualUpdate('download', '0.32.0', true), {
+      type: 'download',
+      url: 'https://github.com/Eoloc/Plume/releases/download/v0.32.0/Plume-0.32.0-universal.dmg'
+    })
+  })
+
+  test('macOS sans image disque, et .deb : ouvre la page de la version', () => {
+    assert.deepEqual(manualUpdate('download', '0.32.0', false), page)
+    assert.deepEqual(manualUpdate('link', '0.32.0', true), page)
+    assert.deepEqual(manualUpdate('link', '0.32.0', false), page)
+  })
+
+  test('image disque : seulement le fichier exact de cette version', () => {
+    const release = (...names: string[]): unknown => ({ assets: names.map((name) => ({ name })) })
+    const windows = 'Plume-Setup-0.32.0.exe'
+    assert.equal(hasDiskImage(release(windows, 'Plume-0.32.0-universal.dmg'), '0.32.0'), true)
+    assert.equal(hasDiskImage(release(windows), '0.32.0'), false)
+    assert.equal(hasDiskImage(release('Plume-0.31.1-universal.dmg'), '0.32.0'), false)
+    assert.equal(hasDiskImage(release('Plume-0.32.0-arm64.dmg'), '0.32.0'), false)
+  })
+
+  test('réponse inattendue de GitHub : pas d’image', () => {
+    for (const release of [null, 'texte', {}, { assets: null }, { assets: [null, 3, {}] }]) {
+      assert.equal(hasDiskImage(release, '0.32.0'), false)
+    }
   })
 })
 

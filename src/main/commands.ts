@@ -121,6 +121,7 @@ import {
   checkDownloadFiles,
   chooseDownloadFolder,
   clearDownloads,
+  downloadOnce,
   openDownloadFolder,
   removeDownload,
   runDownloadAction
@@ -216,7 +217,7 @@ import { setTheme, toggleTheme } from './theme'
 import { chooseAppsFolder } from './apps-folder'
 import { openNewNote, openNote } from './notes'
 import { openNewTask } from './tasks'
-import { checkForUpdates, getUpdateState, installUpdate, latestReleaseUrl } from './updates'
+import { checkForUpdates, getUpdateState, installUpdate, latestManualUpdate } from './updates'
 import { toggleUserVerification } from './user-verification'
 import { clearProfileSession, clearSiteCache } from './web-session'
 import { setSiteZoom } from './zoom'
@@ -1798,14 +1799,16 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       checkForUpdates()
     }
   },
-  // Méthode « link » (macOS, .deb) : la dernière release s'ouvre dans un onglet,
-  // une fois vérifié qu'il n'y a pas plus récent (PLU-138). Release incomplète
+  // Mise à jour à installer soi-même, une fois vérifié qu'il n'y a pas plus
+  // récent (PLU-138) : macOS télécharge l'image disque (PLU-143) ; le .deb, ou
+  // une image absente, ouvre la page de la release. Release incomplète
   // (sans latest.yml) : la page des releases, pour installer Plume à la main.
   // Rien d'annoncé : on vérifie.
   'update.install': {
     isValidArg: isNothing,
     run: ({ window, tabs, palette, panels }) => {
       const { method, status } = getUpdateState()
+      const isManual = method === 'download' || method === 'link'
       const open = (url: string): void => {
         palette.requestClose()
         panels.requestClose()
@@ -1813,10 +1816,16 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
       }
       if (status.type === 'failed' && status.reason === 'incomplete') {
         open(RELEASES_URL)
-      } else if (method === 'link' && status.type === 'available') {
-        void latestReleaseUrl().then((url) => {
+      } else if (isManual && status.type === 'available') {
+        void latestManualUpdate().then((update) => {
           // La fenêtre a pu être fermée pendant la vérification.
-          if (url !== null && !window.isDestroyed()) open(url)
+          if (update === null || window.isDestroyed()) return
+          if (update.type === 'page') {
+            open(update.url)
+            return
+          }
+          palette.requestClose()
+          downloadOnce(window, tabs.getWebSession(), update.url)
         })
       } else if (status.type === 'ready' || status.type === 'available') {
         installUpdate()
@@ -1841,10 +1850,13 @@ const HANDLERS: { [Id in CommandId]: CommandHandler<CommandArgs[Id]> } = {
   'update.menu': {
     isValidArg: isNothing,
     run: ({ window, runFromMenu }) => {
-      const { status } = getUpdateState()
+      const { method, status } = getUpdateState()
       if (upcomingVersion(status) === null) return
       const install: Electron.MenuItemConstructorOptions = {
-        label: COMMANDS['update.install'].label,
+        label:
+          method === 'download'
+            ? 'Télécharger la mise à jour de Plume'
+            : COMMANDS['update.install'].label,
         click: () => {
           runFromMenu('update.install')
         }

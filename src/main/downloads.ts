@@ -66,6 +66,15 @@ let downloads: Download[] = []
 const items = new Map<DownloadId, Electron.DownloadItem>()
 // Session privée de chaque téléchargement d'une fenêtre privée.
 const privateSessions = new Map<DownloadId, Electron.Session>()
+// Téléchargements demandés par Plume lui-même (downloadOnce), jusqu'à leur fin.
+// item : null tant que le site n'a pas répondu. La liste ne suffit pas : un
+// téléchargement n'y entre qu'après la fenêtre « Enregistrer sous ».
+interface DownloadRequest {
+  url: string
+  privateSession: Electron.Session | null
+  item: Electron.DownloadItem | null
+}
+const requests = new Set<DownloadRequest>()
 // Compteur global : un identifiant n'est jamais réutilisé.
 let nextDownloadId = 1
 let notifyTimer: NodeJS.Timeout | null = null
@@ -339,6 +348,13 @@ function onWillDownload(
   webContents: Electron.WebContents | undefined,
   privateSession: Electron.Session | null
 ): void {
+  // La première adresse de la chaîne est celle demandée, avant les redirections.
+  const url = item.getURLChain()[0]
+  const request = [...requests].find(
+    (other) => other.item === null && other.url === url && other.privateSession === privateSession
+  )
+  if (request) request.item = item
+
   // Le nom proposé par le site, sans dossier : le fichier reste dans le dossier choisi.
   const filename = basename(item.getFilename())
   const folder = downloadFolder()
@@ -387,6 +403,7 @@ function onWillDownload(
   })
 
   item.once('done', (_event, state) => {
+    if (request) requests.delete(request)
     const tracked = track()
     if (!tracked) return
     items.delete(tracked.id)
@@ -410,6 +427,29 @@ function onWillDownload(
         getPreview(window)?.closeIfDownloadOnly(webContents)
       }
     })
+  }
+}
+
+// Lance un téléchargement sans passer par une page (l'image disque d'une mise à
+// jour, PLU-143) : il suit ensuite le chemin de tous les autres. Demandé de
+// nouveau avant la fin, il n'est pas lancé deux fois ; en pause ou coupé par le
+// réseau, il reprend.
+export function downloadOnce(
+  window: Electron.BrowserWindow,
+  webSession: Electron.Session,
+  url: string
+): void {
+  const privateSession = getPrivateSession(window)
+  const request = [...requests].find(
+    (other) => other.url === url && other.privateSession === privateSession
+  )
+  if (!request) {
+    requests.add({ url, privateSession, item: null })
+    webSession.downloadURL(url)
+    return
+  }
+  for (const [id, item] of items) {
+    if (item === request.item) runDownloadAction(window, 'resume', id)
   }
 }
 
@@ -520,6 +560,9 @@ export function clearDownloads(window: Electron.BrowserWindow): void {
 // supprime les fichiers incomplets) et tous quittent la liste. Les fichiers
 // terminés restent sur le disque.
 export function forgetPrivateDownloads(privateSession: Electron.Session): void {
+  for (const request of requests) {
+    if (request.privateSession === privateSession) requests.delete(request)
+  }
   const isForgotten = (download: Download): boolean =>
     privateSessions.get(download.id) === privateSession
   const forgotten = downloads.filter(isForgotten)

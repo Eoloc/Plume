@@ -86,8 +86,9 @@ s'en charge (workflow `.github/workflows/mac.yml`).
    donnée, bouton **Run workflow** ; la construction part aussi d'elle-même quand l'empaquetage
    change. Une fois l'exécution terminée (une dizaine de minutes), télécharger l'artefact
    **Plume-macOS** en bas de sa page : un `.zip` qui contient le `.dmg`. Une version publiée
-   (release GitHub) le reçoit aussi. Sur un Mac, `npm install` puis `npm run build:mac` le
-   produisent dans `dist/`.
+   (release GitHub) le reçoit aussi. Une fois Plume installé, il télécharge lui-même celui de
+   chaque nouvelle version (voir « Mises à jour de Plume »). Sur un Mac, `npm install` puis
+   `npm run build:mac` le produisent dans `dist/`.
 2. **Installer** : ouvrir le `.dmg` et glisser Plume dans le dossier Applications.
 3. **Premier lancement** : Plume n'est pas signé par Apple (il faudrait un compte développeur
    payant), macOS refuse donc de l'ouvrir (« Apple n'a pas pu confirmer que Plume ne contenait
@@ -189,8 +190,12 @@ quatre heures, si une nouvelle version est publiée dans les
   ouvre les notes de la version à venir sans rien installer. L'installeur n'étant pas signé, SmartScreen ne se manifeste qu'à la première
   installation, pas aux mises à jour.
 - **macOS** : sans signature Apple, la mise à jour automatique est impossible (Squirrel.Mac
-  l'exige). Plume prévient seulement : « Plume 0.2.0 · Télécharger » ouvre la dernière release,
-  vérifiée au moment du clic, d'où l'on récupère le nouveau `.dmg` (et refait l'étape du premier lancement ci-dessus).
+  l'exige). Plume prévient : « Plume 0.2.0 · Télécharger » télécharge le `.dmg` universel de la
+  dernière version, vérifiée au moment du clic, comme n'importe quel fichier (dossier choisi,
+  « Toujours demander », progression, pause ; PLU-143). Un autre clic pendant ce temps n'en lance
+  pas un second. Il reste à l'ouvrir, glisser Plume dans Applications et refaire l'étape du premier
+  lancement (« Installer Plume sur Mac »). Si la version n'a pas de `.dmg`, sa page GitHub
+  s'ouvre. **Voir ce qui change** ouvre les notes, comme sous Windows.
 - **Linux** (quand PLU-36 sera fait) : l'AppImage se mettra à jour comme sous Windows ; pour le
   `.deb`, Plume préviendra seulement, avec un lien vers la release.
 - **Rechercher les mises à jour** (palette, ou bouton dans Paramètres > À propos) vérifie tout de

@@ -2,8 +2,8 @@
 // styles, bar-indicator.css). Il n'apparaît que lorsqu'il y a quelque chose à
 // faire :
 // - une mise à jour prête : « Mise à jour prête · Redémarrer » ;
-// - une version annoncée (réglage « seulement prévenir », ou macOS) :
-//   « Plume 0.2.0 · Installer » (« Télécharger » sous macOS) ;
+// - une version annoncée (réglage « seulement prévenir », macOS ou .deb) :
+//   « Plume 0.2.0 · Installer » (« Télécharger » sous macOS et pour le .deb) ;
 // - son téléchargement demandé d'un clic, avec sa progression.
 // Un clic cherche d'abord s'il y a plus récent (PLU-138) : la ligne indique
 // « Vérification » si cela dure.
@@ -11,7 +11,7 @@
 // commande update.install. Les notes de la version à venir se lisent à part,
 // sans rien installer (PLU-127) : un petit bouton au survol et au clavier dans
 // la barre latérale, et le menu du clic droit dans les quatre positions. Pas
-// avec la méthode « link » : « Télécharger » ouvre déjà cette page.
+// avec la méthode « link » (.deb) : « Télécharger » ouvre déjà cette page.
 
 import { upcomingVersion, type UpdateState } from '../shared/updates'
 import { commandTitle } from './commands'
@@ -71,7 +71,7 @@ export function setupUpdateIndicator(bar: HTMLElement): void {
         show(
           'available',
           `Plume ${status.version}`,
-          isVerifying ? 'Vérification' : method === 'link' ? 'Télécharger' : 'Installer'
+          isVerifying ? 'Vérification' : method === 'install' ? 'Installer' : 'Télécharger'
         )
         return
       case 'downloading': {

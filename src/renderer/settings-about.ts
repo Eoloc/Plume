@@ -92,9 +92,9 @@ function updateHintLabel({ method, checkedAt }: UpdateState): string {
   const checked =
     checkedAt === null ? '' : ` Dernière vérification : ${CHECKED_AT_FORMAT.format(checkedAt)}.`
   const how =
-    method === 'link'
-      ? 'Plume te prévient quand une version sort ; tu l’installes toi-même.'
-      : 'Vérifiées au démarrage, puis toutes les quatre heures.'
+    method === 'install'
+      ? 'Vérifiées au démarrage, puis toutes les quatre heures.'
+      : 'Plume te prévient quand une version sort ; tu l’installes toi-même.'
   return how + checked
 }
 
@@ -105,7 +105,7 @@ function installButtonLabel({ method, status }: UpdateState): string | null {
   if (status.type === 'ready') return 'Redémarrer'
   if (status.type === 'failed' && status.reason === 'incomplete') return 'Télécharger'
   if (status.type !== 'available') return null
-  return method === 'link' ? 'Télécharger' : 'Installer'
+  return method === 'install' ? 'Installer' : 'Télécharger'
 }
 
 export interface AboutSettings {
