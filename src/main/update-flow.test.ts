@@ -317,29 +317,35 @@ describe('réglage « seulement prévenir »', () => {
   })
 })
 
-describe('méthode « link » (macOS)', () => {
-  const url = (version: string): string => `https://github.com/Eoloc/Plume/releases/tag/v${version}`
+describe('mise à jour à installer soi-même', () => {
+  for (const method of ['download', 'link'] as const) {
+    test(`« ${method} » : le clic donne la dernière version, une seule fois`, async () => {
+      const h = harness(method)
+      h.flow.check()
+      await h.answer('0.5.0')
+      assert.equal(h.label(), 'available 0.5.0')
+      const first = h.flow.latestVersion()
+      assert.equal(await h.flow.latestVersion(), null)
+      await h.answer('0.6.0')
+      assert.equal(await first, '0.6.0')
+      assert.equal(h.label(), 'available 0.6.0')
+      assert.equal(h.downloads.length, 0)
+    })
 
-  test('ouvre la page de la dernière version, une seule fois', async () => {
-    const h = harness('link')
-    h.flow.check()
-    await h.answer('0.5.0')
-    assert.equal(h.label(), 'available 0.5.0')
-    const first = h.flow.latestUrl()
-    assert.equal(await h.flow.latestUrl(), null)
-    await h.answer('0.6.0')
-    assert.equal(await first, url('0.6.0'))
-    assert.equal(h.label(), 'available 0.6.0')
-    assert.equal(h.downloads.length, 0)
-  })
+    test(`« ${method} » : sans réponse, celle de la version annoncée`, async () => {
+      const h = harness(method)
+      h.flow.check()
+      await h.answer('0.5.0')
+      const clicked = h.flow.latestVersion()
+      mock.timers.tick(CLICK_TIMEOUT_MS)
+      assert.equal(await clicked, '0.5.0')
+    })
+  }
 
-  test('sans réponse, ouvre celle de la version annoncée', async () => {
-    const h = harness('link')
-    h.flow.check()
-    await h.answer('0.5.0')
-    const opened = h.flow.latestUrl()
-    mock.timers.tick(CLICK_TIMEOUT_MS)
-    assert.equal(await opened, url('0.5.0'))
+  test('rien d’annoncé : le clic ne donne rien', async () => {
+    const h = harness('download')
+    assert.equal(await h.flow.latestVersion(), null)
+    assert.equal(h.checks.length, 0)
   })
 })
 

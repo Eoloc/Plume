@@ -48,8 +48,10 @@ export interface UpdateFlow {
   check: () => void
   // Clic sur la mise à jour (méthode « install »).
   install: () => void
-  // Clic sur la mise à jour (méthode « link ») : page de la dernière version.
-  latestUrl: () => Promise<string | null>
+  // Clic sur la mise à jour (méthodes « download » et « link ») : dernière
+  // version, ou celle annoncée si la vérification n'aboutit pas. Null : rien
+  // d'annoncé, ou un premier clic est déjà en cours.
+  latestVersion: () => Promise<string | null>
   // Avancement du téléchargement, entre 0 et 1.
   setProgress: (progress: number) => void
 }
@@ -132,7 +134,7 @@ export function createUpdateFlow(method: UpdateMethod, deps: UpdateFlowDeps): Up
         if (ready !== null) restart(ready)
         return
       case 'download':
-        // Méthode « link » : Plume ne télécharge jamais lui-même.
+        // Méthodes « download » et « link » : rien ne se télécharge sans clic.
         if (method === 'install') void startDownload(step.version, isClicked)
         else announce(step.version)
         return
@@ -221,13 +223,13 @@ export function createUpdateFlow(method: UpdateMethod, deps: UpdateFlowDeps): Up
     })
   }
 
-  const latestUrl = async (): Promise<string | null> => {
+  const latestVersion = async (): Promise<string | null> => {
     if (status.type !== 'available' || !canClick()) return null
     const known = status.version
     checkId++
     const version = (await verify()) ?? known
     announce(version)
-    return releaseUrl(version)
+    return version
   }
 
   const setProgress = (progress: number): void => {
@@ -236,5 +238,5 @@ export function createUpdateFlow(method: UpdateMethod, deps: UpdateFlowDeps): Up
     if (status.type === 'downloading') setStatus({ ...status, progress: download.progress })
   }
 
-  return { state, check, install, latestUrl, setProgress }
+  return { state, check, install, latestVersion, setProgress }
 }

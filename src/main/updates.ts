@@ -14,10 +14,12 @@
 // - Un clic cherche d'abord s'il y a plus récent (PLU-138). L'enchaînement
 //   (vérifier, télécharger, redémarrer) est dans update-flow.ts, testé sans
 //   Electron ; ce fichier le branche sur electron-updater, GitHub et l'app.
-// - macOS et paquet .deb (méthode « link ») : la mise à jour automatique
-//   exige une application signée par Apple (macOS) ou les droits
-//   d'administrateur (.deb). Plume prévient seulement, avec un lien vers la
-//   release, en lisant la dernière version sur l'API de GitHub.
+// - macOS (méthode « download ») et paquet .deb (méthode « link ») : la mise à
+//   jour automatique exige une application signée par Apple (macOS) ou les
+//   droits d'administrateur (.deb). Plume prévient seulement, en lisant la
+//   dernière version sur l'API de GitHub. Un clic télécharge l'image disque
+//   (macOS, PLU-143) ou ouvre la page de la release (.deb, ou image absente) ;
+//   l'installation se fait à la main.
 // - npm run dev, npm run preview : pas de mise à jour.
 //
 // Après le redémarrage d'une mise à jour, les onglets sont rouverts même si la
@@ -31,8 +33,11 @@ import { basename, dirname, join } from 'node:path'
 import { IPC_CHANNELS } from '../shared/ipc'
 import {
   compareVersions,
+  hasDiskImage,
   isMolting,
+  manualUpdate,
   UPDATE_REPOSITORY,
+  type ManualUpdate,
   type UpdateMethod,
   type UpdateState
 } from '../shared/updates'
@@ -77,6 +82,8 @@ let flow: UpdateFlow | null = null
 // Vrai si un clic a demandé la mise à jour (réglage « seulement prévenir ») :
 // elle s'installe alors aussi au démarrage suivant.
 let isRequested = false
+// macOS : versions lues sur GitHub dont la release contient l'image disque.
+const diskImageVersions = new Set<string>()
 
 function readPending(): PendingUpdate | null {
   return parsePendingUpdate(readSettings(PENDING_FILE))
@@ -157,7 +164,7 @@ function systemMethod(): UpdateMethod {
   if (process.platform === 'win32') return 'install'
   // Une AppImage connaît son propre fichier (variable APPIMAGE) : electron-updater le remplace.
   if (process.platform === 'linux' && process.env['APPIMAGE']) return 'install'
-  return 'link'
+  return process.platform === 'darwin' ? 'download' : 'link'
 }
 
 // Méthode « install » : tout passe par electron-updater, qui lit latest.yml
@@ -232,7 +239,8 @@ function setupAutoUpdater(): void {
   })
 }
 
-// Méthode « link » : la dernière release publiée, lue sur l'API de GitHub.
+// Méthodes « download » et « link » : la dernière release publiée, lue sur
+// l'API de GitHub.
 // Les cookies ne sont pas envoyés. Null : rien de plus récent.
 async function findLatestRelease(): Promise<string | null> {
   const response = await net.fetch(LATEST_RELEASE_URL, {
@@ -255,6 +263,8 @@ async function findLatestRelease(): Promise<string | null> {
     throw new Error(`Version de la release illisible : ${String(tag)}`)
   }
   const version = tag.slice(1)
+  if (hasDiskImage(release, version)) diskImageVersions.add(version)
+  else diskImageVersions.delete(version)
   return compareVersions(version, app.getVersion()) > 0 ? version : null
 }
 
@@ -265,17 +275,21 @@ export function checkForUpdates(): void {
 }
 
 // Clic sur la mise à jour annoncée ou prête : cherche s'il y a plus récent,
-// puis télécharge ou redémarre. Méthode « link » : latestReleaseUrl.
+// puis télécharge ou redémarre. Méthodes « download » et « link » :
+// latestManualUpdate.
 export function installUpdate(): void {
   if (flow?.state().method !== 'install') return
   isRequested = true
   flow.install()
 }
 
-// Méthode « link » : page de la dernière version, vérifiée au moment du clic.
-// Null : rien à ouvrir, ou un premier clic est déjà en cours.
-export async function latestReleaseUrl(): Promise<string | null> {
-  return flow === null ? null : flow.latestUrl()
+// Méthodes « download » et « link » : que faire de la dernière version, vérifiée
+// au moment du clic. Null : rien d'annoncé, ou un premier clic est déjà en cours.
+export async function latestManualUpdate(): Promise<ManualUpdate | null> {
+  if (flow === null) return null
+  const version = await flow.latestVersion()
+  if (version === null) return null
+  return manualUpdate(flow.state().method, version, diskImageVersions.has(version))
 }
 
 // Plume redémarre-t-il après une mise à jour ? Le fichier n'est lu qu'une

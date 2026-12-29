@@ -612,6 +612,11 @@ export class TabManager {
     return this.current.splits
   }
 
+  // Session des pages affichées : celle du profil, ou de la fenêtre privée.
+  getWebSession(): Electron.Session {
+    return this.current.webSession
+  }
+
   // Espace affiché, null dans une fenêtre privée.
   getSpace(): SpaceState | null {
     return this.current.spaceId === null ? null : getSpace(this.current.spaceId)

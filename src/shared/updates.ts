@@ -29,10 +29,50 @@ export function isMolting(
 // Façon dont Plume se met à jour sur ce système :
 // - « install » : téléchargée en arrière-plan, la mise à jour s'installe au
 //   redémarrage (Windows, AppImage de Linux) ;
-// - « link » : Plume prévient seulement, avec un lien vers la release
-//   (macOS sans signature Apple, paquet .deb de Linux) ;
+// - « download » : Plume prévient, un clic télécharge l'image disque, à
+//   installer soi-même (macOS sans signature Apple, PLU-143) ;
+// - « link » : Plume prévient seulement, avec un lien vers la release (paquet
+//   .deb de Linux) ;
 // - « none » : pas de mise à jour (npm run dev, npm run preview).
-export type UpdateMethod = 'install' | 'link' | 'none'
+export type UpdateMethod = 'install' | 'download' | 'link' | 'none'
+
+// Image disque de macOS dans une release : « artifactName » de
+// electron-builder.yml, vérifié par release.yml avant la publication.
+function diskImageName(version: string): string {
+  return `Plume-${version}-universal.dmg`
+}
+
+// La release (réponse de l'API de GitHub) contient-elle l'image disque de cette
+// version ? Sa liste de fichiers ne sert qu'à cela : l'adresse à télécharger
+// est toujours construite par Plume (manualUpdate).
+export function hasDiskImage(release: unknown, version: string): boolean {
+  if (typeof release !== 'object' || release === null || !('assets' in release)) return false
+  const { assets } = release
+  if (!Array.isArray(assets)) return false
+  return assets.some(
+    (asset: unknown) =>
+      typeof asset === 'object' &&
+      asset !== null &&
+      'name' in asset &&
+      asset.name === diskImageName(version)
+  )
+}
+
+// Clic sur une mise à jour à installer soi-même : télécharger l'image disque
+// (macOS), ou ouvrir la page de la version (.deb, et macOS si l'image manque).
+export type ManualUpdate = { type: 'download'; url: string } | { type: 'page'; url: string }
+
+export function manualUpdate(
+  method: UpdateMethod,
+  version: string,
+  hasImage: boolean
+): ManualUpdate {
+  if (method !== 'download' || !hasImage) return { type: 'page', url: releaseUrl(version) }
+  return {
+    type: 'download',
+    url: `${RELEASES_URL}/download/v${version}/${diskImageName(version)}`
+  }
+}
 
 // Raison d'un échec de vérification (src/main/update-errors.ts) :
 // - « offline » : pas de connexion à Internet ;
@@ -55,7 +95,7 @@ export type UpdateStatus =
   // pour le diagnostic.
   | { type: 'failed'; reason: UpdateFailure; detail: string }
   // Nouvelle version, pas encore téléchargée : réglage « seulement prévenir »,
-  // ou méthode « link ». url : page de sa release.
+  // ou méthodes « download » et « link ». url : page de sa release.
   | { type: 'available'; version: string; url: string }
   // progress : avancement entre 0 et 1, null tant qu'il est inconnu.
   // background : téléchargement automatique, que la barre n'affiche pas.
