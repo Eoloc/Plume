@@ -22,6 +22,7 @@ import { extensionMenuItems } from './extensions'
 import { windowOf } from './page-window'
 import { isPrivateWindow } from './private-window'
 import { getSettings } from './settings'
+import { addToDictionary, watchNotePage } from './spelling'
 
 // Entrée décrite par Plume, ou déjà construite par la bibliothèque des extensions.
 type MenuItem = Electron.MenuItemConstructorOptions | Electron.MenuItem
@@ -56,6 +57,78 @@ function joinGroups(groups: readonly MenuItem[][]): MenuItem[] {
     .flatMap((group, index) => (index === 0 ? group : [{ type: 'separator' }, ...group]))
 }
 
+// Entrée qui agit directement sur la page.
+const actionsOn =
+  (page: Electron.WebContents) =>
+  (label: string, run: () => void, enabled = true): MenuItem => ({
+    label,
+    enabled,
+    click: () => {
+      if (!page.isDestroyed()) run()
+    }
+  })
+
+// Mot mal orthographié dans un champ : les suggestions du correcteur du
+// système, puis de quoi l'ajouter au dictionnaire.
+function spellingItems(
+  page: Electron.WebContents,
+  { isEditable, misspelledWord, dictionarySuggestions }: Electron.ContextMenuParams
+): MenuItem[] {
+  if (!isEditable || misspelledWord === '') return []
+  const action = actionsOn(page)
+  const suggestions = dictionarySuggestions.slice(0, MAX_SPELLING_SUGGESTIONS)
+  return [
+    ...(suggestions.length === 0
+      ? [{ label: 'Pas de suggestion', enabled: false }]
+      : suggestions.map((suggestion) =>
+          action(suggestion, () => {
+            page.replaceMisspelling(suggestion)
+          })
+        )),
+    action('Ajouter au dictionnaire', () => {
+      addToDictionary(page, misspelledWord)
+    })
+  ]
+}
+
+// Couper, copier, coller dans un champ.
+function editItems(
+  page: Electron.WebContents,
+  { editFlags }: Electron.ContextMenuParams
+): MenuItem[] {
+  const action = actionsOn(page)
+  return [
+    action(
+      'Couper',
+      () => {
+        page.cut()
+      },
+      editFlags.canCut
+    ),
+    action(
+      'Copier',
+      () => {
+        page.copy()
+      },
+      editFlags.canCopy
+    ),
+    action(
+      'Coller',
+      () => {
+        page.paste()
+      },
+      editFlags.canPaste
+    ),
+    action(
+      'Tout sélectionner',
+      () => {
+        page.selectAll()
+      },
+      editFlags.canSelectAll
+    )
+  ]
+}
+
 function buildMenu(
   window: Electron.BrowserWindow,
   page: Electron.WebContents,
@@ -73,39 +146,11 @@ function buildMenu(
       if (!window.isDestroyed()) runCommand(window, id, args[0])
     }
   })
-  // Entrée qui agit directement sur la page.
-  const action = (label: string, run: () => void, enabled = true): MenuItem => ({
-    label,
-    enabled,
-    click: () => {
-      if (!page.isDestroyed()) run()
-    }
-  })
-
-  const { linkURL, srcURL, mediaType, isEditable, editFlags, misspelledWord } = params
+  const action = actionsOn(page)
+  const { linkURL, srcURL, mediaType, isEditable } = params
   const selection = params.selectionText.trim()
   const hasLink = linkURL !== ''
   const isImage = mediaType === 'image' && srcURL !== ''
-
-  // Mot mal orthographié dans un champ : les suggestions du correcteur de
-  // Windows, puis de quoi l'ajouter au dictionnaire.
-  const spelling: MenuItem[] = []
-  if (isEditable && misspelledWord !== '') {
-    const suggestions = params.dictionarySuggestions.slice(0, MAX_SPELLING_SUGGESTIONS)
-    for (const suggestion of suggestions) {
-      spelling.push(
-        action(suggestion, () => {
-          page.replaceMisspelling(suggestion)
-        })
-      )
-    }
-    if (suggestions.length === 0) spelling.push({ label: 'Pas de suggestion', enabled: false })
-    spelling.push(
-      action('Ajouter au dictionnaire', () => {
-        page.session.addWordToSpellCheckerDictionary(misspelledWord)
-      })
-    )
-  }
 
   const link: MenuItem[] = hasLink
     ? [
@@ -146,36 +191,9 @@ function buildMenu(
           () => {
             page.undo()
           },
-          editFlags.canUndo
+          params.editFlags.canUndo
         ),
-        action(
-          'Couper',
-          () => {
-            page.cut()
-          },
-          editFlags.canCut
-        ),
-        action(
-          'Copier',
-          () => {
-            page.copy()
-          },
-          editFlags.canCopy
-        ),
-        action(
-          'Coller',
-          () => {
-            page.paste()
-          },
-          editFlags.canPaste
-        ),
-        action(
-          'Tout sélectionner',
-          () => {
-            page.selectAll()
-          },
-          editFlags.canSelectAll
-        )
+        ...editItems(page, params)
       ]
     : []
 
@@ -238,7 +256,17 @@ function buildMenu(
 
   const extensions: MenuItem[] = extensionMenuItems(page, params)
 
-  return joinGroups([spelling, link, image, edit, text, navigation, print, extensions, developer])
+  return joinGroups([
+    spellingItems(page, params),
+    link,
+    image,
+    edit,
+    text,
+    navigation,
+    print,
+    extensions,
+    developer
+  ])
 }
 
 // Branche le menu du clic droit sur une page web, ouvert dans la fenêtre où
@@ -254,5 +282,19 @@ export function watchContextMenu(home: Electron.BrowserWindow, page: Electron.We
     // trousseau. Ailleurs, le menu reste celui de Plume seul.
     if (IS_MAC && params.isEditable && params.frame) options.frame = params.frame
     Menu.buildFromTemplate(buildMenu(window, page, params)).popup(options)
+  })
+}
+
+// Branche le menu des champs d'une page de notes : Notes, la note rapide
+// (PLU-144). Les corrections et de quoi couper, copier, coller, rien d'une page
+// web. Pas d'« Annuler » : Notes a son propre historique (Ctrl+Z), que
+// page.undo() ne connaît pas. Un clic droit que la page traite elle-même (liste
+// des notes, dossiers) n'arrive pas ici.
+export function watchNoteMenu(window: Electron.BrowserWindow, page: Electron.WebContents): void {
+  watchNotePage(page)
+  page.on('context-menu', (_event, params) => {
+    if (!params.isEditable || window.isDestroyed()) return
+    const items = joinGroups([spellingItems(page, params), editItems(page, params)])
+    Menu.buildFromTemplate(items).popup({ window })
   })
 }

@@ -9,10 +9,10 @@ Chromium avec [Electron](https://www.electronjs.org/) et TypeScript.
 - Windows 11 (Plume tourne aussi sur Mac : voir « Installer Plume sur Mac »)
 - [Node.js](https://nodejs.org/) 22.12 ou plus récent (npm est fourni avec)
 - Git
-- Pour Windows Hello (PLU-120) : les outils C++ de Visual Studio, charge de travail
-  « Développement Desktop en C++ » (Build Tools ou Community). Sans eux, `npm install` et
-  `npm run dev` marchent, avec un avertissement et sans rien demander avant d'afficher un mot de
-  passe ; `npm run build` s'arrête.
+- Pour Windows Hello (PLU-120) et la langue du correcteur (PLU-144) : les outils C++ de Visual
+  Studio, charge de travail « Développement Desktop en C++ » (Build Tools ou Community). Sans eux,
+  `npm install` et `npm run dev` marchent, avec un avertissement, sans rien demander avant
+  d'afficher un mot de passe et sans que le correcteur suive le clavier ; `npm run build` s'arrête.
 
 ## Installation
 
@@ -1585,6 +1585,10 @@ onglet, avec trois colonnes (les dossiers, la liste, la note). Elle est commune 
   une case à cocher ou une citation ; « / » ouvre le même choix. Ctrl+B, Ctrl+I, Ctrl+Z. Coller du
   texte ou du Markdown marche, coller du HTML n'en garde que le texte. Il n'y a pas de bouton
   Enregistrer : la note est écrite 300 ms après la dernière frappe, et toujours avant de fermer.
+- **Se corriger** (PLU-144) : un mot fautif est souligné en rouge, dans le titre et dans le texte. Un clic
+  droit dessus propose jusqu'à cinq corrections, puis « Ajouter au dictionnaire » ; choisir garde la mise
+  en forme, et Ctrl+Z rend le mot d'avant. Ailleurs dans le texte : Couper, Copier, Coller, Tout
+  sélectionner. Voir « Le correcteur » plus bas.
 - **Ranger** : glisser une note sur un dossier, le menu en haut de la note, ou un clic droit. Un clic
   droit sur un dossier le renomme ou le supprime (ses notes en sortent d'abord). Tout ce qui est
   supprimé part à la corbeille du système, avec « Annuler ».
@@ -1625,6 +1629,27 @@ Le texte de la note.
   `src/main/app-pages.ts` ; la bulle du bouton Apps les montre dans l'ordre de cette liste, avec leur
   symbole (`src/renderer/app-symbols.ts`, `docs/DA.md`, « Les symboles des applications »).
 
+### Le correcteur
+
+C'est celui de Windows ou de macOS (PLU-144) : rien de ce qui est écrit ne quitte l'ordinateur, et un mot
+ajouté au dictionnaire l'est pour tous les logiciels qui s'en servent. Pour l'en retirer, sous Windows :
+effacer sa ligne dans `%APPDATA%\Microsoft\Spelling\neutral\default.dic`.
+
+- **La langue est celle du clavier**, une seule à la fois, dans les notes comme dans les pages web : FRA
+  corrige en français, ENG en anglais (Win+Espace). Le changement prend effet aussitôt. Un clavier dont le
+  système n'a pas le correcteur garde la dernière langue.
+- **Une ligne garde la langue dans laquelle on l'a écrite.** Passé au clavier anglais, le français déjà
+  écrit n'est pas vérifié en anglais ; ses soulignements s'effacent et reviennent avec le clavier
+  français. Écrire dans une ligne la fait passer à la langue du moment. Rouverte, une note est vérifiée en
+  entier dans la langue du clavier.
+- Un tableau, un bloc de code et du `code` dans une phrase ne sont pas vérifiés.
+- **Technique** : Electron ne donne pas la langue du clavier. Un petit module natif la lit
+  (`native/keyboard-language`, compilé par `scripts/build-keyboard-language.mjs`), et
+  `src/main/spelling.ts` règle le correcteur de toutes les sessions. Sans ce module, le correcteur garde
+  la langue du système. Chromium ne vérifie un texte entier que s'il a reçu le clavier par un geste
+  (clic, Tab), pour qu'un site ne puisse pas lire le dictionnaire : `src/renderer/notes-spelling.ts`
+  explique comment une note le relance sans lever cette protection.
+
 ### Note rapide (Ctrl+E)
 
 Une idée en passant (PLU-133) : une carte en bas à droite de la page, on écrit, on referme, c'est
@@ -1637,7 +1662,8 @@ gardé dans Notes.
   « Garder dans une note » (clic droit sur un texte sélectionné) l'ouvre avec le passage en citation
   et le lien de la page.
 - **Écrire** : la première ligne est le titre, Entrée passe à la suite, comme dans Notes. Le fichier
-  est écrit pendant la frappe : même Plume arrêté net, le texte est là.
+  est écrit pendant la frappe : même Plume arrêté net, le texte est là. Même correcteur et même clic
+  droit que dans Notes, aussi par-dessus un autre logiciel (PLU-144).
 - **La refermer** : Ctrl+E, Échap, la croix ou « Fermer ». Le clavier revient aussitôt à la page, et
   « Gardé dans Notes · Ouvrir » reste quelques secondes dans la barre. Une note vide n'est pas gardée.
 - **La déplacer** en la tenant par son ciel. Elle reste quand on change d'onglet ou d'espace. Tirée

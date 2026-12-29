@@ -8,6 +8,14 @@
   outline: 0;
 }
 
+/* Repère d'où part la touche Tab du correcteur, et signe invisible qui le
+   relance (notes-spelling.ts). */
+.note .note-focus-mark,
+.note .note-recheck-sign {
+  position: absolute;
+  outline: 0;
+}
+
 .note__body {
   font-size: var(--font-size-note);
   line-height: 1.65;

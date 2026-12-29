@@ -38,6 +38,8 @@ on:
       - native/**
       - scripts/build-haptics.mjs
       - scripts/build-user-verification.mjs
+      - scripts/build-keyboard-language.mjs
+      - scripts/native-module.mjs
       - .github/workflows/mac.yml
   push:
     branches: [main]
@@ -49,6 +51,8 @@ on:
       - native/**
       - scripts/build-haptics.mjs
       - scripts/build-user-verification.mjs
+      - scripts/build-keyboard-language.mjs
+      - scripts/native-module.mjs
       - .github/workflows/mac.yml
 
 # Un nouveau push sur la même branche annule la construction précédente. Une

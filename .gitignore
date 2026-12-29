@@ -8,3 +8,5 @@ dist/
 native/haptics/build/
 # Windows Hello et Touch ID, compilé à l'installation (scripts/build-user-verification.mjs).
 native/user-verification/build/
+# Langue du clavier, compilé à l'installation (scripts/build-keyboard-language.mjs).
+native/keyboard-language/build/

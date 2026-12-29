@@ -70,6 +70,17 @@ describe('du bloc au DOM, et retour', () => {
   })
 })
 
+describe('correcteur', () => {
+  test('ne regarde ni le code, ni un bloc montré tel quel', () => {
+    const element = written('un `cdoe` là')
+    assert.equal(element.querySelector('code')?.getAttribute('spellcheck'), 'false')
+    assert.equal(element.hasAttribute('spellcheck'), false)
+    const [table, text] = parseNote('| a |\n|---|\n\ntexte').blocks.map(createBlock)
+    assert.equal(table?.root.getAttribute('spellcheck'), 'false')
+    assert.equal(text?.root.hasAttribute('spellcheck'), false)
+  })
+})
+
 describe('mise en forme tapée', () => {
   test('appliquée au dernier signe seulement', () => {
     const bold = typedRuns([plainRun('un **gras**')], '*')

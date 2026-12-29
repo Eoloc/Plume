@@ -23,6 +23,7 @@ import { duration, pose, puff } from './notes-motion'
 import { setupNotesRail } from './notes-rail'
 import { setupNoteSky, setupThumbnails, type NoteSkyBand } from './notes-sky'
 import { setupNotesToast } from './notes-toast'
+import { acceptTitleWord, leaveTitle, setupFocus } from './notes-spelling'
 import { prefersReducedMotion } from './sky'
 
 const api = window.plumeNotes
@@ -105,6 +106,7 @@ thumbnails.add(find(HTMLCanvasElement, 'empty-sky'), empty, 22, 41)
 const sky = setupNoteSky(find(HTMLCanvasElement, 'note-sky'), api.windowControls)
 let welcomeSky: NoteSkyBand | null = null
 
+const focusTitle = setupFocus(titleField, api.spelling)
 const editor = setupNoteEditor({
   root: body,
   frame: page,
@@ -120,10 +122,12 @@ const editor = setupNoteEditor({
     sky.breeze(0.8)
     puff(air, check, 'var(--color-accent)', 7)
   },
-  onLeaveTop: () => {
-    titleField.focus()
-  },
-  openLink: api.openLink
+  onLeaveTop: focusTitle,
+  openLink: api.openLink,
+  spelling: api.spelling
+})
+api.spelling.onChange((change) => {
+  if (change.type === 'word') acceptTitleWord(titleField, change.word)
 })
 
 const list = setupNotesList({
@@ -252,7 +256,7 @@ async function openNote(id: NoteId, isNew = false): Promise<void> {
   const note = noteOf(id)
   if (!note) return
   if (id === currentId && isLoaded) {
-    if (isNew) titleField.focus()
+    if (isNew) focusTitle()
     return
   }
   leaveNote()
@@ -278,7 +282,7 @@ async function openNote(id: NoteId, isNew = false): Promise<void> {
   renderHeader(now)
   view.scrollTop = 0
   if (!isFirst || isNew) settleLines()
-  if (isNew) titleField.focus()
+  if (isNew) focusTitle()
 }
 
 function closeNote(): void {
@@ -581,11 +585,13 @@ titleField.addEventListener('input', () => {
   sky.breeze(0.13)
 })
 titleField.addEventListener('keydown', (event) => {
-  if (event.isComposing) return
+  if (event.isComposing || document.activeElement !== titleField) return
   const isEnd = titleField.selectionStart === titleField.value.length
   if (event.key !== 'Enter' && !(event.key === 'ArrowDown' && isEnd)) return
   event.preventDefault()
-  editor.focus('start')
+  leaveTitle(titleField, () => {
+    editor.focus('start')
+  })
 })
 titleField.addEventListener('blur', leaveNote)
 

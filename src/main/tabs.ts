@@ -435,13 +435,13 @@ export interface MovedTab {
 }
 
 // Appelée pour l'interface de la fenêtre (frame), pour chaque nouvelle page
-// (celle d'une application : app), pour chaque page d'erreur posée sur une page
+// (celle d'une application : app, ou notes pour Notes), pour chaque page d'erreur posée sur une page
 // (interface), puis pour les outils de développement de chaque page à leur
 // ouverture : de quoi y brancher les raccourcis clavier. arrival : une page
 // venue d'une autre fenêtre (PLU-137), déjà branchée là où elle est née.
 type WebContentsListener = (
   webContents: Electron.WebContents,
-  kind: 'frame' | 'page' | 'app' | 'interface' | 'devtools' | 'arrival'
+  kind: 'frame' | 'page' | 'app' | 'notes' | 'interface' | 'devtools' | 'arrival'
 ) => void
 
 // Interface posée sur une page (la barre de recherche dans la page) qui peut
@@ -1062,7 +1062,7 @@ export class TabManager {
     view.setBounds(this.pageBounds)
     this.window.contentView.addChildView(view, 0)
     const { webContents } = view
-    this.onWebContents(webContents, 'app')
+    this.onWebContents(webContents, app === 'notes' ? 'notes' : 'app')
     this.watchErrors(view, true)
     registerAppPage(app, this.window, webContents)
     if (app === 'mail') {

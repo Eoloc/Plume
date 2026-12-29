@@ -27,6 +27,7 @@ import type { PermissionPromptState, SitePermissions } from './permissions'
 import type { QuickNoteBox, QuickNoteRequest, QuickNoteText } from './quick-note'
 import type { QuickShortcutState } from './quick-shortcut'
 import type { Settings, WindowControlsStyle } from './settings'
+import type { SpellingApi } from './spelling'
 import type { CustomColor, TintColor } from './custom-color'
 import type { ProfileId, ProfileState, SpaceId, SpaceState } from './spaces'
 import type { UpdateState } from './updates'
@@ -97,6 +98,9 @@ export const IPC_CHANNELS = {
   quickNoteMouse: 'quick-note:mouse',
   quickNoteMouseThrough: 'quick-note:mouse-through',
   quickNoteOpenLink: 'quick-note:open-link',
+  // Le correcteur, dans Notes et dans la note rapide (src/shared/spelling.ts).
+  spellingChanged: 'spelling:changed',
+  spellingConfirmFocus: 'spelling:confirm-focus',
   quickCornerRequest: 'quick-corner:request',
   quickCornerHidden: 'quick-corner:hidden',
   // Son raccourci dans tout l'ordinateur, section « Général » des paramètres.
@@ -847,6 +851,7 @@ export interface QuickNoteApi {
   // pour lui (vrai), ou sur la carte (faux).
   mouseThrough: (isThrough: boolean) => void
   openLink: (url: string) => void
+  spelling: SpellingApi
 }
 
 // Coin de papier en bas à droite de la page (PLU-133) : le main le fait se

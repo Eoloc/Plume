@@ -11,6 +11,7 @@ import { app, BrowserWindow, screen } from 'electron'
 import { isWebUrl } from '../../shared/address'
 import { placeQuickNote, quickNoteView } from '../../shared/quick-note'
 import { formatQuickShortcut } from '../../shared/quick-shortcut'
+import { watchNoteMenu } from '../context-menu'
 import { interfacePreferences } from '../interface-page'
 import { registerInterface } from '../ipc-guard'
 import { openMailto } from '../mail/mailto'
@@ -71,6 +72,7 @@ export function createLoneNote(normalWindow: () => Electron.BrowserWindow | null
     }
     registerInterface(window, window.webContents)
     watchWindowState(window)
+    watchNoteMenu(window, window.webContents)
     window.webContents.on('before-input-event', (event, input) => {
       const id = matchShortcut(input)
       if (id === null) return

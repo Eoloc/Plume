@@ -49,6 +49,7 @@ import type { SitePermissions } from '../shared/permissions'
 import type { QuickNoteRequest } from '../shared/quick-note'
 import type { QuickShortcutState } from '../shared/quick-shortcut'
 import { systemWindowControlsStyle, type Settings } from '../shared/settings'
+import type { SpellingChange } from '../shared/spelling'
 import type { UpdateState } from '../shared/updates'
 import type { VerificationState } from '../shared/user-verification'
 
@@ -70,6 +71,7 @@ interface MainEvents {
   [IPC_CHANNELS.zoomBubbleRequest]: ZoomBubbleRequest
   [IPC_CHANNELS.appsBubbleRequest]: AppsBubbleRequest
   [IPC_CHANNELS.quickNoteRequest]: QuickNoteRequest
+  [IPC_CHANNELS.spellingChanged]: SpellingChange
   [IPC_CHANNELS.quickCornerRequest]: boolean
   [IPC_CHANNELS.quickShortcutStateChanged]: QuickShortcutState
   [IPC_CHANNELS.permissionsStateChanged]: SitePermissions[]
@@ -281,6 +283,12 @@ const api: PlumeApi = {
     },
     openLink: (url) => {
       ipcRenderer.send(IPC_CHANNELS.quickNoteOpenLink, url)
+    },
+    spelling: {
+      onChange: (listener) => subscribe(IPC_CHANNELS.spellingChanged, listener),
+      confirmFocus: () => {
+        ipcRenderer.send(IPC_CHANNELS.spellingConfirmFocus)
+      }
     }
   },
   quickCorner: {

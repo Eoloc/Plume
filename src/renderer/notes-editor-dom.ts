@@ -26,8 +26,12 @@ function runNode(run: NoteRun): Node {
     node = element
     return element
   }
-  // Montré tel quel : code, image, balise.
-  if (run.isVerbatim) wrap('code').className = 'note-verbatim'
+  // Montré tel quel : code, image, balise. Ce n'est pas du texte à corriger.
+  if (run.isVerbatim) {
+    const code = wrap('code')
+    code.className = 'note-verbatim'
+    code.setAttribute('spellcheck', 'false')
+  }
   if (run.isItalic) wrap('em')
   if (run.isBold) wrap('strong')
   if (run.href !== null) {
@@ -147,7 +151,10 @@ export function createBlock(block: NoteBlock): BlockElement {
   root.dataset['id'] = block.id
   const text = document.createElement(block.kind === 'raw' ? 'pre' : 'div')
   text.className = 'note-block__text'
-  if (block.kind === 'raw') root.contentEditable = 'false'
+  if (block.kind === 'raw') {
+    root.contentEditable = 'false'
+    root.setAttribute('spellcheck', 'false')
+  }
   if (block.kind === 'c') root.append(createCheck())
   // Le retrait d'une liste dans une autre : deux espaces, quatre ou une tabulation.
   const indent = /^\s*/.exec(block.prefix)?.[0].replaceAll('\t', '    ').length ?? 0
