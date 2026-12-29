@@ -65,7 +65,12 @@ jobs:
   dmg:
     name: Image disque macOS
     if: github.event_name != 'pull_request' || github.actor != 'dependabot[bot]'
-    runs-on: macos-latest
+    # Mac Intel, et non « macos-latest » (puce Apple) : GitHub manque de machines
+    # à puce Apple et annulait un job sur trois après 15 minutes d'attente (35 sur
+    # 103 en décembre 2026). Même macOS et mêmes outils ; le .dmg reste universel,
+    # chaque construction compile pour les deux processeurs. Si une machine manque
+    # quand même, mac-rerun.yml relance le job.
+    runs-on: macos-26-intel
     steps:
       # Version publiée : son tag ; sinon, le commit qui a lancé le workflow.
       - uses: actions/checkout@v7

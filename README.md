@@ -238,6 +238,11 @@ workflows (`.github/`) ou `scripts/` ; une CI rouge ; une pull request pas encor
   « Publier la release » liste les fichiers manquants), la release reste en brouillon et rien
   n'est proposé aux Plume installés : page de l'exécution > **Re-run all jobs** (le brouillon
   existant est repris, pas dupliqué). Sinon, ses changements partent avec la version suivante.
+- **Si GitHub n'a pas de Mac libre**, il annule « Image disque macOS » au bout de 15 minutes. Le
+  workflow **Relance Mac** (`.github/workflows/mac-rerun.yml`, `scripts/rerun-mac.mjs`) relance
+  alors l'exécution tout seul, trois fois au plus. Au-delà : page de l'exécution de **Version
+  automatique** > **Re-run failed jobs**. Lancer le workflow **macOS** à la main fabrique
+  seulement un `.dmg`, sans rien publier.
 
 #### Numéros de version
 
