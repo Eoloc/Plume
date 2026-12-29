@@ -44,9 +44,21 @@ const STORE_RESULTS: Record<InstallFailure, string> = {
 const DETAIL_LENGTH = 300
 
 // Erreurs du réseau, de Node (fetch) comme de Chromium (net::ERR_…), et
-// réponse refusée par Google (« Failed to download extension »).
+// réponse refusée par Google (« Réponse HTTP 404 », extension-store.ts).
 const DOWNLOAD_PATTERN =
-  /fetch failed|Failed to download extension|net::ERR_|\b(ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|UND_ERR_\w+)\b|certificate|CERT_|socket|timed? ?out|proxy/i
+  /fetch failed|Réponse HTTP \d|net::ERR_|\b(ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|UND_ERR_\w+)\b|certificate|CERT_|socket|timed? ?out|proxy/i
+
+// Certificat refusé (net::ERR_CERT_…, « unable to get local issuer
+// certificate »), le plus souvent parce qu'un logiciel inspecte le HTTPS.
+const CERTIFICATE_PATTERN = /certificate|CERT_|issuer/i
+
+// Phrase à ajouter au message d'un échec du réseau, vide si le certificat n'y
+// est pour rien (PLU-142).
+export function certificateHint(detail: string): string {
+  return CERTIFICATE_PATTERN.test(detail)
+    ? ' Un antivirus, un VPN ou un proxy inspecte peut-être tes connexions : Plume ne peut alors pas vérifier les serveurs de Google.'
+    : ''
+}
 
 function isInstallFailure(value: string): value is InstallFailure {
   return Object.hasOwn(STORE_RESULTS, value)
@@ -119,7 +131,7 @@ export function installFailureMessage(failure: string, name: string, detail = ''
       return 'La page du Store a changé pendant l’installation (onglet fermé ou rechargé) : réessaie.'
     case 'download_error':
       return withDetail(
-        `${extension} n’a pas pu être téléchargée depuis les serveurs de Google. Vérifie ta connexion, puis réessaie.`
+        `${extension} n’a pas pu être téléchargée depuis les serveurs de Google. Vérifie ta connexion, puis réessaie.${certificateHint(detail)}`
       )
     case 'install_error':
       return withDetail(`${extension} a été téléchargée mais n’a pas pu être installée.`)

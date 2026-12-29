@@ -1,7 +1,7 @@
 // Tests des messages d'échec d'une installation d'extension
 // (extension-install-errors.ts), lancés par npm test (lanceur de tests
 // intégré à Node, sans Electron). Les erreurs reproduisent celles du fetch de
-// Node et d'electron-chrome-web-store.
+// Node, de Chromium et d'extension-crx.ts.
 
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
@@ -78,6 +78,42 @@ describe('installFailureMessage', () => {
   })
 })
 
+describe('certificat refusé (PLU-142)', () => {
+  test('le message parle d’un logiciel qui inspecte les connexions, puis donne le détail', () => {
+    for (const detail of [
+      'net::ERR_CERT_AUTHORITY_INVALID',
+      'net::ERR_PROXY_CERTIFICATE_INVALID',
+      'fetch failed : unable to get local issuer certificate'
+    ]) {
+      assert.equal(installErrorFailure(detail), 'download_error', detail)
+      const message = installFailureMessage('download_error', 'Keeper', detail)
+      assert.match(message, /Un antivirus, un VPN ou un proxy inspecte peut-être tes connexions/)
+      assert.ok(message.endsWith(`les serveurs de Google. (${detail})`), message)
+    }
+  })
+
+  test('pas pour une autre panne du réseau', () => {
+    for (const detail of [
+      'net::ERR_INTERNET_DISCONNECTED',
+      'net::ERR_PROXY_CONNECTION_FAILED',
+      'Réponse HTTP 404 de clients2.google.com',
+      'timeout : le serveur ne répond plus'
+    ]) {
+      assert.equal(installErrorFailure(detail), 'download_error', detail)
+      assert.doesNotMatch(installFailureMessage('download_error', 'Keeper', detail), /antivirus/)
+    }
+  })
+
+  test('un paquet refusé n’est pas une panne du réseau', () => {
+    for (const detail of [
+      'Paquet CRX refusé (signature invalide)',
+      'Paquet CRX illisible (format)'
+    ]) {
+      assert.equal(installErrorFailure(detail), 'install_error', detail)
+    }
+  })
+})
+
 describe('offersDirectInstall', () => {
   test('plan B après un échec du store, pas pour une extension déjà là ou refusée', () => {
     const offered = FAILURES.filter(offersDirectInstall)
@@ -124,7 +160,7 @@ describe('errorDetail et installErrorFailure', () => {
 
   test('Google refuse le paquet : téléchargement', () => {
     assert.equal(
-      installErrorFailure(errorDetail(new Error('Failed to download extension'))),
+      installErrorFailure(errorDetail(new Error('Réponse HTTP 204 de clients2.google.com'))),
       'download_error'
     )
   })

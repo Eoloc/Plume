@@ -851,13 +851,19 @@ Fonctionnement et limites constatées (Electron 45) :
   le contenu des messages, et une fois toutes les 10 minutes au plus s'il se répète. « Ouvrir le
   journal des extensions » (palette, ou Paramètres > Extensions) l'ouvre pour le transmettre.
 - **Mises à jour** automatiques une minute après le démarrage, puis toutes les 5 heures ; la
-  commande « Mettre à jour les extensions » les cherche tout de suite. Les paquets viennent
-  uniquement des serveurs de Google, en HTTPS ; leur signature n'est pas revérifiée par Plume.
+  commande « Mettre à jour les extensions » les cherche tout de suite.
+- **Téléchargement des paquets** (PLU-142) : uniquement depuis les serveurs de Google, en HTTPS,
+  par le réseau de Chromium (`fetch` de la session du profil) : mêmes certificats et même proxy
+  que les pages. La bibliothèque passait par le `fetch` de Node, qui ignore les certificats du
+  système : derrière un antivirus ou un proxy qui inspecte le HTTPS, rien ne s'installait.
+  `src/main/extension-store.ts` télécharge et cherche les mises à jour ;
+  `src/main/extension-crx.ts` n'accepte qu'un paquet CRX3 dont l'identifiant est celui demandé,
+  tiré de sa clé publique, et dont la signature est valide.
 - Les deux bibliothèques utilisées (`electron-chrome-extensions`, `electron-chrome-web-store`)
   ont leur version figée dans `package.json` : Plume s'appuie sur une partie interne de la
   première pour dessiner les boutons et répondre à la liaison avec les applications de bureau
   (`ctx.router`, canaux `crx-native-msg-…`), et remplace la réponse de la seconde au bouton « Ajouter »
-  (elle n'enregistre ce canal qu'une fois) ; à revérifier à chaque mise à jour.
+  (elle n'enregistre ce canal qu'une fois) et ses téléchargements ; à revérifier à chaque mise à jour.
 
 ## Connexion Google
 
