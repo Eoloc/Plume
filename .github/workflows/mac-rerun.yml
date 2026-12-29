@@ -1,0 +1,39 @@
+# Relance automatique du Mac : quand GitHub n'a aucune machine macOS libre, il
+# annule le job « Image disque macOS » au bout de 15 minutes, et la version reste
+# en brouillon. Ce workflow relance alors les jobs non terminés de l'exécution
+# (« Re-run failed jobs »), trois fois au plus. Un vrai échec n'est jamais
+# relancé. Règles détaillées et simulation : scripts/rerun-mac.mjs.
+#
+# « workflow_run » : lancé depuis la version de ce fichier présente sur main,
+# même pour une exécution de pull request, dont il ne lit jamais le code.
+name: Relance Mac
+
+on:
+  workflow_run:
+    workflows: [Version automatique, Publication, macOS]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  relancer:
+    name: Relancer si le Mac a manqué de machine
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Décider et relancer
+        run: node scripts/rerun-mac.mjs "$RUN_ID" "$RUN_ATTEMPT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
